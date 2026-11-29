@@ -85,7 +85,7 @@ Release ビルドでは署名設定が必要です。現在の Gradle 設定は�
 
 - `v*` 形式のタグ（例: `v5.0.1`）を push すると Release APK をビルド
 - 署名済み APK と SHA-256 チェックサムを GitHub Release に添付
-- `workflow_dispatch` から手動実行した場合は APK を Actions Artifact として保存（GitHub Release は作成しない）
+- `workflow_dispatch` から手動実行した場合は debug APK を Actions Artifact として保存（GitHub Release は作成しない。公開・Obtainium 配布には使用しない）
 
 ### 初回だけ必要な GitHub Secrets
 
@@ -106,7 +106,7 @@ Release ビルドでは署名設定が必要です。現在の Gradle 設定は�
 3. 対応するタグを作成して push する。例: `git tag v5.0.1 && git push origin v5.0.1`
 4. GitHub Actions の成功後、GitHub Releases に APK とチェックサムが公開される。
 
-> 初回の Actions 実行前に、上記3つの Secrets と Firebase の本番設定が整っていることを確認してください。現在リポジトリに Gradle Wrapper と `google-services.json` は含まれていません。ワークフローは AGP 9.1.1 に対応する Gradle 9.3.1 をセットアップして実行します。Firebase を使う機能の実機動作確認は、ビルド成功だけでは完了しません。
+> 手動実行（Actions → Android Release → Run workflow）は debug APK のビルド検証用なので署名 Secrets は不要です。正式な署名済み APK の公開には、上記3つの Secrets と Firebase の本番設定を整えたうえで `v*` タグを push してください。現在リポジトリに Gradle Wrapper と `google-services.json` は含まれていません。ワークフローは AGP 9.1.1 に対応する Gradle 9.3.1 と Android SDK Platform 36.1 をセットアップして実行します。Firebase を使う機能の実機動作確認は、ビルド成功だけでは完了しません。
 
 ## Obtainium での更新追跡
 
