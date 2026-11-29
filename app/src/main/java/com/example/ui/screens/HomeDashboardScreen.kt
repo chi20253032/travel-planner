@@ -1,0 +1,869 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.LocalTaxi
+import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.ViewInAr
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.HorizontalFloatingToolbar
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SplitButtonDefaults
+import androidx.compose.material3.SplitButtonLayout
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
+import com.example.core.designsystem.AdaptiveBentoPair
+import com.example.core.designsystem.CustomGlyphIcon
+import com.example.core.designsystem.ExpressiveBadgeChip
+import com.example.core.designsystem.ExpressiveCircularWavyProgress
+import com.example.core.designsystem.ExpressiveGradientButton
+import com.example.core.designsystem.ExpressiveLoadingPulse
+import com.example.core.designsystem.ExpressiveQuickSearchBar
+import com.example.core.designsystem.ExpressiveSectionHeader
+import com.example.core.designsystem.ExpressiveSegmentedGroup
+import com.example.core.designsystem.ExpressiveStatPill
+import com.example.core.designsystem.ExpressiveTonalButton
+import com.example.core.designsystem.ExpressiveWaveProgressBar
+import com.example.core.designsystem.LiquidGlassCard
+import com.example.core.designsystem.LocalLiquidGlassTokens
+import com.example.core.designsystem.TripHealthDiagnosticsCard
+import com.example.data.catalog.TravelCatalogs
+import com.example.ui.navigation.MainTab
+import com.example.ui.navigation.ModalFeature
+import com.example.ui.viewmodel.TravelViewModel
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun HomeDashboardScreen(
+    modifier: Modifier = Modifier,
+    bottomPadding: Dp,
+    viewModel: TravelViewModel,
+    onNavigateTab: (MainTab) -> Unit,
+    onOpenModal: (ModalFeature) -> Unit
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val homeWeather by viewModel.homeWeather.collectAsStateWithLifecycle()
+    val destWeather by viewModel.destWeather.collectAsStateWithLifecycle()
+    val currencyRates by viewModel.currencyRates.collectAsStateWithLifecycle()
+    val nearbyPois by viewModel.nearbyPois.collectAsStateWithLifecycle()
+    val isLoadingApis by viewModel.isLoadingApis.collectAsStateWithLifecycle()
+    val liveNotif by viewModel.liveNotificationEnabled.collectAsStateWithLifecycle()
+    val activeFamilyGroup by viewModel.activeFamilyGroup.collectAsStateWithLifecycle()
+    val syncStatusLabel by viewModel.syncStatusLabel.collectAsStateWithLifecycle()
+    val tokens = LocalLiquidGlassTokens.current
+
+    var newWishName by remember { mutableStateOf("") }
+    var newWishCat by remember { mutableStateOf("観光") }
+    var jpyInput by remember { mutableStateOf("10000") }
+
+    val activePlan = state.activePlan
+    val daysUntil = remember(activePlan?.startDateString) {
+        val dateStr = activePlan?.startDateString
+        runCatching {
+            if (!dateStr.isNullOrBlank()) {
+                ChronoUnit.DAYS.between(LocalDate.now(), LocalDate.parse(dateStr))
+            } else null
+        }.getOrNull()
+    }
+
+    val checklistTotal = state.checklist.size.coerceAtLeast(1)
+    val checklistDone = state.checklist.count { it.isChecked }
+    val checklistProgress = checklistDone.toFloat() / checklistTotal.toFloat()
+
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val isWide = maxWidth >= 680.dp
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            activeFamilyGroup?.let { grp ->
+                item(key = "home_fam_banner") {
+                    LiquidGlassCard(
+                        cornerRadius = 26.dp,
+                        strong = true,
+                        glowAccent = true,
+                        modifier = Modifier.animateItem(),
+                        onClick = { onNavigateTab(MainTab.COLLAB_TOOLS) }
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                CustomGlyphIcon(glyph = "sync", size = 22.dp)
+                                Column {
+                                    Text("家族リアルタイム同期中: ${grp.name}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                    Text("コード ${grp.inviteCode} | $syncStatusLabel", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                            ExpressiveBadgeChip("共有管理", glyph = "globe", selected = true)
+                        }
+                    }
+                }
+            }
+
+            // 1. Hero Flowing Banner Card
+            item(key = "home_hero_card") {
+                LiquidGlassCard(
+                    cornerRadius = 34.dp,
+                    strong = true,
+                    glowAccent = true,
+                    contentPadding = PaddingValues(0.dp),
+                    modifier = Modifier.animateItem()
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(175.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.img_travel_banner),
+                            contentDescription = "旅行ヒーローバナー",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color.Black.copy(alpha = 0.15f),
+                                            Color(0xFF0F172A).copy(alpha = 0.80f)
+                                        )
+                                    )
+                                )
+                        )
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(18.dp)
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                val (countdownLabel, countdownGlyph) = when {
+                                    daysUntil == null -> "日程調整中" to "calendar"
+                                    daysUntil > 0 -> "出発まであと ${daysUntil}日" to "capsule"
+                                    daysUntil == 0L -> "本日出発!" to "sparkles"
+                                    else -> "思い出アーカイブ" to "camera"
+                                }
+                                ExpressiveBadgeChip(countdownLabel, glyph = countdownGlyph, color = Color.White, selected = false)
+                                activePlan?.let {
+                                    ExpressiveBadgeChip(it.reservationStatus, glyph = "check_green", color = Color(0xFF34D399))
+                                }
+                                state.activeAccount?.let { acc ->
+                                    ExpressiveBadgeChip(
+                                        text = acc.username,
+                                        glyph = acc.avatarEmoji,
+                                        color = Color(0xFFA5B4FC),
+                                        onClick = { onOpenModal(ModalFeature.ThemeSettings) }
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = activePlan?.title ?: "最初の家族旅行を作成しよう",
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = Color.White,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${activePlan?.destinations?.ifBlank { "未設定" } ?: "未設定"}  |  ${activePlan?.transport?.ifBlank { "-" } ?: "-"}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.88f)
+                            )
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (state.plans.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                state.plans.forEach { p ->
+                                    ExpressiveBadgeChip(
+                                        text = p.title,
+                                        glyph = "travel_plane",
+                                        selected = p.id == activePlan?.id,
+                                        onClick = { viewModel.selectPlan(p.id) }
+                                    )
+                                }
+                            }
+                        } else {
+                            Text(
+                                text = "サンプルデータなしのクリーン状態です。「新規プラン」または「ブループリント」、または FAM-XXXXXX コードで家族の旅行に参加できます。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        var blueprintMenuOpen by remember { mutableStateOf(false) }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(modifier = Modifier.weight(1f)) {
+                                SplitButtonLayout(
+                                    leadingButton = {
+                                        SplitButtonDefaults.LeadingButton(
+                                            onClick = { onOpenModal(ModalFeature.TripEditor(isEditExisting = false)) },
+                                            modifier = Modifier.testTag("home_new_trip_button")
+                                        ) {
+                                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("新規プラン", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    },
+                                    trailingButton = {
+                                        SplitButtonDefaults.TrailingButton(
+                                            checked = blueprintMenuOpen,
+                                            onCheckedChange = { blueprintMenuOpen = it }
+                                        ) {
+                                            Icon(
+                                                Icons.Default.ExpandMore,
+                                                contentDescription = "テンプレートから作成",
+                                                modifier = Modifier.graphicsLayer {
+                                                    rotationZ = if (blueprintMenuOpen) 180f else 0f
+                                                }
+                                            )
+                                        }
+                                    }
+                                )
+                                DropdownMenu(
+                                    expanded = blueprintMenuOpen,
+                                    onDismissRequest = { blueprintMenuOpen = false }
+                                ) {
+                                    TravelCatalogs.tripBlueprints.forEach { bp ->
+                                        DropdownMenuItem(
+                                            leadingIcon = { CustomGlyphIcon(glyph = bp.emoji, size = 18.dp) },
+                                            text = { Text(bp.title) },
+                                            onClick = {
+                                                blueprintMenuOpen = false
+                                                viewModel.createPlanFromBlueprint(bp)
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                            ExpressiveTonalButton(
+                                text = if (activePlan != null) "編集" else "FAM参加",
+                                icon = if (activePlan != null) Icons.Default.Edit else Icons.Default.Sync,
+                                onClick = {
+                                    if (activePlan != null) {
+                                        onOpenModal(ModalFeature.TripEditor(isEditExisting = true))
+                                    } else {
+                                        onNavigateTab(MainTab.COLLAB_TOOLS)
+                                    }
+                                },
+                                modifier = Modifier.testTag("home_edit_trip_button")
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 1.25 Universal Spotlight Search & Command Trigger
+            item(key = "home_quick_search_bar") {
+                ExpressiveQuickSearchBar(
+                    placeholder = "旅程・持ち物・食事・印刷・混雑時モードを一括検索...",
+                    badgeText = "スマート検索",
+                    onClick = { onOpenModal(ModalFeature.CommandPalette) },
+                    modifier = Modifier.animateItem()
+                )
+            }
+
+            // 1.5 Flagship Shiori Print & AI-Coded Booklet Studio + Trip Health Diagnostics (Adaptive Bento)
+            item(key = "home_shiori_studio_banner") {
+                AdaptiveBentoPair(
+                    isWide = isWide,
+                    firstWeight = 1f,
+                    secondWeight = 1.15f,
+                    first = { cardMod ->
+                        LiquidGlassCard(
+                            cornerRadius = 30.dp,
+                            strong = true,
+                            glowAccent = true,
+                            modifier = cardMod.animateItem()
+                        ) {
+                            ExpressiveSectionHeader(
+                                title = "しおり印刷・AIコード製本スタジオ",
+                                subtitle = "6種の印刷テンプレート＋GeminiがHTML/CSS/SVGコードで自動設計",
+                                emoji = "printer"
+                            ) {
+                                ExpressiveBadgeChip(
+                                    text = "保存 ${state.prefs.savedShioriEditions.size}冊",
+                                    glyph = "book_open",
+                                    selected = state.prefs.savedShioriEditions.isNotEmpty()
+                                )
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                ExpressiveGradientButton(
+                                    text = "印刷 / PDF製本",
+                                    icon = Icons.Default.Print,
+                                    onClick = { onOpenModal(ModalFeature.ShioriStudio(initialAiMode = false)) },
+                                    modifier = Modifier.weight(1f).testTag("home_open_shiori_studio_btn")
+                                )
+                                ExpressiveTonalButton(
+                                    text = "AIコードで作成",
+                                    icon = Icons.Default.Code,
+                                    tint = MaterialTheme.colorScheme.secondary,
+                                    onClick = { onOpenModal(ModalFeature.ShioriStudio(initialAiMode = true)) },
+                                    modifier = Modifier.weight(1f).testTag("home_open_ai_shiori_btn")
+                                )
+                            }
+                        }
+                    },
+                    second = { cardMod ->
+                        TripHealthDiagnosticsCard(
+                            report = state.healthReport,
+                            onAlertClick = { alert ->
+                                if (alert.targetTabRoute == "shiori_studio") {
+                                    onOpenModal(ModalFeature.ShioriStudio(initialAiMode = false))
+                                } else {
+                                    val tab = MainTab.entries.find { it.route == alert.targetTabRoute } ?: MainTab.HOME
+                                    onNavigateTab(tab)
+                                }
+                            },
+                            onOpenItinerary = { onNavigateTab(MainTab.ITINERARY) },
+                            modifier = cardMod.animateItem()
+                        )
+                    }
+                )
+            }
+
+            // 2. Live Progress + Open-Meteo Weather (Responsive 2-column Bento on Wide)
+            item(key = "home_progress_weather_row") {
+                val progressCard: @Composable (Modifier) -> Unit = { cardMod ->
+                    LiquidGlassCard(cornerRadius = 28.dp, modifier = cardMod) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    ExpressiveCircularWavyProgress(
+                                        progress = checklistProgress,
+                                        size = 54.dp,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        "${(checklistProgress * 100).toInt()}%",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column {
+                                    Text("持ち物＆ライブ進捗バー", style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        "準備完了: $checklistDone / ${state.checklist.size} 件",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = liveNotif,
+                                onCheckedChange = { viewModel.toggleLiveNotification() },
+                                modifier = Modifier.testTag("home_live_notif_switch")
+                            )
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        ExpressiveWaveProgressBar(progress = checklistProgress)
+                    }
+                }
+
+                val weatherCard: @Composable (Modifier) -> Unit = { cardMod ->
+                    LiquidGlassCard(cornerRadius = 28.dp, modifier = cardMod) {
+                        ExpressiveSectionHeader(
+                            title = "リアルタイム気象",
+                            subtitle = "自宅周辺と旅先の気温・降水確率",
+                            emoji = "weather_partly_cloudy"
+                        ) {
+                            IconButton(onClick = { viewModel.refreshWeather() }, modifier = Modifier.size(48.dp)) {
+                                Icon(Icons.Default.Refresh, contentDescription = "天気を更新")
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            WeatherMiniTile(
+                                label = "自宅: ${homeWeather?.locationName ?: (activePlan?.homeLocation?.ifBlank { "現在地" } ?: "現在地")}",
+                                glyph = homeWeather?.emoji ?: "weather_cloud",
+                                temp = homeWeather?.let { "${"%.1f".format(it.temperatureCelsius)}°C" } ?: "--°C",
+                                detail = homeWeather?.let { "${it.description} / 降水${it.precipitationProbPercent}%${if (it.isFromCache) " (キャッシュ)" else ""}" }
+                                    ?: "取得中またはオフライン",
+                                modifier = Modifier.weight(1f)
+                            )
+                            WeatherMiniTile(
+                                label = "旅先: ${destWeather?.locationName ?: (activePlan?.destinations?.ifBlank { "未設定" } ?: "未設定")}",
+                                glyph = destWeather?.emoji ?: "weather_partly_cloudy",
+                                temp = destWeather?.let { "${"%.1f".format(it.temperatureCelsius)}°C" } ?: "--°C",
+                                detail = destWeather?.let { "${it.description} / 降水${it.precipitationProbPercent}%${if (it.isFromCache) " (キャッシュ)" else ""}" }
+                                    ?: "取得中またはオフライン",
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+
+                if (isWide) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        progressCard(Modifier.weight(1f))
+                        weatherCard(Modifier.weight(1.25f))
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        progressCard(Modifier.fillMaxWidth())
+                        weatherCard(Modifier.fillMaxWidth())
+                    }
+                }
+            }
+
+            // 4. Quick Bento Grid + M3E FloatingToolbar into Genuine Real Tools
+            item(key = "home_tools_card") {
+                LiquidGlassCard(cornerRadius = 30.dp, modifier = Modifier.animateItem()) {
+                    ExpressiveSectionHeader(
+                        title = "統合リアルタイム・ツール",
+                        subtitle = "実センサー・GPS・公開API・Android Auto対応",
+                        emoji = "bolt"
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        HorizontalFloatingToolbar(
+                            expanded = true,
+                            colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
+                            floatingActionButton = {
+                                FloatingToolbarDefaults.VibrantFloatingActionButton(
+                                    onClick = { onOpenModal(ModalFeature.InteractiveMap) }
+                                ) {
+                                    Icon(Icons.Default.Map, contentDescription = "地図＆ルートを開く")
+                                }
+                            }
+                        ) {
+                            IconButton(
+                                onClick = { onOpenModal(ModalFeature.ShioriStudio(initialAiMode = false)) },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(Icons.Default.Print, contentDescription = "しおり印刷・製本")
+                            }
+                            IconButton(
+                                onClick = { onOpenModal(ModalFeature.TaxiDispatch) },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(Icons.Default.LocalTaxi, contentDescription = "タクシー配車")
+                            }
+                            IconButton(
+                                onClick = { onOpenModal(ModalFeature.CrowdGuardian) },
+                                modifier = Modifier.size(48.dp).testTag("home_open_guardian_btn")
+                            ) {
+                                Icon(Icons.Default.Shield, contentDescription = "混雑時モード")
+                            }
+                            IconButton(
+                                onClick = { onNavigateTab(MainTab.AI_CONCIERGE) },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(Icons.Default.AutoAwesome, contentDescription = "AIコンシェルジュ")
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ExpressiveTonalButton(
+                            text = "地図＆ルート",
+                            icon = Icons.Default.Map,
+                            onClick = { onOpenModal(ModalFeature.InteractiveMap) },
+                            modifier = Modifier.testTag("home_open_map_btn")
+                        )
+                        ExpressiveTonalButton(
+                            text = "タクシー配車",
+                            icon = Icons.Default.LocalTaxi,
+                            onClick = { onOpenModal(ModalFeature.TaxiDispatch) }
+                        )
+                        ExpressiveTonalButton(
+                            text = "混雑時モード",
+                            icon = Icons.Default.Shield,
+                            tint = tokens.dangerColor,
+                            onClick = { onOpenModal(ModalFeature.CrowdGuardian) }
+                        )
+                        ExpressiveTonalButton(
+                            text = "GPS車載HUD",
+                            icon = Icons.Default.DirectionsCar,
+                            onClick = { onOpenModal(ModalFeature.DriverHud) }
+                        )
+                        ExpressiveTonalButton(
+                            text = "360°VRパノラマ",
+                            icon = Icons.Default.ViewInAr,
+                            onClick = { onOpenModal(ModalFeature.VrPanorama) }
+                        )
+                        ExpressiveTonalButton(
+                            text = "Wikipedia音声ガイド",
+                            icon = Icons.Default.Headphones,
+                            onClick = { onOpenModal(ModalFeature.WikipediaAudioGuide) }
+                        )
+                        ExpressiveTonalButton(
+                            text = "実機診断＆星空",
+                            icon = Icons.Default.Public,
+                            onClick = { onOpenModal(ModalFeature.TelemetryAstronomy) }
+                        )
+                        ExpressiveTonalButton(
+                            text = "ミニゲーム",
+                            icon = Icons.Default.SportsEsports,
+                            onClick = { onOpenModal(ModalFeature.MiniGamesHub) }
+                        )
+                    }
+                }
+            }
+
+            // 5. Blueprint Trip Templates
+            item(key = "home_blueprints_card") {
+                LiquidGlassCard(cornerRadius = 28.dp, modifier = Modifier.animateItem()) {
+                    ExpressiveSectionHeader(
+                        title = "ワンタップ旅行ブループリント",
+                        subtitle = "全行程・持ち物・食事・予算つきで即作成",
+                        emoji = "map"
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        TravelCatalogs.tripBlueprints.forEach { bp ->
+                            LiquidGlassCard(
+                                modifier = Modifier.width(236.dp),
+                                cornerRadius = 24.dp,
+                                strong = true,
+                                onClick = { viewModel.createPlanFromBlueprint(bp) }
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    CustomGlyphIcon(glyph = bp.emoji, size = 18.dp)
+                                    Text(bp.daysLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                Text(bp.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 2)
+                                Spacer(Modifier.height(4.dp))
+                                Text(bp.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3)
+                                Spacer(Modifier.height(8.dp))
+                                ExpressiveBadgeChip("この型で作る", selected = true)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 6. Live API Sync: Overpass Real POIs + Frankfurter Live Currency
+            item(key = "home_live_api_card") {
+                LiquidGlassCard(cornerRadius = 28.dp, modifier = Modifier.animateItem()) {
+                    ExpressiveSectionHeader(
+                        title = "周辺リアルスポット & 為替レート",
+                        subtitle = "OpenStreetMap Overpass / Frankfurter API",
+                        emoji = "globe"
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    if (isLoadingApis) {
+                        ExpressiveLoadingPulse("公開APIから実データを取得中...")
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ExpressiveTonalButton(
+                            text = "周辺スポット取得",
+                            icon = Icons.Default.Sync,
+                            onClick = { viewModel.searchNearbyPois("all") }
+                        )
+                        ExpressiveTonalButton(
+                            text = "為替レート更新",
+                            icon = Icons.Default.Refresh,
+                            onClick = { viewModel.refreshCurrencyRates() }
+                        )
+                    }
+
+                    currencyRates?.let { rates ->
+                        Spacer(Modifier.height(10.dp))
+                        val jpy = jpyInput.toDoubleOrNull() ?: 10000.0
+                        OutlinedTextField(
+                            value = jpyInput,
+                            onValueChange = { jpyInput = it.filter { ch -> ch.isDigit() }.take(12) },
+                            label = { Text("日本円 (JPY) 換算テスト") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(20.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ExpressiveBadgeChip("USD $${"%.2f".format(jpy * rates.usdRate)}", glyph = "currency")
+                            ExpressiveBadgeChip("EUR €${"%.2f".format(jpy * rates.eurRate)}", glyph = "currency")
+                            ExpressiveBadgeChip("KRW ₩${"%.0f".format(jpy * rates.krwRate)}", glyph = "currency")
+                            ExpressiveBadgeChip("TWD NT$${"%.0f".format(jpy * rates.twdRate)}", glyph = "currency")
+                        }
+                    }
+
+                    if (nearbyPois.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        nearbyPois.take(5).forEach { poi ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("${poi.name} (${poi.category})", style = MaterialTheme.typography.titleSmall)
+                                    Text(poi.addressOrNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                ExpressiveBadgeChip(
+                                    text = "+行きたい",
+                                    onClick = {
+                                        viewModel.addWishPlace(poi.name, "観光", activePlan?.destinations ?: "", 3, poi.addressOrNote)
+                                        viewModel.showToast("「${poi.name}」を行きたい場所に追加しました")
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 7. Wish Places
+            item(key = "home_wish_header") {
+                LiquidGlassCard(cornerRadius = 28.dp, modifier = Modifier.animateItem()) {
+                    ExpressiveSectionHeader(
+                        title = "行きたい場所ウィッシュリスト",
+                        subtitle = "家族みんなで行きたいスポットをストック",
+                        emoji = "pin"
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = newWishName,
+                            onValueChange = { newWishName = it },
+                            label = { Text("スポット名を追加") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(20.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        ExpressiveGradientButton(
+                            text = "追加",
+                            onClick = {
+                                if (newWishName.isNotBlank()) {
+                                    viewModel.addWishPlace(newWishName, newWishCat, activePlan?.destinations ?: "", 3, "")
+                                    newWishName = ""
+                                } else {
+                                    viewModel.showToast("スポット名を入力してください")
+                                }
+                            }
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    val wishCategories = listOf("観光", "グルメ", "温泉", "体験")
+                    ExpressiveSegmentedGroup(
+                        options = wishCategories,
+                        selectedIndex = wishCategories.indexOf(newWishCat).coerceAtLeast(0),
+                        onSelect = { idx -> newWishCat = wishCategories[idx] },
+                        scrollable = false
+                    )
+                }
+            }
+
+            if (state.wishPlaces.isNotEmpty()) {
+                item(key = "home_wish_list") {
+                    if (isWide) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            state.wishPlaces.chunked(2).forEach { pair ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    pair.forEach { wish ->
+                                        WishPlaceCard(
+                                            wish = wish,
+                                            successColor = tokens.successColor,
+                                            dangerColor = tokens.dangerColor,
+                                            modifier = Modifier.weight(1f),
+                                            onToggle = { viewModel.toggleWishVisited(wish) },
+                                            onDelete = { viewModel.deleteWishPlace(wish) }
+                                        )
+                                    }
+                                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            state.wishPlaces.forEach { wish ->
+                                WishPlaceCard(
+                                    wish = wish,
+                                    successColor = tokens.successColor,
+                                    dangerColor = tokens.dangerColor,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    onToggle = { viewModel.toggleWishVisited(wish) },
+                                    onDelete = { viewModel.deleteWishPlace(wish) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WishPlaceCard(
+    wish: com.example.data.models.WishPlace,
+    successColor: Color,
+    dangerColor: Color,
+    modifier: Modifier,
+    onToggle: () -> Unit,
+    onDelete: () -> Unit
+) {
+    LiquidGlassCard(
+        cornerRadius = 24.dp,
+        contentPadding = PaddingValues(14.dp),
+        modifier = modifier,
+        onClick = onToggle
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                Icon(
+                    Icons.Default.CheckCircle,
+                    contentDescription = "訪問済み切替",
+                    tint = if (wish.isVisited) successColor else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                )
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text("${wish.name} [${wish.category}]", style = MaterialTheme.typography.titleSmall)
+                    if (wish.note.isNotBlank()) {
+                        Text(wish.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Default.Delete, contentDescription = "削除", tint = dangerColor)
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeatherMiniTile(
+    label: String,
+    glyph: String,
+    temp: String,
+    detail: String,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(22.dp))
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+            .padding(12.dp)
+    ) {
+        Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CustomGlyphIcon(glyph = glyph, size = 26.dp, contentDescription = detail)
+            Spacer(Modifier.width(8.dp))
+            Text(temp, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+    }
+}

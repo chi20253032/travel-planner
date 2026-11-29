@@ -1,0 +1,222 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidFamCode(code) {
+      return code is string && code.matches('^FAM-[A-Z0-9]{6}$');
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50 &&
+             data.avatarEmoji is string && data.avatarEmoji.size() >= 1 && data.avatarEmoji.size() <= 32 &&
+             (!('activeFamilyGroupCode' in data) || (data.activeFamilyGroupCode is string && (data.activeFamilyGroupCode == '' || isValidFamCode(data.activeFamilyGroupCode)))) &&
+             (!('familyRole' in data) || (data.familyRole is string && data.familyRole.size() <= 40)) &&
+             (!('preferences' in data) || (data.preferences is string && data.preferences.size() <= 500)) &&
+             (!('themeColorHex' in data) || (data.themeColorHex is string && data.themeColorHex.size() <= 16)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUserBackup(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.schemaVersion is int && data.schemaVersion >= 1 &&
+             data.payloadJson is string && data.payloadJson.size() >= 2 && data.payloadJson.size() <= 900000 &&
+             data.planCount is int && data.planCount >= 0 &&
+             data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 40 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidFamilyGroup(data, groupCode) {
+      return data.inviteCode is string && data.inviteCode == groupCode &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 20 &&
+             data.memberUids[0] is string &&
+             data.membersJson is string && data.membersJson.size() >= 2 && data.membersJson.size() <= 12000 &&
+             data.updatedByUid is string && data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isParentMember(groupCode) {
+      return exists(/databases/$(database)/documents/familyGroups/$(groupCode)) &&
+             request.auth.uid in get(/databases/$(database)/documents/familyGroups/$(groupCode)).data.memberUids;
+    }
+
+    function isValidSyncState(data, groupCode) {
+      return data.groupCode is string && data.groupCode == groupCode &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 20 &&
+             data.memberUids[0] is string &&
+             data.tripTitle is string && data.tripTitle.size() >= 1 && data.tripTitle.size() <= 120 &&
+             data.payloadJson is string && data.payloadJson.size() >= 2 && data.payloadJson.size() <= 500000 &&
+             data.version is int && data.version >= 1 &&
+             data.updatedByUid is string && data.updatedByUid == request.auth.uid &&
+             data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 50 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidChatMessage(data, groupCode) {
+      return data.groupCode is string && data.groupCode == groupCode &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 20 &&
+             data.memberUids[0] is string &&
+             data.senderUid is string && data.senderUid == request.auth.uid &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 50 &&
+             data.senderAvatar is string && data.senderAvatar.size() >= 1 && data.senderAvatar.size() <= 32 &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 1000 &&
+             data.isImportant is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get, list: if isSignedIn() && request.auth.uid == userId;
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'avatarEmoji', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'avatarEmoji', 'activeFamilyGroupCode', 'familyRole', 'preferences', 'themeColorHex', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatarEmoji', 'activeFamilyGroupCode', 'familyRole', 'preferences', 'themeColorHex', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      match /backups/{backupId} {
+        allow get, list: if isSignedIn() && request.auth.uid == userId;
+        allow create: if isSignedIn() &&
+                         isValidId(backupId) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'schemaVersion', 'payloadJson', 'planCount', 'appVersion', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'schemaVersion', 'payloadJson', 'planCount', 'appVersion', 'createdAt', 'updatedAt']) &&
+                         isValidUserBackup(incoming());
+        allow update: if isSignedIn() &&
+                         isValidId(backupId) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['schemaVersion', 'payloadJson', 'planCount', 'appVersion', 'updatedAt']) &&
+                         isValidUserBackup(incoming());
+        allow delete: if isSignedIn() && isValidId(backupId) && request.auth.uid == userId;
+      }
+    }
+
+    match /familyGroups/{groupCode} {
+      // Exact FAM-XXXXXX code acts as invite lookup token; listing is strictly scoped to groups the user belongs to
+      allow get: if isSignedIn() && isValidFamCode(groupCode);
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidFamCode(groupCode) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().updatedByUid == request.auth.uid &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().memberUids.size() == 1 &&
+                       incoming().keys().hasAll(['inviteCode', 'name', 'ownerId', 'memberUids', 'membersJson', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['inviteCode', 'name', 'ownerId', 'memberUids', 'membersJson', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                       isValidFamilyGroup(incoming(), groupCode);
+
+      allow update: if isSignedIn() &&
+                       isValidFamCode(groupCode) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().inviteCode == existing().inviteCode &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedByUid == request.auth.uid &&
+                       isValidFamilyGroup(incoming(), groupCode) &&
+                       (
+                         // Branch 1: Current member updating group info / leaving / owner managing roster
+                         (
+                           (request.auth.uid in existing().memberUids) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'memberUids', 'membersJson', 'updatedByUid', 'updatedAt']) &&
+                           (
+                             incoming().memberUids == existing().memberUids ||
+                             existing().ownerId == request.auth.uid ||
+                             (!(request.auth.uid in incoming().memberUids) && existing().memberUids.hasAll(incoming().memberUids) && incoming().memberUids.size() == existing().memberUids.size() - 1)
+                           )
+                         )
+                         ||
+                         // Branch 2: Joining an existing group via exact FAM-XXXXXX code (appending self UID only)
+                         (
+                           !(request.auth.uid in existing().memberUids) &&
+                           existing().memberUids.size() < 20 &&
+                           request.auth.uid in incoming().memberUids &&
+                           incoming().memberUids.hasAll(existing().memberUids) &&
+                           incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'membersJson', 'updatedByUid', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidFamCode(groupCode) && existing().ownerId == request.auth.uid;
+
+      match /syncState/{syncId} {
+        allow get: if isSignedIn() && isValidFamCode(groupCode) && isValidId(syncId) && isParentMember(groupCode);
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+        allow create: if isSignedIn() &&
+                         isValidFamCode(groupCode) &&
+                         isValidId(syncId) &&
+                         isParentMember(groupCode) &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().keys().hasAll(['groupCode', 'memberUids', 'tripTitle', 'payloadJson', 'version', 'updatedByUid', 'updatedByName', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['groupCode', 'memberUids', 'tripTitle', 'payloadJson', 'version', 'updatedByUid', 'updatedByName', 'createdAt', 'updatedAt']) &&
+                         isValidSyncState(incoming(), groupCode);
+        allow update: if isSignedIn() &&
+                         isValidFamCode(groupCode) &&
+                         isValidId(syncId) &&
+                         isParentMember(groupCode) &&
+                         incoming().groupCode == existing().groupCode &&
+                         incoming().createdAt == existing().createdAt &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'tripTitle', 'payloadJson', 'version', 'updatedByUid', 'updatedByName', 'updatedAt']) &&
+                         isValidSyncState(incoming(), groupCode);
+        allow delete: if isSignedIn() && isValidFamCode(groupCode) && isValidId(syncId) && isParentMember(groupCode);
+      }
+
+      match /chatMessages/{messageId} {
+        allow get: if isSignedIn() && isValidFamCode(groupCode) && isValidId(messageId) && isParentMember(groupCode);
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+        allow create: if isSignedIn() &&
+                         isValidFamCode(groupCode) &&
+                         isValidId(messageId) &&
+                         isParentMember(groupCode) &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().keys().hasAll(['groupCode', 'memberUids', 'senderUid', 'senderName', 'senderAvatar', 'text', 'isImportant', 'createdAt']) &&
+                         incoming().keys().hasOnly(['groupCode', 'memberUids', 'senderUid', 'senderName', 'senderAvatar', 'text', 'isImportant', 'createdAt']) &&
+                         isValidChatMessage(incoming(), groupCode);
+        allow update: if isSignedIn() &&
+                         isValidFamCode(groupCode) &&
+                         isValidId(messageId) &&
+                         isParentMember(groupCode) &&
+                         incoming().groupCode == existing().groupCode &&
+                         incoming().senderUid == existing().senderUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['isImportant', 'memberUids']) &&
+                         isValidChatMessage(incoming(), groupCode);
+        allow delete: if isSignedIn() && isValidFamCode(groupCode) && isValidId(messageId) && isParentMember(groupCode) &&
+                         (existing().senderUid == request.auth.uid || get(/databases/$(database)/documents/familyGroups/$(groupCode)).data.ownerId == request.auth.uid);
+      }
+    }
+  }
+}

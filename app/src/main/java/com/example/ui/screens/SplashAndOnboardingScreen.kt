@@ -1,0 +1,452 @@
+package com.example.ui.screens
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.airbnb.lottie.compose.LottieAnimation
+import com.airbnb.lottie.compose.LottieCompositionSpec
+import com.airbnb.lottie.compose.LottieConstants
+import com.airbnb.lottie.compose.rememberLottieComposition
+import com.example.R
+import com.example.core.designsystem.AuroraFlowBackground
+import com.example.core.designsystem.CustomGlyphIcon
+import com.example.core.designsystem.CustomGlyphId
+import com.example.core.designsystem.CustomGlyphs
+import com.example.core.designsystem.ExpressiveBadgeChip
+import com.example.core.designsystem.ExpressiveDirectionalTabContent
+import com.example.core.designsystem.ExpressiveGradientButton
+import com.example.core.designsystem.ExpressiveSegmentedGroup
+import com.example.core.designsystem.ExpressiveTonalButton
+import com.example.core.designsystem.ExpressiveWaveProgressBar
+import com.example.core.designsystem.LiquidGlassCard
+import com.example.core.designsystem.LocalLiquidGlassTokens
+import com.example.core.designsystem.rememberFlowingGradientBrush
+import com.example.data.prefs.ExpressiveThemeId
+import kotlinx.coroutines.delay
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun AnimatedIntroSplash(onFinished: () -> Unit) {
+    val tokens = LocalLiquidGlassTokens.current
+    val composition by rememberLottieComposition(LottieCompositionSpec.RawRes(R.raw.splash_animation))
+    val currentOnFinished by rememberUpdatedState(onFinished)
+
+    var revealStage1 by remember { mutableStateOf(false) }
+    var revealStage2 by remember { mutableStateOf(false) }
+    val sweepProgress = remember { Animatable(0f) }
+
+    val infinite = rememberInfiniteTransition(label = "splash_kinetics")
+    val ringRotation by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Restart),
+        label = "splash_ring_rot"
+    )
+    val emblemPulse by infinite.animateFloat(
+        initialValue = 0.96f,
+        targetValue = 1.06f,
+        animationSpec = infiniteRepeatable(tween(1300, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "splash_emblem_pulse"
+    )
+
+    val ringBrush = rememberFlowingGradientBrush(tokens.accentGradient, spanPx = 500f, verticalRatio = 0.5f)
+
+    LaunchedEffect(Unit) {
+        revealStage1 = true
+        delay(180L)
+        revealStage2 = true
+        sweepProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 1480, easing = FastOutSlowInEasing)
+        )
+        delay(120L)
+        currentOnFinished()
+    }
+
+    AuroraFlowBackground {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable { currentOnFinished() }
+                .padding(24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            AnimatedVisibility(
+                visible = revealStage1,
+                enter = fadeIn(tween(420)) + scaleIn(initialScale = 0.86f, animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec())
+            ) {
+                LiquidGlassCard(
+                    modifier = Modifier.widthIn(max = 420.dp),
+                    cornerRadius = 40.dp,
+                    strong = true,
+                    glowAccent = true
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            modifier = Modifier.size(196.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(188.dp)
+                                    .graphicsLayer { rotationZ = ringRotation }
+                                    .clip(MaterialShapes.Cookie9Sided.toShape())
+                                    .border(2.5.dp, ringBrush, MaterialShapes.Cookie9Sided.toShape())
+                                    .background(
+                                        Brush.radialGradient(
+                                            tokens.accentGradient.map { it.copy(alpha = 0.16f) } + Color.Transparent
+                                        )
+                                    )
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(152.dp)
+                                    .graphicsLayer {
+                                        scaleX = emblemPulse
+                                        scaleY = emblemPulse
+                                        rotationZ = -ringRotation * 0.35f
+                                    }
+                                    .clip(MaterialShapes.Flower.toShape())
+                                    .background(Brush.radialGradient(tokens.accentGradient.map { it.copy(alpha = 0.28f) })),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                LottieAnimation(
+                                    composition = composition,
+                                    iterations = LottieConstants.IterateForever,
+                                    modifier = Modifier
+                                        .size(126.dp)
+                                        .graphicsLayer { rotationZ = ringRotation * 0.35f }
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(18.dp))
+
+                        AnimatedVisibility(
+                            visible = revealStage2,
+                            enter = fadeIn(tween(380)) + slideInVertically(
+                                initialOffsetY = { it / 3 },
+                                animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()
+                            )
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = "家族お出かけ・旅行プランナー",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                ExpressiveBadgeChip(
+                                    text = "Liquid Glass × リアルタイム家族同期",
+                                    glyph = "sparkles",
+                                    color = MaterialTheme.colorScheme.primary,
+                                    selected = true
+                                )
+                                Spacer(Modifier.height(16.dp))
+                                ExpressiveWaveProgressBar(
+                                    progress = sweepProgress.value,
+                                    height = 12.dp
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    text = "タップでスキップ →",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun UnifiedOnboardingScreen(
+    currentThemeId: ExpressiveThemeId,
+    isDarkMode: Boolean,
+    onSelectTheme: (ExpressiveThemeId) -> Unit,
+    onToggleDarkMode: (Boolean) -> Unit,
+    onComplete: (name: String, role: String, avatar: String, preferences: String) -> Unit
+) {
+    var step by remember { mutableIntStateOf(0) }
+    var name by remember { mutableStateOf("") }
+    var role by remember { mutableStateOf("パパ") }
+    var avatar by remember { mutableStateOf(CustomGlyphId.AVATAR_FOX.key) }
+    var prefText by remember { mutableStateOf("") }
+    val scroll = rememberScrollState()
+
+    val avatars = CustomGlyphs.avatarKeys
+    val roles = listOf("パパ", "ママ", "子ども", "祖父母", "友人・同行者")
+
+    AuroraFlowBackground {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 560.dp)
+                    .fillMaxWidth()
+                    .verticalScroll(scroll),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                LiquidGlassCard(cornerRadius = 34.dp, strong = true, glowAccent = true) {
+                    Text(
+                        text = "STEP ${step + 1} / 3",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    ExpressiveWaveProgressBar(progress = (step + 1) / 3f, height = 12.dp)
+                    Spacer(Modifier.height(14.dp))
+
+                    ExpressiveDirectionalTabContent(
+                        targetState = step,
+                        indexOf = { it },
+                        label = "onboarding_step"
+                    ) { currentStep ->
+                        when (currentStep) {
+                            0 -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    CustomGlyphIcon(glyph = "sparkles", size = 30.dp)
+                                    Text("家族みんなでつくる旅のしおり", style = MaterialTheme.typography.headlineMedium)
+                                }
+                                Text(
+                                    "FAMコードで繋がるリアルタイム家族グループ同期・旅程・地図・お食事・割り勘精算・LAN Webしおり・防災レーダー・Android Autoまで、流れるLiquid Glassデザインで快適に計画できます。",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    ExpressiveBadgeChip("FAMリアルタイム家族同期", glyph = "weather_cloud")
+                                    ExpressiveBadgeChip("リアルGPS & 地図", glyph = "map")
+                                    ExpressiveBadgeChip("混雑時モード（圏外SOS）", glyph = "shield")
+                                    ExpressiveBadgeChip("AIコンシェルジュ", glyph = "sparkles")
+                                    ExpressiveBadgeChip("LAN Webしおり", glyph = "globe")
+                                }
+                            }
+
+                            1 -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    CustomGlyphIcon(glyph = avatar, size = 28.dp)
+                                    Text("あなたのプロフィール設定", style = MaterialTheme.typography.headlineSmall)
+                                }
+                                OutlinedTextField(
+                                    value = name,
+                                    onValueChange = { name = it },
+                                    label = { Text("表示名（例: けんじパパ）") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(22.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("onboarding_name_input")
+                                )
+                                Text("アバター（独自デザインアイコン）", style = MaterialTheme.typography.labelLarge)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    avatars.forEach { glyphKey ->
+                                        val isPicked = avatar == glyphKey
+                                        val info = CustomGlyphs.resolve(glyphKey)
+                                        Box(
+                                            modifier = Modifier
+                                                .size(52.dp)
+                                                .clip(
+                                                    if (isPicked) MaterialShapes.Cookie9Sided.toShape()
+                                                    else CircleShape
+                                                )
+                                                .background(
+                                                    if (isPicked) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
+                                                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+                                                )
+                                                .clickable { avatar = glyphKey }
+                                                .testTag("onboarding_avatar_$glyphKey"),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            CustomGlyphIcon(
+                                                glyph = glyphKey,
+                                                size = 30.dp,
+                                                contentDescription = info.label
+                                            )
+                                        }
+                                    }
+                                }
+                                Text("役割", style = MaterialTheme.typography.labelLarge)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    roles.forEach { r ->
+                                        ExpressiveBadgeChip(
+                                            text = r,
+                                            selected = role == r,
+                                            onClick = { role = r }
+                                        )
+                                    }
+                                }
+                                OutlinedTextField(
+                                    value = prefText,
+                                    onValueChange = { prefText = it },
+                                    label = { Text("旅のこだわり・メモ（任意）") },
+                                    shape = RoundedCornerShape(22.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+
+                            else -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    CustomGlyphIcon(glyph = "palette", size = 28.dp)
+                                    Text("流れるグラデーション＆テーマ選択", style = MaterialTheme.typography.headlineSmall)
+                                }
+                                Text("後からいつでも設定から変更できます。", style = MaterialTheme.typography.bodySmall)
+                                ExpressiveThemeId.entries.forEach { id ->
+                                    val selected = id == currentThemeId
+                                    LiquidGlassCard(
+                                        cornerRadius = 24.dp,
+                                        glowAccent = selected,
+                                        onClick = { onSelectTheme(id) }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(id.displayName, style = MaterialTheme.typography.titleMedium)
+                                                Text(id.tagline, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                            if (selected) {
+                                                IconBoxCheck()
+                                            }
+                                        }
+                                    }
+                                }
+                                ExpressiveSegmentedGroup(
+                                    options = listOf("ライトガラス", "ダークガラス"),
+                                    selectedIndex = if (isDarkMode) 1 else 0,
+                                    onSelect = { onToggleDarkMode(it == 1) },
+                                    scrollable = false
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(18.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (step > 0) {
+                            ExpressiveTonalButton(text = "戻る", onClick = { step-- })
+                        } else {
+                            Spacer(Modifier.width(8.dp))
+                        }
+
+                        if (step < 2) {
+                            ExpressiveGradientButton(
+                                text = "次へ進む",
+                                icon = Icons.AutoMirrored.Filled.ArrowForward,
+                                onClick = { step++ },
+                                modifier = Modifier.testTag("onboarding_next_button")
+                            )
+                        } else {
+                            ExpressiveGradientButton(
+                                text = "旅をはじめる！",
+                                icon = Icons.Default.Check,
+                                onClick = { onComplete(name.ifBlank { "メンバー代表" }, role, avatar, prefText) },
+                                modifier = Modifier.testTag("onboarding_finish_button")
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IconBoxCheck() {
+    Box(
+        modifier = Modifier
+            .size(32.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primary),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            Icons.Default.Check,
+            contentDescription = "選択中",
+            tint = Color.White,
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}

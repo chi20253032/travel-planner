@@ -1,0 +1,269 @@
+package com.example
+
+import com.example.core.foundation.AppDiagnosticsLog
+import com.example.core.foundation.DiagnosticCategory
+import com.example.core.foundation.NetworkResilience
+import com.example.data.models.ChecklistItem
+import com.example.data.models.ExpenseRecord
+import com.example.data.models.FoodPlan
+import com.example.data.models.Member
+import com.example.data.models.StickyNote
+import com.example.data.models.TimelineItem
+import com.example.data.models.TravelBudget
+import com.example.data.models.TravelPlan
+import com.example.data.models.WishPlace
+import com.example.data.prefs.AppPreferencesState
+import com.example.data.prefs.ExpressiveThemeId
+import com.example.data.prefs.SavedShioriEdition
+import com.example.domain.AlertSeverity
+import com.example.domain.GlobalSearchAction
+import com.example.domain.GlobalSearchEngine
+import com.example.domain.TripAnalyticsEngine
+import com.example.service.ShioriHtmlGenerator
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.io.IOException
+
+class CoreFoundationUnitTest {
+
+    private fun containsUnicodeEmoji(text: String): Boolean = text.codePoints().anyMatch { cp ->
+        cp in 0x1F300..0x1FAFF || cp in 0x2600..0x27BF || cp == 0x2B50 || cp == 0x23F3
+    }
+
+    @Before
+    fun resetDiagnostics() {
+        AppDiagnosticsLog.clear()
+    }
+
+    @Test
+    fun tripAnalyticsEngineComputesReadinessConflictsSortingAndBudgetSegments() {
+        val plan = TravelPlan(
+            id = 1,
+            title = "伊豆ファミリー温泉旅行",
+            destinations = "熱海・修善寺",
+            year = "2026",
+            days = "2泊3日",
+            transport = "新幹線",
+            accommodation = "修善寺旅館",
+            reservationStatus = "予約済み",
+            memo = "家族みんなで温泉"
+        )
+        val unsortedTimeline = listOf(
+            TimelineItem(id = 1, travelId = 1, day = 1, time = "14:00", activity = "チェックイン"),
+            TimelineItem(id = 2, travelId = 1, day = 1, time = "09:30", activity = "東京駅出発"),
+            TimelineItem(id = 3, travelId = 1, day = 1, time = "09:30", activity = "駅弁購入"),
+            TimelineItem(id = 4, travelId = 1, day = 1, time = "09:40", activity = "ホーム集合"),
+            TimelineItem(id = 5, travelId = 1, day = 2, time = "10:00", activity = "竹林散策")
+        )
+        assertFalse(TripAnalyticsEngine.isTimelineChronologicallySorted(unsortedTimeline))
+
+        val sorted = TripAnalyticsEngine.sortTimelineChronologically(unsortedTimeline)
+        assertTrue(TripAnalyticsEngine.isTimelineChronologicallySorted(sorted))
+        assertEquals(2, sorted.first().id)
+        assertEquals(5, sorted.last().id)
+
+        val issues = TripAnalyticsEngine.detectTimelineIssues(unsortedTimeline)
+        assertEquals(2, issues.size)
+        assertTrue(issues.any { it.isExactCollision && it.gapMinutes == 0 })
+        assertTrue(issues.any { !it.isExactCollision && it.gapMinutes == 10 })
+
+        val budget = TravelBudget(
+            travelId = 1,
+            transportCost = 20000L,
+            accommodationCost = 50000L,
+            foodCost = 20000L,
+            souvenirCost = 10000L,
+            otherCost = 0L
+        )
+        val segments = TripAnalyticsEngine.buildBudgetSegments(budget)
+        assertEquals(4, segments.size)
+        assertEquals(0.5f, segments.find { it.key == "accommodation" }!!.ratio, 0.001f)
+
+        val report = TripAnalyticsEngine.analyze(
+            activePlan = plan,
+            timeline = unsortedTimeline,
+            checklist = listOf(
+                ChecklistItem(id = 1, travelId = 1, name = "着替え", isChecked = true),
+                ChecklistItem(id = 2, travelId = 1, name = "充電器", isChecked = false)
+            ),
+            foodPlans = listOf(
+                FoodPlan(id = 1, travelId = 1, day = 1, mealType = "夕食", restaurantName = "懐石亭", isReserved = false)
+            ),
+            budget = budget,
+            expenses = listOf(
+                ExpenseRecord(id = 1, travelId = 1, title = "宿泊費全額", amount = 120000L, paidByMember = "パパ")
+            ),
+            members = listOf(Member(code = "m1", name = "パパ", role = "パパ")),
+            savedShioriCount = 0
+        )
+
+        assertTrue(report.isOverBudget)
+        assertEquals(1, report.unreservedMealCount)
+        assertEquals(50, report.packingPercent)
+        assertTrue(report.alerts.any { it.id == "timeline_overlap" && it.severity == AlertSeverity.ACTION_REQUIRED })
+        assertTrue(report.alerts.any { it.id == "timeline_unsorted" })
+        assertTrue(report.alerts.any { it.id == "budget_overspend" && it.severity == AlertSeverity.ACTION_REQUIRED })
+        assertTrue(report.alerts.any { it.id == "unreserved_meals" })
+        assertTrue(report.alerts.any { it.id == "shiori_not_printed" })
+
+        val perfectReport = TripAnalyticsEngine.analyze(
+            activePlan = plan,
+            timeline = listOf(
+                TimelineItem(id = 1, travelId = 1, day = 1, time = "09:00", activity = "出発"),
+                TimelineItem(id = 2, travelId = 1, day = 1, time = "12:00", activity = "昼食"),
+                TimelineItem(id = 3, travelId = 1, day = 1, time = "15:00", activity = "宿到着")
+            ),
+            checklist = listOf(ChecklistItem(id = 1, travelId = 1, name = "着替え", isChecked = true)),
+            foodPlans = listOf(FoodPlan(id = 1, travelId = 1, day = 1, mealType = "夕食", restaurantName = "懐石", isReserved = true)),
+            budget = budget,
+            expenses = listOf(ExpenseRecord(id = 1, travelId = 1, title = "昼食", amount = 5000L, paidByMember = "パパ")),
+            members = listOf(Member(code = "m1", name = "パパ", role = "パパ")),
+            savedShioriCount = 1
+        )
+        assertEquals("S", perfectReport.readinessGrade)
+        assertTrue(perfectReport.readinessScore >= 90)
+        assertTrue(perfectReport.alerts.isEmpty())
+    }
+
+    @Test
+    fun globalSearchEngineReturnsQuickCommandsAndMatchesAllEntities() {
+        val plans = listOf(
+            TravelPlan(
+                id = 7, title = "金沢グルメ旅", destinations = "金沢・近江町",
+                year = "2026", days = "1泊2日", transport = "新幹線",
+                accommodation = "金沢ホテル", reservationStatus = "計画中", memo = "海鮮"
+            )
+        )
+        val timeline = listOf(TimelineItem(id = 1, travelId = 7, day = 1, time = "11:00", activity = "兼六園散策"))
+        val checklist = listOf(ChecklistItem(id = 1, travelId = 7, name = "折りたたみ傘"))
+        val food = listOf(FoodPlan(id = 1, travelId = 7, day = 1, mealType = "昼食", restaurantName = "近江町寿司"))
+        val wishes = listOf(WishPlace(id = 1, travelId = 7, name = "21世紀美術館", note = "子連れおすすめ"))
+        val members = listOf(Member(code = "m1", name = "ママ", role = "ママ"))
+        val stickies = listOf(StickyNote(id = 1, travelId = 7, author = "ママ", content = "お土産は金箔ソフト", colorHex = "#FEF08A"))
+        val expenses = listOf(ExpenseRecord(id = 1, travelId = 7, title = "新幹線特急券", amount = 24000L, paidByMember = "パパ"))
+        val shioris = listOf(SavedShioriEdition(id = "s1", planId = 7, title = "金沢印刷版しおり", mode = "AI_CODED", htmlContent = "<html></html>"))
+
+        val defaultHits = GlobalSearchEngine.search(
+            query = "",
+            plans = plans, timeline = timeline, checklist = checklist, foodPlans = food,
+            wishPlaces = wishes, members = members, stickyNotes = stickies,
+            expenses = expenses, savedShioris = shioris
+        )
+        assertEquals(8, defaultHits.size)
+        assertTrue(defaultHits.all { it.category == "クイック操作" })
+
+        val cmdHits = GlobalSearchEngine.search(
+            query = "印刷",
+            plans = plans, timeline = timeline, checklist = checklist, foodPlans = food,
+            wishPlaces = wishes, members = members, stickyNotes = stickies,
+            expenses = expenses, savedShioris = shioris
+        )
+        assertTrue(cmdHits.any { it.action is GlobalSearchAction.OpenModalKey })
+        assertTrue(cmdHits.any { it.id == "shiori_s1" })
+
+        val wishHits = GlobalSearchEngine.search(
+            query = "21世紀",
+            plans = plans, timeline = timeline, checklist = checklist, foodPlans = food,
+            wishPlaces = wishes, members = members, stickyNotes = stickies,
+            expenses = expenses, savedShioris = shioris
+        )
+        assertTrue(wishHits.any { it.id == "wish_1" })
+    }
+
+    @Test
+    fun networkResilienceRetriesTransientFailuresAndStopsOnNonTransient() = runBlocking {
+        var transientAttempts = 0
+        val retryResult = NetworkResilience.retryWithBackoff(
+            maxAttempts = 3,
+            initialDelayMs = 1L,
+            maxDelayMs = 5L,
+            operationName = "test_transient"
+        ) { attempt ->
+            transientAttempts = attempt
+            if (attempt < 3) throw IOException("temporary timeout")
+            "ok-on-3"
+        }
+        assertTrue(retryResult.isSuccess)
+        assertEquals("ok-on-3", retryResult.getOrNull())
+        assertEquals(3, transientAttempts)
+
+        var nonTransientAttempts = 0
+        val failResult = NetworkResilience.retryWithBackoff(
+            maxAttempts = 3,
+            initialDelayMs = 1L,
+            maxDelayMs = 5L,
+            operationName = "test_non_transient"
+        ) { attempt ->
+            nonTransientAttempts = attempt
+            throw IllegalArgumentException("bad request 400")
+        }
+        assertTrue(failResult.isFailure)
+        assertEquals(1, nonTransientAttempts)
+    }
+
+    @Test
+    fun diagnosticsLogRedactsSecretsAndEnforcesRingBufferCap() {
+        AppDiagnosticsLog.error(
+            DiagnosticCategory.API,
+            "Request failed with AIzaSySuperSecretKey1234567890 and Bearer eyJhbGciOiJIUzI1NiJ9Token and key=my_secret_123"
+        )
+        val latest = AppDiagnosticsLog.entries.value.first()
+        assertFalse(latest.message.contains("AIzaSySuperSecretKey"))
+        assertFalse(latest.message.contains("eyJhbGciOiJIUzI1NiJ9Token"))
+        assertFalse(latest.message.contains("my_secret_123"))
+        assertTrue(latest.message.contains("[REDACTED_KEY]"))
+        assertTrue(latest.message.contains("[REDACTED_TOKEN]"))
+        assertTrue(latest.message.contains("key=[REDACTED]"))
+
+        repeat(100) { i ->
+            AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, "event_$i")
+        }
+        assertEquals(80, AppDiagnosticsLog.entries.value.size)
+        assertEquals("event_99", AppDiagnosticsLog.entries.value.first().message)
+    }
+
+    @Test
+    fun webCompanionV5RendersHealthCardBudgetBarCommandPaletteAndZeroEmojis() {
+        val html = ShioriHtmlGenerator.generate(
+            plan = TravelPlan(
+                id = 2,
+                title = "軽井沢ファミリー旅",
+                destinations = "軽井沢",
+                year = "2026",
+                days = "1泊2日",
+                transport = "北陸新幹線",
+                accommodation = "森のコテージ",
+                reservationStatus = "予約済み",
+                memo = "自然散策"
+            ),
+            timeline = listOf(
+                TimelineItem(id = 1, travelId = 2, day = 1, time = "14:00", activity = "アウトレット"),
+                TimelineItem(id = 2, travelId = 2, day = 1, time = "10:00", activity = "軽井沢駅到着"),
+                TimelineItem(id = 3, travelId = 2, day = 1, time = "10:00", activity = "レンタサイクル受付")
+            ),
+            checklist = listOf(ChecklistItem(id = 1, travelId = 2, name = "上着", isChecked = true)),
+            members = listOf(Member(code = "m1", name = "パパ", role = "パパ")),
+            templateId = 0,
+            customColor = "#4F46E5",
+            customTitle = "軽井沢しおり",
+            stickersList = listOf("travel_train"),
+            sectionOrderList = listOf("timeline", "checklist", "food"),
+            webServerDataRevision = 5,
+            budget = TravelBudget(travelId = 2, transportCost = 15000L, accommodationCost = 35000L, foodCost = 12000L),
+            prefsState = AppPreferencesState(themeId = ExpressiveThemeId.SUNSET_RESORT)
+        )
+
+        assertFalse("Web SPA v5 must have zero raw Unicode emojis", containsUnicodeEmoji(html))
+        assertTrue(html.contains("modalCommandPalette"))
+        assertTrue(html.contains("openCommandPalette"))
+        assertTrue(html.contains("旅のヘルス診断＆準備度"))
+        assertTrue(html.contains("/api/sort-timeline"))
+        assertTrue(html.contains("budget-stack-bar"))
+        assertTrue(html.contains("tl-spine-node"))
+        assertTrue(html.contains("時刻注意"))
+    }
+}

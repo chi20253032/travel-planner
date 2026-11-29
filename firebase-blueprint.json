@@ -1,0 +1,239 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile storing display info and active family group reference.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown inside family groups."
+        },
+        "avatarEmoji": {
+          "type": "string",
+          "description": "Selected emoji avatar."
+        },
+        "activeFamilyGroupCode": {
+          "type": "string",
+          "description": "Currently active FAM-XXXXXX family group invite code."
+        },
+        "familyRole": {
+          "type": "string",
+          "description": "Family role such as パパ, ママ, or 代表."
+        },
+        "preferences": {
+          "type": "string",
+          "description": "User travel preferences and allergy/accessibility notes."
+        },
+        "themeColorHex": {
+          "type": "string",
+          "description": "User badge accent color hex string."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "displayName", "avatarEmoji", "createdAt", "updatedAt"]
+    },
+    "UserFullBackup": {
+      "title": "UserFullBackup",
+      "description": "Full encrypted/structured JSON snapshot of all Room tables and DataStore preferences for cloud auto-save and cross-device restore.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the backup owner."
+        },
+        "schemaVersion": {
+          "type": "integer",
+          "description": "Full backup format version."
+        },
+        "payloadJson": {
+          "type": "string",
+          "description": "Complete JSON snapshot containing all Room entities and settings."
+        },
+        "planCount": {
+          "type": "integer",
+          "description": "Number of travel plans included in the snapshot."
+        },
+        "appVersion": {
+          "type": "string",
+          "description": "App version string when backup was created."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "schemaVersion", "payloadJson", "planCount", "appVersion", "createdAt", "updatedAt"]
+    },
+    "FamilyGroup": {
+      "title": "FamilyGroup",
+      "description": "Persistent real-time family group identified by a unified FAM-XXXXXX invite code.",
+      "type": "object",
+      "properties": {
+        "inviteCode": {
+          "type": "string",
+          "description": "Unified FAM-XXXXXX code matching the document ID."
+        },
+        "name": {
+          "type": "string",
+          "description": "Human-readable name of the family group."
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the creator who owns the family group."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Bounded list (max 20) of authenticated member UIDs."
+        },
+        "membersJson": {
+          "type": "string",
+          "description": "JSON array of member display metadata (name, role, avatar, uid)."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "description": "UID of member who performed the last update."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["inviteCode", "name", "ownerId", "memberUids", "membersJson", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "FamilySyncState": {
+      "title": "FamilySyncState",
+      "description": "Live collaborative trip payload synced in real time across family group devices.",
+      "type": "object",
+      "properties": {
+        "groupCode": {
+          "type": "string",
+          "description": "Parent FAM-XXXXXX family group code."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Denormalized member UID list matching the parent group."
+        },
+        "tripTitle": {
+          "type": "string",
+          "description": "Active trip title summary."
+        },
+        "payloadJson": {
+          "type": "string",
+          "description": "JSON snapshot of the active trip, timeline, checklist, food, wishes, sticky notes, rooms, and expenses."
+        },
+        "version": {
+          "type": "integer",
+          "description": "Monotonic sync revision counter."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "description": "UID of member who pushed this revision."
+        },
+        "updatedByName": {
+          "type": "string",
+          "description": "Display name of member who pushed this revision."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["groupCode", "memberUids", "tripTitle", "payloadJson", "version", "updatedByUid", "updatedByName", "createdAt", "updatedAt"]
+    },
+    "FamilyChatMessage": {
+      "title": "FamilyChatMessage",
+      "description": "Real-time family group chat message.",
+      "type": "object",
+      "properties": {
+        "groupCode": {
+          "type": "string",
+          "description": "Parent FAM-XXXXXX family group code."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Denormalized member UID list."
+        },
+        "senderUid": {
+          "type": "string",
+          "description": "Authenticated author UID."
+        },
+        "senderName": {
+          "type": "string",
+          "description": "Author display name."
+        },
+        "senderAvatar": {
+          "type": "string",
+          "description": "Author emoji avatar."
+        },
+        "text": {
+          "type": "string",
+          "description": "Message body."
+        },
+        "isImportant": {
+          "type": "boolean",
+          "description": "Pinned announcement flag."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["groupCode", "memberUids", "senderUid", "senderName", "senderAvatar", "text", "isImportant", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user private profile and active family group reference."
+    },
+    "/users/{userId}/backups/{backupId}": {
+      "schema": { "$ref": "#/entities/UserFullBackup" },
+      "description": "Full per-user cloud auto-save backup of all local plans, entities, and preferences."
+    },
+    "/familyGroups/{groupCode}": {
+      "schema": { "$ref": "#/entities/FamilyGroup" },
+      "description": "Shared family groups keyed by unified FAM-XXXXXX code."
+    },
+    "/familyGroups/{groupCode}/syncState/{syncId}": {
+      "schema": { "$ref": "#/entities/FamilySyncState" },
+      "description": "Real-time shared trip state for a family group."
+    },
+    "/familyGroups/{groupCode}/chatMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/FamilyChatMessage" },
+      "description": "Real-time family group chat messages."
+    }
+  }
+}
