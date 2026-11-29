@@ -78,3 +78,43 @@ Release ビルドでは署名設定が必要です。現在の Gradle 設定は�
 ## ライセンス
 
 ライセンスはまだ指定されていません。明示的なライセンスが追加されるまでは、第三者による再配布・改変・商用利用の許諾があるものとして扱わないでください。
+
+## GitHub Actions による APK ビルド・公開
+
+このリポジトリには `.github/workflows/android-release.yml` があり、次の動作をします。
+
+- `v*` 形式のタグ（例: `v5.0.1`）を push すると Release APK をビルド
+- 署名済み APK と SHA-256 チェックサムを GitHub Release に添付
+- `workflow_dispatch` から手動実行した場合は APK を Actions Artifact として保存（GitHub Release は作成しない）
+
+### 初回だけ必要な GitHub Secrets
+
+リポジトリの **Settings → Secrets and variables → Actions → New repository secret** で登録します。
+
+| Secret 名 | 内容 |
+|---|---|
+| `KEYSTORE_BASE64` | リリース署名鍵（JKS/PKCS12）の Base64 文字列 |
+| `STORE_PASSWORD` | キーストアのパスワード |
+| `KEY_PASSWORD` | alias `upload` の鍵パスワード |
+
+現在の Gradle 設定では alias は `upload` 固定です。既存アプリを更新する場合は、必ず初回公開時と同じ署名鍵・alias を使用してください。署名鍵を紛失すると通常のアプリ更新ができなくなります。秘密情報はチャットやリポジトリに貼らず、GitHub Secrets にだけ登録してください。
+
+### リリース手順
+
+1. `app/build.gradle.kts` の `versionName` と `versionCode` を更新する（versionCode は過去の公開値より大きくする）。
+2. 変更を main に push する。
+3. 対応するタグを作成して push する。例: `git tag v5.0.1 && git push origin v5.0.1`
+4. GitHub Actions の成功後、GitHub Releases に APK とチェックサムが公開される。
+
+> 初回の Actions 実行前に、上記3つの Secrets と Firebase の本番設定が整っていることを確認してください。現在リポジトリに Gradle Wrapper と `google-services.json` は含まれていません。ワークフローは AGP 9.1.1 に対応する Gradle 9.3.1 をセットアップして実行します。Firebase を使う機能の実機動作確認は、ビルド成功だけでは完了しません。
+
+## Obtainium での更新追跡
+
+GitHub Releases を配布元として Obtainium から更新を追跡できます。
+
+1. Obtainium で **Add App** を選択。
+2. App Source URL に `https://github.com/chi20253032/travel-planner` を指定。
+3. リリースに添付される `travel-planner.apk` を APK として認識する設定にする（通常は GitHub Releases の APK アセットを検出）。
+4. 初回インストール後は、同じ GitHub リポジトリの Releases に新しいバージョンが公開されると Obtainium が更新を確認できます。
+
+Obtainium 経由の更新でも Android のインストール確認が必要です。アプリ内の独自アップデート機能とは別の仕組みです。GitHub Release の APK は常に同じ Application ID と署名鍵で署名してください。
