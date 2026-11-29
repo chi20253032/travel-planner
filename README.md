@@ -118,3 +118,13 @@ GitHub Releases を配布元として Obtainium から更新を追跡できま�
 4. 初回インストール後は、同じ GitHub リポジトリの Releases に新しいバージョンが公開されると Obtainium が更新を確認できます。
 
 Obtainium 経由の更新でも Android のインストール確認が必要です。アプリ内の独自アップデート機能とは別の仕組みです。GitHub Release の APK は常に同じ Application ID と署名鍵で署名してください。
+
+
+## 自動ビルド・テスト
+
+`.github/workflows/android-ci.yml` により、`main` への push、Pull Request、または Actions からの手動実行時に次を自動検証します。
+
+- Android 16 QPR2 SDK を使った debug APK のビルド
+- `testDebugUnitTest` によるユニットテスト
+
+この CI は一時的な debug 署名鍵を GitHub Actions 上で生成します。鍵はリポジトリへ保存せず、正式リリース用の署名鍵とも共有しません。CI の成功は、実機での Firebase 接続・権限・画面動作の確認や、正式な Release APK の署名検証を代替するものではありません。
