@@ -90,6 +90,8 @@ import com.example.core.designsystem.LiquidGlassCard
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.designsystem.TripHealthDiagnosticsCard
 import com.example.data.catalog.TravelCatalogs
+import androidx.compose.ui.platform.LocalContext
+import com.example.service.LiveUpdatesManager
 import com.example.ui.navigation.MainTab
 import com.example.ui.navigation.ModalFeature
 import com.example.ui.viewmodel.TravelViewModel
@@ -112,9 +114,11 @@ fun HomeDashboardScreen(
     val nearbyPois by viewModel.nearbyPois.collectAsStateWithLifecycle()
     val isLoadingApis by viewModel.isLoadingApis.collectAsStateWithLifecycle()
     val liveNotif by viewModel.liveNotificationEnabled.collectAsStateWithLifecycle()
+    val livePromoted by viewModel.liveUpdatePromoted.collectAsStateWithLifecycle()
     val activeFamilyGroup by viewModel.activeFamilyGroup.collectAsStateWithLifecycle()
     val syncStatusLabel by viewModel.syncStatusLabel.collectAsStateWithLifecycle()
     val tokens = LocalLiquidGlassTokens.current
+    val context = LocalContext.current
 
     var newWishName by remember { mutableStateOf("") }
     var newWishCat by remember { mutableStateOf("観光") }
@@ -435,11 +439,21 @@ fun HomeDashboardScreen(
                                 }
                                 Spacer(Modifier.width(12.dp))
                                 Column {
-                                    Text("持ち物＆ライブ進捗バー", style = MaterialTheme.typography.titleMedium)
                                     Text(
-                                        "準備完了: $checklistDone / ${state.checklist.size} 件",
+                                        text = if (LiveUpdatesManager.isAndroid16LiveUpdatesSupported()) {
+                                            "持ち物＆Android 16 ライブ進捗"
+                                        } else {
+                                            "持ち物＆ライブ進捗バー"
+                                        },
+                                        style = MaterialTheme.typography.titleMedium
+                                    )
+                                    Text(
+                                        "準備完了: $checklistDone / ${state.checklist.size} 件" +
+                                            if (liveNotif && livePromoted) " · Live Updates 昇格中"
+                                            else if (liveNotif) " · 通知バー表示中"
+                                            else "",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = if (liveNotif && livePromoted) tokens.successColor else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
@@ -451,6 +465,16 @@ fun HomeDashboardScreen(
                         }
                         Spacer(Modifier.height(10.dp))
                         ExpressiveWaveProgressBar(progress = checklistProgress)
+                        if (liveNotif && LiveUpdatesManager.isAndroid16LiveUpdatesSupported() && !livePromoted) {
+                            Spacer(Modifier.height(8.dp))
+                            ExpressiveBadgeChip(
+                                text = "Android 16 昇格ライブ表示を許可する",
+                                glyph = "bolt",
+                                color = tokens.warningColor,
+                                onClick = { LiveUpdatesManager.openPromotedNotificationSettings(context) },
+                                modifier = Modifier.testTag("home_live_promote_settings_chip")
+                            )
+                        }
                     }
                 }
 

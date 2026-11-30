@@ -22,6 +22,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.core.designsystem.FamilyTravelExpressiveTheme
 import com.example.core.firebase.configureAppCheck
+import com.example.service.AppUpdateManager
+import com.example.service.ShizukuManager
 import com.example.ui.foldable.rememberDevicePosture
 import com.example.ui.screens.AnimatedIntroSplash
 import com.example.ui.screens.MainShellScreen
@@ -35,6 +37,7 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         configureAppCheck(this, intent)
+        ShizukuManager.initialize(this)
         enableEdgeToEdge()
 
         setContent {
@@ -97,5 +100,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        ShizukuManager.refreshStatus(this)
+        AppUpdateManager.syncLockState(this)
     }
 }

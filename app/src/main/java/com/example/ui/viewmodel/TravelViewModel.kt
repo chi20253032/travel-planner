@@ -52,14 +52,19 @@ import com.example.data.sync.FirestoreFamilySyncRepository
 import com.example.service.AiActionProposal
 import com.example.service.AiCodedShioriResult
 import com.example.service.AppNotificationHelper
+import com.example.service.AppUpdateManager
+import com.example.service.AppUpdateUiState
 import com.example.service.CurrencyRates
 import com.example.service.GeminiService
+import com.example.service.GitHubReleaseInfo
 import com.example.service.GoogleAuthAndCredHelper
 import com.example.service.LiveUpdatesManager
 import com.example.service.LocationService
 import com.example.service.OfficialTravelApisService
 import com.example.service.OsmPoiResult
 import com.example.service.ShioriPortableBundle
+import com.example.service.ShizukuConnectionState
+import com.example.service.ShizukuManager
 import com.example.service.TaxiDispatchService
 import com.example.service.TaxiProviderQuote
 import com.example.service.UserLocationData
@@ -84,9 +89,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -221,7 +228,6 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     private val syncPushMutex = Mutex()
     private val backupMutex = Mutex()
     private val _toastEvent = MutableStateFlow<String?>(null)
-    private val _liveNotificationEnabled = MutableStateFlow(false)
 
     // Firebase Auth & Persistent Family Group Sync State
     private val _googleAuthState = MutableStateFlow(
@@ -351,7 +357,10 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     val isAiThinking: StateFlow<Boolean> = _isAiThinking.asStateFlow()
     val pendingAiProposals: StateFlow<List<AiActionProposal>> = _pendingAiProposals.asStateFlow()
     val toastEvent: StateFlow<String?> = _toastEvent.asStateFlow()
-    val liveNotificationEnabled: StateFlow<Boolean> = _liveNotificationEnabled.asStateFlow()
+    val liveNotificationEnabled: StateFlow<Boolean> = LiveUpdatesManager.isLiveUpdateActive
+    val liveUpdatePromoted: StateFlow<Boolean> = LiveUpdatesManager.isPromotedEligible
+    val shizukuState: StateFlow<ShizukuConnectionState> = ShizukuManager.state
+    val appUpdateState: StateFlow<AppUpdateUiState> = AppUpdateManager.updateState
     val googleAuthState: StateFlow<GoogleAuthUiState> = _googleAuthState.asStateFlow()
     val activeFamilyGroup: StateFlow<FamilyGroupDoc?> = _activeFamilyGroup.asStateFlow()
     val myFamilyGroups: StateFlow<List<FamilyGroupDoc>> = _myFamilyGroups.asStateFlow()
@@ -534,6 +543,29 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             )
             refreshLocation()
             refreshWeather()
+        }
+        ShizukuManager.initialize(appContext)
+        AppUpdateManager.syncLockState(appContext)
+        viewModelScope.launch {
+            ShizukuManager.state.collect {
+                AppUpdateManager.syncLockState(appContext)
+            }
+        }
+        viewModelScope.launch {
+            uiState
+                .map { s ->
+                    Triple(
+                        s.activePlan?.id to s.activePlan?.title,
+                        s.checklist.count { it.isChecked } to s.checklist.size,
+                        s.timeline.map { "${it.day}:${it.time}:${it.activity}" }
+                    )
+                }
+                .distinctUntilChanged()
+                .collect {
+                    if (LiveUpdatesManager.isLiveUpdateActive.value) {
+                        refreshLiveNotificationIfActive()
+                    }
+                }
         }
     }
 
@@ -2264,24 +2296,102 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun toggleLiveNotification() {
-        val next = !_liveNotificationEnabled.value
-        _liveNotificationEnabled.value = next
+        val next = !LiveUpdatesManager.isLiveUpdateActive.value
         if (next) {
-            viewModelScope.launch { refreshLiveNotificationIfActive() }
+            if (!AppNotificationHelper.hasNotificationPermission(appContext)) {
+                showToast("通知権限が未許可のためライブ通知を開始できません（端末設定から通知を許可してください）")
+                return
+            }
+            viewModelScope.launch {
+                val posted = refreshLiveNotificationIfActive(forcePublish = true)
+                if (posted && LiveUpdatesManager.isAndroid16LiveUpdatesSupported() &&
+                    !LiveUpdatesManager.canPostPromotedLiveUpdates(appContext)
+                ) {
+                    showToast("Android 16 ライブアップデートを開始しました（ステータスバー常駐には昇格通知を許可してください）")
+                }
+            }
         } else {
             LiveUpdatesManager.cancelTripLiveUpdate(appContext)
+            showToast("ライブ進捗通知を停止しました")
         }
     }
 
-    private suspend fun refreshLiveNotificationIfActive() {
-        if (!_liveNotificationEnabled.value) return
-        val plan = uiState.value.activePlan ?: return
+    private suspend fun refreshLiveNotificationIfActive(forcePublish: Boolean = false): Boolean {
+        if (!forcePublish && !LiveUpdatesManager.isLiveUpdateActive.value) return false
+        val plan = uiState.value.activePlan ?: return false
         val checklist = repo.getChecklist(plan.id).first()
         val timeline = repo.getTimeline(plan.id).first()
         val totalChecklist = checklist.size.coerceAtLeast(1)
-        val pct = (checklist.count { it.isChecked } * 100) / totalChecklist
-        val nextItem = timeline.firstOrNull()?.let { "${it.time} ${it.activity}" } ?: "タイムライン追加待ち"
-        LiveUpdatesManager.publishTripLiveUpdate(appContext, plan.title, nextItem, pct)
+        val pct = if (checklist.isEmpty()) 0 else (checklist.count { it.isChecked } * 100) / totalChecklist
+        val firstEvent = timeline.firstOrNull()
+        val nextItem = firstEvent?.let { "${it.time} ${it.activity}".trim() } ?: "タイムライン追加待ち"
+        val chipText = firstEvent?.time?.trim()?.takeIf { it.isNotEmpty() && it.length <= 6 } ?: "${pct}%"
+        val milestones = if (timeline.size >= 2) {
+            val step = 100 / (timeline.size + 1)
+            (1..timeline.size.coerceAtMost(5)).map { idx -> (idx * step).coerceIn(5, 95) }
+        } else {
+            emptyList()
+        }
+        return LiveUpdatesManager.publishTripLiveUpdate(
+            context = appContext,
+            tripTitle = plan.title,
+            nextActivity = nextItem,
+            progressPercent = pct,
+            shortChipText = chipText,
+            milestonePositions = milestones
+        )
+    }
+
+    fun refreshShizukuStatus() {
+        ShizukuManager.refreshStatus(appContext)
+        AppUpdateManager.syncLockState(appContext)
+    }
+
+    fun requestShizukuPermission(context: Context) {
+        val msg = ShizukuManager.requestPermissionOrGuide(context)
+        showToast(msg)
+    }
+
+    fun checkForAppUpdate() {
+        if (!ShizukuManager.isConnected()) {
+            AppUpdateManager.syncLockState(appContext)
+            showToast("アプリ内アップデートは Shizuku 連携時のみ利用できます")
+            return
+        }
+        viewModelScope.launch {
+            val result = AppUpdateManager.checkForUpdates(appContext)
+            when (result) {
+                is AppUpdateUiState.UpdateAvailable -> showToast("新バージョン ${result.release.tagName} が公開されています")
+                is AppUpdateUiState.UpToDate -> showToast("最新バージョン (${result.latestTag}) を使用中です")
+                is AppUpdateUiState.LockedRequiresShizuku -> showToast("アプリ内アップデートは Shizuku 連携時のみ利用できます")
+                is AppUpdateUiState.Error -> showToast(result.message)
+                else -> Unit
+            }
+        }
+    }
+
+    fun installAppUpdateViaShizuku(release: GitHubReleaseInfo) {
+        if (!ShizukuManager.isConnected()) {
+            AppUpdateManager.syncLockState(appContext)
+            showToast("Shizuku が未連携のためアプリ内アップデートを実行できません")
+            return
+        }
+        val current = AppUpdateManager.updateState.value
+        if (current is AppUpdateUiState.Downloading ||
+            current is AppUpdateUiState.Verifying ||
+            current is AppUpdateUiState.InstallingViaShizuku
+        ) {
+            return
+        }
+        viewModelScope.launch {
+            val result = AppUpdateManager.downloadAndInstallViaShizuku(appContext, release)
+            when (result) {
+                is AppUpdateUiState.Installed -> showToast("${release.tagName} へのアップデートが完了しました！")
+                is AppUpdateUiState.Error -> showToast("更新エラー: ${result.message}")
+                is AppUpdateUiState.LockedRequiresShizuku -> showToast("Shizuku 連携が解除されたため中断しました")
+                else -> Unit
+            }
+        }
     }
 
     // Members, Dynamic Onsen, Checklist, Budget, Expenses, Food, Wish, Notes, Rooms, Chat, Photos, Stamps

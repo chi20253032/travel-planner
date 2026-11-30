@@ -1,6 +1,6 @@
 {
   "name": "家族お出かけ・旅行プランナー",
-  "description": "【v5.0.0 公開版】Material 3 Expressive × Liquid Glass の全面刷新UIに加え、6種テンプレート＆AIコード製本によるしおり印刷スタジオ、Android Auto・スマート検索・旅行診断・WebコンパニオンSPA・リアルタイム家族同期・混雑時モードまで全機能を統合。",
+  "description": "【v5.1.0】Android 13+(minSdk 33)対応、Android 16 本格Live Updates (ProgressStyle昇格通知)、Shizuku完全連携＆Shizuku連携時限定のアプリ内サイレントアップデート、Gemini 4 Hydrogen専用AIコンシェルジュ＆しおり製本スタジオ搭載。",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -19,13 +19,18 @@ import com.example.domain.AlertSeverity
 import com.example.domain.GlobalSearchAction
 import com.example.domain.GlobalSearchEngine
 import com.example.domain.TripAnalyticsEngine
+import com.example.service.AppUpdateManager
+import com.example.service.AppVersionComparator
+import com.example.service.LiveUpdatesManager
 import com.example.service.ShioriHtmlGenerator
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.File
 import java.io.IOException
 
 class CoreFoundationUnitTest {
@@ -265,5 +270,59 @@ class CoreFoundationUnitTest {
         assertTrue(html.contains("budget-stack-bar"))
         assertTrue(html.contains("tl-spine-node"))
         assertTrue(html.contains("時刻注意"))
+    }
+
+    @Test
+    fun appVersionComparatorAndGitHubReleaseParserAndSha256WorkCorrectly() {
+        assertTrue(AppVersionComparator.isNewer("v5.2.0", "5.1.0"))
+        assertTrue(AppVersionComparator.isNewer("5.1.1", "5.1.0"))
+        assertFalse(AppVersionComparator.isNewer("v5.1.0", "5.1.0"))
+        assertFalse(AppVersionComparator.isNewer("v5.0.9", "5.1.0"))
+        assertEquals("5.1.0", AppVersionComparator.normalizeVersion("v5.1.0-rc1"))
+
+        val sampleJson = """
+            {
+              "tag_name": "v5.2.0",
+              "name": "家族お出かけ・旅行プランナー v5.2.0",
+              "body": "新機能テスト",
+              "html_url": "https://github.com/chi20253032/travel-planner/releases/tag/v5.2.0",
+              "published_at": "2026-11-30T00:00:00Z",
+              "assets": [
+                {
+                  "name": "travel-planner.apk",
+                  "browser_download_url": "https://github.com/chi20253032/travel-planner/releases/download/v5.2.0/travel-planner.apk",
+                  "size": 12345678
+                },
+                {
+                  "name": "travel-planner.apk.sha256",
+                  "browser_download_url": "https://github.com/chi20253032/travel-planner/releases/download/v5.2.0/travel-planner.apk.sha256",
+                  "size": 90
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val parsed = AppUpdateManager.parseGitHubReleaseJson(sampleJson)
+        assertNotNull(parsed)
+        assertEquals("v5.2.0", parsed!!.tagName)
+        assertEquals("5.2.0", parsed.versionName)
+        assertEquals("travel-planner.apk", parsed.apkFileName)
+        assertEquals(12345678L, parsed.apkSizeBytes)
+        assertNotNull(parsed.sha256DownloadUrl)
+
+        val expectedHash = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+        assertEquals(expectedHash, AppUpdateManager.extractSha256Hex("$expectedHash  dist/travel-planner.apk\n"))
+
+        val tempFile = File.createTempFile("sha_test", ".bin")
+        try {
+            tempFile.writeText("hello", Charsets.UTF_8)
+            assertEquals(expectedHash, AppUpdateManager.computeSha256Hex(tempFile))
+        } finally {
+            tempFile.delete()
+        }
+
+        assertEquals("14:00", LiveUpdatesManager.buildShortChipText(45, "14:00"))
+        assertEquals("75%", LiveUpdatesManager.buildShortChipText(75, "とても長いタイトル"))
+        assertEquals("100%", LiveUpdatesManager.buildShortChipText(140, ""))
     }
 }

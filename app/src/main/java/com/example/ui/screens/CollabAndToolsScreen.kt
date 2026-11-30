@@ -80,6 +80,7 @@ import com.example.data.catalog.TravelCatalogs
 import com.example.data.sync.FirestoreFamilySyncRepository
 import com.example.service.CalendarIntegrationHelper
 import com.example.service.ShioriServerService
+import com.example.ui.features.ShizukuUpdaterCard
 import com.example.ui.navigation.ModalFeature
 import com.example.ui.viewmodel.TravelViewModel
 import java.text.SimpleDateFormat
@@ -864,6 +865,14 @@ fun CollabAndToolsScreen(
                                     )
                                 }
                             }
+                        }
+
+                        // Shizuku Integration & Shizuku-Only In-App Updater Card
+                        item(key = "lab_shizuku_updater_card") {
+                            ShizukuUpdaterCard(
+                                viewModel = viewModel,
+                                modifier = Modifier.animateItem()
+                            )
                         }
 
                         // System Foundation & Real-time Diagnostics Card

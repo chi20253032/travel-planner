@@ -23,9 +23,12 @@
 -keep class com.example.data.sync.** { *; }
 -keep class com.example.service.shiori.** { *; }
 
-# Keep Android Auto CarAppService & Services declared in AndroidManifest.xml
+# Keep Android Auto CarAppService, Receivers, Shizuku UserService & Services
 -keep class com.example.car.** { *; }
+-keep class com.example.shizuku.** { *; }
+-keep class rikka.shizuku.** { *; }
 -keep class com.example.service.ShioriServerService { *; }
+-keep class com.example.receiver.LiveUpdateDismissReceiver { *; }
 -keep class * extends androidx.car.app.CarAppService { *; }
 -keep class * extends androidx.car.app.Session { *; }
 

@@ -2,8 +2,8 @@
 
 家族旅行の計画づくりから当日の行動ナビ、予算精算、印刷用の旅のしおり製本、AIコンシェルジュまでをひとつにまとめた Android アプリです。
 
-- **最新リリース（署名済み APK）**: [GitHub Releases (`v5.0.0`)](https://github.com/chi20253032/travel-planner/releases/latest)
-- **対応OS**: Android 16 (`minSdk 36`) 以降 ※今後のアップデートで下限引き下げ予定
+- **最新リリース（署名済み APK）**: [GitHub Releases (`v5.1.0`)](https://github.com/chi20253032/travel-planner/releases/latest)
+- **対応OS**: Android 13 (`minSdk 33`) 以降（Android 16 端末では本格的な Live Updates 昇格通知に対応）
 
 ---
 
@@ -22,9 +22,10 @@
   - Google サインインによるクラウド同期＆フルバックアップ復元（Cloud Firestore）
   - 同一 Wi-Fi 内のブラウザから家族全員で閲覧・共同編集できるローカル Web しおりサーバー
   - 電波の届かない場所でも端末間でやり取りできる Bluetooth オフライン P2P 同期
-- **お出かけ当日サポート**
+- **お出かけ当日サポート・システム連携**
   - 予算管理とメンバー別の割り勘・自動精算
-  - 現在地の天気・測位、進行中旅程の通知バー表示、家族ケアアラート
+  - 現在地の天気・測位、**Android 16 Live Updates（`ProgressStyle`＋ステータスバー昇格チップ＋固定解除アクション）**、Android 13〜15 向け互換進行中通知
+  - **Shizuku 完全連携**（`UserService` / AIDL による権限連携）および **Shizuku 連携時限定のアプリ内アップデート**（GitHub Releases 確認・SHA-256 検証・パッケージ検証・サイレント導入）
   - Android Auto 対応、Material 3 Expressive × Liquid Glass の7種類カラーテーマ＆ダークモード
 
 ---
@@ -47,15 +48,15 @@
 
 | 項目 | 設定 |
 |---|---|
-| 最新バージョン | `v5.0.0` (`versionCode = 5`) |
+| 最新バージョン | `v5.1.0` (`versionCode = 6`) |
 | Application ID | `com.aistudio.familytravelplanner.pvmkyb` |
 | Namespace | `com.example` |
-| minSdk / targetSdk | `36` / `36` |
+| minSdk / targetSdk | `33` (Android 13) / `36` (Android 16) |
 | compileSdk | Android 16 QPR2 (`36`, minor API level `1`) |
 | UI / 言語 | Kotlin / Jetpack Compose (Material 3 Expressive) |
 | AI エンジン | Gemini 4 Hydrogen (Firebase AI Logic + App Check) |
 | ローカル / クラウド DB | Room / Cloud Firestore + Firebase Auth (Google Sign-In) |
-| 車載連携 | AndroidX Car App Library (Android Auto) |
+| 権限 / 車載連携 | Shizuku v13.1.5 (`UserService`) / AndroidX Car App Library (Android Auto) |
 
 ---
 
@@ -69,11 +70,13 @@
 
 ---
 
-## 今後のアップデート予定（v5.1.0〜）
+## v5.1.0 の主なアップデート内容
 
-1. **`minSdk` の引き下げ**による対応 Android 端末の拡大
-2. **Android 16 本格 Live Updates**（`ProgressStyle`・昇格進行中通知）の OS バージョン分岐実装
-3. **アプリ内の更新確認・新バージョン案内導線**の追加
+1. **`minSdk` を 36 → 33（Android 13 以降）へ引き下げ**（Android 13〜16 まで幅広く動作）
+2. **Android 16 本格 Live Updates 実装**（`Notification.ProgressStyle`・マイルストーン点表示・ステータスバー短縮チップ・昇格設定ショートカット・固定解除アクション＋Android 13〜15 互換フォールバック）
+3. **Shizuku v13.1.5 完全連携**（`ShizukuProvider`＋AIDL `UserService` 経由で非Root/ADB・Root両対応）
+4. **Shizuku 連携時限定のアプリ内アップデート**（GitHub Releases API 監視・進捗付きダウンロード・SHA-256 ハッシュ＆パッケージID検証・Shizuku 経由サイレント更新）
+5. **バグ修正**（ライブ通知の自動追従＆権限未許可ガード、通知スワイプ解除時のUI状態同期）
 
 ---
 

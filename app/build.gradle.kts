@@ -16,10 +16,10 @@ android {
 
   defaultConfig {
     applicationId = "com.aistudio.familytravelplanner.pvmkyb"
-    minSdk = 36
+    minSdk = 33
     targetSdk = 36
-    versionCode = 5
-    versionName = "5.0.0"
+    versionCode = 6
+    versionName = "5.1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -58,6 +58,7 @@ android {
   buildFeatures {
     compose = true
     buildConfig = true
+    aidl = true
   }
   testOptions {
     unitTests {
@@ -96,6 +97,8 @@ dependencies {
   implementation(libs.googleid)
   implementation(libs.androidx.car.app)
   implementation(libs.androidx.car.app.projected)
+  implementation(libs.shizuku.api)
+  implementation(libs.shizuku.provider)
   // implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
   // implementation(libs.androidx.camera.camera2)
