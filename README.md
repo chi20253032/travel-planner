@@ -127,8 +127,8 @@
 - **CI (`.github/workflows/android-ci.yml`)**
   - `main` への push / Pull Request / 手動実行時に JDK 21・Android 16 QPR2 SDK・Gradle 9.3.1 で debug APK ビルドと `testDebugUnitTest` を自動実行します。
 - **リリース (`.github/workflows/android-release.yml`)**
-  - `v*` タグの push、または Actions の **Android Release → Run workflow** で `release_tag`（例: `v5.2.0`）を指定して実行すると、署名済み Release APK をビルドし `apksigner verify` 検証後に GitHub Release へ `travel-planner.apk` と `travel-planner.apk.sha256` を自動公開します。
-  - `release_tag` を空欄で手動実行した場合は debug APK の検証ビルドのみ行い、GitHub Release は作成しません。
+  - **`main` へ push するだけ（全自動）**: `app/build.gradle.kts` の `versionName`（例: `5.2.0` → タグ `v5.2.0`）を自動検出し、そのタグの Release がまだ存在しない場合は**自動で署名済み Release APK をビルドし、`apksigner verify` 検証後に GitHub Release へ `travel-planner.apk` と `travel-planner.apk.sha256` を公開**します（既に同バージョンの Release がある場合はスキップします）。
+  - `v*` タグの push や Actions からの手動実行（`release_tag` 指定）にも対応しています。`release_tag` 空欄で手動実行した場合は debug APK の検証ビルドのみ行います。
 
 #### リリースに必要な GitHub Actions Secrets
 
