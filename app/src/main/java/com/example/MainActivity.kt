@@ -23,6 +23,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.core.designsystem.FamilyTravelExpressiveTheme
 import com.example.core.firebase.configureAppCheck
 import com.example.service.AppUpdateManager
+import com.example.service.LiveUpdatesManager
 import com.example.service.ShizukuManager
 import com.example.ui.foldable.rememberDevicePosture
 import com.example.ui.screens.AnimatedIntroSplash
@@ -38,6 +39,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         configureAppCheck(this, intent)
         ShizukuManager.initialize(this)
+        LiveUpdatesManager.refreshPromotedPermissionState(this)
         enableEdgeToEdge()
 
         setContent {
@@ -106,5 +108,6 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         ShizukuManager.refreshStatus(this)
         AppUpdateManager.syncLockState(this)
+        LiveUpdatesManager.refreshPromotedPermissionState(this)
     }
 }

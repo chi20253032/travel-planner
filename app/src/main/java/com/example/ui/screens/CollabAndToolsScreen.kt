@@ -80,6 +80,7 @@ import com.example.data.catalog.TravelCatalogs
 import com.example.data.sync.FirestoreFamilySyncRepository
 import com.example.service.CalendarIntegrationHelper
 import com.example.service.ShioriServerService
+import com.example.ui.features.KeepAndroidOpenCard
 import com.example.ui.features.ShizukuUpdaterCard
 import com.example.ui.navigation.ModalFeature
 import com.example.ui.viewmodel.TravelViewModel
@@ -871,6 +872,14 @@ fun CollabAndToolsScreen(
                         item(key = "lab_shizuku_updater_card") {
                             ShizukuUpdaterCard(
                                 viewModel = viewModel,
+                                modifier = Modifier.animateItem()
+                            )
+                        }
+
+                        // Keep Android Open Campaign Card
+                        item(key = "lab_keep_android_open_card") {
+                            KeepAndroidOpenCard(
+                                onShowToast = { viewModel.showToast(it) },
                                 modifier = Modifier.animateItem()
                             )
                         }

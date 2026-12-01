@@ -1,5 +1,6 @@
 package com.example.service
 
+import android.Manifest
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -8,6 +9,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
+import android.os.PowerManager
+import androidx.core.content.ContextCompat
 import com.example.BuildConfig
 import com.example.core.foundation.AppDiagnosticsLog
 import com.example.core.foundation.DiagnosticCategory
@@ -19,6 +22,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import rikka.shizuku.Shizuku
@@ -36,10 +41,25 @@ sealed interface ShizukuConnectionState {
     data class Unsupported(val reason: String) : ShizukuConnectionState
 }
 
+data class ShizukuDiagnosticsSnapshot(
+    val serviceUid: Int = -1,
+    val selinuxMode: String = "未計測",
+    val batteryWhitelisted: Boolean = false,
+    val installerPackage: String = "未計測",
+    val dexCompileStatus: String = "未計測",
+    val grantedPermissionsCount: Int = 0,
+    val totalPermissionsCount: Int = 6,
+    val updatedAtMs: Long = 0L
+)
+
 /**
- * Full Shizuku v13.1.5 integration manager.
- * Handles package detection, binder lifecycle listeners, permission requests,
- * and privileged UserService binding for in-app self-updates.
+ * Full Shizuku v13.1.5 Power Suite manager.
+ * Provides mutex-serialized UserService execution for:
+ * - Silent APK self-update (Shizuku-connected only)
+ * - 1-tap runtime permission auto-grant (GPS, Notifications, Bluetooth)
+ * - Doze battery optimization whitelist (keeps LAN Web Shiori & Live Updates alive)
+ * - ART speed-profile AOT compilation
+ * - Live privileged diagnostics snapshot
  */
 object ShizukuManager {
     const val SHIZUKU_PACKAGE_NAME = "moe.shizuku.privileged.api"
@@ -47,8 +67,25 @@ object ShizukuManager {
     private const val REQUEST_CODE_PERMISSION = 5101
     private const val USER_SERVICE_TAG = "travel_planner_shizuku_updater"
 
+    val MANAGED_RUNTIME_PERMISSIONS: List<String> = listOf(
+        Manifest.permission.POST_NOTIFICATIONS,
+        Manifest.permission.ACCESS_FINE_LOCATION,
+        Manifest.permission.ACCESS_COARSE_LOCATION,
+        Manifest.permission.BLUETOOTH_SCAN,
+        Manifest.permission.BLUETOOTH_CONNECT,
+        Manifest.permission.BLUETOOTH_ADVERTISE
+    )
+
+    private val userServiceMutex = Mutex()
+
     private val _state = MutableStateFlow<ShizukuConnectionState>(ShizukuConnectionState.NotInstalled)
     val state: StateFlow<ShizukuConnectionState> = _state.asStateFlow()
+
+    private val _diagnostics = MutableStateFlow<ShizukuDiagnosticsSnapshot?>(null)
+    val diagnostics: StateFlow<ShizukuDiagnosticsSnapshot?> = _diagnostics.asStateFlow()
+
+    private val _isToolBusy = MutableStateFlow(false)
+    val isToolBusy: StateFlow<Boolean> = _isToolBusy.asStateFlow()
 
     @Volatile
     private var initialized = false
@@ -99,6 +136,19 @@ object ShizukuManager {
         }.getOrDefault(false)
     }
 
+    fun countGrantedManagedPermissions(context: Context): Int {
+        return MANAGED_RUNTIME_PERMISSIONS.count { perm ->
+            ContextCompat.checkSelfPermission(context, perm) == PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    fun isIgnoringBatteryOptimizations(context: Context): Boolean {
+        return runCatching {
+            val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            pm?.isIgnoringBatteryOptimizations(context.packageName) == true
+        }.getOrDefault(false)
+    }
+
     fun refreshStatus(context: Context): ShizukuConnectionState {
         val appCtx = context.applicationContext
         appContextRef = appCtx
@@ -132,13 +182,22 @@ object ShizukuManager {
             ShizukuConnectionState.Unsupported(err.localizedMessage ?: "Shizuku状態を確認できません")
         }
         _state.value = next
+        if (next !is ShizukuConnectionState.Connected) {
+            _diagnostics.value = null
+        } else {
+            val existing = _diagnostics.value
+            val grantedNow = countGrantedManagedPermissions(appCtx)
+            val batteryNow = isIgnoringBatteryOptimizations(appCtx)
+            if (existing != null) {
+                _diagnostics.value = existing.copy(
+                    grantedPermissionsCount = grantedNow,
+                    batteryWhitelisted = batteryNow
+                )
+            }
+        }
         return next
     }
 
-    /**
-     * Requests Shizuku permission if binder is alive, opens Shizuku app if stopped,
-     * or opens the official Shizuku download page if not installed.
-     */
     fun requestPermissionOrGuide(context: Context): String {
         val current = refreshStatus(context)
         return when (current) {
@@ -188,81 +247,268 @@ object ShizukuManager {
     }
 
     /**
-     * Binds ShizukuUpdaterUserService, streams the verified APK via ParcelFileDescriptor,
-     * and unbinds cleanly when finished.
+     * Thread-safe, mutex-serialized execution helper for binding and unbinding ShizukuUpdaterUserService.
      */
+    private suspend fun <T> withUserService(
+        context: Context,
+        timeoutMs: Long = 15_000L,
+        block: (IShizukuUpdaterService, ShizukuConnectionState.Connected) -> T
+    ): Result<T> = withContext(Dispatchers.IO) {
+        userServiceMutex.withLock {
+            val current = refreshStatus(context)
+            if (current !is ShizukuConnectionState.Connected) {
+                return@withLock Result.failure(
+                    IllegalStateException("Shizukuが未連携のため特権コマンドを実行できません")
+                )
+            }
+
+            val args = Shizuku.UserServiceArgs(
+                ComponentName(context.packageName, ShizukuUpdaterUserService::class.java.name)
+            )
+                .daemon(false)
+                .processNameSuffix("shizuku_updater")
+                .tag(USER_SERVICE_TAG)
+                .debuggable(BuildConfig.DEBUG)
+                .version(BuildConfig.VERSION_CODE)
+
+            val connectedService = CompletableDeferred<IShizukuUpdaterService>()
+            val connection = object : ServiceConnection {
+                override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+                    val iface = service?.let { IShizukuUpdaterService.Stub.asInterface(it) }
+                    if (iface != null) {
+                        connectedService.complete(iface)
+                    } else {
+                        connectedService.completeExceptionally(
+                            IllegalStateException("Shizuku UserServiceのBinder取得に失敗しました")
+                        )
+                    }
+                }
+
+                override fun onServiceDisconnected(name: ComponentName?) {
+                    if (!connectedService.isCompleted) {
+                        connectedService.completeExceptionally(
+                            IllegalStateException("Shizuku UserServiceが切断されました")
+                        )
+                    }
+                }
+            }
+
+            try {
+                Shizuku.bindUserService(args, connection)
+                val service = withTimeout(timeoutMs) { connectedService.await() }
+                Result.success(block(service, current))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = e.localizedMessage ?: "Shizuku特権サービスの呼び出しに失敗しました"
+                AppDiagnosticsLog.error(DiagnosticCategory.SYSTEM, "Shizuku実行エラー: $msg")
+                Result.failure(IllegalStateException(msg, e))
+            } finally {
+                runCatching { Shizuku.unbindUserService(args, connection, true) }
+            }
+        }
+    }
+
     suspend fun installApkPrivileged(
         context: Context,
         apkFile: File,
         expectedPackageName: String = context.packageName
-    ): Result<String> = withContext(Dispatchers.IO) {
-        val current = refreshStatus(context)
-        if (current !is ShizukuConnectionState.Connected) {
-            return@withContext Result.failure(
-                IllegalStateException("Shizukuが未連携のためアプリ内アップデートを実行できません")
-            )
-        }
+    ): Result<String> {
         if (!apkFile.exists() || apkFile.length() <= 1024L) {
-            return@withContext Result.failure(
-                IllegalArgumentException("ダウンロード済みAPKファイルが無効です")
-            )
+            return Result.failure(IllegalArgumentException("ダウンロード済みAPKファイルが無効です"))
         }
-
-        val args = Shizuku.UserServiceArgs(
-            ComponentName(context.packageName, ShizukuUpdaterUserService::class.java.name)
-        )
-            .daemon(false)
-            .processNameSuffix("shizuku_updater")
-            .tag(USER_SERVICE_TAG)
-            .debuggable(BuildConfig.DEBUG)
-            .version(BuildConfig.VERSION_CODE)
-
-        val connectedService = CompletableDeferred<IShizukuUpdaterService>()
-        val connection = object : ServiceConnection {
-            override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
-                val iface = service?.let { IShizukuUpdaterService.Stub.asInterface(it) }
-                if (iface != null) {
-                    connectedService.complete(iface)
-                } else {
-                    connectedService.completeExceptionally(IllegalStateException("Shizuku UserServiceのBinder取得に失敗しました"))
-                }
-            }
-
-            override fun onServiceDisconnected(name: ComponentName?) {
-                if (!connectedService.isCompleted) {
-                    connectedService.completeExceptionally(IllegalStateException("Shizuku UserServiceが切断されました"))
-                }
-            }
-        }
-
-        try {
-            Shizuku.bindUserService(args, connection)
-            val service = withTimeout(15_000L) { connectedService.await() }
+        return withUserService(context) { service, current ->
             val uid = runCatching { service.serviceUid }.getOrDefault(current.uid)
             AppDiagnosticsLog.info(
                 DiagnosticCategory.SYSTEM,
                 "Shizuku UserService接続完了 (UID=$uid) -> APKインストール開始 (${apkFile.length() / 1024}KB)"
             )
-            val resultMessage = ParcelFileDescriptor.open(apkFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+            ParcelFileDescriptor.open(apkFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
                 service.installApkFromFd(pfd, apkFile.length(), expectedPackageName)
             }
-            if (resultMessage.startsWith("OK:")) {
-                val clean = resultMessage.removePrefix("OK:")
-                AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, clean)
-                Result.success(clean)
-            } else {
-                val err = resultMessage.removePrefix("ERR:")
-                AppDiagnosticsLog.error(DiagnosticCategory.SYSTEM, err)
-                Result.failure(IllegalStateException(err))
+        }.fold(
+            onSuccess = { raw ->
+                if (raw.startsWith("OK:")) {
+                    val clean = raw.removePrefix("OK:")
+                    AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, clean)
+                    Result.success(clean)
+                } else {
+                    val translated = translateInstallFailure(raw.removePrefix("ERR:"))
+                    AppDiagnosticsLog.error(DiagnosticCategory.SYSTEM, translated)
+                    Result.failure(IllegalStateException(translated))
+                }
+            },
+            onFailure = { err -> Result.failure(err) }
+        )
+    }
+
+    suspend fun grantAllAppPermissionsViaShizuku(context: Context): Result<String> {
+        _isToolBusy.value = true
+        return try {
+            val missing = MANAGED_RUNTIME_PERMISSIONS.filter { perm ->
+                ContextCompat.checkSelfPermission(context, perm) != PackageManager.PERMISSION_GRANTED
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            val msg = e.localizedMessage ?: "Shizuku経由インストールに失敗しました"
-            AppDiagnosticsLog.error(DiagnosticCategory.SYSTEM, "Shizukuインストールエラー: $msg")
-            Result.failure(IllegalStateException(msg, e))
+            if (missing.isEmpty()) {
+                refreshLocalDiagnosticsOverlay(context)
+                return Result.success("すべての主要権限 (${MANAGED_RUNTIME_PERMISSIONS.size}件) はすでに許可済みです")
+            }
+            withUserService(context) { service, _ ->
+                service.grantAppPermissions(context.packageName, missing.toTypedArray())
+            }.fold(
+                onSuccess = { raw ->
+                    refreshLocalDiagnosticsOverlay(context)
+                    if (raw.startsWith("OK:")) {
+                        val clean = raw.removePrefix("OK:")
+                        AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, clean)
+                        Result.success(clean)
+                    } else {
+                        val err = raw.removePrefix("ERR:")
+                        AppDiagnosticsLog.error(DiagnosticCategory.SYSTEM, err)
+                        Result.failure(IllegalStateException(err))
+                    }
+                },
+                onFailure = { Result.failure(it) }
+            )
         } finally {
-            runCatching { Shizuku.unbindUserService(args, connection, true) }
+            _isToolBusy.value = false
+        }
+    }
+
+    suspend fun setBatteryOptimizationWhitelistViaShizuku(
+        context: Context,
+        allowWhitelist: Boolean
+    ): Result<String> {
+        _isToolBusy.value = true
+        return try {
+            withUserService(context) { service, _ ->
+                service.setBatteryWhitelist(context.packageName, allowWhitelist)
+            }.fold(
+                onSuccess = { raw ->
+                    refreshLocalDiagnosticsOverlay(context)
+                    if (raw.startsWith("OK:")) {
+                        val clean = raw.removePrefix("OK:")
+                        AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, clean)
+                        Result.success(clean)
+                    } else {
+                        val err = raw.removePrefix("ERR:")
+                        AppDiagnosticsLog.error(DiagnosticCategory.SYSTEM, err)
+                        Result.failure(IllegalStateException(err))
+                    }
+                },
+                onFailure = { Result.failure(it) }
+            )
+        } finally {
+            _isToolBusy.value = false
+        }
+    }
+
+    suspend fun optimizeAppDexProfileViaShizuku(context: Context): Result<String> {
+        _isToolBusy.value = true
+        return try {
+            withUserService(context, timeoutMs = 20_000L) { service, _ ->
+                service.compileSpeedProfile(context.packageName)
+            }.fold(
+                onSuccess = { raw ->
+                    if (raw.startsWith("OK:")) {
+                        val clean = raw.removePrefix("OK:")
+                        AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, clean)
+                        Result.success(clean)
+                    } else {
+                        val err = raw.removePrefix("ERR:")
+                        AppDiagnosticsLog.error(DiagnosticCategory.SYSTEM, err)
+                        Result.failure(IllegalStateException(err))
+                    }
+                },
+                onFailure = { Result.failure(it) }
+            )
+        } finally {
+            _isToolBusy.value = false
+        }
+    }
+
+    suspend fun fetchPrivilegedDiagnostics(context: Context): Result<ShizukuDiagnosticsSnapshot> {
+        _isToolBusy.value = true
+        return try {
+            withUserService(context) { service, _ ->
+                service.getPrivilegedDiagnostics(context.packageName)
+            }.fold(
+                onSuccess = { raw ->
+                    val parsed = parseDiagnosticsPayload(
+                        raw = raw,
+                        grantedCount = countGrantedManagedPermissions(context),
+                        totalCount = MANAGED_RUNTIME_PERMISSIONS.size,
+                        localBatteryWhitelist = isIgnoringBatteryOptimizations(context)
+                    )
+                    if (parsed != null) {
+                        _diagnostics.value = parsed
+                        AppDiagnosticsLog.info(
+                            DiagnosticCategory.SYSTEM,
+                            "Shizuku実機診断完了 (UID=${parsed.serviceUid}, 省電力除外=${parsed.batteryWhitelisted}, DEX=${parsed.dexCompileStatus})"
+                        )
+                        Result.success(parsed)
+                    } else {
+                        Result.failure(IllegalStateException(raw.removePrefix("ERR:").ifBlank { "診断結果の解析に失敗しました" }))
+                    }
+                },
+                onFailure = { Result.failure(it) }
+            )
+        } finally {
+            _isToolBusy.value = false
+        }
+    }
+
+    private fun refreshLocalDiagnosticsOverlay(context: Context) {
+        val current = _diagnostics.value ?: return
+        _diagnostics.value = current.copy(
+            grantedPermissionsCount = countGrantedManagedPermissions(context),
+            totalPermissionsCount = MANAGED_RUNTIME_PERMISSIONS.size,
+            batteryWhitelisted = isIgnoringBatteryOptimizations(context),
+            updatedAtMs = System.currentTimeMillis()
+        )
+    }
+
+    internal fun parseDiagnosticsPayload(
+        raw: String,
+        grantedCount: Int,
+        totalCount: Int,
+        localBatteryWhitelist: Boolean
+    ): ShizukuDiagnosticsSnapshot? {
+        if (!raw.startsWith("OK:")) return null
+        val map = raw.removePrefix("OK:")
+            .split('|')
+            .mapNotNull { part ->
+                val idx = part.indexOf('=')
+                if (idx <= 0) null else part.substring(0, idx) to part.substring(idx + 1)
+            }
+            .toMap()
+        return ShizukuDiagnosticsSnapshot(
+            serviceUid = map["uid"]?.toIntOrNull() ?: -1,
+            selinuxMode = map["selinux"].orEmpty().ifBlank { "不明" },
+            batteryWhitelisted = map["battery_whitelisted"]?.toBooleanStrictOrNull() ?: localBatteryWhitelist,
+            installerPackage = map["installer"].orEmpty().ifBlank { "未記録" },
+            dexCompileStatus = map["dex_status"].orEmpty().ifBlank { "不明" },
+            grantedPermissionsCount = grantedCount,
+            totalPermissionsCount = totalCount,
+            updatedAtMs = System.currentTimeMillis()
+        )
+    }
+
+    internal fun translateInstallFailure(rawOutput: String): String {
+        val normalized = rawOutput.trim()
+        return when {
+            normalized.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE", ignoreCase = true) ->
+                "署名が一致しないため上書きできません（デバッグ版から公式リリース版へ切り替える場合は一度アンインストールが必要です）"
+            normalized.contains("INSTALL_FAILED_VERSION_DOWNGRADE", ignoreCase = true) ->
+                "現在のバージョンより古いAPKのためダウングレードインストールはブロックされました"
+            normalized.contains("INSTALL_FAILED_INSUFFICIENT_STORAGE", ignoreCase = true) ->
+                "端末の空き容量が不足しています。ストレージを確保してから再試行してください"
+            normalized.contains("INSTALL_FAILED_USER_RESTRICTED", ignoreCase = true) ->
+                "端末の制限ポリシーまたは開発者オプション（USB経由インストール制限）により拒否されました"
+            normalized.contains("INSTALL_PARSE_FAILED_NO_CERTIFICATES", ignoreCase = true) ->
+                "APKに有効な署名が含まれていません（破損または未署名ファイル）"
+            normalized.contains("INSTALL_FAILED_OLDER_SDK", ignoreCase = true) ->
+                "お使いのAndroidバージョンはこのリリースのminSdkを満たしていません"
+            else -> normalized.ifBlank { "Shizuku経由インストールに失敗しました" }
         }
     }
 }

@@ -620,6 +620,9 @@ fun ThemeSettingsModal(
             // 5.5 Shizuku Integration & Shizuku-Only In-App Updater
             ShizukuUpdaterCard(viewModel = viewModel)
 
+            // 5.6 Keep Android Open Campaign Card
+            KeepAndroidOpenCard(onShowToast = { viewModel.showToast(it) })
+
             // 6. Color Theme Selection
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CustomGlyphIcon(glyph = "palette", size = 20.dp)

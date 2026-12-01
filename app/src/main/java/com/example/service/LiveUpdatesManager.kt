@@ -88,6 +88,9 @@ object LiveUpdatesManager {
     private val _isPromotedEligible = MutableStateFlow(false)
     val isPromotedEligible: StateFlow<Boolean> = _isPromotedEligible.asStateFlow()
 
+    private val _canPostPromoted = MutableStateFlow(false)
+    val canPostPromoted: StateFlow<Boolean> = _canPostPromoted.asStateFlow()
+
     fun isAndroid16LiveUpdatesSupported(): Boolean = Build.VERSION.SDK_INT >= 36
 
     fun canPostPromotedLiveUpdates(context: Context): Boolean {
@@ -96,6 +99,15 @@ object LiveUpdatesManager {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             nm?.canPostPromotedNotifications() == true
         }.getOrDefault(false)
+    }
+
+    fun refreshPromotedPermissionState(context: Context): Boolean {
+        val allowed = canPostPromotedLiveUpdates(context)
+        _canPostPromoted.value = allowed
+        if (!allowed) {
+            _isPromotedEligible.value = false
+        }
+        return allowed
     }
 
     fun openPromotedNotificationSettings(context: Context) {
@@ -184,9 +196,11 @@ object LiveUpdatesManager {
 
             nm.notify(AppNotificationHelper.LIVE_NOTIFICATION_ID, notification)
             _isLiveUpdateActive.value = true
+            val canPromoteNow = canPostPromotedLiveUpdates(context)
+            _canPostPromoted.value = canPromoteNow
             _isPromotedEligible.value = if (Build.VERSION.SDK_INT >= 36) {
                 runCatching {
-                    notification.hasPromotableCharacteristics() && nm.canPostPromotedNotifications()
+                    notification.hasPromotableCharacteristics() && canPromoteNow
                 }.getOrDefault(false)
             } else {
                 false

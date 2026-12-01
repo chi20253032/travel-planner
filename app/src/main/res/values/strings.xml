@@ -1,5 +1,5 @@
 <resources>
     <string name="app_name">家族お出かけ・旅行プランナー</string>
-    <string name="app_version">v5.1.0</string>
-    <string name="app_build_info">Android 16 Live Updates + Shizuku Auto-Updater + Android 13+ Support</string>
+    <string name="app_version">v5.2.0</string>
+    <string name="app_build_info">Shizuku Power Suite + Keep Android Open + Android 16 Live Updates</string>
 </resources>

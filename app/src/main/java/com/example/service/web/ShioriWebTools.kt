@@ -481,6 +481,14 @@ object ShioriWebTools {
                         <input id="jsonFileImportInput" type="file" accept=".json,application/json" onchange="importJsonFile(this)" />
                     </div>
                 </section>
+
+                <section class="glass-card bento-full">
+                    <div class="sec-head">
+                        <h2>${medallionIcon("globe", 32)} Keep Android Open (#KeepAndroidOpen)</h2>
+                        <a class="primary-btn" href="https://keepandroidopen.org" target="_blank" rel="noopener noreferrer">公式サイトを開く</a>
+                    </div>
+                    <div class="meta">本アプリは GitHub Releases / Obtainium / Shizuku 連携による自由なオープンAPK配布を支持しています。端末の所有者が自分で選んだアプリを自由にインストールできるオープンな Android を守りましょう (https://keepandroidopen.org)。</div>
+                </section>
             </div>
         </div>
         """.trimIndent()

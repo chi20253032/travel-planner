@@ -92,6 +92,7 @@ import com.example.core.designsystem.TripHealthDiagnosticsCard
 import com.example.data.catalog.TravelCatalogs
 import androidx.compose.ui.platform.LocalContext
 import com.example.service.LiveUpdatesManager
+import com.example.ui.features.KeepAndroidOpenBanner
 import com.example.ui.navigation.MainTab
 import com.example.ui.navigation.ModalFeature
 import com.example.ui.viewmodel.TravelViewModel
@@ -820,6 +821,14 @@ fun HomeDashboardScreen(
                         }
                     }
                 }
+            }
+
+            // 8. Keep Android Open Advocacy Banner
+            item(key = "home_keep_android_open_banner") {
+                KeepAndroidOpenBanner(
+                    onShowToast = { viewModel.showToast(it) },
+                    modifier = Modifier.animateItem()
+                )
             }
         }
     }

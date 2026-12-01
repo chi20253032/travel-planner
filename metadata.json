@@ -1,6 +1,6 @@
 {
   "name": "家族お出かけ・旅行プランナー",
-  "description": "【v5.1.0】Android 13+(minSdk 33)対応、Android 16 本格Live Updates (ProgressStyle昇格通知)、Shizuku完全連携＆Shizuku連携時限定のアプリ内サイレントアップデート、Gemini 4 Hydrogen専用AIコンシェルジュ＆しおり製本スタジオ搭載。",
+  "description": "【v5.2.0】Shizuku超強化パワースイート（権限一括自動付与・バッテリー最適化除外・AOT高速化・実機診断・連携時限定アプリ内アップデート）、Keep Android Open拡散対応、Android 16 本格Live Updates＆Gemini 4 Hydrogen搭載。",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

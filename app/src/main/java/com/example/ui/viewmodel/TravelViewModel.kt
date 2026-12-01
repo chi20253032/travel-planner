@@ -64,6 +64,7 @@ import com.example.service.OfficialTravelApisService
 import com.example.service.OsmPoiResult
 import com.example.service.ShioriPortableBundle
 import com.example.service.ShizukuConnectionState
+import com.example.service.ShizukuDiagnosticsSnapshot
 import com.example.service.ShizukuManager
 import com.example.service.TaxiDispatchService
 import com.example.service.TaxiProviderQuote
@@ -359,7 +360,10 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     val toastEvent: StateFlow<String?> = _toastEvent.asStateFlow()
     val liveNotificationEnabled: StateFlow<Boolean> = LiveUpdatesManager.isLiveUpdateActive
     val liveUpdatePromoted: StateFlow<Boolean> = LiveUpdatesManager.isPromotedEligible
+    val canPostPromotedLiveUpdates: StateFlow<Boolean> = LiveUpdatesManager.canPostPromoted
     val shizukuState: StateFlow<ShizukuConnectionState> = ShizukuManager.state
+    val shizukuDiagnostics: StateFlow<ShizukuDiagnosticsSnapshot?> = ShizukuManager.diagnostics
+    val isShizukuToolBusy: StateFlow<Boolean> = ShizukuManager.isToolBusy
     val appUpdateState: StateFlow<AppUpdateUiState> = AppUpdateManager.updateState
     val googleAuthState: StateFlow<GoogleAuthUiState> = _googleAuthState.asStateFlow()
     val activeFamilyGroup: StateFlow<FamilyGroupDoc?> = _activeFamilyGroup.asStateFlow()
@@ -546,9 +550,20 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
         ShizukuManager.initialize(appContext)
         AppUpdateManager.syncLockState(appContext)
+        LiveUpdatesManager.refreshPromotedPermissionState(appContext)
         viewModelScope.launch {
-            ShizukuManager.state.collect {
+            ShizukuManager.state.collect { state ->
                 AppUpdateManager.syncLockState(appContext)
+                if (state is ShizukuConnectionState.Connected && ShizukuManager.diagnostics.value == null) {
+                    ShizukuManager.fetchPrivilegedDiagnostics(appContext)
+                }
+            }
+        }
+        viewModelScope.launch {
+            LiveUpdatesManager.canPostPromoted.collect { canPromote ->
+                if (canPromote && LiveUpdatesManager.isLiveUpdateActive.value && !LiveUpdatesManager.isPromotedEligible.value) {
+                    refreshLiveNotificationIfActive(forcePublish = true)
+                }
             }
         }
         viewModelScope.launch {
@@ -2345,11 +2360,93 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     fun refreshShizukuStatus() {
         ShizukuManager.refreshStatus(appContext)
         AppUpdateManager.syncLockState(appContext)
+        LiveUpdatesManager.refreshPromotedPermissionState(appContext)
     }
 
     fun requestShizukuPermission(context: Context) {
         val msg = ShizukuManager.requestPermissionOrGuide(context)
         showToast(msg)
+    }
+
+    fun refreshShizukuDiagnostics() {
+        if (!ShizukuManager.isConnected()) {
+            showToast("Shizuku 連携後に実機診断を実行できます")
+            return
+        }
+        viewModelScope.launch {
+            val result = ShizukuManager.fetchPrivilegedDiagnostics(appContext)
+            result.fold(
+                onSuccess = { snap ->
+                    showToast("Shizuku実機診断を更新しました (UID ${snap.serviceUid} / 権限 ${snap.grantedPermissionsCount}/${snap.totalPermissionsCount})")
+                },
+                onFailure = { err ->
+                    showToast("Shizuku診断エラー: ${err.message ?: "不明なエラー"}")
+                }
+            )
+        }
+    }
+
+    fun grantAllPermissionsViaShizuku() {
+        if (!ShizukuManager.isConnected()) {
+            showToast("Shizuku が未連携のため一括権限付与を実行できません")
+            return
+        }
+        viewModelScope.launch {
+            AppHapticsManager.play(appContext, HapticPattern.TICK)
+            val result = ShizukuManager.grantAllAppPermissionsViaShizuku(appContext)
+            result.fold(
+                onSuccess = { msg ->
+                    AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
+                    refreshLocation()
+                    showToast(msg)
+                },
+                onFailure = { err ->
+                    showToast(err.message ?: "Shizuku権限付与に失敗しました")
+                }
+            )
+        }
+    }
+
+    fun setBatteryOptimizationWhitelistViaShizuku(allowWhitelist: Boolean) {
+        if (!ShizukuManager.isConnected()) {
+            showToast("Shizuku が未連携のためバッテリー最適化を変更できません")
+            return
+        }
+        viewModelScope.launch {
+            AppHapticsManager.play(appContext, HapticPattern.TICK)
+            val result = ShizukuManager.setBatteryOptimizationWhitelistViaShizuku(appContext, allowWhitelist)
+            result.fold(
+                onSuccess = { msg ->
+                    AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
+                    ShizukuManager.fetchPrivilegedDiagnostics(appContext)
+                    showToast(msg)
+                },
+                onFailure = { err ->
+                    showToast(err.message ?: "バッテリー最適化設定に失敗しました")
+                }
+            )
+        }
+    }
+
+    fun optimizeAppDexViaShizuku() {
+        if (!ShizukuManager.isConnected()) {
+            showToast("Shizuku が未連携のためAOT最適化を実行できません")
+            return
+        }
+        viewModelScope.launch {
+            AppHapticsManager.play(appContext, HapticPattern.TICK)
+            val result = ShizukuManager.optimizeAppDexProfileViaShizuku(appContext)
+            result.fold(
+                onSuccess = { msg ->
+                    AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
+                    ShizukuManager.fetchPrivilegedDiagnostics(appContext)
+                    showToast(msg)
+                },
+                onFailure = { err ->
+                    showToast(err.message ?: "AOT最適化に失敗しました")
+                }
+            )
+        }
     }
 
     fun checkForAppUpdate() {

@@ -1,9 +1,21 @@
 # 家族お出かけ・旅行プランナー
 
+[![Keep Android Open](https://img.shields.io/badge/Keep_Android_Open-keepandroidopen.org-10B981?style=for-the-badge&logo=android&logoColor=white)](https://keepandroidopen.org)
+[![Latest Release](https://img.shields.io/github/v/release/chi20253032/travel-planner?style=for-the-badge&label=GitHub%20Releases&color=4F46E5)](https://github.com/chi20253032/travel-planner/releases/latest)
+
 家族旅行の計画づくりから当日の行動ナビ、予算精算、印刷用の旅のしおり製本、AIコンシェルジュまでをひとつにまとめた Android アプリです。
 
-- **最新リリース（署名済み APK）**: [GitHub Releases (`v5.1.0`)](https://github.com/chi20253032/travel-planner/releases/latest)
+- **最新リリース（署名済み APK）**: [GitHub Releases (`v5.2.0`)](https://github.com/chi20253032/travel-planner/releases/latest)
 - **対応OS**: Android 13 (`minSdk 33`) 以降（Android 16 端末では本格的な Live Updates 昇格通知に対応）
+- **オープンな配布への賛同**: 本アプリは [**Keep Android Open (`https://keepandroidopen.org`)**](https://keepandroidopen.org) に賛同し、GitHub Releases / Obtainium / Shizuku 経由での自由な APK 配布を継続します。
+
+---
+
+## Keep Android Open への賛同
+
+> **Android はユーザーが選んだアプリを自由にインストールできるオープンなプラットフォームであり続けるべきです。**
+>
+> 強制的な開発者登録・中央審査によってサイドロードや GitHub Releases・Obtainium・Shizuku などの独立した配布エコシステムが制限される動きに反対し、本アプリはアプリ内・Web しおり・リポジトリを通じて [**Keep Android Open (`https://keepandroidopen.org`)**](https://keepandroidopen.org) を応援・拡散しています。`#KeepAndroidOpen`
 
 ---
 
@@ -22,10 +34,16 @@
   - Google サインインによるクラウド同期＆フルバックアップ復元（Cloud Firestore）
   - 同一 Wi-Fi 内のブラウザから家族全員で閲覧・共同編集できるローカル Web しおりサーバー
   - 電波の届かない場所でも端末間でやり取りできる Bluetooth オフライン P2P 同期
-- **お出かけ当日サポート・システム連携**
+- **お出かけ当日サポート・Shizuku パワースイート**
   - 予算管理とメンバー別の割り勘・自動精算
   - 現在地の天気・測位、**Android 16 Live Updates（`ProgressStyle`＋ステータスバー昇格チップ＋固定解除アクション）**、Android 13〜15 向け互換進行中通知
-  - **Shizuku 完全連携**（`UserService` / AIDL による権限連携）および **Shizuku 連携時限定のアプリ内アップデート**（GitHub Releases 確認・SHA-256 検証・パッケージ検証・サイレント導入）
+  - **Shizuku v13.1.5 超強化パワースイート（`UserService` / AIDL）**:
+    - **Shizuku 連携時限定のアプリ内アップデート**（GitHub Releases 監視・進捗付きダウンロード・SHA-256 検証・パッケージID検証・サイレント導入・エラー日本語診断）
+    - **権限ワンタップ一括自動付与**（通知・位置情報・Bluetooth 権限を Shizuku 経由で一括許可）
+    - **バッテリー最適化の自動除外（Doze ホワイトリスト）**（ローカル Web しおりサーバーや Live Updates の常駐安定化）
+    - **AOT コンパイル高速化 (`cmd package compile -m speed-profile -f`)** による Compose / Liquid Glass 描画の最適化
+    - **Shizuku 実機特権診断**（UID / SELinux / 権限付与数 / 省電力除外状態 / DEX最適化状態 / 導入元パッケージを可視化）
+  - **Keep Android Open 拡散ハブ**（ホーム・旅ラボ・設定・ローカル Web しおりから公式サイト閲覧・SNS 共有シート・拡散文コピーをワンタップ実行）
   - Android Auto 対応、Material 3 Expressive × Liquid Glass の7種類カラーテーマ＆ダークモード
 
 ---
@@ -42,13 +60,17 @@
 2. App Source URL に `https://github.com/chi20253032/travel-planner` を入力して追加します。
 3. 以降は GitHub Releases に新バージョンが公開されると自動で更新通知・アップデートできます。
 
+### 3. Shizuku 連携時のアプリ内アップデート
+1. 端末で **Shizuku**（ワイヤレスデバッグまたは Root）を起動し、本アプリの「旅ラボ＆設定」または「設定」画面から Shizuku 権限を連携します。
+2. 連携完了後、「GitHub Releases で更新を確認」から直接ダウンロード・SHA-256 検証・サイレントインストールを実行できます。
+
 ---
 
 ## 現在のアプリ情報
 
 | 項目 | 設定 |
 |---|---|
-| 最新バージョン | `v5.1.0` (`versionCode = 6`) |
+| 最新バージョン | `v5.2.0` (`versionCode = 7`) |
 | Application ID | `com.aistudio.familytravelplanner.pvmkyb` |
 | Namespace | `com.example` |
 | minSdk / targetSdk | `33` (Android 13) / `36` (Android 16) |
@@ -56,27 +78,37 @@
 | UI / 言語 | Kotlin / Jetpack Compose (Material 3 Expressive) |
 | AI エンジン | Gemini 4 Hydrogen (Firebase AI Logic + App Check) |
 | ローカル / クラウド DB | Room / Cloud Firestore + Firebase Auth (Google Sign-In) |
-| 権限 / 車載連携 | Shizuku v13.1.5 (`UserService`) / AndroidX Car App Library (Android Auto) |
+| 権限 / 車載連携 | Shizuku v13.1.5 Power Suite (`UserService`) / AndroidX Car App Library (Android Auto) |
 
 ---
 
 ## 配布方針
 
-- **公式配布**: GitHub Releases（Obtainium 対応）
-- **追加配布検討先**: 外部 APK 配布サイト・公式配布ページ等
+- **公式配布**: GitHub Releases（Obtainium 対応・アプリ内 Shizuku アップデート対応）
+- **オープン配布の原則**: [Keep Android Open (`https://keepandroidopen.org`)](https://keepandroidopen.org) に賛同し、同一の Application ID・リリース署名鍵・SHA-256 検証ハッシュを継続提供します。
 - **F-Droid 公式リポジトリ**: Firebase / Google Play Services 依存を含むため対象外
-
-※ すべての配布先で同一の Application ID とリリース署名鍵を維持してビルド・配布します。
 
 ---
 
-## v5.1.0 の主なアップデート内容
+## 更新履歴
 
-1. **`minSdk` を 36 → 33（Android 13 以降）へ引き下げ**（Android 13〜16 まで幅広く動作）
-2. **Android 16 本格 Live Updates 実装**（`Notification.ProgressStyle`・マイルストーン点表示・ステータスバー短縮チップ・昇格設定ショートカット・固定解除アクション＋Android 13〜15 互換フォールバック）
-3. **Shizuku v13.1.5 完全連携**（`ShizukuProvider`＋AIDL `UserService` 経由で非Root/ADB・Root両対応）
-4. **Shizuku 連携時限定のアプリ内アップデート**（GitHub Releases API 監視・進捗付きダウンロード・SHA-256 ハッシュ＆パッケージID検証・Shizuku 経由サイレント更新）
-5. **バグ修正**（ライブ通知の自動追従＆権限未許可ガード、通知スワイプ解除時のUI状態同期）
+### v5.2.0 (`versionCode = 7`)
+1. **Shizuku 連携の超強化（Shizuku パワースイート）**
+   - AIDL `IShizukuUpdaterService` を拡張し、**主要権限のワンタップ一括自動付与**・**バッテリー最適化除外（Doze ホワイトリスト）**・**AOT 高速化 (`speed-profile`)**・**実機特権診断（UID / SELinux / DEX状態 / 導入元）**を実装
+   - `ShizukuManager` の `UserService` 実行を `Mutex` で直列化し、複数特権コマンドの競合を防止
+   - `INSTALL_FAILED_*` パッケージマネージャエラーの日本語ガイド変換を追加
+2. **Keep Android Open (`https://keepandroidopen.org`) の拡散対応**
+   - ホーム画面・旅ラボ＆設定・設定モーダル・ローカル Web しおり SPA・README へキャンペーンカードとワンタップ共有シート／拡散文コピー機能を実装
+3. **バグ修正**
+   - Android 16 昇格通知の許可状態がシステム設定から復帰しても即時反映されなかった不具合を修正（`StateFlow` 化＋`onResume` 自動再同期＆ライブ通知自動再昇格）
+   - Shizuku APK インストール時に `Broken pipe` 発生で `Failure [INSTALL_FAILED_...]` の詳細原因が失われる不具合を修正
+   - アプリ内アップデート完了後にキャッシュ APK が残留していた不具合を `finally` 自動削除で修正
+   - 更新カード上の APK サイズ表記が整数切り捨て（`0MB` 等）になっていた表示を小数1桁 `MB` / `KB` 表記へ改善
+
+### v5.1.0 (`versionCode = 6`)
+- `minSdk` を 36 → 33（Android 13 以降）へ引き下げ
+- Android 16 本格 Live Updates (`Notification.ProgressStyle`) 実装
+- Shizuku v13.1.5 連携＆Shizuku 連携時限定のアプリ内アップデート実装
 
 ---
 
@@ -95,7 +127,7 @@
 - **CI (`.github/workflows/android-ci.yml`)**
   - `main` への push / Pull Request / 手動実行時に JDK 21・Android 16 QPR2 SDK・Gradle 9.3.1 で debug APK ビルドと `testDebugUnitTest` を自動実行します。
 - **リリース (`.github/workflows/android-release.yml`)**
-  - `v*` タグの push、または Actions の **Android Release → Run workflow** で `release_tag`（例: `v5.1.0`）を指定して実行すると、署名済み Release APK をビルドし `apksigner verify` 検証後に GitHub Release へ `travel-planner.apk` と `travel-planner.apk.sha256` を自動公開します。
+  - `v*` タグの push、または Actions の **Android Release → Run workflow** で `release_tag`（例: `v5.2.0`）を指定して実行すると、署名済み Release APK をビルドし `apksigner verify` 検証後に GitHub Release へ `travel-planner.apk` と `travel-planner.apk.sha256` を自動公開します。
   - `release_tag` を空欄で手動実行した場合は debug APK の検証ビルドのみ行い、GitHub Release は作成しません。
 
 #### リリースに必要な GitHub Actions Secrets
@@ -106,11 +138,6 @@
 | `STORE_PASSWORD` | キーストアのパスワード |
 | `KEY_PASSWORD` | 鍵のパスワード |
 | `GOOGLE_SERVICES_JSON_BASE64` | Firebase `google-services.json` の Base64 文字列（リポジトリに直置きしない場合） |
-
-#### 次回リリースの手順
-1. `app/build.gradle.kts` の `versionName` と `versionCode` を更新する（`versionCode` は必ず前回より大きくする）。
-2. 変更を `main` に push する。
-3. Actions の **Android Release → Run workflow** で `release_tag` に新タグ（例: `v5.1.0`）を指定して実行するか、`git tag v5.1.0 && git push origin v5.1.0` を実行する。
 
 ---
 

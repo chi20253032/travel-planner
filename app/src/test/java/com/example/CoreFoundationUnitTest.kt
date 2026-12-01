@@ -23,6 +23,8 @@ import com.example.service.AppUpdateManager
 import com.example.service.AppVersionComparator
 import com.example.service.LiveUpdatesManager
 import com.example.service.ShioriHtmlGenerator
+import com.example.service.ShizukuManager
+import com.example.ui.features.KeepAndroidOpenCampaign
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -270,6 +272,8 @@ class CoreFoundationUnitTest {
         assertTrue(html.contains("budget-stack-bar"))
         assertTrue(html.contains("tl-spine-node"))
         assertTrue(html.contains("時刻注意"))
+        assertTrue(html.contains("https://keepandroidopen.org"))
+        assertTrue(html.contains("#KeepAndroidOpen"))
     }
 
     @Test
@@ -324,5 +328,45 @@ class CoreFoundationUnitTest {
         assertEquals("14:00", LiveUpdatesManager.buildShortChipText(45, "14:00"))
         assertEquals("75%", LiveUpdatesManager.buildShortChipText(75, "とても長いタイトル"))
         assertEquals("100%", LiveUpdatesManager.buildShortChipText(140, ""))
+    }
+
+    @Test
+    fun shizukuPowerSuiteParsersAndKeepAndroidOpenCampaignWorkCorrectly() {
+        val diag = ShizukuManager.parseDiagnosticsPayload(
+            raw = "OK:uid=2000|selinux=Enforcing|battery_whitelisted=true|installer=com.android.shell|dex_status=speed-profile",
+            grantedCount = 6,
+            totalCount = 6,
+            localBatteryWhitelist = false
+        )
+        assertNotNull(diag)
+        assertEquals(2000, diag!!.serviceUid)
+        assertEquals("Enforcing", diag.selinuxMode)
+        assertTrue(diag.batteryWhitelisted)
+        assertEquals("com.android.shell", diag.installerPackage)
+        assertEquals("speed-profile", diag.dexCompileStatus)
+        assertEquals(6, diag.grantedPermissionsCount)
+
+        assertTrue(
+            ShizukuManager.translateInstallFailure("Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE]")
+                .contains("署名")
+        )
+        assertTrue(
+            ShizukuManager.translateInstallFailure("Failure [INSTALL_FAILED_VERSION_DOWNGRADE]")
+                .contains("ダウングレード")
+        )
+        assertTrue(
+            ShizukuManager.translateInstallFailure("Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]")
+                .contains("空き容量")
+        )
+
+        assertEquals("14.8 MB", AppUpdateManager.formatApkSizeLabel((14.8 * 1024 * 1024).toLong()))
+        assertEquals("512 KB", AppUpdateManager.formatApkSizeLabel(512L * 1024L))
+        assertEquals("サイズ不明", AppUpdateManager.formatApkSizeLabel(0L))
+
+        assertEquals("https://keepandroidopen.org", KeepAndroidOpenCampaign.OFFICIAL_URL)
+        val shareText = KeepAndroidOpenCampaign.buildShareMessage()
+        assertTrue(shareText.contains("https://keepandroidopen.org"))
+        assertTrue(shareText.contains("#KeepAndroidOpen"))
+        assertFalse(containsUnicodeEmoji(shareText))
     }
 }

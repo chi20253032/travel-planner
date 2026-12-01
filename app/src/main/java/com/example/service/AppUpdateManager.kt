@@ -222,15 +222,15 @@ object AppUpdateManager {
             _updateState.value = finalState
             finalState
         } catch (e: CancellationException) {
-            runCatching { targetApk.delete() }
             throw e
         } catch (e: Exception) {
-            runCatching { targetApk.delete() }
             val msg = e.localizedMessage ?: "アップデート処理中にエラーが発生しました"
             AppDiagnosticsLog.error(DiagnosticCategory.SYSTEM, "アプリ内アップデート失敗: $msg")
             val errState = AppUpdateUiState.Error(msg)
             _updateState.value = errState
             errState
+        } finally {
+            runCatching { targetApk.delete() }
         }
     }
 
@@ -316,6 +316,12 @@ object AppUpdateManager {
             }
         }
         return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    fun formatApkSizeLabel(sizeBytes: Long): String {
+        if (sizeBytes <= 0L) return "サイズ不明"
+        val mb = sizeBytes / (1024.0 * 1024.0)
+        return if (mb >= 1.0) "%.1f MB".format(mb) else "${(sizeBytes / 1024L).coerceAtLeast(1L)} KB"
     }
 
     private fun fetchSmallText(url: String): String {

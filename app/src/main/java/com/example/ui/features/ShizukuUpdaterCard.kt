@@ -12,12 +12,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -41,6 +45,7 @@ import com.example.core.designsystem.ExpressiveTonalButton
 import com.example.core.designsystem.ExpressiveWaveProgressBar
 import com.example.core.designsystem.LiquidGlassCard
 import com.example.core.designsystem.LocalLiquidGlassTokens
+import com.example.service.AppUpdateManager
 import com.example.service.AppUpdateUiState
 import com.example.service.LiveUpdatesManager
 import com.example.service.ShizukuConnectionState
@@ -55,9 +60,11 @@ fun ShizukuUpdaterCard(
     val context = LocalContext.current
     val tokens = LocalLiquidGlassTokens.current
     val shizukuState by viewModel.shizukuState.collectAsStateWithLifecycle()
+    val shizukuDiag by viewModel.shizukuDiagnostics.collectAsStateWithLifecycle()
+    val isShizukuToolBusy by viewModel.isShizukuToolBusy.collectAsStateWithLifecycle()
     val updateState by viewModel.appUpdateState.collectAsStateWithLifecycle()
+    val canPostPromoted by viewModel.canPostPromotedLiveUpdates.collectAsStateWithLifecycle()
     val isLiveUpdateSupported = LiveUpdatesManager.isAndroid16LiveUpdatesSupported()
-    val canPostPromoted = LiveUpdatesManager.canPostPromotedLiveUpdates(context)
 
     LaunchedEffect(Unit) {
         viewModel.refreshShizukuStatus()
@@ -88,7 +95,7 @@ fun ShizukuUpdaterCard(
                 CustomGlyphIcon(glyph = "check_shield", size = 22.dp)
                 Column {
                     Text(
-                        text = "Shizuku連携 ＆ アプリ内アップデート",
+                        text = "Shizuku パワースイート ＆ 自動更新",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -110,13 +117,13 @@ fun ShizukuUpdaterCard(
 
         val statusSummary = when (val s = shizukuState) {
             is ShizukuConnectionState.Connected ->
-                "Shizuku v${s.shizukuVersion} と正常に連携中 (${s.privilegeLabel})。GitHub Releases からのアプリ内サイレントアップデートが利用できます。"
+                "Shizuku v${s.shizukuVersion} と連携中 (${s.privilegeLabel})。権限一括付与・省電力除外・AOT高速化・アプリ内サイレント更新がすべて解放されています。"
             is ShizukuConnectionState.PermissionRequired ->
                 "Shizuku (v${s.shizukuVersion}) が起動中です。「Shizuku権限を連携」をタップして許可してください。"
             is ShizukuConnectionState.NotRunning ->
                 "Shizuku アプリは導入済みですがサービスが停止中です。Shizuku を起動してから再確認してください。"
             is ShizukuConnectionState.NotInstalled ->
-                "Shizuku が未導入です。アプリ内アップデートは Shizuku 連携時のみ利用可能です。"
+                "Shizuku が未導入です。パワーツールおよびアプリ内アップデートは Shizuku 連携時のみ利用可能です。"
             is ShizukuConnectionState.Unsupported -> s.reason
         }
 
@@ -146,7 +153,7 @@ fun ShizukuUpdaterCard(
                 onClick = {
                     if (isShizukuConnected) {
                         viewModel.refreshShizukuStatus()
-                        viewModel.showToast("Shizuku 連携状態を再確認しました")
+                        viewModel.refreshShizukuDiagnostics()
                     } else {
                         viewModel.requestShizukuPermission(context)
                     }
@@ -172,7 +179,6 @@ fun ShizukuUpdaterCard(
 
         Spacer(Modifier.height(12.dp))
 
-        // In-App Updater Section — Strictly enabled ONLY when Shizuku is connected
         if (!isShizukuConnected) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
@@ -192,12 +198,12 @@ fun ShizukuUpdaterCard(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "アプリ内アップデートは Shizuku 連携時のみ有効",
+                            text = "Shizuku 特権ツール ＆ アプリ内アップデートは連携時のみ有効",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "上のボタンから Shizuku の権限連携を完了すると、GitHub Releases からの自動ダウンロード・SHA-256検証・アプリ内更新が解放されます。",
+                            text = "Shizuku 連携を完了すると、ワンタップ権限付与・バッテリー最適化除外・AOT高速化・実機診断・GitHub Releases アプリ内更新がすべて解放されます。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -205,6 +211,108 @@ fun ShizukuUpdaterCard(
                 }
             }
         } else {
+            // Super-Strengthened Shizuku Power Tools Panel
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
+                border = BorderStroke(1.dp, tokens.successColor.copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth().testTag("shizuku_power_tools_panel")
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Shizuku 特権パワーツール",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = tokens.successColor
+                        )
+                        ExpressiveBadgeChip(
+                            text = shizukuDiag?.let { "UID ${it.serviceUid} / ${it.selinuxMode}" } ?: "診断待機",
+                            color = tokens.successColor,
+                            selected = shizukuDiag != null
+                        )
+                    }
+
+                    shizukuDiag?.let { diag ->
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            ExpressiveBadgeChip(
+                                text = "権限: ${diag.grantedPermissionsCount}/${diag.totalPermissionsCount}",
+                                color = if (diag.grantedPermissionsCount >= diag.totalPermissionsCount) tokens.successColor else tokens.warningColor,
+                                selected = diag.grantedPermissionsCount >= diag.totalPermissionsCount
+                            )
+                            ExpressiveBadgeChip(
+                                text = if (diag.batteryWhitelisted) "省電力除外: ON" else "省電力除外: OFF",
+                                color = if (diag.batteryWhitelisted) tokens.successColor else tokens.warningColor,
+                                selected = diag.batteryWhitelisted
+                            )
+                            ExpressiveBadgeChip(
+                                text = "DEX: ${diag.dexCompileStatus}",
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            ExpressiveBadgeChip(
+                                text = "導入元: ${diag.installerPackage}",
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                        }
+                    }
+
+                    if (isShizukuToolBusy) {
+                        ExpressiveLoadingPulse("Shizuku 特権コマンドを実行中...")
+                    }
+
+                    val batteryWhitelisted = shizukuDiag?.batteryWhitelisted == true
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ExpressiveTonalButton(
+                            text = "権限を一括自動付与",
+                            icon = Icons.Default.VerifiedUser,
+                            tint = tokens.successColor,
+                            enabled = !isShizukuToolBusy && !isUpdateBusy,
+                            onClick = { viewModel.grantAllPermissionsViaShizuku() },
+                            modifier = Modifier.testTag("shizuku_grant_all_perms_button")
+                        )
+                        ExpressiveTonalButton(
+                            text = if (batteryWhitelisted) "省電力除外を解除" else "省電力から除外 (常駐安定)",
+                            icon = Icons.Default.BatteryChargingFull,
+                            tint = if (batteryWhitelisted) tokens.warningColor else MaterialTheme.colorScheme.primary,
+                            enabled = !isShizukuToolBusy && !isUpdateBusy,
+                            onClick = { viewModel.setBatteryOptimizationWhitelistViaShizuku(!batteryWhitelisted) },
+                            modifier = Modifier.testTag("shizuku_battery_whitelist_button")
+                        )
+                        ExpressiveTonalButton(
+                            text = "AOT高速化 (speed-profile)",
+                            icon = Icons.Default.Speed,
+                            tint = MaterialTheme.colorScheme.secondary,
+                            enabled = !isShizukuToolBusy && !isUpdateBusy,
+                            onClick = { viewModel.optimizeAppDexViaShizuku() },
+                            modifier = Modifier.testTag("shizuku_optimize_dex_button")
+                        )
+                        ExpressiveTonalButton(
+                            text = "実機診断を更新",
+                            icon = Icons.Default.Bolt,
+                            enabled = !isShizukuToolBusy && !isUpdateBusy,
+                            onClick = { viewModel.refreshShizukuDiagnostics() },
+                            modifier = Modifier.testTag("shizuku_refresh_diagnostics_button")
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            // In-App Updater Section — Strictly enabled ONLY when Shizuku is connected
             when (val u = updateState) {
                 is AppUpdateUiState.Checking -> {
                     ExpressiveLoadingPulse("GitHub Releases の最新バージョンを確認中...")
@@ -212,7 +320,7 @@ fun ShizukuUpdaterCard(
                 is AppUpdateUiState.Downloading -> {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "${u.release.tagName} をダウンロード中... ${(u.progress * 100).toInt()}% (${u.downloadedBytes / 1024}KB)",
+                            text = "${u.release.tagName} をダウンロード中... ${(u.progress * 100).toInt()}% (${AppUpdateManager.formatApkSizeLabel(u.downloadedBytes)})",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -245,7 +353,7 @@ fun ShizukuUpdaterCard(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = "新バージョン利用可能: ${u.release.tagName} (${u.release.apkSizeBytes / (1024 * 1024)}MB)",
+                                text = "新バージョン利用可能: ${u.release.tagName} (${AppUpdateManager.formatApkSizeLabel(u.release.apkSizeBytes)})",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
@@ -260,7 +368,7 @@ fun ShizukuUpdaterCard(
                             ExpressiveGradientButton(
                                 text = "Shizukuで ${u.release.tagName} へアップデート",
                                 icon = Icons.Default.SystemUpdate,
-                                enabled = !isUpdateBusy,
+                                enabled = !isUpdateBusy && !isShizukuToolBusy,
                                 onClick = { viewModel.installAppUpdateViaShizuku(u.release) },
                                 modifier = Modifier.fillMaxWidth().testTag("shizuku_install_update_button")
                             )
@@ -289,7 +397,7 @@ fun ShizukuUpdaterCard(
             ExpressiveGradientButton(
                 text = if (isUpdateBusy) "アップデート処理中..." else "GitHub Releases で更新を確認",
                 icon = Icons.Default.CloudDownload,
-                enabled = !isUpdateBusy,
+                enabled = !isUpdateBusy && !isShizukuToolBusy,
                 onClick = { viewModel.checkForAppUpdate() },
                 modifier = Modifier.fillMaxWidth().testTag("shizuku_check_update_button")
             )
