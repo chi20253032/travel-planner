@@ -47,6 +47,7 @@ data class ShizukuDiagnosticsSnapshot(
     val batteryWhitelisted: Boolean = false,
     val installerPackage: String = "未計測",
     val dexCompileStatus: String = "未計測",
+    val standbyBucket: String = "unknown",
     val grantedPermissionsCount: Int = 0,
     val totalPermissionsCount: Int = 6,
     val updatedAtMs: Long = 0L
@@ -457,6 +458,69 @@ object ShizukuManager {
         }
     }
 
+    suspend fun setStandbyBucketActiveViaShizuku(context: Context): Result<String> {
+        _isToolBusy.value = true
+        return try {
+            withUserService(context) { service, _ ->
+                service.setAppStandbyBucketActive(context.packageName)
+            }.fold(
+                onSuccess = { raw ->
+                    if (raw.startsWith("OK:")) {
+                        val clean = raw.removePrefix("OK:")
+                        AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, clean)
+                        _diagnostics.value = _diagnostics.value?.copy(
+                            standbyBucket = "10 (active)",
+                            updatedAtMs = System.currentTimeMillis()
+                        )
+                        Result.success(clean)
+                    } else {
+                        val err = raw.removePrefix("ERR:")
+                        AppDiagnosticsLog.error(DiagnosticCategory.SYSTEM, err)
+                        Result.failure(IllegalStateException(err))
+                    }
+                },
+                onFailure = { Result.failure(it) }
+            )
+        } finally {
+            _isToolBusy.value = false
+        }
+    }
+
+    suspend fun trimSystemCachesViaShizuku(context: Context): Result<String> {
+        _isToolBusy.value = true
+        return try {
+            withUserService(context, timeoutMs = 25_000L) { service, _ ->
+                service.trimSystemCachesForUpdate()
+            }.fold(
+                onSuccess = { raw ->
+                    if (raw.startsWith("OK:")) {
+                        val clean = raw.removePrefix("OK:")
+                        AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, clean)
+                        Result.success(clean)
+                    } else {
+                        val err = raw.removePrefix("ERR:")
+                        AppDiagnosticsLog.error(DiagnosticCategory.SYSTEM, err)
+                        Result.failure(IllegalStateException(err))
+                    }
+                },
+                onFailure = { Result.failure(it) }
+            )
+        } finally {
+            _isToolBusy.value = false
+        }
+    }
+
+    fun formatDiagnosticsReport(snapshot: ShizukuDiagnosticsSnapshot, appVersion: String): String = buildString {
+        appendLine("Family Travel Planner v$appVersion — Shizuku Diagnostics")
+        appendLine("UID: ${snapshot.serviceUid}")
+        appendLine("SELinux: ${snapshot.selinuxMode}")
+        appendLine("Permissions: ${snapshot.grantedPermissionsCount}/${snapshot.totalPermissionsCount}")
+        appendLine("Battery Whitelisted: ${snapshot.batteryWhitelisted}")
+        appendLine("Standby Bucket: ${snapshot.standbyBucket}")
+        appendLine("DEX Status: ${snapshot.dexCompileStatus}")
+        append("Installer: ${snapshot.installerPackage}")
+    }
+
     private fun refreshLocalDiagnosticsOverlay(context: Context) {
         val current = _diagnostics.value ?: return
         _diagnostics.value = current.copy(
@@ -487,6 +551,7 @@ object ShizukuManager {
             batteryWhitelisted = map["battery_whitelisted"]?.toBooleanStrictOrNull() ?: localBatteryWhitelist,
             installerPackage = map["installer"].orEmpty().ifBlank { "未記録" },
             dexCompileStatus = map["dex_status"].orEmpty().ifBlank { "不明" },
+            standbyBucket = map["standby_bucket"].orEmpty().ifBlank { "unknown" },
             grantedPermissionsCount = grantedCount,
             totalPermissionsCount = totalCount,
             updatedAtMs = System.currentTimeMillis()

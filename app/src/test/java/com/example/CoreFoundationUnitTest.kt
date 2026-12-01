@@ -19,12 +19,16 @@ import com.example.domain.AlertSeverity
 import com.example.domain.GlobalSearchAction
 import com.example.domain.GlobalSearchEngine
 import com.example.domain.TripAnalyticsEngine
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.AppLocalization
+import com.example.data.models.AiAgentMemory
 import com.example.service.AppUpdateManager
 import com.example.service.AppVersionComparator
+import com.example.service.GeminiService
 import com.example.service.LiveUpdatesManager
 import com.example.service.ShioriHtmlGenerator
 import com.example.service.ShizukuManager
-import com.example.ui.features.KeepAndroidOpenCampaign
+import com.example.core.uikit.KeepAndroidOpenCampaign
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -34,6 +38,7 @@ import org.junit.Before
 import org.junit.Test
 import java.io.File
 import java.io.IOException
+import java.util.Locale
 
 class CoreFoundationUnitTest {
 
@@ -278,6 +283,7 @@ class CoreFoundationUnitTest {
 
     @Test
     fun appVersionComparatorAndGitHubReleaseParserAndSha256WorkCorrectly() {
+        assertTrue(AppVersionComparator.isNewer("v6.0.0", "5.2.0"))
         assertTrue(AppVersionComparator.isNewer("v5.2.0", "5.1.0"))
         assertTrue(AppVersionComparator.isNewer("5.1.1", "5.1.0"))
         assertFalse(AppVersionComparator.isNewer("v5.1.0", "5.1.0"))
@@ -333,7 +339,7 @@ class CoreFoundationUnitTest {
     @Test
     fun shizukuPowerSuiteParsersAndKeepAndroidOpenCampaignWorkCorrectly() {
         val diag = ShizukuManager.parseDiagnosticsPayload(
-            raw = "OK:uid=2000|selinux=Enforcing|battery_whitelisted=true|installer=com.android.shell|dex_status=speed-profile",
+            raw = "OK:uid=2000|selinux=Enforcing|battery_whitelisted=true|installer=com.android.shell|dex_status=speed-profile|standby_bucket=10 (active)",
             grantedCount = 6,
             totalCount = 6,
             localBatteryWhitelist = false
@@ -344,7 +350,14 @@ class CoreFoundationUnitTest {
         assertTrue(diag.batteryWhitelisted)
         assertEquals("com.android.shell", diag.installerPackage)
         assertEquals("speed-profile", diag.dexCompileStatus)
+        assertEquals("10 (active)", diag.standbyBucket)
         assertEquals(6, diag.grantedPermissionsCount)
+
+        val formattedReport = ShizukuManager.formatDiagnosticsReport(diag, "6.0.0")
+        assertTrue(formattedReport.contains("Family Travel Planner v6.0.0"))
+        assertTrue(formattedReport.contains("UID: 2000"))
+        assertTrue(formattedReport.contains("Standby Bucket: 10 (active)"))
+        assertTrue(formattedReport.contains("DEX Status: speed-profile"))
 
         assertTrue(
             ShizukuManager.translateInstallFailure("Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE]")
@@ -364,9 +377,82 @@ class CoreFoundationUnitTest {
         assertEquals("サイズ不明", AppUpdateManager.formatApkSizeLabel(0L))
 
         assertEquals("https://keepandroidopen.org", KeepAndroidOpenCampaign.OFFICIAL_URL)
-        val shareText = KeepAndroidOpenCampaign.buildShareMessage()
-        assertTrue(shareText.contains("https://keepandroidopen.org"))
-        assertTrue(shareText.contains("#KeepAndroidOpen"))
-        assertFalse(containsUnicodeEmoji(shareText))
+        val shareJa = KeepAndroidOpenCampaign.buildShareMessage(AppLanguage.JA)
+        val shareEn = KeepAndroidOpenCampaign.buildShareMessage(AppLanguage.EN)
+        assertTrue(shareJa.contains("https://keepandroidopen.org"))
+        assertTrue(shareJa.contains("#KeepAndroidOpen"))
+        assertFalse(containsUnicodeEmoji(shareJa))
+        assertTrue(shareEn.contains("https://keepandroidopen.org"))
+        assertTrue(shareEn.contains("#KeepAndroidOpen"))
+        assertFalse(containsUnicodeEmoji(shareEn))
+    }
+
+    @Test
+    fun globalLocalizationSupportsAllLanguagesAndSystemLocaleResolution() {
+        assertEquals(10, AppLanguage.entries.size)
+        val explicitLanguages = AppLanguage.entries.filter { it != AppLanguage.SYSTEM }
+        assertEquals(9, explicitLanguages.size)
+
+        explicitLanguages.forEach { lang ->
+            val strings = AppLocalization.stringsFor(lang)
+            assertEquals(lang, strings.language)
+            assertTrue("appTitle blank for $lang", strings.appTitle.isNotBlank())
+            assertTrue("startTrip blank for $lang", strings.startTrip.isNotBlank())
+            assertTrue("aiTitle blank for $lang", strings.aiTitle.isNotBlank())
+            assertTrue("shizukuCheckUpdatesBtn blank for $lang", strings.shizukuCheckUpdatesBtn.isNotBlank())
+            assertTrue("kaoShareBtn blank for $lang", strings.kaoShareBtn.isNotBlank())
+        }
+
+        assertEquals(AppLanguage.JA, AppLanguage.resolveEffective(AppLanguage.SYSTEM, Locale.JAPAN))
+        assertEquals(AppLanguage.EN, AppLanguage.resolveEffective(AppLanguage.SYSTEM, Locale.US))
+        assertEquals(AppLanguage.ZH_CN, AppLanguage.resolveEffective(AppLanguage.SYSTEM, Locale.SIMPLIFIED_CHINESE))
+        assertEquals(AppLanguage.ZH_TW, AppLanguage.resolveEffective(AppLanguage.SYSTEM, Locale.TRADITIONAL_CHINESE))
+        assertEquals(AppLanguage.KO, AppLanguage.resolveEffective(AppLanguage.SYSTEM, Locale.KOREA))
+        assertEquals(AppLanguage.ES, AppLanguage.resolveEffective(AppLanguage.SYSTEM, Locale("es", "ES")))
+        assertEquals(AppLanguage.FR, AppLanguage.resolveEffective(AppLanguage.SYSTEM, Locale.FRANCE))
+        assertEquals(AppLanguage.DE, AppLanguage.resolveEffective(AppLanguage.SYSTEM, Locale.GERMANY))
+        assertEquals(AppLanguage.PT, AppLanguage.resolveEffective(AppLanguage.SYSTEM, Locale("pt", "BR")))
+        assertEquals(AppLanguage.EN, AppLanguage.resolveEffective(AppLanguage.SYSTEM, Locale("ar", "EG")))
+    }
+
+    @Test
+    fun geminiServiceParsesAllDbActionProposalsIncludingExpenseAndLocalizesSystemInstructions() {
+        val rawReply = """
+            Here is a rainy-day indoor plan and an estimated ticket expense.
+            <db_actions>
+            [
+              {"type":"ADD_TIMELINE","day":2,"time":"10:30","title":"Churaumi Aquarium","note":"Indoor whale shark viewing"},
+              {"type":"ADD_CHECKLIST","title":"Foldable umbrella"},
+              {"type":"ADD_EXPENSE","title":"Aquarium family tickets","amount":4500,"note":"2 adults + 1 child"},
+              {"type":"SAVE_MEMORY","category":"PREFERENCE","title":"Sea life","note":"Kids love dolphins"}
+            ]
+            </db_actions>
+        """.trimIndent()
+
+        val parsed = GeminiService.parseGeminiReply(rawReply)
+        assertFalse(parsed.displayText.contains("<db_actions>"))
+        assertEquals(4, parsed.proposals.size)
+        assertEquals("ADD_TIMELINE", parsed.proposals[0].type)
+        assertEquals(2, parsed.proposals[0].day)
+        assertEquals("10:30", parsed.proposals[0].time)
+        assertEquals("ADD_CHECKLIST", parsed.proposals[1].type)
+        assertEquals("ADD_EXPENSE", parsed.proposals[2].type)
+        assertEquals(4500L, parsed.proposals[2].amount)
+        assertEquals("SAVE_MEMORY", parsed.proposals[3].type)
+
+        val partial = GeminiService.stripPartialDbActionsBlock("Thinking...\n<db_actions>[{\"type\":\"ADD_")
+        assertEquals("Thinking...", partial)
+
+        val memories = listOf(AiAgentMemory(id = 1, category = "FOOD", memoryKey = "Allergy", memoryValue = "No peanuts"))
+        val enInstr = GeminiService.buildTravelAgentSystemInstruction("Planner", "Okinawa", memories, "en")
+        val jaInstr = GeminiService.buildTravelAgentSystemInstruction("Planner", "沖縄", memories, "ja")
+        val frInstr = GeminiService.buildTravelAgentSystemInstruction("Planner", "Paris", memories, "fr")
+        val koInstr = GeminiService.buildTravelAgentSystemInstruction("Planner", "Seoul", memories, "ko")
+        assertTrue(enInstr.contains("Respond concisely and warmly in English"))
+        assertTrue(jaInstr.contains("日本語"))
+        assertTrue(frInstr.contains("French"))
+        assertTrue(koInstr.contains("Korean"))
+        assertTrue(enInstr.contains("No peanuts"))
+        assertTrue(enInstr.contains("ADD_EXPENSE"))
     }
 }

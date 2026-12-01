@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "正式リリースするタグ名 (例: v5.2.0)。空欄の場合はdebug検証ビルドのみ実行します"
+        description: "Release tag to publish (e.g. v6.0.0). Leave empty to run a debug validation build only."
         required: false
         default: ""
         type: string
@@ -23,10 +23,11 @@ concurrency:
 
 jobs:
   build:
-    name: Build Android APK
+    name: Build & Publish Android APK
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v5
 
       - name: Resolve build mode
@@ -49,7 +50,7 @@ jobs:
           if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
             if [ -n "$INPUT_TAG" ]; then
               if [[ ! "$INPUT_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
-                echo "::error::release_tag must start with 'v' followed by semantic version (example: v5.2.0)."
+                echo "::error::release_tag must start with 'v' followed by a semantic version (example: v6.0.0)."
                 exit 1
               fi
               echo "should_build=true" >> "$GITHUB_OUTPUT"
@@ -68,7 +69,7 @@ jobs:
           # Push to main: auto-detect versionName from app/build.gradle.kts and release if not yet published
           VERSION_NAME="$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' app/build.gradle.kts | head -n 1 | tr -d '[:space:]')"
           if [[ ! "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::Could not parse valid versionName from app/build.gradle.kts (got '$VERSION_NAME')."
+            echo "::error::Could not parse a valid versionName from app/build.gradle.kts (got '$VERSION_NAME')."
             exit 1
           fi
           CANDIDATE_TAG="v${VERSION_NAME}"
@@ -174,7 +175,8 @@ jobs:
         if: steps.mode.outputs.should_build == 'true' && steps.mode.outputs.is_release == 'true'
         run: gradle --no-daemon --stacktrace :app:assembleRelease
 
-      - name: Prepare APK artifact
+      - name: Prepare & verify APK artifact
+        id: package_apk
         if: steps.mode.outputs.should_build == 'true'
         env:
           IS_RELEASE: ${{ steps.mode.outputs.is_release }}
@@ -182,13 +184,26 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           if [[ "$IS_RELEASE" != "true" ]]; then
-            cp app/build/outputs/apk/debug/app-debug.apk dist/travel-planner-debug.apk
-            sha256sum dist/travel-planner-debug.apk > dist/travel-planner-debug.apk.sha256
+            APK_FILE="dist/travel-planner-debug.apk"
+            cp app/build/outputs/apk/debug/app-debug.apk "$APK_FILE"
+            sha256sum "$APK_FILE" > "${APK_FILE}.sha256"
+            SHA_VALUE="$(cut -d ' ' -f 1 "${APK_FILE}.sha256")"
+            SIZE_BYTES="$(stat -c%s "$APK_FILE")"
+            echo "cert_summary=Debug Keystore (Validation)" >> "$GITHUB_OUTPUT"
           else
-            cp app/build/outputs/apk/release/app-release.apk dist/travel-planner.apk
-            "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/36.1.0/apksigner" verify --print-certs dist/travel-planner.apk
-            sha256sum dist/travel-planner.apk > dist/travel-planner.apk.sha256
+            APK_FILE="dist/travel-planner.apk"
+            cp app/build/outputs/apk/release/app-release.apk "$APK_FILE"
+            CERT_OUT="$("${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/36.1.0/apksigner" verify --print-certs "$APK_FILE")"
+            echo "$CERT_OUT"
+            sha256sum "$APK_FILE" > "${APK_FILE}.sha256"
+            SHA_VALUE="$(cut -d ' ' -f 1 "${APK_FILE}.sha256")"
+            SIZE_BYTES="$(stat -c%s "$APK_FILE")"
+            CERT_LINE="$(echo "$CERT_OUT" | grep -E 'Signer #1 certificate SHA-256 digest' | head -n 1 || echo "Verified via apksigner")"
+            echo "cert_summary=$CERT_LINE" >> "$GITHUB_OUTPUT"
           fi
+          echo "apk_file=$APK_FILE" >> "$GITHUB_OUTPUT"
+          echo "sha256=$SHA_VALUE" >> "$GITHUB_OUTPUT"
+          echo "size_bytes=$SIZE_BYTES" >> "$GITHUB_OUTPUT"
 
       - name: Upload APK artifact
         if: steps.mode.outputs.should_build == 'true'
@@ -205,9 +220,35 @@ jobs:
         with:
           tag_name: ${{ steps.mode.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: 家族お出かけ・旅行プランナー ${{ steps.mode.outputs.tag }}
+          name: Family Travel Planner ${{ steps.mode.outputs.tag }}
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: |
             dist/travel-planner.apk
             dist/travel-planner.apk.sha256
+
+      - name: Publish release workflow summary
+        if: always()
+        env:
+          SHOULD_BUILD: ${{ steps.mode.outputs.should_build }}
+          IS_RELEASE: ${{ steps.mode.outputs.is_release }}
+          TAG: ${{ steps.mode.outputs.tag }}
+          APK_FILE: ${{ steps.package_apk.outputs.apk_file }}
+          APK_SIZE: ${{ steps.package_apk.outputs.size_bytes }}
+          APK_SHA: ${{ steps.package_apk.outputs.sha256 }}
+          CERT_SUMMARY: ${{ steps.package_apk.outputs.cert_summary }}
+        run: |
+          {
+            echo "## Android Release Summary"
+            echo ""
+            echo "| Property | Value |"
+            echo "|---|---|"
+            echo "| Build Executed | \`${SHOULD_BUILD}\` |"
+            echo "| Release Published | \`${IS_RELEASE}\` |"
+            echo "| Target Tag | \`${TAG:-none}\` |"
+            if [ -n "${APK_FILE:-}" ]; then
+              echo "| Artifact | \`${APK_FILE}\` (${APK_SIZE:-0} bytes) |"
+              echo "| SHA-256 | \`${APK_SHA:-n/a}\` |"
+              echo "| Signing Check | \`${CERT_SUMMARY:-n/a}\` |"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

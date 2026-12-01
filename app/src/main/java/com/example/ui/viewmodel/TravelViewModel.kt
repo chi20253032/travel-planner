@@ -10,6 +10,8 @@ import com.example.core.foundation.DiagnosticCategory
 import com.example.core.foundation.DiagnosticEntry
 import com.example.core.haptics.AppHapticsManager
 import com.example.core.haptics.HapticPattern
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.LocaleSyncHelper
 import com.example.domain.GlobalSearchEngine
 import com.example.domain.GlobalSearchHit
 import com.example.domain.TripAnalyticsEngine
@@ -51,6 +53,7 @@ import com.example.data.sync.FamilySyncTripPayload
 import com.example.data.sync.FirestoreFamilySyncRepository
 import com.example.service.AiActionProposal
 import com.example.service.AiCodedShioriResult
+import com.example.service.AiHistoryTurn
 import com.example.service.AppNotificationHelper
 import com.example.service.AppUpdateManager
 import com.example.service.AppUpdateUiState
@@ -554,8 +557,13 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             ShizukuManager.state.collect { state ->
                 AppUpdateManager.syncLockState(appContext)
-                if (state is ShizukuConnectionState.Connected && ShizukuManager.diagnostics.value == null) {
-                    ShizukuManager.fetchPrivilegedDiagnostics(appContext)
+                if (state is ShizukuConnectionState.Connected) {
+                    if (ShizukuManager.diagnostics.value == null) {
+                        ShizukuManager.fetchPrivilegedDiagnostics(appContext)
+                    }
+                    if (settings.stateFlow.first().shizukuAutoCheckUpdates) {
+                        AppUpdateManager.maybeAutoCheckForUpdates(appContext)
+                    }
                 }
             }
         }
@@ -1829,6 +1837,19 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     fun setDynamicIslandExpanded(expanded: Boolean) = viewModelScope.launch {
         settings.setDynamicIslandExpanded(expanded)
     }
+    fun setAppLanguage(language: AppLanguage, applySystemLocale: Boolean = true) = viewModelScope.launch {
+        settings.setAppLanguage(language.code)
+        if (applySystemLocale) {
+            LocaleSyncHelper.applyAppLocale(appContext, language)
+        }
+        AppHapticsManager.play(appContext, HapticPattern.TICK)
+        ShioriSyncBridge.notifyAppRevision()
+        scheduleFullCloudAutoBackup()
+    }
+    fun setShizukuAutoCheckUpdates(enabled: Boolean) = viewModelScope.launch {
+        settings.setShizukuAutoCheckUpdates(enabled)
+        scheduleFullCloudAutoBackup()
+    }
 
     fun completeOnboarding(name: String, familyRole: String, avatar: String, preferences: String) {
         viewModelScope.launch {
@@ -2447,6 +2468,52 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                 }
             )
         }
+    }
+
+    fun setStandbyBucketActiveViaShizuku() {
+        if (!ShizukuManager.isConnected()) {
+            showToast("Shizuku が未連携のため待機バケットを変更できません")
+            return
+        }
+        viewModelScope.launch {
+            AppHapticsManager.play(appContext, HapticPattern.TICK)
+            val result = ShizukuManager.setStandbyBucketActiveViaShizuku(appContext)
+            result.fold(
+                onSuccess = { msg ->
+                    AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
+                    ShizukuManager.fetchPrivilegedDiagnostics(appContext)
+                    showToast(msg)
+                },
+                onFailure = { err ->
+                    showToast(err.message ?: "待機バケット変更に失敗しました")
+                }
+            )
+        }
+    }
+
+    fun trimCachesViaShizuku() {
+        if (!ShizukuManager.isConnected()) {
+            showToast("Shizuku が未連携のためキャッシュ整理を実行できません")
+            return
+        }
+        viewModelScope.launch {
+            AppHapticsManager.play(appContext, HapticPattern.TICK)
+            val result = ShizukuManager.trimSystemCachesViaShizuku(appContext)
+            result.fold(
+                onSuccess = { msg ->
+                    AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
+                    showToast(msg)
+                },
+                onFailure = { err ->
+                    showToast(err.message ?: "システムキャッシュ整理に失敗しました")
+                }
+            )
+        }
+    }
+
+    fun formatShizukuDiagnosticsReport(): String? {
+        val snap = shizukuDiagnostics.value ?: return null
+        return ShizukuManager.formatDiagnosticsReport(snap, com.example.BuildConfig.VERSION_NAME)
     }
 
     fun checkForAppUpdate() {
@@ -3176,6 +3243,18 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         scheduleFullCloudAutoBackup()
     }
 
+    fun clearAiChatHistory() {
+        _pendingAiProposals.value = emptyList()
+        _aiMessages.value = listOf(
+            AiChatBubble(
+                isUser = false,
+                text = "こんにちは！家族旅行専属コンシェルジュ「旅ナビ」です。\n行きたい場所や日程、ご家族の希望を教えていただければ、そのまま旅程・持ち物・食事プランへ反映できる提案を作成します！",
+                isLiveApi = GeminiService.hasValidApiKey()
+            )
+        )
+        showToast("AIチャット履歴をリセットしました")
+    }
+
     fun sendAiPrompt(prompt: String, imageBase64: String? = null) {
         if (_isAiThinking.value) {
             showToast("AIが回答を生成中です。完了までお待ちください")
@@ -3188,7 +3267,15 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
         if (prompt.isBlank() && imageBase64 == null) return
 
-        val displayUser = if (imageBase64 != null) "[写真添付] $prompt" else prompt
+        val historyBeforePrompt = _aiMessages.value
+            .drop(1)
+            .takeLast(10)
+            .map { AiHistoryTurn(isUser = it.isUser, text = it.text) }
+        val resolvedLangTag = AppLanguage.resolveEffective(
+            AppLanguage.fromCode(state.prefs.appLanguageCode)
+        ).bcp47Tag.ifBlank { "ja" }
+
+        val displayUser = if (imageBase64 != null) "[Photo] $prompt" else prompt
         val streamBubbleId = System.nanoTime()
         _aiMessages.value = _aiMessages.value + AiChatBubble(isUser = true, text = displayUser)
         _isAiThinking.value = true
@@ -3202,17 +3289,19 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                         appendLine("旅行名: ${plan.title}, 目的地: ${plan.destinations}, 日数: ${plan.days}, 交通: ${plan.transport}, 宿: ${plan.accommodation}")
                     }
                     appendLine("参加メンバー: ${state.members.joinToString { "${it.name}(${it.role})" }}")
-                    appendLine("登録済みタイムライン件数: ${state.timeline.size}, 持ち物: ${state.checklist.size}")
+                    appendLine("登録済みタイムライン件数: ${state.timeline.size}, 持ち物: ${state.checklist.size}, 支出: ${state.expenses.size}")
                 }
 
                 val reply = GeminiService.chatWithTravelAgentStream(
-                    userMessage = prompt.ifBlank { "この写真に写っている観光スポットや注意点、子連れ向けのポイントを教えてください。" },
+                    userMessage = prompt.ifBlank { "Analyze this photo for family travel tips, accessibility, and suggested itinerary stops." },
                     modelName = GeminiService.normalizeModelName(state.prefs.aiModel),
                     persona = state.prefs.aiPersona,
                     temperature = state.prefs.aiTemperature,
                     planContext = contextText,
                     memories = state.agentMemories,
                     imageBase64 = imageBase64,
+                    chatHistory = historyBeforePrompt,
+                    languageTag = resolvedLangTag,
                     onPartialText = { partialText ->
                         val current = _aiMessages.value
                         val exists = current.any { it.id == streamBubbleId }
@@ -3255,29 +3344,84 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         _pendingAiProposals.value = emptyList()
     }
 
+    private suspend fun applySingleProposalInternal(travelId: Int, p: AiActionProposal): Boolean {
+        return when (p.type.uppercase()) {
+            "ADD_TIMELINE" -> repo.smartAddTimeline(
+                TimelineItem(
+                    travelId = travelId,
+                    day = p.day.coerceAtLeast(1),
+                    time = p.time.ifBlank { "12:00" },
+                    activity = p.title,
+                    note = p.note
+                )
+            )
+            "ADD_CHECKLIST" -> repo.smartAddChecklist(
+                ChecklistItem(travelId = travelId, name = p.title)
+            )
+            "ADD_FOOD" -> repo.smartAddFood(
+                FoodPlan(
+                    travelId = travelId,
+                    day = p.day.coerceAtLeast(1),
+                    mealType = p.category.ifBlank { "昼食" },
+                    restaurantName = p.title,
+                    note = p.note
+                )
+            )
+            "ADD_WISH" -> repo.smartAddWish(
+                WishPlace(
+                    travelId = travelId,
+                    name = p.title,
+                    category = p.category.ifBlank { "観光" },
+                    note = p.note
+                )
+            )
+            "ADD_EXPENSE" -> {
+                val payer = uiState.value.members.firstOrNull()?.name
+                    ?: uiState.value.activeAccount?.username
+                    ?: "パパ"
+                repo.dao.insertExpense(
+                    ExpenseRecord(
+                        travelId = travelId,
+                        title = if (p.note.isNotBlank()) "${p.title} (${p.note})" else p.title,
+                        amount = p.amount.coerceAtLeast(0L),
+                        paidByMember = payer,
+                        category = p.category.ifBlank { "旅行準備" }
+                    )
+                )
+                true
+            }
+            "SAVE_MEMORY" -> {
+                repo.dao.insertAgentMemory(
+                    AiAgentMemory(
+                        category = p.category.ifBlank { "FAMILY_PREFERENCE" },
+                        memoryKey = p.title,
+                        memoryValue = p.note.ifBlank { p.title }
+                    )
+                )
+                true
+            }
+            else -> false
+        }
+    }
+
+    fun applySingleAiProposal(proposal: AiActionProposal) {
+        val travelId = uiState.value.activePlan?.id ?: return
+        viewModelScope.launch {
+            val added = applySingleProposalInternal(travelId, proposal)
+            _pendingAiProposals.value = _pendingAiProposals.value.filterNot { it == proposal }
+            AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
+            ShioriSyncBridge.notifyAppRevision()
+            scheduleCloudSync(travelId)
+            showToast(if (added) "「${proposal.title}」を反映しました" else "「${proposal.title}」はすでに登録済みです")
+        }
+    }
+
     fun applyAiProposals(proposals: List<AiActionProposal>) {
         val travelId = uiState.value.activePlan?.id ?: return
         viewModelScope.launch {
             var count = 0
             proposals.forEach { p ->
-                when (p.type.uppercase()) {
-                    "ADD_TIMELINE" -> {
-                        if (repo.smartAddTimeline(TimelineItem(travelId = travelId, day = p.day.coerceAtLeast(1), time = p.time.ifBlank { "12:00" }, activity = p.title, note = p.note))) count++
-                    }
-                    "ADD_CHECKLIST" -> {
-                        if (repo.smartAddChecklist(ChecklistItem(travelId = travelId, name = p.title))) count++
-                    }
-                    "ADD_FOOD" -> {
-                        if (repo.smartAddFood(FoodPlan(travelId = travelId, day = p.day.coerceAtLeast(1), mealType = p.category.ifBlank { "昼食" }, restaurantName = p.title, note = p.note))) count++
-                    }
-                    "ADD_WISH" -> {
-                        if (repo.smartAddWish(WishPlace(travelId = travelId, name = p.title, category = p.category.ifBlank { "観光" }, note = p.note))) count++
-                    }
-                    "SAVE_MEMORY" -> {
-                        repo.dao.insertAgentMemory(AiAgentMemory(category = p.category.ifBlank { "FAMILY_PREFERENCE" }, memoryKey = p.title, memoryValue = p.note.ifBlank { p.title }))
-                        count++
-                    }
-                }
+                if (applySingleProposalInternal(travelId, p)) count++
             }
             _pendingAiProposals.value = emptyList()
             AppHapticsManager.play(appContext, HapticPattern.SUCCESS)

@@ -22,6 +22,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.core.designsystem.FamilyTravelExpressiveTheme
 import com.example.core.firebase.configureAppCheck
+import com.example.core.i18n.AppLanguage
 import com.example.service.AppUpdateManager
 import com.example.service.LiveUpdatesManager
 import com.example.service.ShizukuManager
@@ -75,19 +76,23 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val appLanguage = AppLanguage.fromCode(state.prefs.appLanguageCode)
             FamilyTravelExpressiveTheme(
                 themeId = state.prefs.themeId,
                 isDark = state.prefs.isDarkMode,
                 oledBlack = state.prefs.oledBlack,
                 fontScale = state.prefs.fontScale,
                 flowingGradientsEnabled = state.prefs.flowingGradientsEnabled,
-                gradientFlowSpeed = state.prefs.gradientFlowSpeed
+                gradientFlowSpeed = state.prefs.gradientFlowSpeed,
+                appLanguage = appLanguage
             ) {
                 when {
                     showSplash -> AnimatedIntroSplash(onFinished = { showSplash = false })
                     !state.prefs.onboardingCompleted -> UnifiedOnboardingScreen(
                         currentThemeId = state.prefs.themeId,
                         isDarkMode = state.prefs.isDarkMode,
+                        selectedLanguageCode = state.prefs.appLanguageCode,
+                        onSelectLanguage = { viewModel.setAppLanguage(it) },
                         onSelectTheme = { viewModel.setTheme(it) },
                         onToggleDarkMode = { viewModel.setDarkMode(it) },
                         onComplete = { name, role, avatar, prefs ->

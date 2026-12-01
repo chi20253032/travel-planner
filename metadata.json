@@ -1,6 +1,6 @@
 {
   "name": "家族お出かけ・旅行プランナー",
-  "description": "【v5.2.0】Shizuku超強化パワースイート（権限一括自動付与・バッテリー最適化除外・AOT高速化・実機診断・連携時限定アプリ内アップデート）、Keep Android Open拡散対応、Android 16 本格Live Updates＆Gemini 4 Hydrogen搭載。",
+  "description": "v6.0.0 — Unified Liquid Glass x Material 3 Expressive UI Kit, global 9-language localization, multi-turn Gemini 4 Hydrogen AI concierge, expanded Shizuku v13.1.5 Power Suite with gated in-app GitHub Releases updater, Android 16 Live Updates, printable travel booklets, and Keep Android Open advocacy.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

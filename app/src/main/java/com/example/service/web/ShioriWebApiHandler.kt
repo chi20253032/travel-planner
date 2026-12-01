@@ -1489,13 +1489,25 @@ object ShioriWebApiHandler {
                     time = obj.optString("time", "12:00"),
                     title = obj.optString("title", ""),
                     note = obj.optString("note", ""),
-                    category = obj.optString("category", "")
+                    category = obj.optString("category", ""),
+                    amount = obj.optLong("amount", 0L).coerceAtLeast(0L)
                 )
                 when (p.type.uppercase()) {
                     "ADD_TIMELINE" -> if (req.repo.smartAddTimeline(TimelineItem(travelId = travelId, day = p.day.coerceAtLeast(1), time = p.time.ifBlank { "12:00" }, activity = p.title, note = p.note))) count++
                     "ADD_CHECKLIST" -> if (req.repo.smartAddChecklist(ChecklistItem(travelId = travelId, name = p.title))) count++
                     "ADD_FOOD" -> if (req.repo.smartAddFood(FoodPlan(travelId = travelId, day = p.day.coerceAtLeast(1), mealType = p.category.ifBlank { "昼食" }, restaurantName = p.title, note = p.note))) count++
                     "ADD_WISH" -> if (req.repo.smartAddWish(WishPlace(travelId = travelId, name = p.title, category = p.category.ifBlank { "観光" }, note = p.note))) count++
+                    "ADD_EXPENSE" -> {
+                        req.dao.insertExpense(
+                            ExpenseRecord(
+                                travelId = travelId,
+                                title = if (p.note.isNotBlank()) "${p.title} (${p.note})" else p.title,
+                                amount = p.amount,
+                                category = p.category.ifBlank { "旅行準備" }
+                            )
+                        )
+                        count++
+                    }
                     "SAVE_MEMORY" -> {
                         req.dao.insertAgentMemory(AiAgentMemory(category = p.category.ifBlank { "FAMILY_PREFERENCE" }, memoryKey = p.title, memoryValue = p.note.ifBlank { p.title }))
                         count++

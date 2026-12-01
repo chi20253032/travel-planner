@@ -4,9 +4,11 @@ import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -23,17 +25,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,17 +50,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.core.designsystem.ClipboardUtils
-import com.example.core.designsystem.ExpressiveBadgeChip
-import com.example.core.designsystem.ExpressiveGradientButton
-import com.example.core.designsystem.ExpressiveLoadingPulse
-import com.example.core.designsystem.ExpressiveSectionHeader
-import com.example.core.designsystem.ExpressiveTonalButton
-import com.example.core.designsystem.LiquidGlassCard
 import com.example.core.designsystem.LocalLiquidGlassTokens
+import com.example.core.i18n.LocalAppStrings
+import com.example.core.uikit.ClipboardUtils
+import com.example.core.uikit.ExpressiveBadgeChip
+import com.example.core.uikit.ExpressiveGradientButton
+import com.example.core.uikit.ExpressiveLoadingPulse
+import com.example.core.uikit.ExpressiveSectionHeader
+import com.example.core.uikit.ExpressiveTonalButton
+import com.example.core.uikit.LiquidGlassCard
 import com.example.service.GeminiService
 import com.example.ui.viewmodel.TravelViewModel
 
@@ -72,6 +79,7 @@ fun AiConciergeScreen(
     val isThinking by viewModel.isAiThinking.collectAsStateWithLifecycle()
     val pendingProposals by viewModel.pendingAiProposals.collectAsStateWithLifecycle()
     val tokens = LocalLiquidGlassTokens.current
+    val strings = LocalAppStrings.current
     val context = LocalContext.current
 
     var prompt by remember { mutableStateOf("") }
@@ -87,16 +95,16 @@ fun AiConciergeScreen(
         if (uri != null) {
             runCatching {
                 val stream = context.contentResolver.openInputStream(uri)
-                    ?: error("画像を読み込めませんでした")
+                    ?: error("Failed to open image")
                 val bytes = stream.use { it.readBytes() }
                 if (bytes.size > 6 * 1024 * 1024) {
-                    viewModel.showToast("画像サイズが大きすぎます (6MB以下を選択してください)")
+                    viewModel.showToast("Please pick an image under 6 MB")
                 } else {
                     attachedImageBase64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
-                    viewModel.showToast("写真をAI解析用に添付しました")
+                    viewModel.showToast(strings.aiPhotoAttachedBadge)
                 }
             }.onFailure {
-                viewModel.showToast("画像の読み込みに失敗しました: ${it.localizedMessage ?: "不明なエラー"}")
+                viewModel.showToast(it.localizedMessage ?: "Failed to load image")
             }
         }
     }
@@ -110,17 +118,26 @@ fun AiConciergeScreen(
             item {
                 LiquidGlassCard(cornerRadius = 28.dp, strong = true, glowAccent = true) {
                     ExpressiveSectionHeader(
-                        title = "Gemini AI 旅ナビコンシェルジュ",
-                        subtitle = "Firebase AI Logic · ${GeminiService.MODEL_DISPLAY_NAME} (APIキー不要)",
+                        title = strings.aiTitle,
+                        subtitle = strings.aiSubtitle,
                         emoji = "sparkles"
                     ) {
-                        ExpressiveBadgeChip(
-                            text = if (showSettingsAndMemory) "閉じる" else "AI設定・メモリ",
-                            glyph = "settings",
-                            selected = showSettingsAndMemory,
-                            onClick = { showSettingsAndMemory = !showSettingsAndMemory },
-                            modifier = Modifier.testTag("ai_settings_toggle")
-                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = { viewModel.clearAiChatHistory() },
+                                enabled = !isThinking,
+                                modifier = Modifier.size(48.dp).testTag("ai_reset_chat_button")
+                            ) {
+                                Icon(Icons.Default.Refresh, contentDescription = strings.aiResetChat, tint = MaterialTheme.colorScheme.secondary)
+                            }
+                            ExpressiveBadgeChip(
+                                text = if (showSettingsAndMemory) strings.aiSettingsClose else strings.aiSettingsOpen,
+                                glyph = "settings",
+                                selected = showSettingsAndMemory,
+                                onClick = { showSettingsAndMemory = !showSettingsAndMemory },
+                                modifier = Modifier.testTag("ai_settings_toggle")
+                            )
+                        }
                     }
 
                     if (showSettingsAndMemory) {
@@ -130,7 +147,7 @@ fun AiConciergeScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("AI緊急キルスイッチ（通信停止）", style = MaterialTheme.typography.titleSmall, color = tokens.dangerColor)
+                            Text(strings.aiKillSwitch, style = MaterialTheme.typography.titleSmall, color = tokens.dangerColor)
                             Switch(
                                 checked = state.prefs.aiKillSwitchActive,
                                 onCheckedChange = {
@@ -139,7 +156,7 @@ fun AiConciergeScreen(
                             )
                         }
                         Spacer(Modifier.height(6.dp))
-                        Text("ペルソナ選択:", style = MaterialTheme.typography.labelMedium)
+                        Text(strings.aiPersonaLabel, style = MaterialTheme.typography.labelMedium)
                         Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf("優しい家族コンシェルジュ", "子連れ安全プロフェッショナル", "グルメ＆穴場ハンター", "関西弁ガイド").forEach { p ->
                                 ExpressiveBadgeChip(
@@ -150,19 +167,19 @@ fun AiConciergeScreen(
                             }
                         }
                         Spacer(Modifier.height(6.dp))
-                        Text("創造性 (Temperature): ${"%.1f".format(state.prefs.aiTemperature)}", style = MaterialTheme.typography.labelMedium)
+                        Text("${strings.aiCreativityLabel}: ${"%.1f".format(state.prefs.aiTemperature)}", style = MaterialTheme.typography.labelMedium)
                         Slider(
                             value = state.prefs.aiTemperature,
                             onValueChange = { viewModel.updateAiConfig(state.prefs.aiModel, state.prefs.aiPersona, it, state.prefs.aiKillSwitchActive) },
                             valueRange = 0f..1.3f
                         )
                         Spacer(Modifier.height(8.dp))
-                        Text("家族長期メモリ (AIが毎回参照)", style = MaterialTheme.typography.titleSmall)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(strings.aiMemoryTitle, style = MaterialTheme.typography.titleSmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             OutlinedTextField(
                                 value = memoryKey,
                                 onValueChange = { memoryKey = it },
-                                label = { Text("項目 (例: 好物)") },
+                                label = { Text(strings.aiMemoryKeyHint) },
                                 singleLine = true,
                                 shape = RoundedCornerShape(16.dp),
                                 modifier = Modifier.weight(1f)
@@ -170,20 +187,20 @@ fun AiConciergeScreen(
                             OutlinedTextField(
                                 value = memoryValue,
                                 onValueChange = { memoryValue = it },
-                                label = { Text("内容") },
+                                label = { Text(strings.aiMemoryValHint) },
                                 singleLine = true,
                                 shape = RoundedCornerShape(16.dp),
                                 modifier = Modifier.weight(1.3f)
                             )
                             ExpressiveTonalButton(
-                                text = "保存",
+                                text = strings.save,
                                 onClick = {
                                     if (memoryKey.isNotBlank() && memoryValue.isNotBlank()) {
                                         viewModel.addAgentMemory("FAMILY_PREFERENCE", memoryKey, memoryValue)
                                         memoryKey = ""
                                         memoryValue = ""
                                     } else {
-                                        viewModel.showToast("項目と内容の両方を入力してください")
+                                        viewModel.showToast("Please enter both key and value")
                                     }
                                 }
                             )
@@ -196,7 +213,7 @@ fun AiConciergeScreen(
                             ) {
                                 Text("• ${mem.memoryKey}: ${mem.memoryValue}", style = MaterialTheme.typography.bodySmall)
                                 IconButton(onClick = { viewModel.deleteAgentMemory(mem) }, modifier = Modifier.size(48.dp)) {
-                                    Icon(Icons.Default.Delete, contentDescription = "記憶削除", tint = tokens.dangerColor)
+                                    Icon(Icons.Default.Delete, contentDescription = strings.close, tint = tokens.dangerColor)
                                 }
                             }
                         }
@@ -208,13 +225,13 @@ fun AiConciergeScreen(
                 item(key = "ai_coded_shiori_launch_card") {
                     LiquidGlassCard(cornerRadius = 26.dp, strong = true, glowAccent = true) {
                         ExpressiveSectionHeader(
-                            title = "AIコードで「旅のしおり」を自動デザイン",
-                            subtitle = "画像生成ではなくHTML5/CSS3/SVGを直接コーディングして印刷・PDF出力",
+                            title = strings.aiShioriCardTitle,
+                            subtitle = strings.aiShioriCardSubtitle,
                             emoji = "code_spark"
                         )
                         Spacer(Modifier.height(8.dp))
                         ExpressiveGradientButton(
-                            text = "AIコードしおり工房を開く",
+                            text = strings.aiShioriOpenBtn,
                             icon = Icons.Default.Code,
                             onClick = onOpenShioriStudio,
                             modifier = Modifier.fillMaxWidth().testTag("ai_tab_open_shiori_studio_btn")
@@ -223,22 +240,23 @@ fun AiConciergeScreen(
                 }
             }
 
-            // Quick Magic Prompt Chips (Categorized & Context-Aware)
+            // 6 Quick One-Tap AI Agent Workflows
             item {
                 LiquidGlassCard(cornerRadius = 24.dp, contentPadding = PaddingValues(14.dp)) {
                     ExpressiveSectionHeader(
-                        title = "ワンタップAI相談プリセット",
-                        subtitle = "現在の旅行プラン（準備度 ${state.healthReport.readinessScore}%）を踏まえて自動提案",
+                        title = strings.aiQuickPresetsTitle,
+                        subtitle = strings.aiQuickPresetsSubtitleTemplate.format(state.healthReport.readinessScore),
                         emoji = "sparkles"
                     )
                     Spacer(Modifier.height(8.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(
-                            Triple("雨天屋内プラン", "weather_rain", "雨でも子どもが楽しめる屋内中心の代替旅程を提案して"),
-                            Triple("持ち物漏れ診断", "backpack", "この旅の必須持ち物と忘れがちな子連れアイテムをリストアップして"),
-                            Triple("子連れグルメ3選", "food_bento", "現地の子連れOKおすすめランチを3つ提案して"),
-                            Triple("休憩込み時間割", "calendar", "おむつ・授乳休憩を含めた無理のない1日の時間割を作って"),
-                            Triple("予算最適化アドバイス", "wallet", "現在の予算と日程で満足度を上げる節約＆配分のコツを教えて")
+                            Triple(strings.aiPresetRainTitle, "weather_rain", strings.aiPresetRainPrompt),
+                            Triple(strings.aiPresetPackingTitle, "backpack", strings.aiPresetPackingPrompt),
+                            Triple(strings.aiPresetFoodTitle, "food_bento", strings.aiPresetFoodPrompt),
+                            Triple(strings.aiPresetScheduleTitle, "calendar", strings.aiPresetSchedulePrompt),
+                            Triple(strings.aiPresetBudgetTitle, "wallet", strings.aiPresetBudgetPrompt),
+                            Triple(strings.aiPresetPhraseTitle, "globe", strings.aiPresetPhrasePrompt)
                         ).forEach { (chipLabel, glyphKey, promptText) ->
                             ExpressiveBadgeChip(
                                 text = chipLabel,
@@ -246,7 +264,7 @@ fun AiConciergeScreen(
                                 selected = false,
                                 onClick = {
                                     if (isThinking) {
-                                        viewModel.showToast("AIが回答生成中です。完了までお待ちください")
+                                        viewModel.showToast(strings.aiThinkingLabel)
                                     } else {
                                         viewModel.sendAiPrompt(promptText)
                                     }
@@ -257,29 +275,64 @@ fun AiConciergeScreen(
                 }
             }
 
-            // Pending DB Action Confirmation Card
+            // Pending DB Action Proposals with Per-Item & Batch Apply
             if (pendingProposals.isNotEmpty()) {
                 item {
                     LiquidGlassCard(cornerRadius = 26.dp, strong = true, glowAccent = true) {
                         ExpressiveSectionHeader(
-                            title = "AIからのしおり反映提案 (${pendingProposals.size}件)",
-                            subtitle = "承認すると自動で重複チェックしてDBへ登録されます",
+                            title = strings.aiProposalsTitleTemplate.format(pendingProposals.size),
+                            subtitle = strings.aiProposalsSubtitle,
                             emoji = "sparkles"
                         )
-                        Spacer(Modifier.height(6.dp))
-                        pendingProposals.forEach { prop ->
-                            Text("• [${prop.type}] ${prop.title} ${if (prop.note.isNotBlank()) "(${prop.note})" else ""}", style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.height(8.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            pendingProposals.forEach { prop ->
+                                val amountSuffix = if (prop.amount > 0L) " · ¥${"%,d".format(prop.amount)}" else ""
+                                val noteSuffix = if (prop.note.isNotBlank()) " (${prop.note})" else ""
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.50f),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "[${prop.type}] ${prop.title}$amountSuffix",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            if (noteSuffix.isNotBlank()) {
+                                                Text(
+                                                    text = prop.note,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                        ExpressiveTonalButton(
+                                            text = strings.aiApplySingleBtn,
+                                            icon = Icons.Default.Add,
+                                            onClick = { viewModel.applySingleAiProposal(prop) }
+                                        )
+                                    }
+                                }
+                            }
                         }
                         Spacer(Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             ExpressiveGradientButton(
-                                text = "しおりへ一括反映",
+                                text = strings.aiApplyAllBtn,
                                 icon = Icons.Default.Check,
                                 onClick = { viewModel.applyAiProposals(pendingProposals) },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f).testTag("ai_apply_all_proposals_button")
                             )
                             ExpressiveTonalButton(
-                                text = "見送る",
+                                text = strings.dismiss,
                                 icon = Icons.Default.Close,
                                 tint = tokens.dangerColor,
                                 onClick = { viewModel.dismissPendingProposals() }
@@ -289,7 +342,7 @@ fun AiConciergeScreen(
                 }
             }
 
-            // Chat History
+            // Multi-turn Streaming Chat History
             items(messages, key = { it.id }) { bubble ->
                 LiquidGlassCard(
                     cornerRadius = 24.dp,
@@ -303,7 +356,7 @@ fun AiConciergeScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (bubble.isUser) "あなた" else "AI旅ナビ",
+                            text = if (bubble.isUser) strings.aiUserLabel else strings.aiAssistantLabel,
                             style = MaterialTheme.typography.labelLarge,
                             color = if (bubble.isUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
                         )
@@ -313,18 +366,18 @@ fun AiConciergeScreen(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 ExpressiveBadgeChip(
-                                    text = if (bubble.isLiveApi) "Live Gemini" else "オフライン通知",
+                                    text = if (bubble.isLiveApi) strings.aiLiveBadge else strings.aiOfflineBadge,
                                     glyph = "sparkles",
                                     color = if (bubble.isLiveApi) tokens.successColor else tokens.warningColor
                                 )
                                 IconButton(
                                     onClick = {
-                                        ClipboardUtils.copyText(context, "AI回答", bubble.text)
-                                        viewModel.showToast("AIの回答をコピーしました")
+                                        ClipboardUtils.copyText(context, strings.aiAssistantLabel, bubble.text)
+                                        viewModel.showToast(strings.copy)
                                     },
                                     modifier = Modifier.size(48.dp)
                                 ) {
-                                    Icon(Icons.Default.ContentCopy, contentDescription = "回答をコピー")
+                                    Icon(Icons.Default.ContentCopy, contentDescription = strings.copy)
                                 }
                             }
                         }
@@ -337,7 +390,7 @@ fun AiConciergeScreen(
             if (isThinking) {
                 item {
                     LiquidGlassCard(cornerRadius = 22.dp) {
-                        ExpressiveLoadingPulse("${GeminiService.MODEL_DISPLAY_NAME} が回答を生成中...")
+                        ExpressiveLoadingPulse("${GeminiService.MODEL_DISPLAY_NAME} · ${strings.aiThinkingLabel}")
                     }
                 }
             }
@@ -346,7 +399,7 @@ fun AiConciergeScreen(
             item {
                 LiquidGlassCard(cornerRadius = 28.dp, strong = true) {
                     if (attachedImageBase64 != null) {
-                        ExpressiveBadgeChip("写真添付中 (マルチモーダル解析ON)", glyph = "camera", color = tokens.successColor, selected = true)
+                        ExpressiveBadgeChip(strings.aiPhotoAttachedBadge, glyph = "camera", color = tokens.successColor, selected = true)
                         Spacer(Modifier.height(8.dp))
                     }
                     Row(
@@ -357,17 +410,17 @@ fun AiConciergeScreen(
                             onClick = { imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                             modifier = Modifier.size(48.dp)
                         ) {
-                            Icon(Icons.Default.AddPhotoAlternate, contentDescription = "写真を添付", tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Default.AddPhotoAlternate, contentDescription = strings.aiPhotoAttachedBadge, tint = MaterialTheme.colorScheme.primary)
                         }
                         OutlinedTextField(
                             value = prompt,
                             onValueChange = { prompt = it },
-                            label = { Text("AIに相談・旅程リクエスト...") },
+                            label = { Text(strings.aiPromptLabel) },
                             shape = RoundedCornerShape(20.dp),
                             modifier = Modifier.weight(1f).testTag("ai_prompt_input")
                         )
                         ExpressiveGradientButton(
-                            text = "送信",
+                            text = strings.aiSendBtn,
                             icon = Icons.AutoMirrored.Filled.Send,
                             enabled = !isThinking,
                             onClick = {

@@ -44,6 +44,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:hardwareAccelerated="true"
+        android:localeConfig="@xml/locales_config"
         android:theme="@style/Theme.App.Starting">
 
         <!-- Android Auto In-Vehicle Meta-Data Descriptor -->

@@ -69,6 +69,8 @@ import com.example.core.designsystem.ExpressiveLoadingPulse
 import com.example.core.designsystem.ExpressiveTonalButton
 import com.example.core.designsystem.LiquidGlassCard
 import com.example.core.designsystem.LocalLiquidGlassTokens
+import com.example.core.i18n.LocalAppStrings
+import com.example.core.uikit.LanguageSelectorCard
 import com.example.data.prefs.ExpressiveThemeId
 import com.example.service.ExternalBrowserHelper
 import com.example.ui.navigation.MainTab
@@ -212,6 +214,7 @@ fun ThemeSettingsModal(
     val activeGroup by viewModel.activeFamilyGroup.collectAsStateWithLifecycle()
     val isCloudBackupBusy by viewModel.isCloudBackupBusy.collectAsStateWithLifecycle()
     val tokens = LocalLiquidGlassTokens.current
+    val strings = LocalAppStrings.current
     val context = LocalContext.current
 
     val prefs = state.prefs
@@ -235,8 +238,8 @@ fun ThemeSettingsModal(
     }
 
     ExpressiveDialogShell(
-        title = "設定・アカウント・クラウド同期",
-        subtitle = "バイブ・外観・マルチアカウント・全データバックアップ・Android Auto",
+        title = strings.settingsTitle,
+        subtitle = strings.settingsSubtitle,
         emoji = "settings",
         onDismiss = onDismiss
     ) {
@@ -246,6 +249,12 @@ fun ThemeSettingsModal(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            // 0. Global Multi-Language Selector
+            LanguageSelectorCard(
+                selectedCode = prefs.appLanguageCode,
+                onSelectLanguage = { viewModel.setAppLanguage(it) }
+            )
+
             // 1. Browser & External Link Settings
             LiquidGlassCard(cornerRadius = 24.dp, strong = true) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

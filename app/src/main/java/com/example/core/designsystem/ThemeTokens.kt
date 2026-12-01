@@ -25,7 +25,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.AppLocalization
+import com.example.core.i18n.LocalAppLanguage
+import com.example.core.i18n.LocalAppStrings
 import com.example.data.prefs.ExpressiveThemeId
+import java.util.Locale
 
 @Immutable
 data class FlowGradientConfig(
@@ -575,6 +580,7 @@ fun FamilyTravelExpressiveTheme(
     flowingGradientsEnabled: Boolean = true,
     gradientFlowSpeed: Float = 1.0f,
     useDynamicColor: Boolean = false,
+    appLanguage: AppLanguage = AppLanguage.SYSTEM,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -584,9 +590,13 @@ fun FamilyTravelExpressiveTheme(
     } else {
         baseScheme
     }
+    val deviceLocale = context.resources.configuration.locales.get(0) ?: Locale.getDefault()
+    val appStrings = AppLocalization.stringsFor(appLanguage, deviceLocale)
 
     CompositionLocalProvider(
         LocalLiquidGlassTokens provides tokens,
+        LocalAppLanguage provides appLanguage,
+        LocalAppStrings provides appStrings,
         LocalFlowGradientConfig provides FlowGradientConfig(
             enabled = flowingGradientsEnabled,
             speedMultiplier = gradientFlowSpeed.coerceIn(0.4f, 2.5f)

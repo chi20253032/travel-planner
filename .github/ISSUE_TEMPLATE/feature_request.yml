@@ -1,0 +1,35 @@
+name: Feature Request
+description: Suggest an improvement, new language, UI Kit enhancement, or travel workflow idea.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Feature Area
+      options:
+        - UI Kit (Liquid Glass x M3E)
+        - Localization / Languages
+        - AI Travel Concierge (Gemini 4 Hydrogen)
+        - Shizuku Power Suite & Updater
+        - Printable Shiori & Web Companion
+        - Live Updates & Android Auto
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Use Case or Problem
+      description: What are you trying to do on your family trip that feels awkward or missing today?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Describe the experience or feature you would like to see.
+    validations:
+      required: true

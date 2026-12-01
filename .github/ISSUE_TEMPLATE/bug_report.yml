@@ -1,0 +1,65 @@
+name: Bug Report
+description: Report a crash, layout issue, Shizuku problem, or unexpected behavior.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting an issue with Family Travel Planner. Please share your environment details below so we can reproduce and fix it quickly.
+
+  - type: input
+    id: app_version
+    attributes:
+      label: App Version
+      description: Found in Settings or About (e.g., v6.0.0).
+      placeholder: "v6.0.0"
+    validations:
+      required: true
+
+  - type: input
+    id: android_version
+    attributes:
+      label: Android Version & Device Model
+      description: Minimum supported OS is Android 13 (API 33).
+      placeholder: "Android 16 QPR2 / Pixel 9"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: shizuku_status
+    attributes:
+      label: Shizuku Connection Status
+      options:
+        - Not Installed
+        - Installed (Not Running)
+        - Connected (ADB / Wireless Debugging UID 2000)
+        - Connected (Root UID 0)
+    validations:
+      required: false
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and what you expected to happen instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro_steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Open tab '...'
+        2. Tap '...'
+        3. Observe error
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Diagnostics / Logs (Optional)
+      description: Paste any diagnostics copied from the Shizuku Power Suite or logcat output (make sure personal details are removed).
+      render: text

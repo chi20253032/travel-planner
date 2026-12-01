@@ -69,19 +69,22 @@ import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.LottieConstants
 import com.airbnb.lottie.compose.rememberLottieComposition
 import com.example.R
-import com.example.core.designsystem.AuroraFlowBackground
 import com.example.core.designsystem.CustomGlyphIcon
 import com.example.core.designsystem.CustomGlyphId
 import com.example.core.designsystem.CustomGlyphs
-import com.example.core.designsystem.ExpressiveBadgeChip
-import com.example.core.designsystem.ExpressiveDirectionalTabContent
-import com.example.core.designsystem.ExpressiveGradientButton
-import com.example.core.designsystem.ExpressiveSegmentedGroup
-import com.example.core.designsystem.ExpressiveTonalButton
-import com.example.core.designsystem.ExpressiveWaveProgressBar
-import com.example.core.designsystem.LiquidGlassCard
 import com.example.core.designsystem.LocalLiquidGlassTokens
-import com.example.core.designsystem.rememberFlowingGradientBrush
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.LocalAppStrings
+import com.example.core.uikit.AuroraFlowBackground
+import com.example.core.uikit.ExpressiveBadgeChip
+import com.example.core.uikit.ExpressiveDirectionalTabContent
+import com.example.core.uikit.ExpressiveGradientButton
+import com.example.core.uikit.ExpressiveSegmentedGroup
+import com.example.core.uikit.ExpressiveTonalButton
+import com.example.core.uikit.ExpressiveWaveProgressBar
+import com.example.core.uikit.LanguageSelectorCard
+import com.example.core.uikit.LiquidGlassCard
+import com.example.core.uikit.rememberFlowingGradientBrush
 import com.example.data.prefs.ExpressiveThemeId
 import kotlinx.coroutines.delay
 
@@ -89,6 +92,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun AnimatedIntroSplash(onFinished: () -> Unit) {
     val tokens = LocalLiquidGlassTokens.current
+    val strings = LocalAppStrings.current
     val composition by rememberLottieComposition(LottieCompositionSpec.RawRes(R.raw.splash_animation))
     val currentOnFinished by rememberUpdatedState(onFinished)
 
@@ -195,14 +199,14 @@ fun AnimatedIntroSplash(onFinished: () -> Unit) {
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
-                                    text = "家族お出かけ・旅行プランナー",
+                                    text = strings.appTitle,
                                     style = MaterialTheme.typography.headlineSmall,
                                     fontWeight = FontWeight.Bold,
                                     textAlign = TextAlign.Center
                                 )
                                 Spacer(Modifier.height(6.dp))
                                 ExpressiveBadgeChip(
-                                    text = "Liquid Glass × リアルタイム家族同期",
+                                    text = strings.appSubtitle,
                                     glyph = "sparkles",
                                     color = MaterialTheme.colorScheme.primary,
                                     selected = true
@@ -214,7 +218,7 @@ fun AnimatedIntroSplash(onFinished: () -> Unit) {
                                 )
                                 Spacer(Modifier.height(8.dp))
                                 Text(
-                                    text = "タップでスキップ →",
+                                    text = strings.tapToSkip,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -232,10 +236,13 @@ fun AnimatedIntroSplash(onFinished: () -> Unit) {
 fun UnifiedOnboardingScreen(
     currentThemeId: ExpressiveThemeId,
     isDarkMode: Boolean,
+    selectedLanguageCode: String = "system",
+    onSelectLanguage: (AppLanguage) -> Unit = {},
     onSelectTheme: (ExpressiveThemeId) -> Unit,
     onToggleDarkMode: (Boolean) -> Unit,
     onComplete: (name: String, role: String, avatar: String, preferences: String) -> Unit
 ) {
+    val strings = LocalAppStrings.current
     var step by remember { mutableIntStateOf(0) }
     var name by remember { mutableStateOf("") }
     var role by remember { mutableStateOf("パパ") }
@@ -280,41 +287,46 @@ fun UnifiedOnboardingScreen(
                             0 -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     CustomGlyphIcon(glyph = "sparkles", size = 30.dp)
-                                    Text("家族みんなでつくる旅のしおり", style = MaterialTheme.typography.headlineMedium)
+                                    Text(strings.onboardingWelcomeTitle, style = MaterialTheme.typography.headlineMedium)
                                 }
                                 Text(
-                                    "FAMコードで繋がるリアルタイム家族グループ同期・旅程・地図・お食事・割り勘精算・LAN Webしおり・防災レーダー・Android Autoまで、流れるLiquid Glassデザインで快適に計画できます。",
+                                    strings.onboardingWelcomeBody,
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                LanguageSelectorCard(
+                                    selectedCode = selectedLanguageCode,
+                                    onSelectLanguage = onSelectLanguage,
+                                    compact = true
                                 )
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    ExpressiveBadgeChip("FAMリアルタイム家族同期", glyph = "weather_cloud")
-                                    ExpressiveBadgeChip("リアルGPS & 地図", glyph = "map")
-                                    ExpressiveBadgeChip("混雑時モード（圏外SOS）", glyph = "shield")
-                                    ExpressiveBadgeChip("AIコンシェルジュ", glyph = "sparkles")
-                                    ExpressiveBadgeChip("LAN Webしおり", glyph = "globe")
+                                    ExpressiveBadgeChip("FAM Sync", glyph = "weather_cloud")
+                                    ExpressiveBadgeChip("GPS & Map", glyph = "map")
+                                    ExpressiveBadgeChip("SOS Guardian", glyph = "shield")
+                                    ExpressiveBadgeChip("Gemini AI", glyph = "sparkles")
+                                    ExpressiveBadgeChip("LAN Shiori", glyph = "globe")
                                 }
                             }
 
                             1 -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     CustomGlyphIcon(glyph = avatar, size = 28.dp)
-                                    Text("あなたのプロフィール設定", style = MaterialTheme.typography.headlineSmall)
+                                    Text(strings.onboardingProfileTitle, style = MaterialTheme.typography.headlineSmall)
                                 }
                                 OutlinedTextField(
                                     value = name,
                                     onValueChange = { name = it },
-                                    label = { Text("表示名（例: けんじパパ）") },
+                                    label = { Text(strings.onboardingNameLabel) },
                                     singleLine = true,
                                     shape = RoundedCornerShape(22.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("onboarding_name_input")
                                 )
-                                Text("アバター（独自デザインアイコン）", style = MaterialTheme.typography.labelLarge)
+                                Text(strings.onboardingAvatarLabel, style = MaterialTheme.typography.labelLarge)
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     avatars.forEach { glyphKey ->
                                         val isPicked = avatar == glyphKey
@@ -342,7 +354,7 @@ fun UnifiedOnboardingScreen(
                                         }
                                     }
                                 }
-                                Text("役割", style = MaterialTheme.typography.labelLarge)
+                                Text(strings.onboardingRoleLabel, style = MaterialTheme.typography.labelLarge)
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     roles.forEach { r ->
                                         ExpressiveBadgeChip(
@@ -355,7 +367,7 @@ fun UnifiedOnboardingScreen(
                                 OutlinedTextField(
                                     value = prefText,
                                     onValueChange = { prefText = it },
-                                    label = { Text("旅のこだわり・メモ（任意）") },
+                                    label = { Text(strings.onboardingNotesLabel) },
                                     shape = RoundedCornerShape(22.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 )
@@ -364,9 +376,9 @@ fun UnifiedOnboardingScreen(
                             else -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     CustomGlyphIcon(glyph = "palette", size = 28.dp)
-                                    Text("流れるグラデーション＆テーマ選択", style = MaterialTheme.typography.headlineSmall)
+                                    Text(strings.onboardingThemeTitle, style = MaterialTheme.typography.headlineSmall)
                                 }
-                                Text("後からいつでも設定から変更できます。", style = MaterialTheme.typography.bodySmall)
+                                Text(strings.onboardingThemeHint, style = MaterialTheme.typography.bodySmall)
                                 ExpressiveThemeId.entries.forEach { id ->
                                     val selected = id == currentThemeId
                                     LiquidGlassCard(
@@ -390,7 +402,7 @@ fun UnifiedOnboardingScreen(
                                     }
                                 }
                                 ExpressiveSegmentedGroup(
-                                    options = listOf("ライトガラス", "ダークガラス"),
+                                    options = listOf(strings.lightGlassLabel, strings.darkGlassLabel),
                                     selectedIndex = if (isDarkMode) 1 else 0,
                                     onSelect = { onToggleDarkMode(it == 1) },
                                     scrollable = false
@@ -406,21 +418,21 @@ fun UnifiedOnboardingScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (step > 0) {
-                            ExpressiveTonalButton(text = "戻る", onClick = { step-- })
+                            ExpressiveTonalButton(text = strings.back, onClick = { step-- })
                         } else {
                             Spacer(Modifier.width(8.dp))
                         }
 
                         if (step < 2) {
                             ExpressiveGradientButton(
-                                text = "次へ進む",
+                                text = strings.next,
                                 icon = Icons.AutoMirrored.Filled.ArrowForward,
                                 onClick = { step++ },
                                 modifier = Modifier.testTag("onboarding_next_button")
                             )
                         } else {
                             ExpressiveGradientButton(
-                                text = "旅をはじめる！",
+                                text = strings.startTrip,
                                 icon = Icons.Default.Check,
                                 onClick = { onComplete(name.ifBlank { "メンバー代表" }, role, avatar, prefText) },
                                 modifier = Modifier.testTag("onboarding_finish_button")
@@ -444,7 +456,7 @@ private fun IconBoxCheck() {
     ) {
         Icon(
             Icons.Default.Check,
-            contentDescription = "選択中",
+            contentDescription = "Selected",
             tint = Color.White,
             modifier = Modifier.size(18.dp)
         )

@@ -10,4 +10,6 @@ interface IShizukuUpdaterService {
     String setBatteryWhitelist(String targetPackageName, boolean allowWhitelist) = 4;
     String compileSpeedProfile(String targetPackageName) = 5;
     String getPrivilegedDiagnostics(String targetPackageName) = 6;
+    String setAppStandbyBucketActive(String targetPackageName) = 7;
+    String trimSystemCachesForUpdate() = 8;
 }

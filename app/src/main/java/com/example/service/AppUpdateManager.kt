@@ -91,6 +91,9 @@ object AppUpdateManager {
     private val _updateState = MutableStateFlow<AppUpdateUiState>(AppUpdateUiState.Idle)
     val updateState: StateFlow<AppUpdateUiState> = _updateState.asStateFlow()
 
+    @Volatile
+    private var hasAutoCheckedThisSession = false
+
     fun syncLockState(context: Context) {
         val shizukuState = ShizukuManager.refreshStatus(context)
         if (shizukuState !is ShizukuConnectionState.Connected) {
@@ -98,6 +101,14 @@ object AppUpdateManager {
         } else if (_updateState.value is AppUpdateUiState.LockedRequiresShizuku) {
             _updateState.value = AppUpdateUiState.Idle
         }
+    }
+
+    suspend fun maybeAutoCheckForUpdates(context: Context): AppUpdateUiState? {
+        if (hasAutoCheckedThisSession) return null
+        val shizuku = ShizukuManager.refreshStatus(context)
+        if (shizuku !is ShizukuConnectionState.Connected) return null
+        hasAutoCheckedThisSession = true
+        return checkForUpdates(context)
     }
 
     suspend fun checkForUpdates(context: Context): AppUpdateUiState = withContext(Dispatchers.IO) {

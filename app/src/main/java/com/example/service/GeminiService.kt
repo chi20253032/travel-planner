@@ -11,22 +11,31 @@ import com.example.service.shiori.ShioriHtmlSanitizer
 import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.Content
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
+import com.squareup.moshi.Moshi
+import com.squareup.moshi.Types
+import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import org.json.JSONArray
 
 data class AiActionProposal(
-    val type: String, // ADD_TIMELINE, ADD_CHECKLIST, ADD_FOOD, ADD_WISH, SAVE_MEMORY
+    val type: String, // ADD_TIMELINE, ADD_CHECKLIST, ADD_FOOD, ADD_WISH, SAVE_MEMORY, ADD_EXPENSE
     val day: Int = 1,
     val time: String = "12:00",
     val title: String = "",
     val note: String = "",
-    val category: String = ""
+    val category: String = "",
+    val amount: Long = 0L
+)
+
+data class AiHistoryTurn(
+    val isUser: Boolean,
+    val text: String
 )
 
 data class GeminiReply(
@@ -57,20 +66,39 @@ data class AiCodedShioriResult(
     val isSuccess: Boolean get() = errorMessage == null && html.isNotBlank()
 }
 
+private data class RawActionProposalDto(
+    val type: String? = null,
+    val day: Int? = null,
+    val time: String? = null,
+    val title: String? = null,
+    val note: String? = null,
+    val category: String? = null,
+    val amount: Long? = null
+)
+
 /**
- * Cloud Gemini service backed by Firebase AI Logic (`Firebase.ai`) and App Check.
- * Requires zero manual API keys and supports streaming chat, multimodal vision,
- * and AI-coded HTML5/CSS3/SVG shiori booklet generation.
+ * Cloud Gemini agent service backed by Firebase AI Logic (`Firebase.ai`) and App Check.
+ * Supports multi-turn conversation memory, real-time token streaming, multimodal vision,
+ * multi-language responses, structured action proposals, and HTML5/CSS3/SVG shiori coding.
  */
 object GeminiService {
 
     private const val TAG = "GeminiService"
     private const val AI_TIMEOUT_MS = 60_000L
-    private const val MAX_INLINE_IMAGE_BYTES = 18 * 1024 * 1024 // keep strictly under 20MB limit
+    private const val MAX_INLINE_IMAGE_BYTES = 18 * 1024 * 1024
     private const val MAX_DECODED_IMAGE_DIM = 1600
 
     const val DEFAULT_MODEL = "gemini-4-hydrogen"
     const val MODEL_DISPLAY_NAME = "Gemini 4 Hydrogen"
+
+    private val moshi: Moshi by lazy {
+        Moshi.Builder().add(KotlinJsonAdapterFactory()).build()
+    }
+    private val proposalListAdapter by lazy {
+        moshi.adapter<List<RawActionProposalDto>>(
+            Types.newParameterizedType(List::class.java, RawActionProposalDto::class.java)
+        )
+    }
 
     val RECOMMENDED_MODELS: List<GeminiModelOption> = listOf(
         GeminiModelOption(DEFAULT_MODEL, MODEL_DISPLAY_NAME, "固定・最上位推論＆マルチモーダル")
@@ -115,10 +143,6 @@ object GeminiService {
         )
     )
 
-    /**
-     * Firebase AI Logic relies on App Check attestation rather than a manual client API key.
-     * Kept for UI & Web SPA status compatibility.
-     */
     fun hasValidApiKey(): Boolean = true
 
     fun normalizeModelName(@Suppress("UNUSED_PARAMETER") requested: String? = null): String = DEFAULT_MODEL
@@ -154,36 +178,52 @@ object GeminiService {
         )
     }
 
-    private fun buildTravelAgentSystemInstruction(
+    internal fun buildTravelAgentSystemInstruction(
         persona: String,
         planContext: String,
-        memories: List<AiAgentMemory>
+        memories: List<AiAgentMemory>,
+        languageTag: String = "ja"
     ): String {
         val memoryText = if (memories.isEmpty()) {
-            "まだ保存された家族メモリはありません。"
+            "No saved family long-term memories yet."
         } else {
             memories.joinToString("\n") { "- [${it.category}] ${it.memoryKey}: ${it.memoryValue}" }
         }
+        val responseLanguageInstruction = when (languageTag.lowercase()) {
+            "en" -> "Respond concisely and warmly in English (unless the user writes in another language)."
+            "zh-cn" -> "Respond concisely and warmly in Simplified Chinese (简体中文)."
+            "zh-tw" -> "Respond concisely and warmly in Traditional Chinese (繁體中文)."
+            "ko" -> "Respond concisely and warmly in Korean (한국어)."
+            "es" -> "Respond concisely and warmly in Spanish (Español)."
+            "fr" -> "Respond concisely and warmly in French (Français)."
+            "de" -> "Respond concisely and warmly in German (Deutsch)."
+            "pt" -> "Respond concisely and warmly in Portuguese (Português)."
+            else -> "回答は親しみやすく簡潔な日本語で行ってください（別言語で質問された場合はその言語に合わせてください）。"
+        }
 
         return """
-            あなたは日本の家族旅行専門AIコンシェルジュ「旅ナビ」です。
-            ペルソナ: $persona
-            現在の旅行コンテキスト:
+            You are "Tabi-Navi", an intelligent family travel planner AI agent.
+            Persona: $persona
+            Active trip context:
             $planContext
 
-            家族の長期メモリ:
+            Long-term family memories:
             $memoryText
 
-            回答は親しみやすく簡潔な日本語で行い、安全・子連れ配慮・現実的な移動時間を重視してください。
-            もしユーザーの発言から「予定追加」「持ち物追加」「食事追加」「行きたい場所追加」「家族の好み記憶」を提案できる場合は、
-            回答の末尾に必ず以下のJSONブロックを1つだけ含めてください（該当がない場合は含めなくてよい）：
+            Guidance:
+            - $responseLanguageInstruction
+            - Prioritize family safety, kid/elderly accessibility, realistic transit buffers, and practical weather contingencies.
+            - Remember previous conversation turns in this session and refine recommendations collaboratively.
+            - Whenever you can suggest concrete database additions (itinerary stops, packing items, meals, wish spots, expenses, or family preferences),
+              append ONE valid JSON array inside <db_actions>...</db_actions> at the very end of your reply:
             <db_actions>
             [
-              {"type":"ADD_TIMELINE","day":1,"time":"10:30","title":"スポット名","note":"補足"},
-              {"type":"ADD_CHECKLIST","title":"持ち物名"},
-              {"type":"ADD_FOOD","day":1,"category":"昼食","title":"お店名","note":"補足"},
-              {"type":"ADD_WISH","category":"観光","title":"場所名","note":"補足"},
-              {"type":"SAVE_MEMORY","category":"FAMILY_PREFERENCE","title":"記憶キー","note":"内容"}
+              {"type":"ADD_TIMELINE","day":1,"time":"10:30","title":"Spot name","note":"Details"},
+              {"type":"ADD_CHECKLIST","title":"Packing item"},
+              {"type":"ADD_FOOD","day":1,"category":"Lunch","title":"Restaurant","note":"Details"},
+              {"type":"ADD_WISH","category":"Sightseeing","title":"Place name","note":"Details"},
+              {"type":"ADD_EXPENSE","title":"Ticket estimate","amount":4500,"note":"Per family"},
+              {"type":"SAVE_MEMORY","category":"FAMILY_PREFERENCE","title":"Memory key","note":"Value"}
             ]
             </db_actions>
         """.trimIndent()
@@ -211,7 +251,7 @@ object GeminiService {
     }
 
     /**
-     * Streams Gemini responses token-by-token via Firebase AI Logic to minimize time-to-first-token.
+     * Streams multi-turn Gemini AI Agent responses token-by-token via Firebase AI Logic.
      */
     suspend fun chatWithTravelAgentStream(
         userMessage: String,
@@ -221,16 +261,31 @@ object GeminiService {
         planContext: String,
         memories: List<AiAgentMemory>,
         imageBase64: String? = null,
+        chatHistory: List<AiHistoryTurn> = emptyList(),
+        languageTag: String = "ja",
         onPartialText: (String) -> Unit = {}
     ): GeminiReply = withContext(Dispatchers.IO) {
-        val systemInstruction = buildTravelAgentSystemInstruction(persona, planContext, memories)
+        val systemInstruction = buildTravelAgentSystemInstruction(
+            persona = persona,
+            planContext = planContext,
+            memories = memories,
+            languageTag = languageTag
+        )
         val bitmap = decodeBoundedBitmap(imageBase64)
-        val inputContent = content {
+        val inputContent = content(role = "user") {
             text(userMessage)
             if (bitmap != null) {
                 image(bitmap)
             }
         }
+        val historyContent: List<Content> = chatHistory
+            .filter { it.text.isNotBlank() }
+            .takeLast(10)
+            .map { turn ->
+                content(role = if (turn.isUser) "user" else "model") {
+                    text(turn.text.take(2200))
+                }
+            }
         val accumulated = StringBuilder()
 
         try {
@@ -240,7 +295,13 @@ object GeminiService {
                 temperature = temperature
             )
             withTimeout(AI_TIMEOUT_MS) {
-                model.generateContentStream(inputContent).collect { chunk ->
+                val stream = if (historyContent.isNotEmpty()) {
+                    val chat = model.startChat(history = historyContent)
+                    chat.sendMessageStream(inputContent)
+                } else {
+                    model.generateContentStream(inputContent)
+                }
+                stream.collect { chunk ->
                     val piece = chunk.text.orEmpty()
                     if (piece.isNotEmpty()) {
                         accumulated.append(piece)
@@ -251,7 +312,7 @@ object GeminiService {
                     }
                 }
             }
-            val fullText = accumulated.toString().ifBlank { "応答を取得できませんでした。" }
+            val fullText = accumulated.toString().ifBlank { "No response received from Gemini." }
             parseGeminiReply(fullText)
         } catch (e: TimeoutCancellationException) {
             Log.e(TAG, "Gemini streaming chat timed out", e)
@@ -298,10 +359,6 @@ object GeminiService {
         imageBase64 = imageBase64
     )
 
-    /**
-     * AI writes complete, print-ready HTML5 + CSS3 (@page / @media print) + inline SVG code
-     * directly (NOT image generation) for a customized travel shiori booklet.
-     */
     suspend fun generateCodedShioriHtml(
         tripContext: String,
         stylePrompt: String,
@@ -341,9 +398,6 @@ object GeminiService {
         )
     }
 
-    /**
-     * Iteratively refines an existing HTML/CSS/SVG shiori booklet according to user instructions.
-     */
     suspend fun refineCodedShioriHtml(
         currentHtml: String,
         refinementPrompt: String,
@@ -441,7 +495,7 @@ object GeminiService {
         }
     }
 
-    private fun stripPartialDbActionsBlock(rawText: String): String {
+    internal fun stripPartialDbActionsBlock(rawText: String): String {
         val openIdx = rawText.indexOf("<db_actions>")
         return if (openIdx >= 0) rawText.substring(0, openIdx).trim() else rawText.trim()
     }
@@ -454,22 +508,25 @@ object GeminiService {
         val proposals = mutableListOf<AiActionProposal>()
         if (match != null) {
             runCatching {
-                val arr = JSONArray(match.groupValues[1])
-                for (i in 0 until arr.length()) {
-                    val obj = arr.getJSONObject(i)
-                    proposals.add(
-                        AiActionProposal(
-                            type = obj.optString("type", "ADD_WISH"),
-                            day = obj.optInt("day", 1),
-                            time = obj.optString("time", "12:00"),
-                            title = obj.optString("title", ""),
-                            note = obj.optString("note", ""),
-                            category = obj.optString("category", "")
+                val parsed = proposalListAdapter.fromJson(match.groupValues[1]).orEmpty()
+                parsed.forEach { dto ->
+                    val title = dto.title?.trim().orEmpty()
+                    if (title.isNotEmpty()) {
+                        proposals.add(
+                            AiActionProposal(
+                                type = dto.type?.trim().orEmpty().ifBlank { "ADD_WISH" },
+                                day = (dto.day ?: 1).coerceAtLeast(1),
+                                time = dto.time?.trim().orEmpty().ifBlank { "12:00" },
+                                title = title,
+                                note = dto.note?.trim().orEmpty(),
+                                category = dto.category?.trim().orEmpty(),
+                                amount = (dto.amount ?: 0L).coerceAtLeast(0L)
+                            )
                         )
-                    )
+                    }
                 }
             }
         }
-        return GeminiReply(displayText = cleanText, proposals = proposals.filter { it.title.isNotBlank() }, isLiveApi = true)
+        return GeminiReply(displayText = cleanText, proposals = proposals, isLiveApi = true)
     }
 }

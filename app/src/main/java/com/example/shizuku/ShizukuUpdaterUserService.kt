@@ -197,9 +197,36 @@ class ShizukuUpdaterUserService : IShizukuUpdaterService.Stub {
         val dexFilter = Regex("\\[status=([^\\]]+)]").find(pkgOut)?.groupValues?.getOrNull(1)
             ?.trim()
             .orEmpty()
-            .ifBlank { "不明" }
+            .ifBlank { "unknown" }
 
-        return "OK:uid=$uid|selinux=$selinux|battery_whitelisted=$batteryWhitelisted|installer=$installer|dex_status=$dexFilter"
+        val (bucketCode, bucketOut) = runCommand(listOf("am", "get-standby-bucket", safePkg), timeoutSeconds = 5L)
+        val standbyBucket = if (bucketCode == 0) {
+            bucketOut.lines().firstOrNull()?.trim().orEmpty().ifBlank { "unknown" }
+        } else {
+            "unknown"
+        }
+
+        return "OK:uid=$uid|selinux=$selinux|battery_whitelisted=$batteryWhitelisted|installer=$installer|dex_status=$dexFilter|standby_bucket=$standbyBucket"
+    }
+
+    override fun setAppStandbyBucketActive(targetPackageName: String?): String {
+        val safePkg = validatePackageName(targetPackageName)
+            ?: return "ERR:Invalid target package name"
+        val (code, out) = runCommand(listOf("am", "set-standby-bucket", safePkg, "active"), timeoutSeconds = 10L)
+        return if (code == 0) {
+            "OK:App Standby Bucket set to ACTIVE (UID ${Process.myUid()})"
+        } else {
+            "ERR:Failed to set standby bucket (exit=$code): ${out.ifBlank { "Unknown error" }}"
+        }
+    }
+
+    override fun trimSystemCachesForUpdate(): String {
+        val (code, out) = runCommand(listOf("pm", "trim-caches", "512M"), timeoutSeconds = 20L)
+        return if (code == 0) {
+            "OK:Reclaimable OS caches trimmed (512M target, UID ${Process.myUid()})"
+        } else {
+            "ERR:Cache trim failed (exit=$code): ${out.ifBlank { "Unknown error" }}"
+        }
     }
 
     private fun validatePackageName(raw: String?): String? {

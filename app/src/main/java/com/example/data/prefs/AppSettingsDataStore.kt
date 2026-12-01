@@ -60,6 +60,8 @@ data class AppPreferencesState(
     val flowingGradientsEnabled: Boolean = true,
     val gradientFlowSpeed: Float = 1.0f,
     val hapticsEnabled: Boolean = true,
+    val appLanguageCode: String = "system",
+    val shizukuAutoCheckUpdates: Boolean = true,
     val dynamicIslandExpanded: Boolean = false,
     val activeFamilyGroupCode: String = "",
     val activeTravelId: Int = -1,
@@ -115,6 +117,8 @@ data class PreferencesCloudBackupPayload(
     val flowingGradientsEnabled: Boolean = true,
     val gradientFlowSpeed: Float = 1.0f,
     val hapticsEnabled: Boolean = true,
+    val appLanguageCode: String = "system",
+    val shizukuAutoCheckUpdates: Boolean = true,
     val activeFamilyGroupCode: String = "",
     val activeTravelId: Int = -1,
     val selectedAccountId: String = "main_user",
@@ -175,6 +179,8 @@ class AppSettingsDataStore(private val context: Context) {
         val FLOWING_GRADIENTS = booleanPreferencesKey("flowing_gradients_enabled")
         val GRADIENT_FLOW_SPEED = floatPreferencesKey("gradient_flow_speed")
         val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
+        val APP_LANGUAGE = stringPreferencesKey("app_language_code")
+        val SHIZUKU_AUTO_CHECK_UPDATES = booleanPreferencesKey("shizuku_auto_check_updates")
         val DYNAMIC_ISLAND_EXPANDED = booleanPreferencesKey("dynamic_island_expanded")
         val ACTIVE_FAMILY_GROUP_CODE = stringPreferencesKey("active_family_group_code")
         val ACTIVE_TRAVEL_ID = intPreferencesKey("active_travel_id")
@@ -256,6 +262,8 @@ class AppSettingsDataStore(private val context: Context) {
                 flowingGradientsEnabled = prefs[Keys.FLOWING_GRADIENTS] ?: true,
                 gradientFlowSpeed = prefs[Keys.GRADIENT_FLOW_SPEED] ?: 1.0f,
                 hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
+                appLanguageCode = prefs[Keys.APP_LANGUAGE] ?: "system",
+                shizukuAutoCheckUpdates = prefs[Keys.SHIZUKU_AUTO_CHECK_UPDATES] ?: true,
                 dynamicIslandExpanded = prefs[Keys.DYNAMIC_ISLAND_EXPANDED] ?: false,
                 activeFamilyGroupCode = prefs[Keys.ACTIVE_FAMILY_GROUP_CODE]
                     ?: (legacyPrefs.getString("active_family_group_code", "") ?: ""),
@@ -317,6 +325,14 @@ class AppSettingsDataStore(private val context: Context) {
 
     suspend fun setHapticsEnabled(enabled: Boolean) = context.travelDataStore.edit {
         it[Keys.HAPTICS_ENABLED] = enabled
+    }
+
+    suspend fun setAppLanguage(languageCode: String) = context.travelDataStore.edit {
+        it[Keys.APP_LANGUAGE] = languageCode.ifBlank { "system" }
+    }
+
+    suspend fun setShizukuAutoCheckUpdates(enabled: Boolean) = context.travelDataStore.edit {
+        it[Keys.SHIZUKU_AUTO_CHECK_UPDATES] = enabled
     }
 
     suspend fun setDynamicIslandExpanded(expanded: Boolean) = context.travelDataStore.edit {
@@ -429,6 +445,8 @@ class AppSettingsDataStore(private val context: Context) {
             flowingGradientsEnabled = prefs.flowingGradientsEnabled,
             gradientFlowSpeed = prefs.gradientFlowSpeed,
             hapticsEnabled = prefs.hapticsEnabled,
+            appLanguageCode = prefs.appLanguageCode,
+            shizukuAutoCheckUpdates = prefs.shizukuAutoCheckUpdates,
             activeFamilyGroupCode = prefs.activeFamilyGroupCode,
             activeTravelId = prefs.activeTravelId,
             selectedAccountId = prefs.selectedAccountId,
@@ -470,6 +488,10 @@ class AppSettingsDataStore(private val context: Context) {
             prefs[Keys.FLOWING_GRADIENTS] = payload.flowingGradientsEnabled
             prefs[Keys.GRADIENT_FLOW_SPEED] = payload.gradientFlowSpeed.coerceIn(0.4f, 2.5f)
             prefs[Keys.HAPTICS_ENABLED] = payload.hapticsEnabled
+            if (payload.appLanguageCode.isNotBlank()) {
+                prefs[Keys.APP_LANGUAGE] = payload.appLanguageCode
+            }
+            prefs[Keys.SHIZUKU_AUTO_CHECK_UPDATES] = payload.shizukuAutoCheckUpdates
             if (payload.activeFamilyGroupCode.isNotBlank()) {
                 prefs[Keys.ACTIVE_FAMILY_GROUP_CODE] = payload.activeFamilyGroupCode
             }
