@@ -212,7 +212,7 @@ jobs:
           echo "size_bytes=$SIZE_BYTES" >> "$GITHUB_OUTPUT"
 
       - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: travel-planner-apk
           path: dist/*
@@ -250,7 +250,7 @@ jobs:
           .\desktop\scripts\build-windows-installer.ps1 -Version "${{ needs.resolve.outputs.version_name }}"
 
       - name: Upload Windows artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: travel-planner-windows
           path: |
