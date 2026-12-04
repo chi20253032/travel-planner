@@ -327,7 +327,7 @@ public final class ModernSetupApp {
                 int idx = langBox.getSelectedIndex();
                 if (idx >= 0 && idx < langs.length) {
                     langCode = langs[idx].code;
-                    rebuildUi();
+                    SwingUtilities.invokeLater(this::rebuildUi);
                 }
             });
             right.add(langBox);
@@ -344,7 +344,7 @@ public final class ModernSetupApp {
                 int idx = themeBox.getSelectedIndex();
                 if (idx >= 0 && idx < tids.length) {
                     themeId = tids[idx].id;
-                    rebuildUi();
+                    SwingUtilities.invokeLater(this::rebuildUi);
                 }
             });
             right.add(themeBox);
@@ -467,7 +467,7 @@ public final class ModernSetupApp {
             int idx = langBox.getSelectedIndex();
             if (idx >= 0 && idx < langs.length) {
                 langCode = langs[idx].code;
-                rebuildUi();
+                SwingUtilities.invokeLater(this::rebuildUi);
             }
         });
         form.add(fieldBlock(i18n.labelLanguage(), langBox));
@@ -485,7 +485,7 @@ public final class ModernSetupApp {
             int idx = themeBox.getSelectedIndex();
             if (idx >= 0 && idx < tids.length) {
                 themeId = tids[idx].id;
-                rebuildUi();
+                SwingUtilities.invokeLater(this::rebuildUi);
             }
         });
         form.add(fieldBlock(i18n.labelTheme(), themeBox));
@@ -579,16 +579,26 @@ public final class ModernSetupApp {
         GlassTextField fPath = new GlassTextField(installTarget.toString(), theme);
         GradientButton browseBtn = new GradientButton(i18n.setupBtnBrowse(), theme, false);
         browseBtn.addActionListener(e -> {
-            JFileChooser jc = new JFileChooser(installTarget.toFile());
-            jc.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
-            if (jc.showOpenDialog(frame) == JFileChooser.APPROVE_OPTION) {
-                installTarget = jc.getSelectedFile().toPath().resolve("FamilyTravelPlanner");
-                fPath.setText(installTarget.toString());
-            }
+            try {
+                Path seed = installTarget;
+                while (seed != null && !Files.isDirectory(seed)) {
+                    seed = seed.getParent();
+                }
+                JFileChooser jc = seed != null ? new JFileChooser(seed.toFile()) : new JFileChooser();
+                jc.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+                if (jc.showOpenDialog(frame) == JFileChooser.APPROVE_OPTION) {
+                    installTarget = jc.getSelectedFile().toPath().resolve("FamilyTravelPlanner");
+                    fPath.setText(installTarget.toString());
+                }
+            } catch (Exception ignored) {}
         });
         attachDocSync(fPath, txt -> {
             String trimmed = txt.trim();
-            if (!trimmed.isEmpty()) installTarget = Path.of(trimmed);
+            if (!trimmed.isEmpty()) {
+                try {
+                    installTarget = Path.of(trimmed);
+                } catch (java.nio.file.InvalidPathException ignored) {}
+            }
         });
 
         dirPanel.add(fPath, BorderLayout.CENTER);

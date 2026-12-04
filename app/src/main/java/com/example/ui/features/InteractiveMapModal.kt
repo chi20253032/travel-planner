@@ -147,6 +147,7 @@ fun InteractiveMapModal(
                 }
 
                 Canvas(modifier = Modifier.fillMaxSize()) {
+                    if (size.width <= 2f || size.height <= 2f) return@Canvas
                     val gridColor = Color(0xFF64748B).copy(alpha = 0.22f)
                     for (i in 1..3) {
                         val x = size.width * (i / 4f)

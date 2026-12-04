@@ -442,29 +442,36 @@ fun ExpressiveWaveProgressBar(
     ) {
         val w = size.width
         val h = size.height
+        if (w <= 2f || h <= 2f) return@Canvas
         val radius = CornerRadius(h / 2f, h / 2f)
         drawRoundRect(color = trackColor, size = Size(w, h), cornerRadius = radius)
         drawRoundRect(color = borderColor, size = Size(w, h), cornerRadius = radius, style = Stroke(width = 1.dp.toPx()))
 
         val fillW = (w * animProgress.coerceIn(0f, 1f))
         if (fillW > 2f) {
-            val activeBrush = Brush.horizontalGradient(colors = safeColors, startX = 0f, endX = fillW.coerceAtLeast(h))
+            val clampedFillW = fillW.coerceIn(h.coerceAtMost(w).coerceAtLeast(2f), w)
+            val activeBrush = Brush.horizontalGradient(colors = safeColors, startX = 0f, endX = clampedFillW.coerceAtLeast(2f))
             drawRoundRect(
                 brush = activeBrush,
-                size = Size(fillW.coerceAtLeast(h.coerceAtMost(w)), h),
+                size = Size(clampedFillW, h),
                 cornerRadius = radius
             )
-            val crestX = (fillW * (0.5f + 0.35f * sin(wavePhase))).coerceIn(h * 0.4f, fillW)
-            drawRoundRect(
-                brush = Brush.horizontalGradient(
-                    colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.48f), Color.Transparent),
-                    startX = (crestX - h * 2.2f).coerceAtLeast(0f),
-                    endX = (crestX + h * 2.2f).coerceAtMost(fillW)
-                ),
-                topLeft = Offset(0f, 1f),
-                size = Size(fillW, (h * 0.44f).coerceAtLeast(2f)),
-                cornerRadius = radius
-            )
+            val minCrest = minOf(h * 0.4f, clampedFillW * 0.5f)
+            val crestX = (clampedFillW * (0.5f + 0.35f * sin(wavePhase))).coerceIn(minCrest, clampedFillW)
+            val glintStart = (crestX - h * 2.2f).coerceAtLeast(0f)
+            val glintEnd = (crestX + h * 2.2f).coerceAtMost(clampedFillW)
+            if (glintEnd > glintStart + 1f) {
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.48f), Color.Transparent),
+                        startX = glintStart,
+                        endX = glintEnd
+                    ),
+                    topLeft = Offset(0f, 1f),
+                    size = Size(clampedFillW, (h * 0.44f).coerceAtLeast(2f)),
+                    cornerRadius = radius
+                )
+            }
         }
     }
 }
@@ -486,9 +493,15 @@ fun ExpressiveCircularWavyProgress(
     val sweepColors = listOf(color, tokens.accentGradient.last())
 
     Canvas(modifier = modifier.size(size)) {
-        val strokeWidth = (this.size.minDimension * 0.125f).coerceIn(4.dp.toPx(), 8.dp.toPx())
+        if (this.size.width <= 4f || this.size.height <= 4f) return@Canvas
+        val minStroke = 4.dp.toPx()
+        val maxStroke = maxOf(minStroke, 8.dp.toPx())
+        val strokeWidth = (this.size.minDimension * 0.125f).coerceIn(minStroke, maxStroke)
         val pad = strokeWidth / 2f + 1.5.dp.toPx()
-        val arcSize = Size(this.size.width - pad * 2f, this.size.height - pad * 2f)
+        val arcW = this.size.width - pad * 2f
+        val arcH = this.size.height - pad * 2f
+        if (arcW <= 2f || arcH <= 2f) return@Canvas
+        val arcSize = Size(arcW, arcH)
         val topLeft = Offset(pad, pad)
 
         drawArc(
@@ -669,6 +682,7 @@ fun ExpressiveLoadingPulse(
             contentAlignment = Alignment.Center
         ) {
             Canvas(modifier = Modifier.size(30.dp)) {
+                if (size.width <= 4f || size.height <= 4f) return@Canvas
                 val stroke = 3.5.dp.toPx()
                 drawArc(
                     brush = Brush.sweepGradient(listOf(accent, accent2, Color.Transparent)),
@@ -677,15 +691,20 @@ fun ExpressiveLoadingPulse(
                     useCenter = false,
                     style = Stroke(width = stroke, cap = StrokeCap.Round)
                 )
-                drawArc(
-                    color = accent2.copy(alpha = 0.5f),
-                    startAngle = -angle * 1.3f,
-                    sweepAngle = 110f,
-                    useCenter = false,
-                    topLeft = Offset(5.dp.toPx(), 5.dp.toPx()),
-                    size = Size(size.width - 10.dp.toPx(), size.height - 10.dp.toPx()),
-                    style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
-                )
+                val inset = 5.dp.toPx()
+                val innerW = size.width - inset * 2f
+                val innerH = size.height - inset * 2f
+                if (innerW > 2f && innerH > 2f) {
+                    drawArc(
+                        color = accent2.copy(alpha = 0.5f),
+                        startAngle = -angle * 1.3f,
+                        sweepAngle = 110f,
+                        useCenter = false,
+                        topLeft = Offset(inset, inset),
+                        size = Size(innerW, innerH),
+                        style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                }
             }
         }
         Spacer(Modifier.width(12.dp))
@@ -1092,15 +1111,18 @@ fun BudgetBreakdownBar(
         ) {
             val w = size.width
             val h = size.height
+            if (w <= 2f || h <= 2f) return@Canvas
             var cursorX = 0f
             val gapPx = 4f
             val usableW = (w - gapPx * (segments.size - 1).coerceAtLeast(0)).coerceAtLeast(1f)
             segments.forEachIndexed { idx, seg ->
-                val segW = (usableW * seg.ratio).coerceAtLeast(6f)
+                val remaining = (w - cursorX).coerceAtLeast(0f)
+                if (remaining <= 0f) return@forEachIndexed
+                val segW = (usableW * seg.ratio).coerceAtLeast(6f).coerceAtMost(remaining)
                 drawRoundRect(
                     color = Color(seg.colorHex),
                     topLeft = Offset(cursorX, 0f),
-                    size = Size(segW.coerceAtMost(w - cursorX), h),
+                    size = Size(segW, h),
                     cornerRadius = CornerRadius(h / 2f, h / 2f)
                 )
                 cursorX += segW + if (idx < segments.lastIndex) gapPx else 0f
@@ -1148,20 +1170,21 @@ fun TimelineSpineNode(
             .width(22.dp)
             .height(74.dp)
     ) {
+        if (size.width <= 2f || size.height <= 2f) return@Canvas
         val cx = size.width / 2f
         val cy = size.height / 2f
         if (!isFirst) {
             drawLine(
                 color = lineColor,
                 start = Offset(cx, 0f),
-                end = Offset(cx, cy - 8.dp.toPx()),
+                end = Offset(cx, (cy - 8.dp.toPx()).coerceAtLeast(0f)),
                 strokeWidth = 2.5.dp.toPx()
             )
         }
         if (!isLast) {
             drawLine(
                 color = lineColor,
-                start = Offset(cx, cy + 8.dp.toPx()),
+                start = Offset(cx, (cy + 8.dp.toPx()).coerceAtMost(size.height)),
                 end = Offset(cx, size.height),
                 strokeWidth = 2.5.dp.toPx()
             )

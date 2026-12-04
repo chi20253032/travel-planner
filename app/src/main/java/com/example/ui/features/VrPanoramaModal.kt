@@ -191,13 +191,15 @@ private fun VrEyeCanvas(
     modifier: Modifier
 ) {
     Canvas(modifier = modifier) {
-        val horizonY = size.height * (0.55f + pitchDeg / 140f)
+        if (size.width <= 2f || size.height <= 2f) return@Canvas
+        val horizonY = (size.height * (0.55f + pitchDeg / 140f)).coerceIn(4f, size.height - 4f)
         drawRect(Brush.verticalGradient(scene.skyColors))
 
         val shift = ((yawDeg % 360f) / 360f) * size.width
+        val skySpan = (horizonY * 0.65f).coerceAtLeast(1f)
         for (i in 0..14) {
             val px = ((i * 97f - shift) % size.width + size.width) % size.width
-            val py = (horizonY * 0.18f) + ((i * 53f) % (horizonY * 0.65f))
+            val py = (horizonY * 0.18f) + ((i * 53f) % skySpan)
             drawCircle(
                 color = if (i % 3 == 0) scene.accentColor.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.7f),
                 radius = if (i % 4 == 0) 8f else 4f,
@@ -224,7 +226,7 @@ private fun VrEyeCanvas(
             brush = Brush.verticalGradient(
                 listOf(scene.accentColor.copy(alpha = 0.25f), scene.mountainColor.copy(alpha = 0.92f)),
                 startY = horizonY,
-                endY = size.height
+                endY = maxOf(horizonY + 1f, size.height)
             ),
             topLeft = Offset(0f, horizonY)
         )

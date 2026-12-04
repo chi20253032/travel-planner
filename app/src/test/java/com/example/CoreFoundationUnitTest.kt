@@ -752,4 +752,92 @@ class CoreFoundationUnitTest {
         assertEquals("宿泊", V61Translations.normalizeExpenseCategory("Hotel Lodging"))
         assertEquals("お土産", V61Translations.normalizeExpenseCategory("Souvenir Gift"))
     }
+
+    @Test
+    fun allFormatStringsAndGlobalSearchWorkWithoutFormatExceptionsAcrossAllLanguages() {
+        val specRegex = Regex("""%(?:([1-9]\d*)\$)?[-#+ 0,(]*(?:\d+)?(?:\.\d+)?([bBhHsScCdoxXeEfgGaA])""")
+        fun sampleArgFor(conv: String): Any = when (conv) {
+            "d", "o", "x", "X" -> 42
+            "f", "e", "E", "g", "G", "a", "A" -> 3.14f
+            "b", "B" -> true
+            "c", "C" -> 'A'
+            else -> "sample"
+        }
+
+        fun assertValidFormat(owner: String, pattern: String) {
+            val cleaned = pattern.replace("%%", "").replace("%n", "")
+            val matches = specRegex.findAll(cleaned).toList()
+            if (matches.isEmpty()) return
+            var seqIdx = 0
+            val argTypes = mutableMapOf<Int, Any>()
+            matches.forEach { m ->
+                val explicitPos = m.groupValues[1].toIntOrNull()
+                val pos = if (explicitPos != null) explicitPos - 1 else seqIdx++
+                argTypes[pos] = sampleArgFor(m.groupValues[2])
+            }
+            val count = (argTypes.keys.maxOrNull() ?: -1) + 1
+            val args = Array<Any>(count) { i -> argTypes[i] ?: "sample" }
+            val formatted = pattern.format(*args)
+            assertTrue("Formatted output blank for $owner", formatted.isNotBlank())
+        }
+
+        val plan = TravelPlan(
+            id = 9, title = "Kyoto Tickets Tour", destinations = "Kyoto",
+            year = "2026", days = "2D1N", transport = "Rail",
+            accommodation = "Kyoto Ryokan", reservationStatus = "予約済み",
+            memo = "Tickets", startDateString = "2026-08-15", homeLocation = "Tokyo"
+        )
+        val timeline = listOf(TimelineItem(id = 1, travelId = 9, day = 1, time = "09:30", activity = "Tickets Gate"))
+        val checklist = listOf(ChecklistItem(id = 1, travelId = 9, name = "Tickets Pouch"))
+        val food = listOf(FoodPlan(id = 1, travelId = 9, day = 1, mealType = "昼食", restaurantName = "Tickets Cafe"))
+        val wishes = listOf(WishPlace(id = 1, travelId = 9, name = "Tickets Museum"))
+        val members = listOf(Member(code = "m1", name = "Alex", role = "パパ"))
+        val stickies = listOf(StickyNote(id = 1, travelId = 9, author = "Alex", content = "Tickets Note", colorHex = "#FEF08A"))
+        val expenses = listOf(ExpenseRecord(id = 1, travelId = 9, title = "Tickets Shinkansen", amount = 12500L, paidByMember = "Alex"))
+        val shioris = listOf(SavedShioriEdition(id = "s9", planId = 9, title = "Tickets Booklet", mode = "AI_CODED", htmlContent = "<html/>"))
+
+        AppLanguage.entries.forEach { lang ->
+            val strings = AppLocalization.stringsFor(lang)
+            val containers: List<Any> = listOf(
+                strings, strings.uiKit, strings.home, strings.itinerary, strings.care,
+                strings.food, strings.wallet, strings.collab, strings.modals,
+                strings.toolsGames, strings.services, strings.extra
+            )
+            containers.forEach { obj ->
+                obj.javaClass.declaredFields.forEach { field ->
+                    field.isAccessible = true
+                    val value = field.get(obj)
+                    if (value is String && (field.name.endsWith("Fmt") || field.name.endsWith("Template"))) {
+                        assertValidFormat("${lang.name}.${obj.javaClass.simpleName}.${field.name}", value)
+                    }
+                }
+            }
+
+            listOf(
+                V61Translations.shizukuTuneUpSummaryFmt(lang),
+                V61Translations.apkInsufficientStorageFmt(lang),
+                V61Translations.progressStripPackingFmt(lang),
+                V61Translations.aiErrorBubbleFmt(lang),
+                V61Translations.homeUpdateAvailableFmt(lang)
+            ).forEachIndexed { idx, fmt ->
+                assertValidFormat("${lang.name}.V61[$idx]", fmt)
+            }
+
+            // Verify GlobalSearchEngine does not crash on expense paidByFmt or any entity across all 10 languages
+            val hits = GlobalSearchEngine.search(
+                query = "Tickets",
+                plans = listOf(plan),
+                timeline = timeline,
+                checklist = checklist,
+                foodPlans = food,
+                wishPlaces = wishes,
+                members = members,
+                stickyNotes = stickies,
+                expenses = expenses,
+                savedShioris = shioris,
+                language = lang
+            )
+            assertTrue("Expected expense hit for $lang", hits.any { it.id == "exp_1" })
+        }
+    }
 }

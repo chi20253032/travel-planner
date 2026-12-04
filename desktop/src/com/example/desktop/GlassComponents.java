@@ -38,19 +38,20 @@ public final class GlassComponents {
         @Override
         protected void paintComponent(Graphics g) {
             super.paintComponent(g);
-            Graphics2D g2 = (Graphics2D) g.create();
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             int w = getWidth();
             int h = getHeight();
+            if (w <= 2 || h <= 2) return;
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             GradientPaint gp = new GradientPaint(0, 0, theme.bgTop, w, h, theme.bgBottom);
             g2.setPaint(gp);
             g2.fillRect(0, 0, w, h);
 
             g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, theme.dark ? 0.18f : 0.13f));
             g2.setColor(theme.primary);
-            g2.fillOval(-w / 8, -h / 5, w / 2, h / 2);
+            g2.fillOval(-w / 8, -h / 5, Math.max(4, w / 2), Math.max(4, h / 2));
             g2.setColor(theme.secondary);
-            g2.fillOval(w * 2 / 3, h / 2, w / 2, h / 2);
+            g2.fillOval(w * 2 / 3, h / 2, Math.max(4, w / 2), Math.max(4, h / 2));
             g2.dispose();
         }
     }
@@ -74,21 +75,24 @@ public final class GlassComponents {
 
         @Override
         protected void paintComponent(Graphics g) {
-            Graphics2D g2 = (Graphics2D) g.create();
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             int w = getWidth();
             int h = getHeight();
-            RoundRectangle2D rr = new RoundRectangle2D.Float(1f, 1f, w - 2f, h - 2f, radius, radius);
-            g2.setColor(theme.glassFill);
-            g2.fill(rr);
+            if (w > 4 && h > 4) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                RoundRectangle2D rr = new RoundRectangle2D.Float(1f, 1f, w - 2f, h - 2f, radius, radius);
+                g2.setColor(theme.glassFill);
+                g2.fill(rr);
 
-            g2.setPaint(new GradientPaint(0, 0, theme.specularHighlight, 0, h / 3f, new Color(255, 255, 255, 0)));
-            g2.setStroke(new BasicStroke(1.25f));
-            g2.draw(rr);
+                float endY = Math.max(2f, h / 3f);
+                g2.setPaint(new GradientPaint(0, 0, theme.specularHighlight, 0, endY, new Color(255, 255, 255, 0)));
+                g2.setStroke(new BasicStroke(1.25f));
+                g2.draw(rr);
 
-            g2.setColor(theme.glassBorder);
-            g2.draw(rr);
-            g2.dispose();
+                g2.setColor(theme.glassBorder);
+                g2.draw(rr);
+                g2.dispose();
+            }
             super.paintComponent(g);
         }
     }
@@ -108,42 +112,55 @@ public final class GlassComponents {
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
             setFont(LiquidGlassTheme.uiFont(Font.BOLD, 13));
             setBorder(new EmptyBorder(9, 16, 9, 16));
+            syncForeground();
         }
 
         public void setTheme(LiquidGlassTheme theme) {
             this.theme = theme;
+            syncForeground();
             repaint();
         }
 
         @Override
-        protected void paintComponent(Graphics g) {
-            Graphics2D g2 = (Graphics2D) g.create();
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            int w = getWidth();
-            int h = getHeight();
-            RoundRectangle2D rr = new RoundRectangle2D.Float(1f, 1f, w - 2f, h - 2f, 22f, 22f);
-            if (!isEnabled()) {
-                g2.setColor(new Color(148, 163, 184, 72));
-                g2.fill(rr);
-            } else if (primary) {
-                Color c1 = getModel().isRollover() ? theme.primary.brighter() : theme.primary;
-                Color c2 = getModel().isRollover() ? theme.secondary.brighter() : theme.secondary;
-                g2.setPaint(new GradientPaint(0, 0, c1, w, h, c2));
-                g2.fill(rr);
-                g2.setColor(new Color(255, 255, 255, 70));
-                g2.draw(rr);
-            } else {
-                g2.setColor(getModel().isRollover()
-                        ? new Color(theme.primary.getRed(), theme.primary.getGreen(), theme.primary.getBlue(), 42)
-                        : new Color(theme.primary.getRed(), theme.primary.getGreen(), theme.primary.getBlue(), 22));
-                g2.fill(rr);
-                g2.setColor(new Color(theme.primary.getRed(), theme.primary.getGreen(), theme.primary.getBlue(), 110));
-                g2.draw(rr);
-            }
+        public void setEnabled(boolean b) {
+            super.setEnabled(b);
+            if (theme != null) syncForeground();
+        }
+
+        private void syncForeground() {
             setForeground(!isEnabled()
                     ? theme.textSecondary
                     : (primary ? Color.WHITE : theme.textPrimary));
-            g2.dispose();
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            int w = getWidth();
+            int h = getHeight();
+            if (w > 4 && h > 4) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                RoundRectangle2D rr = new RoundRectangle2D.Float(1f, 1f, w - 2f, h - 2f, 22f, 22f);
+                if (!isEnabled()) {
+                    g2.setColor(new Color(148, 163, 184, 72));
+                    g2.fill(rr);
+                } else if (primary) {
+                    Color c1 = getModel().isRollover() ? theme.primary.brighter() : theme.primary;
+                    Color c2 = getModel().isRollover() ? theme.secondary.brighter() : theme.secondary;
+                    g2.setPaint(new GradientPaint(0, 0, c1, w, h, c2));
+                    g2.fill(rr);
+                    g2.setColor(new Color(255, 255, 255, 70));
+                    g2.draw(rr);
+                } else {
+                    g2.setColor(getModel().isRollover()
+                            ? new Color(theme.primary.getRed(), theme.primary.getGreen(), theme.primary.getBlue(), 42)
+                            : new Color(theme.primary.getRed(), theme.primary.getGreen(), theme.primary.getBlue(), 22));
+                    g2.fill(rr);
+                    g2.setColor(new Color(theme.primary.getRed(), theme.primary.getGreen(), theme.primary.getBlue(), 110));
+                    g2.draw(rr);
+                }
+                g2.dispose();
+            }
             super.paintComponent(g);
         }
     }
@@ -165,23 +182,30 @@ public final class GlassComponents {
             setFont(LiquidGlassTheme.uiFont(Font.BOLD, 12));
             setBorder(new EmptyBorder(4, 10, 4, 10));
             setForeground(theme.textSecondary);
+            getModel().addChangeListener(e -> {
+                Color target = getModel().isRollover() ? theme.danger : theme.textSecondary;
+                if (!target.equals(getForeground())) {
+                    setForeground(target);
+                }
+            });
         }
 
         @Override
         protected void paintComponent(Graphics g) {
-            Graphics2D g2 = (Graphics2D) g.create();
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             int w = getWidth();
             int h = getHeight();
-            RoundRectangle2D rr = new RoundRectangle2D.Float(1f, 1f, w - 2f, h - 2f, 14f, 14f);
-            g2.setColor(getModel().isRollover()
-                    ? new Color(theme.danger.getRed(), theme.danger.getGreen(), theme.danger.getBlue(), 44)
-                    : new Color(theme.primary.getRed(), theme.primary.getGreen(), theme.primary.getBlue(), 22));
-            g2.fill(rr);
-            g2.setColor(theme.glassBorder);
-            g2.draw(rr);
-            setForeground(getModel().isRollover() ? theme.danger : theme.textSecondary);
-            g2.dispose();
+            if (w > 4 && h > 4) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                RoundRectangle2D rr = new RoundRectangle2D.Float(1f, 1f, w - 2f, h - 2f, 14f, 14f);
+                g2.setColor(getModel().isRollover()
+                        ? new Color(theme.danger.getRed(), theme.danger.getGreen(), theme.danger.getBlue(), 44)
+                        : new Color(theme.primary.getRed(), theme.primary.getGreen(), theme.primary.getBlue(), 22));
+                g2.fill(rr);
+                g2.setColor(theme.glassBorder);
+                g2.draw(rr);
+                g2.dispose();
+            }
             super.paintComponent(g);
         }
     }
@@ -213,17 +237,19 @@ public final class GlassComponents {
 
         @Override
         protected void paintComponent(Graphics g) {
-            Graphics2D g2 = (Graphics2D) g.create();
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             int w = getWidth();
             int h = getHeight();
-            RoundRectangle2D rr = new RoundRectangle2D.Float(1f, 1f, w - 2f, h - 2f, 14f, 14f);
-            g2.setColor(theme.inputBg);
-            g2.fill(rr);
-            g2.setStroke(new BasicStroke(isFocusOwner() ? 1.8f : 1.1f));
-            g2.setColor(isFocusOwner() ? theme.primary : theme.glassBorder);
-            g2.draw(rr);
-            g2.dispose();
+            if (w > 4 && h > 4) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                RoundRectangle2D rr = new RoundRectangle2D.Float(1f, 1f, w - 2f, h - 2f, 14f, 14f);
+                g2.setColor(theme.inputBg);
+                g2.fill(rr);
+                g2.setStroke(new BasicStroke(isFocusOwner() ? 1.8f : 1.1f));
+                g2.setColor(isFocusOwner() ? theme.primary : theme.glassBorder);
+                g2.draw(rr);
+                g2.dispose();
+            }
             super.paintComponent(g);
         }
     }
@@ -336,16 +362,18 @@ public final class GlassComponents {
 
         @Override
         protected void paintComponent(Graphics g) {
-            Graphics2D g2 = (Graphics2D) g.create();
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             int w = getWidth();
             int h = getHeight();
-            RoundRectangle2D rr = new RoundRectangle2D.Float(1f, 1f, w - 2f, h - 2f, 14f, 14f);
-            g2.setColor(theme.inputBg);
-            g2.fill(rr);
-            g2.setColor(isFocusOwner() ? theme.primary : theme.glassBorder);
-            g2.draw(rr);
-            g2.dispose();
+            if (w > 4 && h > 4) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                RoundRectangle2D rr = new RoundRectangle2D.Float(1f, 1f, w - 2f, h - 2f, 14f, 14f);
+                g2.setColor(theme.inputBg);
+                g2.fill(rr);
+                g2.setColor(isFocusOwner() ? theme.primary : theme.glassBorder);
+                g2.draw(rr);
+                g2.dispose();
+            }
             super.paintComponent(g);
         }
 
@@ -361,10 +389,11 @@ public final class GlassComponents {
                 JButton btn = new JButton() {
                     @Override
                     protected void paintComponent(Graphics g) {
-                        Graphics2D g2 = (Graphics2D) g.create();
-                        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                         int w = getWidth();
                         int h = getHeight();
+                        if (w <= 2 || h <= 2) return;
+                        Graphics2D g2 = (Graphics2D) g.create();
+                        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                         int cx = w / 2;
                         int cy = h / 2;
                         Path2D arrow = new Path2D.Float();
@@ -574,9 +603,10 @@ public final class GlassComponents {
 
         @Override
         protected void paintComponent(Graphics g) {
+            int size = Math.min(getWidth(), getHeight()) - 10;
+            if (size <= 4) return;
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            int size = Math.min(getWidth(), getHeight()) - 10;
             int x = (getWidth() - size) / 2;
             int y = (getHeight() - size) / 2;
 
@@ -628,10 +658,11 @@ public final class GlassComponents {
 
         @Override
         protected void paintComponent(Graphics g) {
-            Graphics2D g2 = (Graphics2D) g.create();
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             int w = getWidth();
             int h = getHeight() - 4;
+            if (w <= 4 || h <= 2) return;
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             Color[] colors = {
                     new Color(79, 70, 229),
                     new Color(14, 165, 233),
@@ -678,10 +709,11 @@ public final class GlassComponents {
 
         @Override
         protected void paintComponent(Graphics g) {
-            Graphics2D g2 = (Graphics2D) g.create();
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             int w = getWidth();
             int h = getHeight();
+            if (w <= 4 || h <= 4) return;
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             RoundRectangle2D track = new RoundRectangle2D.Float(0, 1, w, h - 2, h, h);
             g2.setColor(new Color(theme.primary.getRed(), theme.primary.getGreen(), theme.primary.getBlue(), 38));
             g2.fill(track);

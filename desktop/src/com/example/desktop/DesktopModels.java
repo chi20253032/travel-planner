@@ -13,8 +13,8 @@ public final class DesktopModels {
 
     private DesktopModels() {}
 
-    public static final String APP_VERSION = "6.2.0";
-    public static final int VERSION_CODE = 10;
+    public static final String APP_VERSION = "6.2.1";
+    public static final int VERSION_CODE = 11;
     public static final String GITHUB_OWNER = "chi20253032";
     public static final String GITHUB_REPO = "travel-planner";
 

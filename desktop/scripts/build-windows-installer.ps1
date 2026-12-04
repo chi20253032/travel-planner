@@ -1,5 +1,5 @@
 Param(
-    [string]$Version = "6.2.0"
+    [string]$Version = "6.2.1"
 )
 
 $ErrorActionPreference = "Stop"
@@ -64,6 +64,7 @@ $NumericVer = ($Version -replace '[^0-9\.]', '')
     --main-jar "app.jar" `
     --main-class "com.example.desktop.FamilyTravelDesktopApp" `
     --add-launcher "FamilyTravelPlannerSetup=$LauncherProps" `
+    --add-modules "java.base,java.desktop,java.logging,java.net.http,jdk.crypto.ec" `
     --icon $IconPath `
     --dest (Join-Path $BuildDir "app-image") `
     --java-options "-Dsun.java2d.dpiaware=true"

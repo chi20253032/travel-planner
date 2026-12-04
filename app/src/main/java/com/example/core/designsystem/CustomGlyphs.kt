@@ -348,6 +348,7 @@ fun CustomGlyphIcon(
 private fun DrawScope.drawCustomGlyph(id: CustomGlyphId, tintOverride: Color?) {
     val w = size.width
     val h = size.height
+    if (w <= 1f || h <= 1f) return
     val c = Offset(w / 2f, h / 2f)
     val r = size.minDimension / 2f
     val stroke = (size.minDimension * 0.08f).coerceAtLeast(1.6f)

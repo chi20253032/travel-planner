@@ -319,8 +319,8 @@ object GlobalSearchEngine {
                 hits.add(
                     GlobalSearchHit(
                         id = "exp_${exp.id}",
-                        title = "${exp.title} (¥${"%,d".format(exp.amount)})",
-                        subtitle = strings.wallet.paidByFmt.format(exp.paidByMember),
+                        title = exp.title,
+                        subtitle = strings.wallet.paidByFmt.format(exp.paidByMember, exp.amount),
                         category = strings.extra.searchTypeExpense,
                         glyph = "coin",
                         score = sc,

@@ -41,6 +41,7 @@ fun TravelQuizMiniGame(gameTitle: String, onBack: () -> Unit) {
     val context = LocalContext.current
     val strings = LocalAppStrings.current
     val questions = strings.toolsGames.quizItems
+    if (questions.isEmpty()) return
     var qIdx by remember { mutableIntStateOf(0) }
     var score by remember { mutableIntStateOf(0) }
     var answeredCount by remember { mutableIntStateOf(0) }

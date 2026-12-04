@@ -56,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -165,11 +166,16 @@ fun AnimatedIntroSplash(onFinished: () -> Unit) {
                                     .graphicsLayer { rotationZ = ringRotation }
                                     .clip(outerScallop)
                                     .border(2.5.dp, ringBrush, outerScallop)
-                                    .background(
-                                        Brush.radialGradient(
-                                            tokens.accentGradient.map { it.copy(alpha = 0.16f) } + Color.Transparent
-                                        )
-                                    )
+                                    .drawBehind {
+                                        if (size.minDimension > 2f) {
+                                            drawRect(
+                                                Brush.radialGradient(
+                                                    tokens.accentGradient.map { it.copy(alpha = 0.16f) } + Color.Transparent,
+                                                    radius = (size.maxDimension * 0.5f).coerceAtLeast(1f)
+                                                )
+                                            )
+                                        }
+                                    }
                             )
                             Box(
                                 modifier = Modifier
@@ -180,7 +186,16 @@ fun AnimatedIntroSplash(onFinished: () -> Unit) {
                                         rotationZ = -ringRotation * 0.35f
                                     }
                                     .clip(innerFlower)
-                                    .background(Brush.radialGradient(tokens.accentGradient.map { it.copy(alpha = 0.28f) })),
+                                    .drawBehind {
+                                        if (size.minDimension > 2f) {
+                                            drawRect(
+                                                Brush.radialGradient(
+                                                    tokens.accentGradient.map { it.copy(alpha = 0.28f) },
+                                                    radius = (size.maxDimension * 0.5f).coerceAtLeast(1f)
+                                                )
+                                            )
+                                        }
+                                    },
                                 contentAlignment = Alignment.Center
                             ) {
                                 LottieAnimation(

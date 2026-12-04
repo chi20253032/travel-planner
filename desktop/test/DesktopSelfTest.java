@@ -2,10 +2,16 @@ package com.example.desktop;
 
 import com.example.desktop.DesktopI18n.Lang;
 import com.example.desktop.DesktopModels.*;
+import com.example.desktop.GlassComponents.*;
+import com.example.desktop.LiquidGlassTheme.ThemeId;
 
+import javax.swing.*;
+import java.awt.*;
+import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.List;
 import java.util.regex.Pattern;
 
 /**
@@ -26,6 +32,7 @@ public final class DesktopSelfTest {
         testLanSnapshotAndGitHubReleaseParsers();
         testDiskAtomicSaveAndLoad();
         testModernSetupInstallerAndLocalization();
+        testHeadlessLayoutAndPaintAllGlassWidgets();
         FamilyTravelDesktopApp.runHeadlessSmokeTest();
         ModernSetupApp.runSmokeTest();
         System.out.println("ALL_DESKTOP_SELF_TESTS_PASSED");
@@ -301,6 +308,76 @@ public final class DesktopSelfTest {
         } finally {
             try (var s1 = Files.walk(src)) { s1.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete()); }
             try (var s2 = Files.walk(dst)) { s2.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete()); }
+        }
+    }
+
+    private static void testHeadlessLayoutAndPaintAllGlassWidgets() {
+        BufferedImage canvasImg = new BufferedImage(900, 650, BufferedImage.TYPE_INT_ARGB);
+        BufferedImage tinyImg = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+
+        for (ThemeId tid : ThemeId.values()) {
+            for (boolean dark : new boolean[]{false, true}) {
+                LiquidGlassTheme t = LiquidGlassTheme.create(tid.id, dark);
+
+                AuroraCanvas root = new AuroraCanvas(t, new BorderLayout(10, 10));
+                GlassCard card = new GlassCard(t, new FlowLayout(), 16, 20);
+                GradientButton primaryBtn = new GradientButton("Primary", t, true);
+                GradientButton secondaryBtn = new GradientButton("Secondary", t, false);
+                GradientButton disabledBtn = new GradientButton("Disabled", t, true);
+                disabledBtn.setEnabled(false);
+                GlassIconButton iconBtn = new GlassIconButton("×", t);
+                GlassTextField field = new GlassTextField("Tokyo", t);
+                GlassCheckBox check = new GlassCheckBox("Enable", true, t);
+                GlassComboBox<String> combo = new GlassComboBox<>(new String[]{"A", "B", "C"}, t);
+                ScoreRingWidget ring = new ScoreRingWidget(t);
+                ring.update(88, "A", t);
+                BudgetBarWidget bar = new BudgetBarWidget(t);
+                TravelBudget tb = new TravelBudget();
+                tb.transportCost = 10000L; tb.accommodationCost = 20000L; tb.foodCost = 8000L;
+                bar.update(tb, t);
+                LiquidProgressBar progress = new LiquidProgressBar(t);
+                progress.setProgress(65, t);
+                JTextArea area = new JTextArea("Line 1\nLine 2");
+                GlassComponents.styleTextArea(area, t, false);
+                GlassScrollPane scroll = GlassComponents.glassScroll(area, t);
+
+                card.add(primaryBtn);
+                card.add(secondaryBtn);
+                card.add(disabledBtn);
+                card.add(iconBtn);
+                card.add(field);
+                card.add(check);
+                card.add(combo);
+                card.add(ring);
+                card.add(bar);
+                card.add(progress);
+                root.add(card, BorderLayout.NORTH);
+                root.add(scroll, BorderLayout.CENTER);
+
+                // Layout & paint at normal desktop bounds
+                root.setBounds(0, 0, 900, 650);
+                root.doLayout();
+                Graphics2D gNormal = canvasImg.createGraphics();
+                try {
+                    Color fgBefore = primaryBtn.getForeground();
+                    root.paint(gNormal);
+                    assertEquals(fgBefore, primaryBtn.getForeground(), "paintComponent must not mutate button foreground");
+                } finally {
+                    gNormal.dispose();
+                }
+
+                // Layout & paint at degenerate 0x0 and 1x1 bounds
+                for (int sz : new int[]{0, 1}) {
+                    root.setBounds(0, 0, sz, sz);
+                    root.doLayout();
+                    Graphics2D gTiny = tinyImg.createGraphics();
+                    try {
+                        root.paint(gTiny);
+                    } finally {
+                        gTiny.dispose();
+                    }
+                }
+            }
         }
     }
 }

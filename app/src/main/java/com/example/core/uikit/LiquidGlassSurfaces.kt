@@ -228,6 +228,7 @@ fun AuroraFlowBackground(
             .fillMaxSize()
             .background(baseBg)
             .drawBehind {
+                if (size.width <= 2f || size.height <= 2f) return@drawBehind
                 val c0 = tokens.auroraColors.getOrElse(0) { baseBg }
                 val c1 = tokens.auroraColors.getOrElse(1) { c0 }
                 val c2 = tokens.auroraColors.getOrElse(2) { c1 }
@@ -235,7 +236,7 @@ fun AuroraFlowBackground(
                 val activeNorm = if (flowConfig.enabled) flowNorm else 0f
                 val activePhase = if (flowConfig.enabled) phase else 0.7f
 
-                if (!tokens.isOled && size.width > 1f && size.height > 1f) {
+                if (!tokens.isOled) {
                     val vx = size.width * 0.92f
                     val vy = size.height * 0.72f
                     val offsetFactor = activeNorm * 2f
@@ -263,32 +264,35 @@ fun AuroraFlowBackground(
                 )
 
                 val orbAlpha = if (tokens.isOled) 0.28f else if (tokens.isDark) 0.58f else 0.82f
+                val r1 = (size.maxDimension * 0.64f).coerceAtLeast(1f)
+                val r2 = (size.maxDimension * 0.68f).coerceAtLeast(1f)
+                val r3 = (size.maxDimension * 0.60f).coerceAtLeast(1f)
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(c1.copy(alpha = orbAlpha), Color.Transparent),
                         center = orb1Center,
-                        radius = size.maxDimension * 0.64f
+                        radius = r1
                     ),
                     center = orb1Center,
-                    radius = size.maxDimension * 0.64f
+                    radius = r1
                 )
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(c2.copy(alpha = orbAlpha), Color.Transparent),
                         center = orb2Center,
-                        radius = size.maxDimension * 0.68f
+                        radius = r2
                     ),
                     center = orb2Center,
-                    radius = size.maxDimension * 0.68f
+                    radius = r2
                 )
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(tokens.accentGradient.first().copy(alpha = orbAlpha * 0.44f), Color.Transparent),
                         center = orb3Center,
-                        radius = size.maxDimension * 0.60f
+                        radius = r3
                     ),
                     center = orb3Center,
-                    radius = size.maxDimension * 0.60f
+                    radius = r3
                 )
             },
         content = content
@@ -387,6 +391,7 @@ fun LiquidGlassCard(
                     )
                 )
                 .drawBehind {
+                    if (size.width <= 4f || size.height <= 4f) return@drawBehind
                     val cornerPx = safeCorner.toPx()
                     val innerInset = 2.dp.toPx()
                     // Subtle inner prismatic depth rim
@@ -412,18 +417,24 @@ fun LiquidGlassCard(
                         tokens.isDark -> 0.20f
                         else -> 0.72f
                     }
-                    drawLine(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color.White.copy(alpha = sheenAlpha),
-                                Color.Transparent
-                            )
-                        ),
-                        start = Offset(size.width * 0.09f, 1.5f),
-                        end = Offset(size.width * 0.91f, 1.5f),
-                        strokeWidth = 2.4f
-                    )
+                    val startX = size.width * 0.09f
+                    val endX = size.width * 0.91f
+                    if (endX > startX + 1f) {
+                        drawLine(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color.White.copy(alpha = sheenAlpha),
+                                    Color.Transparent
+                                ),
+                                startX = startX,
+                                endX = endX
+                            ),
+                            start = Offset(startX, 1.5f),
+                            end = Offset(endX, 1.5f),
+                            strokeWidth = 2.4f
+                        )
+                    }
                 }
         ) {
             Column(

@@ -198,6 +198,7 @@ fun BedwarsGameCanvas(onBack: () -> Unit) {
                 .background(Color(0xFF0F172A))
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
+                if (size.width <= 2f || size.height <= 2f) return@Canvas
                 drawRect(Brush.verticalGradient(listOf(Color(0xFF0F172A), Color(0xFF1E1B4B))))
                 drawRect(Color(0xFF334155), Offset(size.width * 0.04f, size.height * 0.2f), Size(size.width * 0.22f, size.height * 0.6f))
                 drawRect(Color(0xFF065F46), Offset(size.width * 0.40f, size.height * 0.25f), Size(size.width * 0.20f, size.height * 0.5f))

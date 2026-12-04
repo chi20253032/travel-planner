@@ -190,7 +190,7 @@ public final class FamilyTravelDesktopApp {
             if (idx >= 0 && idx < state.trips.size()) {
                 state.activeTripId = state.trips.get(idx).plan.id;
                 commitAndPersist(null);
-                rebuildUi();
+                SwingUtilities.invokeLater(this::rebuildUi);
             }
         });
         left.add(tripBox);
@@ -964,7 +964,7 @@ public final class FamilyTravelDesktopApp {
             if (idx >= 0 && idx < langs.length) {
                 state.languageCode = langs[idx].code;
                 commitAndPersist(null);
-                rebuildUi();
+                SwingUtilities.invokeLater(this::rebuildUi);
             }
         });
 
@@ -981,7 +981,7 @@ public final class FamilyTravelDesktopApp {
             if (idx >= 0 && idx < themes.length) {
                 state.themeId = themes[idx].id;
                 commitAndPersist(null);
-                rebuildUi();
+                SwingUtilities.invokeLater(this::rebuildUi);
             }
         });
 
