@@ -694,7 +694,18 @@ class CoreFoundationUnitTest {
                 V61Translations.noObtainiumAutoCheckBadge(lang),
                 V61Translations.downloadApkBrowserBtn(lang),
                 V61Translations.homeUpdateAvailableFmt(lang),
-                V61Translations.homeUpdateActionHint(lang)
+                V61Translations.homeUpdateActionHint(lang),
+                V61Translations.onboardingWorkspaceStepTitle(lang),
+                V61Translations.onboardingRestoreTitle(lang),
+                V61Translations.onboardingRestoreHint(lang),
+                V61Translations.onboardingOledBlackLabel(lang),
+                V61Translations.onboardingAutoUpdateTitle(lang),
+                V61Translations.onboardingFirstTripTitle(lang),
+                V61Translations.onboardingFirstTripNameLabel(lang),
+                V61Translations.onboardingFirstTripDestLabel(lang),
+                V61Translations.onboardingSummaryTitle(lang),
+                V61Translations.onboardingSummaryReadyDesc(lang),
+                V61Translations.onboardingShareCodeInvalid(lang)
             )
             samples.forEach { text ->
                 assertTrue("V61 translation blank for $lang", text.isNotBlank())

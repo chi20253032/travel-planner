@@ -688,6 +688,7 @@ class FamilyTravelPlannerTest {
         var darkMode = false
         var completedName = ""
         var completedRole = ""
+        var completedTripTitle = ""
 
         composeRule.setContent {
             FamilyTravelExpressiveTheme(
@@ -701,16 +702,17 @@ class FamilyTravelPlannerTest {
                     isDarkMode = darkMode,
                     onSelectTheme = { selectedTheme = it },
                     onToggleDarkMode = { darkMode = it },
-                    onComplete = { name, role, _, _ ->
+                    onComplete = { name, role, _, _, tripTitle, _, _ ->
                         completedName = name
                         completedRole = role
+                        completedTripTitle = tripTitle
                     }
                 )
             }
         }
 
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("STEP 1 / 3").assertIsDisplayed()
+        composeRule.onNodeWithText("STEP 1 / 4").assertIsDisplayed()
         composeRule.onNodeWithTag("onboarding_next_button").performScrollTo().performClick()
 
         composeRule.waitForIdle()
@@ -718,11 +720,17 @@ class FamilyTravelPlannerTest {
         composeRule.onNodeWithTag("onboarding_next_button").performScrollTo().performClick()
 
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("onboarding_autocheck_switch").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("onboarding_next_button").performScrollTo().performClick()
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("onboarding_first_trip_title_input").performScrollTo().performTextReplacement("冬の北海道旅")
         composeRule.onNodeWithTag("onboarding_finish_button").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         assertEquals("けんじパパ", completedName)
         assertEquals("パパ", completedRole)
+        assertEquals("冬の北海道旅", completedTripTitle)
     }
 
     @Test

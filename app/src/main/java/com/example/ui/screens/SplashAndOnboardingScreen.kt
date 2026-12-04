@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -42,6 +43,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -74,6 +76,7 @@ import com.example.core.designsystem.PureGlassMotion
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.CatalogTranslations
 import com.example.core.i18n.LocalAppStrings
+import com.example.core.i18n.V61Translations
 import com.example.core.i18n.localizeRole
 import com.example.core.uikit.AuroraFlowBackground
 import com.example.core.uikit.ExpressiveBadgeChip
@@ -238,22 +241,44 @@ fun AnimatedIntroSplash(onFinished: () -> Unit) {
 fun UnifiedOnboardingScreen(
     currentThemeId: ExpressiveThemeId,
     isDarkMode: Boolean,
+    isOledBlack: Boolean = false,
+    autoCheckUpdates: Boolean = true,
+    obtainiumInstalled: Boolean = false,
     selectedLanguageCode: String = "system",
     onSelectLanguage: (AppLanguage) -> Unit = {},
     onSelectTheme: (ExpressiveThemeId) -> Unit,
     onToggleDarkMode: (Boolean) -> Unit,
-    onComplete: (name: String, role: String, avatar: String, preferences: String) -> Unit
+    onToggleOledBlack: (Boolean) -> Unit = {},
+    onToggleAutoCheckUpdates: (Boolean) -> Unit = {},
+    onComplete: (
+        name: String,
+        role: String,
+        avatar: String,
+        preferences: String,
+        firstTripTitle: String,
+        firstTripDest: String,
+        importShareCode: String
+    ) -> Unit
 ) {
     val strings = LocalAppStrings.current
+    val tokens = LocalLiquidGlassTokens.current
     var step by remember { mutableIntStateOf(0) }
     var name by remember { mutableStateOf("") }
     var role by remember { mutableStateOf("パパ") }
     var avatar by remember { mutableStateOf(CustomGlyphId.AVATAR_FOX.key) }
     var prefText by remember { mutableStateOf("") }
+    var firstTripTitle by remember { mutableStateOf("") }
+    var firstTripDest by remember { mutableStateOf("") }
+    var importShareCode by remember { mutableStateOf("") }
     val scroll = rememberScrollState()
 
     val avatars = CustomGlyphs.avatarKeys
     val roles = listOf("パパ", "ママ", "子ども", "祖父母", "友人")
+    val totalSteps = 4
+
+    BackHandler(enabled = step > 0) {
+        step--
+    }
 
     AuroraFlowBackground {
         Box(
@@ -265,19 +290,31 @@ fun UnifiedOnboardingScreen(
         ) {
             Column(
                 modifier = Modifier
-                    .widthIn(max = 560.dp)
+                    .widthIn(max = 580.dp)
                     .fillMaxWidth()
                     .verticalScroll(scroll),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 LiquidGlassCard(cornerRadius = 34.dp, strong = true, glowAccent = true) {
-                    Text(
-                        text = "STEP ${step + 1} / 3",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "STEP ${step + 1} / $totalSteps",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        ExpressiveBadgeChip(
+                            text = "${AppLanguage.fromCode(selectedLanguageCode).nativeLabel} • ${CatalogTranslations.localizedThemeName(currentThemeId, strings.language)}",
+                            glyph = "palette",
+                            color = MaterialTheme.colorScheme.primary,
+                            selected = true
+                        )
+                    }
                     Spacer(Modifier.height(6.dp))
-                    ExpressiveWaveProgressBar(progress = (step + 1) / 3f, height = 12.dp)
+                    ExpressiveWaveProgressBar(progress = (step + 1) / totalSteps.toFloat(), height = 12.dp)
                     Spacer(Modifier.height(14.dp))
 
                     ExpressiveDirectionalTabContent(
@@ -333,7 +370,6 @@ fun UnifiedOnboardingScreen(
                                     val pickedAvatarShape = remember { customScallopShape(lobes = 9, depthRatio = 0.085f) }
                                     avatars.forEach { glyphKey ->
                                         val isPicked = avatar == glyphKey
-                                        val info = CustomGlyphs.resolve(glyphKey)
                                         Box(
                                             modifier = Modifier
                                                 .size(52.dp)
@@ -373,10 +409,13 @@ fun UnifiedOnboardingScreen(
                                 )
                             }
 
-                            else -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            2 -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     CustomGlyphIcon(glyph = "palette", size = 28.dp)
-                                    Text(strings.onboardingThemeTitle, style = MaterialTheme.typography.headlineSmall)
+                                    Text(
+                                        V61Translations.onboardingWorkspaceStepTitle(strings.language),
+                                        style = MaterialTheme.typography.headlineSmall
+                                    )
                                 }
                                 Text(strings.onboardingThemeHint, style = MaterialTheme.typography.bodySmall)
                                 ExpressiveThemeId.entries.forEach { id ->
@@ -407,6 +446,145 @@ fun UnifiedOnboardingScreen(
                                     onSelect = { onToggleDarkMode(it == 1) },
                                     scrollable = false
                                 )
+                                if (isDarkMode) {
+                                    LiquidGlassCard(cornerRadius = 20.dp) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                V61Translations.onboardingOledBlackLabel(strings.language),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Switch(
+                                                checked = isOledBlack,
+                                                onCheckedChange = onToggleOledBlack,
+                                                modifier = Modifier.testTag("onboarding_oled_switch")
+                                            )
+                                        }
+                                    }
+                                }
+                                LiquidGlassCard(cornerRadius = 22.dp, glowAccent = !obtainiumInstalled) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    V61Translations.onboardingAutoUpdateTitle(strings.language),
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                Text(
+                                                    text = if (obtainiumInstalled) {
+                                                        V61Translations.obtainiumManagedTitle(strings.language)
+                                                    } else {
+                                                        V61Translations.noObtainiumAutoCheckBadge(strings.language)
+                                                    },
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = if (obtainiumInstalled) tokens.successColor else MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                            if (!obtainiumInstalled) {
+                                                Switch(
+                                                    checked = autoCheckUpdates,
+                                                    onCheckedChange = onToggleAutoCheckUpdates,
+                                                    modifier = Modifier.testTag("onboarding_autocheck_switch")
+                                                )
+                                            }
+                                        }
+                                        if (obtainiumInstalled) {
+                                            Text(
+                                                text = V61Translations.obtainiumManagedBody(strings.language),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            else -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    CustomGlyphIcon(glyph = "airplane", size = 28.dp)
+                                    Text(
+                                        V61Translations.onboardingFirstTripTitle(strings.language),
+                                        style = MaterialTheme.typography.headlineSmall
+                                    )
+                                }
+                                OutlinedTextField(
+                                    value = firstTripTitle,
+                                    onValueChange = { firstTripTitle = it },
+                                    label = { Text(V61Translations.onboardingFirstTripNameLabel(strings.language)) },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(22.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("onboarding_first_trip_title_input")
+                                )
+                                OutlinedTextField(
+                                    value = firstTripDest,
+                                    onValueChange = { firstTripDest = it },
+                                    label = { Text(V61Translations.onboardingFirstTripDestLabel(strings.language)) },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(22.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("onboarding_first_trip_dest_input")
+                                )
+                                Text(
+                                    V61Translations.onboardingRestoreTitle(strings.language),
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                                OutlinedTextField(
+                                    value = importShareCode,
+                                    onValueChange = { importShareCode = it },
+                                    label = { Text(V61Translations.onboardingRestoreHint(strings.language)) },
+                                    maxLines = 3,
+                                    shape = RoundedCornerShape(22.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("onboarding_restore_code_input")
+                                )
+                                LiquidGlassCard(cornerRadius = 22.dp, glowAccent = true) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(
+                                            V61Translations.onboardingSummaryTitle(strings.language),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            "${AppLanguage.fromCode(selectedLanguageCode).nativeLabel}  |  " +
+                                                "${CatalogTranslations.localizedThemeName(currentThemeId, strings.language)}  |  " +
+                                                if (isDarkMode) strings.darkGlassLabel else strings.lightGlassLabel,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            "${name.ifBlank { strings.collab.defaultRole }} (${strings.localizeRole(role)})  •  " +
+                                                if (obtainiumInstalled) {
+                                                    V61Translations.obtainiumManagedTitle(strings.language)
+                                                } else if (autoCheckUpdates) {
+                                                    V61Translations.noObtainiumAutoCheckBadge(strings.language)
+                                                } else {
+                                                    V61Translations.onboardingAutoUpdateTitle(strings.language) + ": OFF"
+                                                },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            V61Translations.onboardingSummaryReadyDesc(strings.language),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -418,12 +596,16 @@ fun UnifiedOnboardingScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (step > 0) {
-                            ExpressiveTonalButton(text = strings.back, onClick = { step-- })
+                            ExpressiveTonalButton(
+                                text = strings.back,
+                                onClick = { step-- },
+                                modifier = Modifier.testTag("onboarding_back_button")
+                            )
                         } else {
                             Spacer(Modifier.width(8.dp))
                         }
 
-                        if (step < 2) {
+                        if (step < totalSteps - 1) {
                             ExpressiveGradientButton(
                                 text = strings.next,
                                 icon = Icons.AutoMirrored.Filled.ArrowForward,
@@ -434,7 +616,17 @@ fun UnifiedOnboardingScreen(
                             ExpressiveGradientButton(
                                 text = strings.startTrip,
                                 icon = Icons.Default.Check,
-                                onClick = { onComplete(name.ifBlank { strings.collab.defaultRole }, role, avatar, prefText) },
+                                onClick = {
+                                    onComplete(
+                                        name.ifBlank { strings.collab.defaultRole },
+                                        role,
+                                        avatar,
+                                        prefText,
+                                        firstTripTitle,
+                                        firstTripDest,
+                                        importShareCode
+                                    )
+                                },
                                 modifier = Modifier.testTag("onboarding_finish_button")
                             )
                         }

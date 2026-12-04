@@ -61,6 +61,7 @@ import com.example.service.AppNotificationHelper
 import com.example.service.AppUpdateManager
 import com.example.service.AppUpdateUiState
 import com.example.service.AutoUpdateDecision
+import com.example.service.CloudShareCodeManager
 import com.example.service.CurrencyRates
 import com.example.service.GeminiService
 import com.example.service.GitHubReleaseInfo
@@ -1947,9 +1948,18 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         scheduleFullCloudAutoBackup()
     }
 
-    fun completeOnboarding(name: String, familyRole: String, avatar: String, preferences: String) {
+    fun completeOnboarding(
+        name: String,
+        familyRole: String,
+        avatar: String,
+        preferences: String,
+        firstTripTitle: String = "",
+        firstTripDest: String = "",
+        importShareCode: String = ""
+    ) {
         viewModelScope.launch {
-            val s = currentStrings()
+            val lang = currentLanguage()
+            val s = currentStrings(lang)
             val cleanName = name.trim().ifBlank { s.services.defaultRoleLeader }
             repo.dao.insertUserAccount(
                 UserAccount(
@@ -1963,6 +1973,35 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             )
             settings.setSelectedAccountId("main_user")
             settings.setOnboardingCompleted(true)
+
+            val trimmedImport = importShareCode.trim()
+            if (trimmedImport.isNotBlank()) {
+                val decoded = if (trimmedImport.startsWith("{")) {
+                    CloudShareCodeManager.importAnyFromJson(trimmedImport, lang)
+                } else {
+                    CloudShareCodeManager.decodeAnyFromShareString(trimmedImport, lang)
+                }
+                decoded.onSuccess { bundles ->
+                    if (bundles.isNotEmpty()) {
+                        importPortableBundles(bundles)
+                    }
+                }.onFailure { err ->
+                    showToast(err.localizedMessage ?: V61Translations.onboardingShareCodeInvalid(lang))
+                }
+            } else if (firstTripTitle.isNotBlank() || firstTripDest.isNotBlank()) {
+                createTravelPlan(
+                    title = firstTripTitle.trim(),
+                    destination = firstTripDest.trim(),
+                    days = s.services.defaultPlanDays,
+                    transport = "",
+                    accommodation = "",
+                    status = "",
+                    startDate = "",
+                    homeLocation = "",
+                    memo = preferences.trim()
+                )
+            }
+
             if (_googleAuthState.value.isSignedIn) {
                 runCatching {
                     familySyncRepo.upsertUserProfile(
@@ -1971,7 +2010,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                         activeFamilyGroupCode = uiState.value.prefs.activeFamilyGroupCode,
                         familyRole = familyRole,
                         preferences = preferences,
-                        language = currentLanguage()
+                        language = lang
                     )
                 }
             }

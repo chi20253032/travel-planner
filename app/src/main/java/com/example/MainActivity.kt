@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val viewModel: TravelViewModel = viewModel()
             val state by viewModel.uiState.collectAsStateWithLifecycle()
+            val obtainiumStatus by viewModel.obtainiumStatus.collectAsStateWithLifecycle()
             val widthSizeClass = calculateWindowSizeClass(this).widthSizeClass
             val posture by rememberDevicePosture()
 
@@ -98,12 +99,25 @@ class MainActivity : ComponentActivity() {
                     !state.prefs.onboardingCompleted -> UnifiedOnboardingScreen(
                         currentThemeId = state.prefs.themeId,
                         isDarkMode = state.prefs.isDarkMode,
+                        isOledBlack = state.prefs.oledBlack,
+                        autoCheckUpdates = state.prefs.shizukuAutoCheckUpdates,
+                        obtainiumInstalled = obtainiumStatus.isInstalled,
                         selectedLanguageCode = state.prefs.appLanguageCode,
                         onSelectLanguage = { viewModel.setAppLanguage(it) },
                         onSelectTheme = { viewModel.setTheme(it) },
                         onToggleDarkMode = { viewModel.setDarkMode(it) },
-                        onComplete = { name, role, avatar, prefs ->
-                            viewModel.completeOnboarding(name, role, avatar, prefs)
+                        onToggleOledBlack = { viewModel.setOledBlack(it) },
+                        onToggleAutoCheckUpdates = { viewModel.setShizukuAutoCheckUpdates(it) },
+                        onComplete = { name, role, avatar, prefs, tripTitle, tripDest, importCode ->
+                            viewModel.completeOnboarding(
+                                name = name,
+                                familyRole = role,
+                                avatar = avatar,
+                                preferences = prefs,
+                                firstTripTitle = tripTitle,
+                                firstTripDest = tripDest,
+                                importShareCode = importCode
+                            )
                         }
                     )
                     else -> MainShellScreen(

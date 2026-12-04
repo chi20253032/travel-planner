@@ -440,6 +440,149 @@ object V61Translations {
         pt = "Atualize silenciosamente via Shizuku ou baixe pelo navegador"
     )
 
+    fun onboardingWorkspaceStepTitle(lang: AppLanguage): String = pick(
+        lang,
+        ja = "外観・更新・初期設定",
+        en = "Workspace & Update Setup",
+        zhCn = "外观与更新初始设置",
+        zhTw = "外觀與更新初始設定",
+        ko = "화면·업데이트 초기 설정",
+        es = "Ajuste visual y actualizaciones",
+        fr = "Apparence et mises à jour",
+        de = "Design- & Update-Setup",
+        pt = "Ajuste visual e atualizações"
+    )
+
+    fun onboardingRestoreTitle(lang: AppLanguage): String = pick(
+        lang,
+        ja = "Windows版・他端末からの引き継ぎ (任意)",
+        en = "Restore from Windows / Share Code (optional)",
+        zhCn = "从 Windows 版或其它设备导入（可选）",
+        zhTw = "從 Windows 版或其他裝置匯入（選填）",
+        ko = "Windows PC·다른 기기에서 복원 (선택)",
+        es = "Restaurar desde Windows / Código (opcional)",
+        fr = "Restaurer depuis Windows / Code (facultatif)",
+        de = "Von Windows / Share-Code wiederherstellen",
+        pt = "Restaurar do Windows / Código (opcional)"
+    )
+
+    fun onboardingRestoreHint(lang: AppLanguage): String = pick(
+        lang,
+        ja = "SHIORI3: / SHIORI_MULTI3: / JSON を貼り付け",
+        en = "Paste SHIORI3: / SHIORI_MULTI3: / JSON backup",
+        zhCn = "粘贴 SHIORI3: / SHIORI_MULTI3: / JSON",
+        zhTw = "貼上 SHIORI3: / SHIORI_MULTI3: / JSON",
+        ko = "SHIORI3: / SHIORI_MULTI3: / JSON 붙여넣기",
+        es = "Pega SHIORI3: / SHIORI_MULTI3: / JSON",
+        fr = "Collez SHIORI3: / SHIORI_MULTI3: / JSON",
+        de = "SHIORI3: / SHIORI_MULTI3: / JSON einfügen",
+        pt = "Cole SHIORI3: / SHIORI_MULTI3: / JSON"
+    )
+
+    fun onboardingOledBlackLabel(lang: AppLanguage): String = pick(
+        lang,
+        ja = "OLED ピュアブラック背景",
+        en = "OLED Pure Black Background",
+        zhCn = "OLED 纯黑背景",
+        zhTw = "OLED 純黑背景",
+        ko = "OLED 순수 블랙 배경",
+        es = "Fondo negro puro OLED",
+        fr = "Fond noir pur OLED",
+        de = "OLED Tiefschwarz",
+        pt = "Fundo preto puro OLED"
+    )
+
+    fun onboardingAutoUpdateTitle(lang: AppLanguage): String = pick(
+        lang,
+        ja = "自動アップデート確認",
+        en = "Automatic Update Check",
+        zhCn = "自动检查更新",
+        zhTw = "自動檢查更新",
+        ko = "자동 업데이트 확인",
+        es = "Comprobación automática",
+        fr = "Vérification automatique",
+        de = "Automatische Update-Prüfung",
+        pt = "Verificação automática"
+    )
+
+    fun onboardingFirstTripTitle(lang: AppLanguage): String = pick(
+        lang,
+        ja = "最初の旅を初期登録＆最終確認",
+        en = "Quick-Start First Trip & Review",
+        zhCn = "快速创建首趟行程与确认",
+        zhTw = "快速建立首趟行程與確認",
+        ko = "첫 여행 바로 만들기 및 확인",
+        es = "Primer viaje y resumen inicial",
+        fr = "Premier voyage et aperçu",
+        de = "Erste Reise & Übersicht",
+        pt = "Primeira viagem e resumo"
+    )
+
+    fun onboardingFirstTripNameLabel(lang: AppLanguage): String = pick(
+        lang,
+        ja = "最初の旅のタイトル（空欄ならサンプルをそのまま使用）",
+        en = "First Trip Title (blank keeps starter itinerary)",
+        zhCn = "首趟行程标题（留空将使用示例行程）",
+        zhTw = "首趟行程標題（留空將使用範例行程）",
+        ko = "첫 여행 제목 (비워 두면 샘플 일정 사용)",
+        es = "Título del viaje (vacío usa el de ejemplo)",
+        fr = "Titre du voyage (vide garde l'exemple)",
+        de = "Reisetitel (leer übernimmt Beispielreise)",
+        pt = "Título da viagem (vazio usa o modelo)"
+    )
+
+    fun onboardingFirstTripDestLabel(lang: AppLanguage): String = pick(
+        lang,
+        ja = "目的地（例：伊豆・京都・沖縄）",
+        en = "Destination (e.g. Kyoto, Hawaii, Paris)",
+        zhCn = "目的地（如：京都、冲绳、新加坡）",
+        zhTw = "目的地（如：京都、沖繩、東京）",
+        ko = "목적지 (예: 교토, 제주, 오사카)",
+        es = "Destino (ej. Kioto, Madrid, París)",
+        fr = "Destination (ex. Kyoto, Nice, Rome)",
+        de = "Reiseziel (z. B. Kyoto, Wien, München)",
+        pt = "Destino (ex. Quioto, Lisboa, Gramado)"
+    )
+
+    fun onboardingSummaryTitle(lang: AppLanguage): String = pick(
+        lang,
+        ja = "初期設定プレビュー",
+        en = "Initial Setup Summary",
+        zhCn = "初始配置预览",
+        zhTw = "初始設定預覽",
+        ko = "초기 설정 미리보기",
+        es = "Resumen de configuración inicial",
+        fr = "Aperçu de configuration initiale",
+        de = "Einrichtungs-Vorschau",
+        pt = "Resumo da configuração inicial"
+    )
+
+    fun onboardingSummaryReadyDesc(lang: AppLanguage): String = pick(
+        lang,
+        ja = "この初期設定は端末に保存され、最初の画面からすぐに適用されます。",
+        en = "Your workspace preferences save immediately so the app opens ready to plan.",
+        zhCn = "设置将立即保存到本机，进入应用即可直接开始规划。",
+        zhTw = "設定將立即儲存至本機，進入應用即可開始規劃。",
+        ko = "설정이 기기에 즉시 저장되어 시작 화면부터 바로 적용됩니다.",
+        es = "Tu configuración se guarda al instante para empezar a planificar de inmediato.",
+        fr = "Vos préférences sont enregistrées pour démarrer immédiatement.",
+        de = "Ihre Einstellungen werden direkt gespeichert und sofort angewendet.",
+        pt = "Suas preferências são salvas agora para iniciar tudo configurado."
+    )
+
+    fun onboardingShareCodeInvalid(lang: AppLanguage): String = pick(
+        lang,
+        ja = "共有コードの形式を認識できませんでした（SHIORI3: / JSON を確認してください）",
+        en = "Unrecognized share code format (check SHIORI3: or JSON)",
+        zhCn = "未能识别分享码格式（请确认 SHIORI3: 或 JSON）",
+        zhTw = "無法辨識分享碼格式（請確認 SHIORI3: 或 JSON）",
+        ko = "공유 코드 형식을 인식할 수 없습니다 (SHIORI3: 또는 JSON 확인)",
+        es = "Formato de código no reconocido (verifica SHIORI3: o JSON)",
+        fr = "Format de code non reconnu (vérifiez SHIORI3: ou JSON)",
+        de = "Share-Code-Format nicht erkannt (SHIORI3: oder JSON prüfen)",
+        pt = "Formato de código não reconhecido (verifique SHIORI3: ou JSON)"
+    )
+
     fun normalizeFoodMealType(raw: String): String {
         val t = raw.trim().lowercase()
         return when {
