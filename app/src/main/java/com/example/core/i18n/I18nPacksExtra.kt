@@ -18,7 +18,7 @@ internal object I18nPacksExtra {
         core = ScreenExtraCoreStrings(
         splashTagline = "家族みんなの笑顔をつなぐ、次世代デジタルしおり",
         splashLoadingStep0 = "データベースと旅程データを読み込み中...",
-        splashLoadingStep1 = "Material 3 Expressive テーマを最適化中...",
+        splashLoadingStep1 = "Pure Liquid Glass テーマを最適化中...",
         splashLoadingStep2 = "家族リアルタイム同期・AIガイド準備完了",
         splashStep0Title = "リアルタイム旅程＆新幹線ファミリー席",
         splashStep0Body = "天気・渋滞・待ち時間に合わせた旅程管理と新幹線シートマップで快適に移動。",
@@ -510,7 +510,7 @@ internal object I18nPacksExtra {
         core = ScreenExtraCoreStrings(
         splashTagline = "Next-gen digital trip booklet connecting the whole family",
         splashLoadingStep0 = "Loading local travel database & itineraries...",
-        splashLoadingStep1 = "Optimizing Material 3 Expressive Liquid Glass theme...",
+        splashLoadingStep1 = "Optimizing Pure Liquid Glass theme...",
         splashLoadingStep2 = "Family real-time sync & AI Concierge ready",
         splashStep0Title = "Live Timeline & Shinkansen Family Seats",
         splashStep0Body = "Manage schedules with weather awareness and reserve family rail seats smoothly.",

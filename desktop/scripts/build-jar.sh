@@ -20,7 +20,8 @@ jar --create --file "$BUILD_DIR/input/app.jar" \
   --main-class com.example.desktop.FamilyTravelDesktopApp \
   -C "$BUILD_DIR/classes" .
 
-echo "[4/4] Running headless JAR smoke test..."
+echo "[4/4] Running headless JAR smoke tests..."
 java -Djava.awt.headless=true -jar "$BUILD_DIR/input/app.jar" --smoke-test
+java -Djava.awt.headless=true -cp "$BUILD_DIR/input/app.jar" com.example.desktop.ModernSetupApp --smoke-test
 
 echo "Desktop JAR build & tests succeeded: $BUILD_DIR/input/app.jar"

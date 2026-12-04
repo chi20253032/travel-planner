@@ -455,4 +455,203 @@ public final class DesktopI18n {
         m.put("memo", labelMemo());
         return m;
     }
+
+    // --- Custom Liquid Glass Windows Installer Localization ---
+
+    public String setupTitle() {
+        return pick(lang,
+                "Family Travel Planner セットアップ",
+                "Family Travel Planner Setup",
+                "Family Travel Planner 安装向导",
+                "Family Travel Planner 安裝精靈",
+                "Family Travel Planner 설치",
+                "Instalador de Family Travel Planner",
+                "Programme d'installation Family Travel Planner",
+                "Family Travel Planner Setup",
+                "Instalador Family Travel Planner");
+    }
+
+    public String setupHeroHeading() {
+        return pick(lang,
+                "家族の旅を、ひとつのガラス空間へ。",
+                "Your Family Journeys, Reimagined on Windows.",
+                "将全家人的旅行灵感，装进澄澈的液态玻璃空间。",
+                "將全家人的旅行靈感，裝進澄澈的液態玻璃空間。",
+                "가족의 모든 여행을 하나의 리퀴드 글래스 공간에.",
+                "Tus viajes en familia, reinventados en Windows.",
+                "Vos voyages en famille réinventés sur Windows.",
+                "Ihre Familienreisen neu gedacht für Windows.",
+                "Suas viagens em família reinventadas no Windows.");
+    }
+
+    public String setupHeroDesc() {
+        return pick(lang,
+                "Pure Liquid Glass UI・9言語・Android Wi-Fi双方向同期・AI旅のしおりを標準搭載。Java不要のスタンドアロン版をすぐにお使いのPCへ導入できます。",
+                "Includes Pure Liquid Glass UI Kit, 9 languages, bidirectional Android Wi-Fi sync, and printable Shiori booklets with a bundled standalone runtime.",
+                "内置 Pure Liquid Glass 界面、9国语言、Android Wi-Fi 双向同步与可打印旅行手册，自带运行环境，开箱即用。",
+                "內建 Pure Liquid Glass 介面、9種語言、Android Wi-Fi 雙向同步與可列印旅行手冊，內含執行環境，開箱即用。",
+                "Pure Liquid Glass UI, 9개 언어, Android Wi-Fi 양방향 동기화 및 인쇄용 책자까지 자바 설치 없이 바로 사용할 수 있습니다.",
+                "Incluye interfaz Pure Liquid Glass, 9 idiomas, sincronización Wi-Fi con Android y folletos imprimibles sin instalar Java aparte.",
+                "Inclut l'interface Pure Liquid Glass, 9 langues, synchro Wi-Fi Android et livrets imprimables avec moteur intégré.",
+                "Enthält Pure Liquid Glass UI, 9 Sprachen, Android-WLAN-Sync und druckbare Reisehefte inklusive eigenständiger Laufzeit.",
+                "Inclui interface Pure Liquid Glass, 9 idiomas, sincronização Wi-Fi Android e livretos imprimíveis com runtime integrado.");
+    }
+
+    public String setupStepWelcome() {
+        return pick(lang, "ようこそ", "Welcome", "欢迎", "歡迎", "시작", "Inicio", "Bienvenue", "Willkommen", "Início");
+    }
+
+    public String setupStepOptions() {
+        return pick(lang, "インストール先", "Location", "安装位置", "安裝位置", "설치 경로", "Ubicación", "Emplacement", "Speicherort", "Local");
+    }
+
+    public String setupStepInstalling() {
+        return pick(lang, "インストール中", "Installing", "正在安装", "正在安裝", "설치 중", "Instalando", "Installation", "Installiere", "Instalando");
+    }
+
+    public String setupStepDone() {
+        return pick(lang, "完了", "Complete", "完成", "完成", "완료", "Listo", "Terminé", "Fertig", "Concluído");
+    }
+
+    public String setupBtnNext() {
+        return pick(lang, "次へ進む", "Continue", "下一步", "下一步", "다음", "Continuar", "Continuer", "Weiter", "Continuar");
+    }
+
+    public String setupBtnBack() {
+        return pick(lang, "戻る", "Back", "返回", "返回", "이전", "Atrás", "Retour", "Zurück", "Voltar");
+    }
+
+    public String setupBtnInstallNow() {
+        return pick(lang, "今すぐインストール", "Install Now", "立即安装", "立即安裝", "지금 설치", "Instalar ahora", "Installer maintenant", "Jetzt installieren", "Instalar agora");
+    }
+
+    public String setupBtnBrowse() {
+        return pick(lang, "フォルダ選択...", "Browse...", "浏览...", "瀏覽...", "찾아보기...", "Examinar...", "Parcourir...", "Durchsuchen...", "Procurar...");
+    }
+
+    public String setupOptDesktopIcon() {
+        return pick(lang, "デスクトップにショートカットを作成", "Create Desktop shortcut", "创建桌面快捷方式", "建立桌面捷徑", "바탕 화면 바로 가기 만들기", "Crear acceso directo en el escritorio", "Créer un raccourci sur le Bureau", "Desktop-Verknüpfung erstellen", "Criar atalho na Área de Trabalho");
+    }
+
+    public String setupOptStartMenu() {
+        return pick(lang, "スタートメニューに登録", "Add to Windows Start Menu", "添加到开始菜单", "新增至開始功能表", "시작 메뉴에 등록", "Añadir al Menú Inicio", "Ajouter au menu Démarrer", "Zum Startmenü hinzufügen", "Adicionar ao Menu Iniciar");
+    }
+
+    public String setupOptRegistryUninstall() {
+        return pick(lang, "Windows「インストール済みアプリ」へ登録（標準アンインストール対応）", "Register in Windows Installed Apps (clean uninstaller)", "注册到 Windows 已安装应用列表（支持标准卸载）", "註冊至 Windows 已安裝應用程式（支援標準解除安裝）", "Windows 설치된 앱 목록에 등록 (깔끔한 제거 지원)", "Registrar en Aplicaciones instaladas de Windows", "Inscrire dans Applications installées Windows", "In Windows Installierte Apps registrieren", "Registrar em Aplicativos Instalados do Windows");
+    }
+
+    public String setupOptLaunchAfter() {
+        return pick(lang, "完了後に Family Travel Planner を起動", "Launch Family Travel Planner after setup", "安装完成后立即启动应用", "安裝完成後立即啟動程式", "설치 완료 후 앱 실행", "Iniciar Family Travel Planner al finalizar", "Lancer Family Travel Planner après l'installation", "App nach der Einrichtung starten", "Iniciar Family Travel Planner ao concluir");
+    }
+
+    public String setupDoneHeading() {
+        return pick(lang, "インストールが完了しました！", "Installation Complete!", "安装已成功完成！", "安裝已成功完成！", "설치가 완료되었습니다!", "¡Instalación completada!", "Installation terminée !", "Installation abgeschlossen!", "Instalação concluída!");
+    }
+
+    public String setupBtnLaunchFinish() {
+        return pick(lang, "起動して完了", "Launch & Finish", "启动并完成", "啟動並完成", "실행 및 완료", "Iniciar y finalizar", "Lancer et terminer", "Starten & Beenden", "Iniciar e concluir");
+    }
+
+    public String setupBtnClose() {
+        return pick(lang, "閉じる", "Close", "关闭", "關閉", "닫기", "Cerrar", "Fermer", "Schließen", "Fechar");
+    }
+
+    public String setupStepInitialConfig() {
+        return pick(lang, "初期設定", "Initial Setup", "初始设置", "初始設定", "초기 설정", "Ajuste inicial", "Configuration", "Einrichtung", "Ajuste inicial");
+    }
+
+    public String setupInitialHeading() {
+        return pick(lang,
+                "インストール前の初期設定（プレビュー即時反映）",
+                "Configure Your Workspace Before Installing",
+                "安装前初始配置（实时预览）",
+                "安裝前初始設定（即時預覽）",
+                "설치 전 초기 설정 (실시간 미리보기)",
+                "Configura tu espacio antes de instalar",
+                "Configurez votre espace avant l'installation",
+                "Arbeitsbereich vor der Installation einrichten",
+                "Configure seu espaço antes de instalar");
+    }
+
+    public String setupOwnerLabel() {
+        return pick(lang,
+                "代表者・家族リーダー名",
+                "Lead Traveler / Owner Name",
+                "家庭代表 / 领队名称",
+                "家庭代表 / 領隊名稱",
+                "대표 여행자 이름",
+                "Nombre del responsable",
+                "Nom du responsable",
+                "Name der Hauptperson",
+                "Nome do responsável");
+    }
+
+    public String setupLanUrlLabel() {
+        return pick(lang,
+                "Android LAN 同期サーバーURL（任意）",
+                "Android LAN Sync URL (optional)",
+                "Android 局域网同步地址（可选）",
+                "Android 區網同步網址（選填）",
+                "Android LAN 동기화 URL (선택)",
+                "URL sincronización LAN Android",
+                "URL synchro LAN Android",
+                "Android-LAN-Sync-URL (optional)",
+                "URL de sincronização LAN Android");
+    }
+
+    public String setupStarterTripOpt() {
+        return pick(lang,
+                "サンプルの家族旅行プランを初期作成する",
+                "Create a starter family trip itinerary",
+                "初始化示例家庭旅行行程",
+                "建立範例家庭旅行行程",
+                "샘플 가족 여행 일정 함께 만들기",
+                "Crear un itinerario familiar inicial",
+                "Créer un voyage familial d'exemple",
+                "Beispiel-Familienreise vorab anlegen",
+                "Criar um roteiro familiar inicial");
+    }
+
+    public String setupGlassModeLight() {
+        return pick(lang, "ライトグラス", "Light Glass", "浅色玻璃", "淺色玻璃", "라이트 글래스", "Cristal claro", "Verre clair", "Helles Glas", "Vidro claro");
+    }
+
+    public String setupGlassModeDark() {
+        return pick(lang, "ダークグラス", "Dark Glass", "深色玻璃", "深色玻璃", "다크 글래스", "Cristal oscuro", "Verre sombre", "Dunkles Glas", "Vidro escuro");
+    }
+
+    public String setupPreviewBadge() {
+        return pick(lang,
+                "この初期設定は %APPDATA% に保存され、初回起動時から即適用されます。",
+                "Saved straight into %APPDATA% so the app launches already configured.",
+                "配置将直接写入 %APPDATA%，安装后打开即可使用。",
+                "設定將直接寫入 %APPDATA%，安裝後開啟即可使用。",
+                "설정이 %APPDATA%에 바로 저장되어 첫 실행부터 즉시 적용됩니다.",
+                "Se guarda en %APPDATA% para iniciar la aplicación ya configurada.",
+                "Enregistré dans %APPDATA% pour un premier lancement prêt à l'emploi.",
+                "Wird direkt in %APPDATA% gespeichert und beim Start sofort geladen.",
+                "Salvo direto em %APPDATA% para iniciar o app já configurado.");
+    }
+
+    public String setupSavePrefsProgress() {
+        return pick(lang,
+                "初期設定を %APPDATA% へ保存中...",
+                "Writing initial workspace preferences...",
+                "正在保存初始工作区设置...",
+                "正在儲存初始工作區設定...",
+                "초기 작업 공간 설정 저장 중...",
+                "Guardando configuración inicial...",
+                "Enregistrement de la configuration initiale...",
+                "Startkonfiguration wird gespeichert...",
+                "Salvando configuração inicial...");
+    }
+
+    public String setupUninstallTitle() {
+        return pick(lang, "アンインストール", "Uninstall Family Travel Planner", "卸载向导", "解除安裝精靈", "프로그램 제거", "Desinstalar", "Désinstaller", "Deinstallieren", "Desinstalar");
+    }
+
+    public String setupUninstallPrompt() {
+        return pick(lang, "ショートカット・登録情報およびインストール先フォルダを削除しますか？（旅行データは %APPDATA% に安全に保持されます）", "Remove shortcuts, app registration, and program files? Your saved trips in %APPDATA% remain safe.", "将删除快捷方式、注册信息与程序文件（您保存在 %APPDATA% 的行程数据不受影响）。", "將移除捷徑、登錄資訊與程式檔案（您儲存在 %APPDATA% 的行程資料會安全保留）。", "바로 가기, 앱 등록 및 프로그램 파일을 제거할까요? (%APPDATA%의 여행 데이터는 안전하게 유지됩니다)", "¿Eliminar accesos directos y archivos de programa? Tus viajes en %APPDATA% se conservan.", "Supprimer les raccourcis et fichiers du programme ? Vos voyages dans %APPDATA% sont conservés.", "Verknüpfungen und Programmdateien entfernen? Ihre Reisedaten in %APPDATA% bleiben erhalten.", "Remover atalhos e arquivos do programa? Suas viagens em %APPDATA% permanecem salvas.");
+    }
 }

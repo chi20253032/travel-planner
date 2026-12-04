@@ -43,7 +43,7 @@ A modern, family-first **Android & Windows Desktop** travel planning suite—bri
 
 ### Windows Desktop (`.exe` Installer or Portable)
 1. Download **`FamilyTravelPlanner-Setup.exe`** from [GitHub Releases](https://github.com/chi20253032/travel-planner/releases/latest) (no external Java installation required—runtime bundled inside).
-2. Run the Inno Setup wizard (supports 9 installer languages and per-user install without requiring admin UAC).
+2. Run our custom **Liquid Glass × M3 Expressive** Setup wizard (supports 9 languages, 7 color themes, Light/Dark preview, live progress ring, per-user install without UAC, and matching Liquid Glass uninstaller in Windows Installed Apps).
 3. Or extract **`FamilyTravelPlanner-Windows-Portable.zip`** anywhere and launch `FamilyTravelPlanner.exe`.
 
 ### Android (`.apk`, Obtainium, or Shizuku)
@@ -69,7 +69,7 @@ A modern, family-first **Android & Windows Desktop** travel planning suite—bri
   python3 desktop/scripts/generate_ico.py
   bash desktop/scripts/build-jar.sh
   ```
-- **Windows standalone `.exe` Installer build** *(requires JDK 21 + Inno Setup 6)*:
+- **Windows standalone `.exe` Installer build** *(requires JDK 21 + built-in Windows .NET 4 `csc.exe`, zero Inno Setup required)*:
   ```powershell
   .\desktop\scripts\build-windows-installer.ps1 -Version "6.1.0"
   ```

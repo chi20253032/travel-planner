@@ -176,7 +176,7 @@ public final class FamilyTravelDesktopApp {
         left.add(titleLbl);
         left.add(verBadge);
 
-        JComboBox<String> tripBox = new JComboBox<>();
+        GlassComboBox<String> tripBox = new GlassComboBox<>(theme);
         tripBox.setFont(LiquidGlassTheme.uiFont(Font.BOLD, 13));
         int selectedIdx = 0;
         for (int i = 0; i < state.trips.size(); i++) {
@@ -231,8 +231,7 @@ public final class FamilyTravelDesktopApp {
         body.setOpaque(false);
 
         // Navigation rail on left
-        GlassCard rail = new GlassCard(theme, new BoxLayout(new JPanel(), BoxLayout.Y_AXIS), 10, 20);
-        rail.setLayout(new GridLayout(8, 1, 0, 8));
+        GlassCard rail = new GlassCard(theme, new GridLayout(7, 1, 0, 8), 10, 20);
         rail.setPreferredSize(new Dimension(210, 0));
 
         String[] tabTitles = {
@@ -265,11 +264,7 @@ public final class FamilyTravelDesktopApp {
             default -> buildLanAndSettingsPane();
         };
 
-        JScrollPane scroll = new JScrollPane(content);
-        scroll.setOpaque(false);
-        scroll.getViewport().setOpaque(false);
-        scroll.setBorder(null);
-        scroll.getVerticalScrollBar().setUnitIncrement(18);
+        GlassScrollPane scroll = GlassComponents.glassScroll(content, theme);
 
         body.add(rail, BorderLayout.WEST);
         body.add(scroll, BorderLayout.CENTER);
@@ -476,7 +471,7 @@ public final class FamilyTravelDesktopApp {
         addRow.add(sortBtn);
         addRow.add(delBtn);
 
-        card.add(new JScrollPane(table), BorderLayout.CENTER);
+        card.add(GlassComponents.glassScroll(table, theme), BorderLayout.CENTER);
         card.add(addRow, BorderLayout.SOUTH);
         return card;
     }
@@ -496,16 +491,13 @@ public final class FamilyTravelDesktopApp {
         listPanel.setLayout(new BoxLayout(listPanel, BoxLayout.Y_AXIS));
         for (ChecklistItem item : b.checklist) {
             JRowPanel row = new JRowPanel();
-            JCheckBox cb = new JCheckBox(item.name, item.isChecked);
-            cb.setOpaque(false);
-            cb.setForeground(theme.textPrimary);
-            cb.setFont(LiquidGlassTheme.uiFont(Font.PLAIN, 13));
+            GlassCheckBox cb = new GlassCheckBox(item.name, item.isChecked, theme);
             cb.addActionListener(e -> {
                 snapshotForUndo();
                 item.isChecked = cb.isSelected();
                 commitAndPersist(null);
             });
-            JButton rm = new JButton("x");
+            GlassIconButton rm = new GlassIconButton("x", theme);
             rm.addActionListener(e -> {
                 snapshotForUndo();
                 b.checklist.remove(item);
@@ -516,7 +508,7 @@ public final class FamilyTravelDesktopApp {
             row.add(rm, BorderLayout.EAST);
             listPanel.add(row);
         }
-        packCard.add(new JScrollPane(listPanel), BorderLayout.CENTER);
+        packCard.add(GlassComponents.glassScroll(listPanel, theme), BorderLayout.CENTER);
 
         JPanel packAdd = new JPanel(new BorderLayout(6, 6));
         packAdd.setOpaque(false);
@@ -549,14 +541,14 @@ public final class FamilyTravelDesktopApp {
             spotModel.addElement("[" + w.category + "] " + w.name + (w.note.isEmpty() ? "" : " - " + w.note));
         }
         JList<String> spotList = new JList<>(spotModel);
-        spotList.setFont(LiquidGlassTheme.uiFont(Font.PLAIN, 13));
-        spotCard.add(new JScrollPane(spotList), BorderLayout.CENTER);
+        GlassComponents.styleList(spotList, theme);
+        spotCard.add(GlassComponents.glassScroll(spotList, theme), BorderLayout.CENTER);
 
         JPanel spotForm = new JPanel(new GridLayout(2, 1, 6, 6));
         spotForm.setOpaque(false);
         JPanel r1 = new JPanel(new BorderLayout(6, 6)); r1.setOpaque(false);
         JTextField fSpotName = textField("");
-        JComboBox<String> kindBox = new JComboBox<>(new String[]{i18n.labelFoodPlans(), i18n.labelWishPlaces()});
+        GlassComboBox<String> kindBox = new GlassComboBox<>(new String[]{i18n.labelFoodPlans(), i18n.labelWishPlaces()}, theme);
         GradientButton bSpotAdd = new GradientButton("+ " + i18n.btnAddItem(), theme, true);
         bSpotAdd.addActionListener(e -> {
             String nm = fSpotName.getText().trim();
@@ -690,7 +682,7 @@ public final class FamilyTravelDesktopApp {
         expAdd.setOpaque(false);
         JTextField fTitle = textField(""); fTitle.setColumns(14);
         JTextField fAmt = textField("3000"); fAmt.setColumns(8);
-        JComboBox<String> fPayer = new JComboBox<>();
+        GlassComboBox<String> fPayer = new GlassComboBox<>(theme);
         for (Member m : state.members) fPayer.addItem(m.name);
         JTextField fSplit = textField(i18n.msgAllTokensPrompt()); fSplit.setColumns(10);
 
@@ -735,7 +727,7 @@ public final class FamilyTravelDesktopApp {
         expAdd.add(delExpBtn);
         expBottom.add(expAdd, BorderLayout.SOUTH);
 
-        expCard.add(new JScrollPane(expTable), BorderLayout.CENTER);
+        expCard.add(GlassComponents.glassScroll(expTable, theme), BorderLayout.CENTER);
         expCard.add(expBottom, BorderLayout.SOUTH);
         stack.add(expCard);
         return stack;
@@ -752,8 +744,8 @@ public final class FamilyTravelDesktopApp {
         DefaultListModel<String> memModel = new DefaultListModel<>();
         for (Member m : state.members) memModel.addElement(m.name + " (" + m.role + ")");
         JList<String> memList = new JList<>(memModel);
-        memList.setFont(LiquidGlassTheme.uiFont(Font.PLAIN, 13));
-        memCard.add(new JScrollPane(memList), BorderLayout.CENTER);
+        GlassComponents.styleList(memList, theme);
+        memCard.add(GlassComponents.glassScroll(memList, theme), BorderLayout.CENTER);
 
         JPanel memAdd = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4)); memAdd.setOpaque(false);
         JTextField fMName = textField(""); fMName.setColumns(12);
@@ -787,8 +779,8 @@ public final class FamilyTravelDesktopApp {
         DefaultListModel<String> noteModel = new DefaultListModel<>();
         for (StickyNote s : b.stickyNotes) noteModel.addElement((s.author.isEmpty() ? "Note" : s.author) + ": " + s.content);
         JList<String> noteList = new JList<>(noteModel);
-        noteList.setFont(LiquidGlassTheme.uiFont(Font.PLAIN, 13));
-        noteCard.add(new JScrollPane(noteList), BorderLayout.CENTER);
+        GlassComponents.styleList(noteList, theme);
+        noteCard.add(GlassComponents.glassScroll(noteList, theme), BorderLayout.CENTER);
 
         JPanel noteAdd = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4)); noteAdd.setOpaque(false);
         JTextField fNoteBody = textField(""); fNoteBody.setColumns(18);
@@ -829,14 +821,12 @@ public final class FamilyTravelDesktopApp {
         TripBundle b = activeBundle();
         GlassCard card = new GlassCard(theme, new BorderLayout(12, 12), 16, 20);
 
-        JCheckBox inkSaverBox = new JCheckBox("Ink-Saver Print Mode (Clean White Paper)");
-        inkSaverBox.setOpaque(false);
-        inkSaverBox.setForeground(theme.textPrimary);
+        GlassCheckBox inkSaverBox = new GlassCheckBox("Ink-Saver Print Mode (Clean White Paper)", false, theme);
         inkSaverBox.setFont(LiquidGlassTheme.uiFont(Font.BOLD, 13));
 
         JTextArea htmlPreview = new JTextArea(ShioriHtmlExporter.generateBookletHtml(b, state.members, i18n, theme.themeId.primaryHex, false));
         htmlPreview.setEditable(false);
-        htmlPreview.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        GlassComponents.styleTextArea(htmlPreview, theme, true);
 
         inkSaverBox.addActionListener(e ->
                 htmlPreview.setText(ShioriHtmlExporter.generateBookletHtml(b, state.members, i18n, theme.themeId.primaryHex, inkSaverBox.isSelected())));
@@ -878,7 +868,7 @@ public final class FamilyTravelDesktopApp {
         top.add(saveBtn);
 
         card.add(top, BorderLayout.NORTH);
-        card.add(new JScrollPane(htmlPreview), BorderLayout.CENTER);
+        card.add(GlassComponents.glassScroll(htmlPreview, theme), BorderLayout.CENTER);
         return card;
     }
 
@@ -928,6 +918,7 @@ public final class FamilyTravelDesktopApp {
         aiOutput.setEditable(false);
         aiOutput.setLineWrap(true);
         aiOutput.setWrapStyleWord(true);
+        GlassComponents.styleTextArea(aiOutput, theme, false);
         JPanel aiInputRow = new JPanel(new BorderLayout(8, 8)); aiInputRow.setOpaque(false);
         JTextField fPrompt = textField("");
         GradientButton askBtn = new GradientButton("Ask Android Gemini AI", theme, true);
@@ -954,13 +945,13 @@ public final class FamilyTravelDesktopApp {
         aiInputRow.add(fPrompt, BorderLayout.CENTER);
         aiInputRow.add(askBtn, BorderLayout.EAST);
         aiCard.add(aiInputRow, BorderLayout.CENTER);
-        aiCard.add(new JScrollPane(aiOutput), BorderLayout.SOUTH);
+        aiCard.add(GlassComponents.glassScroll(aiOutput, theme), BorderLayout.SOUTH);
         stack.add(aiCard);
         stack.add(Box.createVerticalStrut(12));
 
         // Appearance, Language & GitHub Updates Card
         GlassCard prefCard = new GlassCard(theme, new GridLayout(0, 2, 12, 10), 16, 20);
-        JComboBox<String> langBox = new JComboBox<>();
+        GlassComboBox<String> langBox = new GlassComboBox<>(theme);
         Lang[] langs = Lang.values();
         int lSel = 0;
         for (int i = 0; i < langs.length; i++) {
@@ -977,7 +968,7 @@ public final class FamilyTravelDesktopApp {
             }
         });
 
-        JComboBox<String> themeBox = new JComboBox<>();
+        GlassComboBox<String> themeBox = new GlassComboBox<>(theme);
         ThemeId[] themes = ThemeId.values();
         int tSel = 0;
         for (int i = 0; i < themes.length; i++) {
@@ -994,9 +985,7 @@ public final class FamilyTravelDesktopApp {
             }
         });
 
-        JCheckBox darkBox = new JCheckBox(i18n.labelDarkMode(), state.darkMode);
-        darkBox.setOpaque(false);
-        darkBox.setForeground(theme.textPrimary);
+        GlassCheckBox darkBox = new GlassCheckBox(i18n.labelDarkMode(), state.darkMode, theme);
         darkBox.setFont(LiquidGlassTheme.uiFont(Font.BOLD, 13));
         darkBox.addActionListener(e -> {
             state.darkMode = darkBox.isSelected();
@@ -1125,13 +1114,15 @@ public final class FamilyTravelDesktopApp {
         JTextArea area = new JTextArea(code, 7, 52);
         area.setLineWrap(true);
         area.setEditable(false);
-        JOptionPane.showMessageDialog(frame, new JScrollPane(area), i18n.btnExportShareCode(), JOptionPane.PLAIN_MESSAGE);
+        GlassComponents.styleTextArea(area, theme, true);
+        JOptionPane.showMessageDialog(frame, GlassComponents.glassScroll(area, theme), i18n.btnExportShareCode(), JOptionPane.PLAIN_MESSAGE);
     }
 
     private void showImportShareCodeDialog() {
         JTextArea area = new JTextArea(6, 52);
         area.setLineWrap(true);
-        int res = JOptionPane.showConfirmDialog(frame, new JScrollPane(area),
+        GlassComponents.styleTextArea(area, theme, true);
+        int res = JOptionPane.showConfirmDialog(frame, GlassComponents.glassScroll(area, theme),
                 i18n.btnImportShareCode() + " (SHIORI3: / SHIORI_MULTI3:)", JOptionPane.OK_CANCEL_OPTION);
         if (res != JOptionPane.OK_OPTION) return;
         try {
@@ -1199,15 +1190,7 @@ public final class FamilyTravelDesktopApp {
     }
 
     private JTextField textField(String initial) {
-        JTextField tf = new JTextField(initial);
-        tf.setFont(LiquidGlassTheme.uiFont(Font.PLAIN, 13));
-        tf.setForeground(theme.textPrimary);
-        tf.setBackground(theme.inputBg);
-        tf.setCaretColor(theme.textPrimary);
-        tf.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(theme.glassBorder, 1, true),
-                new EmptyBorder(6, 8, 6, 8)));
-        return tf;
+        return new GlassTextField(initial, theme);
     }
 
     private void addFieldPair(JPanel grid, String title, JTextField tf) {
@@ -1228,9 +1211,7 @@ public final class FamilyTravelDesktopApp {
 
     private JTable styledTable(DefaultTableModel model) {
         JTable t = new JTable(model);
-        t.setFont(LiquidGlassTheme.uiFont(Font.PLAIN, 13));
-        t.setRowHeight(28);
-        t.getTableHeader().setFont(LiquidGlassTheme.uiFont(Font.BOLD, 12));
+        GlassComponents.styleTable(t, theme);
         return t;
     }
 

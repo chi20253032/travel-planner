@@ -1,11 +1,14 @@
 package com.example.core.designsystem
 
 import android.os.Build
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialExpressiveTheme
-import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -570,7 +573,30 @@ private fun resolvePalette(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+object PureGlassMotion {
+    private val SmoothEase = CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
+
+    fun <T> defaultSpatial(): FiniteAnimationSpec<T> = spring(
+        dampingRatio = 0.74f,
+        stiffness = Spring.StiffnessMediumLow
+    )
+
+    fun <T> fastSpatial(): FiniteAnimationSpec<T> = spring(
+        dampingRatio = 0.78f,
+        stiffness = Spring.StiffnessMedium
+    )
+
+    fun <T> defaultEffects(): FiniteAnimationSpec<T> = tween(
+        durationMillis = 240,
+        easing = SmoothEase
+    )
+
+    fun <T> fastEffects(): FiniteAnimationSpec<T> = tween(
+        durationMillis = 150,
+        easing = SmoothEase
+    )
+}
+
 @Composable
 fun FamilyTravelExpressiveTheme(
     themeId: ExpressiveThemeId,
@@ -602,9 +628,8 @@ fun FamilyTravelExpressiveTheme(
             speedMultiplier = gradientFlowSpeed.coerceIn(0.4f, 2.5f)
         )
     ) {
-        MaterialExpressiveTheme(
+        MaterialTheme(
             colorScheme = finalScheme,
-            motionScheme = MotionScheme.expressive(),
             shapes = ExpressiveAppShapes,
             typography = buildExpressiveTypography(fontScale),
             content = content

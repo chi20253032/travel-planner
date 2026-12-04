@@ -41,17 +41,16 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.ViewInAr
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FloatingToolbarDefaults
-import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SplitButtonDefaults
-import androidx.compose.material3.SplitButtonLayout
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -99,7 +98,12 @@ import com.example.core.i18n.localizeOsmCategory
 import com.example.core.i18n.localizeReservationStatus
 import com.example.core.i18n.localizeWishCategory
 import com.example.core.i18n.weatherForCode
+import android.content.Intent
+import android.net.Uri
+import com.example.core.i18n.V61Translations
+import com.example.service.AppUpdateUiState
 import com.example.service.LiveUpdatesManager
+import com.example.service.ShizukuConnectionState
 import com.example.ui.features.KeepAndroidOpenBanner
 import com.example.ui.navigation.MainTab
 import com.example.ui.navigation.ModalFeature
@@ -107,7 +111,7 @@ import com.example.ui.viewmodel.TravelViewModel
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeDashboardScreen(
     modifier: Modifier = Modifier,
@@ -126,6 +130,9 @@ fun HomeDashboardScreen(
     val livePromoted by viewModel.liveUpdatePromoted.collectAsStateWithLifecycle()
     val activeFamilyGroup by viewModel.activeFamilyGroup.collectAsStateWithLifecycle()
     val syncStatusLabel by viewModel.syncStatusLabel.collectAsStateWithLifecycle()
+    val appUpdateState by viewModel.appUpdateState.collectAsStateWithLifecycle()
+    val obtainiumStatus by viewModel.obtainiumStatus.collectAsStateWithLifecycle()
+    val shizukuState by viewModel.shizukuState.collectAsStateWithLifecycle()
     val tokens = LocalLiquidGlassTokens.current
     val strings = LocalAppStrings.current
     val context = LocalContext.current
@@ -182,6 +189,70 @@ fun HomeDashboardScreen(
                                 }
                             }
                             ExpressiveBadgeChip(strings.extra.homeShareManageBtn, glyph = "globe", selected = true)
+                        }
+                    }
+                }
+            }
+
+            if (!obtainiumStatus.isInstalled && appUpdateState is AppUpdateUiState.UpdateAvailable) {
+                val updateAvail = appUpdateState as AppUpdateUiState.UpdateAvailable
+                item(key = "home_auto_update_banner") {
+                    LiquidGlassCard(
+                        cornerRadius = 26.dp,
+                        strong = true,
+                        glowAccent = true,
+                        modifier = Modifier
+                            .animateItem()
+                            .testTag("home_auto_update_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                CustomGlyphIcon(glyph = "sparkles", size = 22.dp)
+                                Column {
+                                    Text(
+                                        text = V61Translations.homeUpdateAvailableFmt(strings.language).format(updateAvail.release.tagName),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = V61Translations.homeUpdateActionHint(strings.language),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            ExpressiveBadgeChip(
+                                text = if (shizukuState is ShizukuConnectionState.Connected) {
+                                    strings.shizukuInstallUpdatePrefix
+                                } else {
+                                    V61Translations.downloadApkBrowserBtn(strings.language)
+                                },
+                                color = MaterialTheme.colorScheme.primary,
+                                selected = true,
+                                onClick = {
+                                    if (shizukuState is ShizukuConnectionState.Connected) {
+                                        viewModel.installAppUpdateViaShizuku(updateAvail.release)
+                                    } else {
+                                        val url = updateAvail.release.apkDownloadUrl.ifBlank { updateAvail.release.htmlUrl }
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            )
+                                        }
+                                    }
+                                }
+                            )
                         }
                     }
                 }
@@ -296,32 +367,63 @@ fun HomeDashboardScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(modifier = Modifier.weight(1f)) {
-                                SplitButtonLayout(
-                                    leadingButton = {
-                                        SplitButtonDefaults.LeadingButton(
-                                            onClick = { onOpenModal(ModalFeature.TripEditor(isEditExisting = false)) },
-                                            modifier = Modifier.testTag("home_new_trip_button")
+                                val splitBrush = Brush.horizontalGradient(tokens.accentGradient)
+                                Surface(
+                                    shape = RoundedCornerShape(26.dp),
+                                    color = Color.Transparent,
+                                    border = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.42f)),
+                                    shadowElevation = 6.dp
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .background(splitBrush),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clickable { onOpenModal(ModalFeature.TripEditor(isEditExisting = false)) }
+                                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                                                .testTag("home_new_trip_button"),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center
                                         ) {
-                                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Default.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                                             Spacer(Modifier.width(6.dp))
-                                            Text(strings.extra.homeNewPlanBtn, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(
+                                                text = strings.extra.homeNewPlanBtn,
+                                                color = Color.White,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
                                         }
-                                    },
-                                    trailingButton = {
-                                        SplitButtonDefaults.TrailingButton(
-                                            checked = blueprintMenuOpen,
-                                            onCheckedChange = { blueprintMenuOpen = it }
+                                        Box(
+                                            modifier = Modifier
+                                                .width(1.dp)
+                                                .height(24.dp)
+                                                .background(Color.White.copy(alpha = 0.35f))
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .clickable { blueprintMenuOpen = !blueprintMenuOpen },
+                                            contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
                                                 Icons.Default.ExpandMore,
                                                 contentDescription = strings.extra.homeFromTemplateBtn,
+                                                tint = Color.White,
                                                 modifier = Modifier.graphicsLayer {
                                                     rotationZ = if (blueprintMenuOpen) 180f else 0f
                                                 }
                                             )
                                         }
                                     }
-                                )
+                                }
                                 DropdownMenu(
                                     expanded = blueprintMenuOpen,
                                     onDismissRequest = { blueprintMenuOpen = false }
@@ -587,44 +689,59 @@ fun HomeDashboardScreen(
                         emoji = "bolt"
                     )
                     Spacer(Modifier.height(10.dp))
+                    // Pure Custom Liquid Glass Floating Command Dock
                     Box(
                         modifier = Modifier.fillMaxWidth(),
                         contentAlignment = Alignment.Center
                     ) {
-                        HorizontalFloatingToolbar(
-                            expanded = true,
-                            colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
-                            floatingActionButton = {
-                                FloatingToolbarDefaults.VibrantFloatingActionButton(
-                                    onClick = { onOpenModal(ModalFeature.InteractiveMap) }
-                                ) {
-                                    Icon(Icons.Default.Map, contentDescription = strings.home.tileMapTitle)
-                                }
-                            }
+                        Surface(
+                            shape = RoundedCornerShape(28.dp),
+                            color = tokens.glassContainerStrong,
+                            shadowElevation = 8.dp,
+                            border = BorderStroke(
+                                1.3.dp,
+                                Brush.horizontalGradient(listOf(tokens.glassBorderStart, tokens.accentGradient.first().copy(alpha = 0.5f), tokens.glassBorderEnd))
+                            )
                         ) {
-                            IconButton(
-                                onClick = { onOpenModal(ModalFeature.ShioriStudio(initialAiMode = false)) },
-                                modifier = Modifier.size(48.dp)
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Icon(Icons.Default.Print, contentDescription = strings.home.tilePrintShioriTitle)
-                            }
-                            IconButton(
-                                onClick = { onOpenModal(ModalFeature.TaxiDispatch) },
-                                modifier = Modifier.size(48.dp)
-                            ) {
-                                Icon(Icons.Default.LocalTaxi, contentDescription = strings.home.tileTaxiTitle)
-                            }
-                            IconButton(
-                                onClick = { onOpenModal(ModalFeature.CrowdGuardian) },
-                                modifier = Modifier.size(48.dp).testTag("home_open_guardian_btn")
-                            ) {
-                                Icon(Icons.Default.Shield, contentDescription = strings.home.tileCrowdTitle)
-                            }
-                            IconButton(
-                                onClick = { onNavigateTab(MainTab.AI_CONCIERGE) },
-                                modifier = Modifier.size(48.dp)
-                            ) {
-                                Icon(Icons.Default.AutoAwesome, contentDescription = strings.tabAiConcierge)
+                                IconButton(
+                                    onClick = { onOpenModal(ModalFeature.ShioriStudio(initialAiMode = false)) },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(Icons.Default.Print, contentDescription = strings.home.tilePrintShioriTitle, tint = MaterialTheme.colorScheme.primary)
+                                }
+                                IconButton(
+                                    onClick = { onOpenModal(ModalFeature.TaxiDispatch) },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(Icons.Default.LocalTaxi, contentDescription = strings.home.tileTaxiTitle, tint = MaterialTheme.colorScheme.secondary)
+                                }
+                                IconButton(
+                                    onClick = { onOpenModal(ModalFeature.CrowdGuardian) },
+                                    modifier = Modifier.size(48.dp).testTag("home_open_guardian_btn")
+                                ) {
+                                    Icon(Icons.Default.Shield, contentDescription = strings.home.tileCrowdTitle, tint = tokens.dangerColor)
+                                }
+                                IconButton(
+                                    onClick = { onNavigateTab(MainTab.AI_CONCIERGE) },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(Icons.Default.AutoAwesome, contentDescription = strings.tabAiConcierge, tint = MaterialTheme.colorScheme.tertiary)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(RoundedCornerShape(18.dp))
+                                        .background(Brush.linearGradient(tokens.accentGradient))
+                                        .clickable { onOpenModal(ModalFeature.InteractiveMap) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Default.Map, contentDescription = strings.home.tileMapTitle, tint = Color.White)
+                                }
                             }
                         }
                     }

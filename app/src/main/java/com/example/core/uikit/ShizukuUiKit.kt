@@ -1,5 +1,7 @@
 package com.example.core.uikit
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,6 +22,7 @@ import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
@@ -69,11 +72,13 @@ fun ShizukuPowerUpdaterCard(
     val shizukuDiag by viewModel.shizukuDiagnostics.collectAsStateWithLifecycle()
     val isShizukuToolBusy by viewModel.isShizukuToolBusy.collectAsStateWithLifecycle()
     val updateState by viewModel.appUpdateState.collectAsStateWithLifecycle()
+    val obtainiumStatus by viewModel.obtainiumStatus.collectAsStateWithLifecycle()
     val canPostPromoted by viewModel.canPostPromotedLiveUpdates.collectAsStateWithLifecycle()
     val isLiveUpdateSupported = LiveUpdatesManager.isAndroid16LiveUpdatesSupported()
 
     LaunchedEffect(Unit) {
         viewModel.refreshShizukuStatus()
+        AppUpdateManager.syncLockState(context, strings.language)
     }
 
     val isShizukuConnected = shizukuState is ShizukuConnectionState.Connected
@@ -384,116 +389,237 @@ fun ShizukuPowerUpdaterCard(
             }
 
             Spacer(Modifier.height(12.dp))
+        }
 
-            when (val u = updateState) {
-                is AppUpdateUiState.Checking -> {
-                    ExpressiveLoadingPulse(ui.shizukuCheckingReleases)
-                }
-                is AppUpdateUiState.Downloading -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = ui.shizukuDownloadingFmt.format(
-                                u.release.tagName,
-                                (u.progress * 100).toInt(),
-                                AppUpdateManager.formatApkSizeLabel(u.downloadedBytes, strings.language)
-                            ),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        ExpressiveWaveProgressBar(progress = u.progress)
-                    }
-                }
-                is AppUpdateUiState.Verifying -> {
-                    ExpressiveLoadingPulse(ui.shizukuVerifyingFmt.format(u.release.tagName))
-                }
-                is AppUpdateUiState.InstallingViaShizuku -> {
-                    ExpressiveLoadingPulse(ui.shizukuInstallingFmt.format(u.release.tagName))
-                }
-                is AppUpdateUiState.UpToDate -> {
-                    Text(
-                        text = ui.shizukuUpToDateFmt.format(u.currentVersion, u.latestTag),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = tokens.successColor,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-                is AppUpdateUiState.UpdateAvailable -> {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "${u.release.tagName} (${AppUpdateManager.formatApkSizeLabel(u.release.apkSizeBytes, strings.language)})",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                if (u.release.sha256DownloadUrl != null) {
-                                    ExpressiveBadgeChip(
-                                        text = ui.shizukuSha256Verified,
-                                        color = tokens.successColor,
-                                        selected = true
-                                    )
-                                }
-                            }
-                            if (u.release.releaseNotes.isNotBlank()) {
-                                Text(
-                                    text = u.release.releaseNotes.take(240),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            ExpressiveGradientButton(
-                                text = "${strings.shizukuInstallUpdatePrefix} ${u.release.tagName}",
-                                icon = Icons.Default.SystemUpdate,
-                                enabled = !isUpdateBusy && !isShizukuToolBusy,
-                                onClick = { viewModel.installAppUpdateViaShizuku(u.release) },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("shizuku_install_update_button")
-                            )
-                        }
-                    }
-                }
-                is AppUpdateUiState.Installed -> {
-                    Text(
-                        text = "${u.release.tagName} (${u.detail})",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = tokens.successColor,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                is AppUpdateUiState.Error -> {
-                    Text(
-                        text = "${ui.shizukuErrorPrefix} ${u.message}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = tokens.dangerColor
-                    )
-                }
-                else -> Unit
-            }
-
-            Spacer(Modifier.height(8.dp))
-            ExpressiveGradientButton(
-                text = if (isUpdateBusy) strings.shizukuCheckingUpdatesBtn else strings.shizukuCheckUpdatesBtn,
-                icon = Icons.Default.CloudDownload,
-                enabled = !isUpdateBusy && !isShizukuToolBusy,
-                onClick = { viewModel.checkForAppUpdate() },
+        // App Updater section: Always available unless deferred to Obtainium (Conflict Guard)
+        if (obtainiumStatus.isInstalled && updateState is AppUpdateUiState.ManagedByObtainium) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f)),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("shizuku_check_update_button")
-            )
+                    .testTag("obtainium_conflict_guard_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = V61Translations.obtainiumManagedTitle(strings.language),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        ExpressiveBadgeChip(
+                            text = obtainiumStatus.packageName ?: "Obtainium",
+                            color = tokens.successColor,
+                            selected = true
+                        )
+                    }
+                    Text(
+                        text = V61Translations.obtainiumManagedBody(strings.language),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ExpressiveGradientButton(
+                            text = V61Translations.obtainiumOpenBtn(strings.language),
+                            icon = Icons.Default.SystemUpdate,
+                            onClick = { viewModel.openObtainiumApp(context) },
+                            modifier = Modifier.testTag("obtainium_open_button")
+                        )
+                        ExpressiveTonalButton(
+                            text = V61Translations.obtainiumOverrideCheckBtn(strings.language),
+                            icon = Icons.Default.CloudDownload,
+                            onClick = { viewModel.checkForAppUpdate(forceIgnoreObtainium = true) },
+                            modifier = Modifier.testTag("obtainium_override_check_button")
+                        )
+                    }
+                }
+            }
+        } else {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.45f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("app_auto_updater_panel")
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (!obtainiumStatus.isInstalled) {
+                        ExpressiveBadgeChip(
+                            text = V61Translations.noObtainiumAutoCheckBadge(strings.language),
+                            color = MaterialTheme.colorScheme.primary,
+                            selected = uiState.prefs.shizukuAutoCheckUpdates
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = strings.shizukuAutoCheckLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = uiState.prefs.shizukuAutoCheckUpdates,
+                            onCheckedChange = { viewModel.setShizukuAutoCheckUpdates(it) },
+                            modifier = Modifier.testTag("shizuku_auto_check_switch")
+                        )
+                    }
+
+                    when (val u = updateState) {
+                        is AppUpdateUiState.Checking -> {
+                            ExpressiveLoadingPulse(ui.shizukuCheckingReleases)
+                        }
+                        is AppUpdateUiState.Downloading -> {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = ui.shizukuDownloadingFmt.format(
+                                        u.release.tagName,
+                                        (u.progress * 100).toInt(),
+                                        AppUpdateManager.formatApkSizeLabel(u.downloadedBytes, strings.language)
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                ExpressiveWaveProgressBar(progress = u.progress)
+                            }
+                        }
+                        is AppUpdateUiState.Verifying -> {
+                            ExpressiveLoadingPulse(ui.shizukuVerifyingFmt.format(u.release.tagName))
+                        }
+                        is AppUpdateUiState.InstallingViaShizuku -> {
+                            ExpressiveLoadingPulse(ui.shizukuInstallingFmt.format(u.release.tagName))
+                        }
+                        is AppUpdateUiState.UpToDate -> {
+                            Text(
+                                text = ui.shizukuUpToDateFmt.format(u.currentVersion, u.latestTag),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = tokens.successColor,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                        is AppUpdateUiState.UpdateAvailable -> {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "${u.release.tagName} (${AppUpdateManager.formatApkSizeLabel(u.release.apkSizeBytes, strings.language)})",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        if (u.release.sha256DownloadUrl != null) {
+                                            ExpressiveBadgeChip(
+                                                text = ui.shizukuSha256Verified,
+                                                color = tokens.successColor,
+                                                selected = true
+                                            )
+                                        }
+                                    }
+                                    if (u.release.releaseNotes.isNotBlank()) {
+                                        Text(
+                                            text = u.release.releaseNotes.take(240),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    if (isShizukuConnected) {
+                                        ExpressiveGradientButton(
+                                            text = "${strings.shizukuInstallUpdatePrefix} ${u.release.tagName}",
+                                            icon = Icons.Default.SystemUpdate,
+                                            enabled = !isUpdateBusy && !isShizukuToolBusy,
+                                            onClick = { viewModel.installAppUpdateViaShizuku(u.release) },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("shizuku_install_update_button")
+                                        )
+                                    } else {
+                                        ExpressiveGradientButton(
+                                            text = "${V61Translations.downloadApkBrowserBtn(strings.language)} (${u.release.tagName})",
+                                            icon = Icons.Default.OpenInBrowser,
+                                            enabled = !isUpdateBusy,
+                                            onClick = {
+                                                val url = u.release.apkDownloadUrl.ifBlank { u.release.htmlUrl }
+                                                runCatching {
+                                                    context.startActivity(
+                                                        Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                    )
+                                                }
+                                            },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("browser_download_update_button")
+                                        )
+                                        Text(
+                                            text = V61Translations.homeUpdateActionHint(strings.language),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        is AppUpdateUiState.Installed -> {
+                            Text(
+                                text = "${u.release.tagName} (${u.detail})",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = tokens.successColor,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        is AppUpdateUiState.Error -> {
+                            Text(
+                                text = "${ui.shizukuErrorPrefix} ${u.message}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = tokens.dangerColor
+                            )
+                        }
+                        else -> Unit
+                    }
+
+                    ExpressiveGradientButton(
+                        text = if (isUpdateBusy) strings.shizukuCheckingUpdatesBtn else strings.shizukuCheckUpdatesBtn,
+                        icon = Icons.Default.CloudDownload,
+                        enabled = !isUpdateBusy && !isShizukuToolBusy,
+                        onClick = { viewModel.checkForAppUpdate(forceIgnoreObtainium = obtainiumStatus.isInstalled) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("shizuku_check_update_button")
+                    )
+                }
+            }
         }
     }
 }

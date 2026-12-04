@@ -6,7 +6,7 @@ internal object I18nPacksExtraCjk {
         core = ScreenExtraCoreStrings(
         splashTagline = "串联全家笑容的新一代数字旅行手账",
         splashLoadingStep0 = "正在加载行程与本地数据库...",
-        splashLoadingStep1 = "正在优化 Material 3 Expressive 液态玻璃主题...",
+        splashLoadingStep1 = "正在优化 Pure Liquid Glass 液态玻璃主题...",
         splashLoadingStep2 = "家庭实时同步与 AI 礼宾已就绪",
         splashStep0Title = "实时行程表与新干线亲子座",
         splashStep0Body = "结合天气与排队预估管理行程，直观挑选新干线亲子专座。",
@@ -498,7 +498,7 @@ internal object I18nPacksExtraCjk {
         core = ScreenExtraCoreStrings(
         splashTagline = "串聯全家笑容的新一代數位旅遊手冊",
         splashLoadingStep0 = "正在載入行程與本機資料庫...",
-        splashLoadingStep1 = "正在最佳化 Material 3 Expressive 液態玻璃主題...",
+        splashLoadingStep1 = "正在最佳化 Pure Liquid Glass 液態玻璃主題...",
         splashLoadingStep2 = "家庭即時同步與 AI 禮賓已就緒",
         splashStep0Title = "即時行程表與新幹線親子席",
         splashStep0Body = "結合天氣與排隊預估管理行程，直覺挑選新幹線家庭席位。",
@@ -990,7 +990,7 @@ internal object I18nPacksExtraCjk {
         core = ScreenExtraCoreStrings(
         splashTagline = "온 가족의 웃음을 잇는 차세대 디지털 여행 가이드북",
         splashLoadingStep0 = "로컬 여행 데이터베이스 및 일정을 불러오는 중...",
-        splashLoadingStep1 = "Material 3 Expressive 리퀴드 글래스 테마 최적화 중...",
+        splashLoadingStep1 = "Pure Liquid Glass 리퀴드 글래스 테마 최적화 중...",
         splashLoadingStep2 = "가족 실시간 동기화 및 AI 컨시어지 준비 완료",
         splashStep0Title = "실시간 일정표 & 신칸센 패밀리 좌석",
         splashStep0Body = "날씨와 대기시간을 고려한 일정 관리와 가족 열차 좌석 배치를 손쉽게 처리합니다.",

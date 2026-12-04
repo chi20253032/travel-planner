@@ -217,7 +217,7 @@ object AppLocalization {
     private val jaStrings = AppStrings(
         language = AppLanguage.JA,
         appTitle = "家族お出かけ・旅行プランナー",
-        appSubtitle = "Liquid Glass × Material 3 Expressive",
+        appSubtitle = "Pure Liquid Glass UI Kit",
         tabHome = "ホーム",
         tabHomeShort = "ホーム",
         tabItinerary = "行程・移動",
@@ -372,7 +372,7 @@ object AppLocalization {
     private val enStrings = AppStrings(
         language = AppLanguage.EN,
         appTitle = "Family Travel Planner",
-        appSubtitle = "Liquid Glass × Material 3 Expressive",
+        appSubtitle = "Pure Liquid Glass UI Kit",
         tabHome = "Home",
         tabHomeShort = "Home",
         tabItinerary = "Itinerary",
@@ -527,7 +527,7 @@ object AppLocalization {
     private val zhCnStrings = AppStrings(
         language = AppLanguage.ZH_CN,
         appTitle = "家庭出行与旅行规划",
-        appSubtitle = "Liquid Glass × Material 3 Expressive",
+        appSubtitle = "Pure Liquid Glass UI Kit",
         tabHome = "首页",
         tabHomeShort = "首页",
         tabItinerary = "行程路线",
@@ -682,7 +682,7 @@ object AppLocalization {
     private val zhTwStrings = AppStrings(
         language = AppLanguage.ZH_TW,
         appTitle = "家庭出遊與旅行規劃",
-        appSubtitle = "Liquid Glass × Material 3 Expressive",
+        appSubtitle = "Pure Liquid Glass UI Kit",
         tabHome = "首頁",
         tabHomeShort = "首頁",
         tabItinerary = "行程路線",
@@ -837,7 +837,7 @@ object AppLocalization {
     private val koStrings = AppStrings(
         language = AppLanguage.KO,
         appTitle = "가족 여행 플래너",
-        appSubtitle = "Liquid Glass × Material 3 Expressive",
+        appSubtitle = "Pure Liquid Glass UI Kit",
         tabHome = "홈",
         tabHomeShort = "홈",
         tabItinerary = "일정・이동",

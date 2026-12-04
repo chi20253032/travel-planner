@@ -25,7 +25,9 @@ public final class DesktopSelfTest {
         testBookletHtmlEscapingAndSafety();
         testLanSnapshotAndGitHubReleaseParsers();
         testDiskAtomicSaveAndLoad();
+        testModernSetupInstallerAndLocalization();
         FamilyTravelDesktopApp.runHeadlessSmokeTest();
+        ModernSetupApp.runSmokeTest();
         System.out.println("ALL_DESKTOP_SELF_TESTS_PASSED");
     }
 
@@ -193,6 +195,112 @@ public final class DesktopSelfTest {
             assertEquals(1, loaded.trips.size(), "Saved trip count");
         } finally {
             Files.deleteIfExists(tmp);
+        }
+    }
+
+    private static void testModernSetupInstallerAndLocalization() throws Exception {
+        for (Lang l : DesktopI18n.explicitLanguages()) {
+            DesktopI18n i = new DesktopI18n(l);
+            assertTrue(!i.setupHeroDesc().contains("M3E") && !i.setupHeroDesc().contains("M3 Expressive"),
+                    "Legacy M3E branding must be removed from setupHeroDesc for " + l);
+            List<String> setupStrings = List.of(
+                    i.setupTitle(), i.setupHeroHeading(), i.setupHeroDesc(),
+                    i.setupStepWelcome(), i.setupStepInitialConfig(), i.setupInitialHeading(),
+                    i.setupOwnerLabel(), i.setupLanUrlLabel(), i.setupStarterTripOpt(),
+                    i.setupGlassModeLight(), i.setupGlassModeDark(), i.setupPreviewBadge(),
+                    i.setupSavePrefsProgress(), i.setupStepOptions(), i.setupStepInstalling(),
+                    i.setupStepDone(), i.setupBtnNext(), i.setupBtnInstallNow(),
+                    i.setupDoneHeading(), i.setupUninstallTitle(), i.setupUninstallPrompt()
+            );
+            for (String s : setupStrings) {
+                assertTrue(s != null && !s.isBlank(), "Blank setup string for " + l);
+                if (l != Lang.JA) {
+                    assertTrue(!KANA.matcher(s).find(), "Japanese kana leaked in setup string for " + l + ": " + s);
+                }
+            }
+        }
+
+        // Pre-Install Config Test 1: Fresh install without starter trip
+        Path prefsNoStarter = Files.createTempFile("ftp_preinstall_nostarter_", ".json");
+        Files.deleteIfExists(prefsNoStarter);
+        try {
+            ModernSetupApp.writePreInstallConfig(
+                    prefsNoStarter,
+                    Lang.FR,
+                    "SAKURA_SPRING",
+                    true,
+                    "Sophie",
+                    "http://192.168.10.55:8080",
+                    false
+            );
+            AppState rawLoaded = TripEngine.appStateFromJson(Files.readString(prefsNoStarter));
+            assertEquals("fr", rawLoaded.languageCode, "Pre-install language");
+            assertEquals("SAKURA_SPRING", rawLoaded.themeId, "Pre-install theme");
+            assertTrue(rawLoaded.darkMode, "Pre-install darkMode");
+            assertEquals("http://192.168.10.55:8080", rawLoaded.androidLanUrl, "Pre-install LAN URL");
+            assertEquals("Sophie", rawLoaded.members.get(0).name, "Pre-install owner member name");
+            assertEquals(0, rawLoaded.trips.size(), "Expected zero trips when includeStarterTrip=false");
+        } finally {
+            Files.deleteIfExists(prefsNoStarter);
+        }
+
+        // Pre-Install Config Test 2: Fresh install with starter trip + upgrade install preserves trips
+        Path prefsWithStarter = Files.createTempFile("ftp_preinstall_starter_", ".json");
+        Files.deleteIfExists(prefsWithStarter);
+        try {
+            ModernSetupApp.writePreInstallConfig(
+                    prefsWithStarter,
+                    Lang.EN,
+                    "FOREST_ZEN",
+                    false,
+                    "Kenji",
+                    "http://10.0.0.12:8080",
+                    true
+            );
+            AppState first = TripEngine.loadAppState(prefsWithStarter, Lang.JA);
+            assertEquals(1, first.trips.size(), "Starter trip created");
+            assertEquals("Kenji", first.members.get(0).name, "Owner updated");
+            assertEquals("Kenji", first.trips.get(0).expenses.get(0).paidByMember, "Starter expense payer updated");
+
+            // Add custom trip and re-run pre-install config (upgrade path)
+            first.trips.get(0).plan.title = "Custom Upgraded Hokkaido Trip";
+            TripEngine.saveAppState(prefsWithStarter, first);
+
+            ModernSetupApp.writePreInstallConfig(
+                    prefsWithStarter,
+                    Lang.JA,
+                    "CYBER_NEON",
+                    true,
+                    "Yuki",
+                    "http://192.168.1.99:8080",
+                    false
+            );
+            AppState upgraded = TripEngine.loadAppState(prefsWithStarter, Lang.EN);
+            assertEquals(1, upgraded.trips.size(), "Existing trip preserved on upgrade");
+            assertEquals("Custom Upgraded Hokkaido Trip", upgraded.trips.get(0).plan.title, "Existing trip title preserved");
+            assertEquals("ja", upgraded.languageCode, "Upgraded language applied");
+            assertEquals("CYBER_NEON", upgraded.themeId, "Upgraded theme applied");
+            assertTrue(upgraded.darkMode, "Upgraded darkMode applied");
+            assertEquals("Yuki", upgraded.members.get(0).name, "Upgraded owner applied");
+        } finally {
+            Files.deleteIfExists(prefsWithStarter);
+        }
+
+        Path src = Files.createTempDirectory("ftp_setup_src_");
+        Path dst = Files.createTempDirectory("ftp_setup_dst_");
+        try {
+            Files.createDirectories(src.resolve("app"));
+            Files.writeString(src.resolve("app/sample.txt"), "hello-v6.1");
+            Files.writeString(src.resolve("FamilyTravelPlanner.exe"), "stub");
+            List<Integer> pcts = new ArrayList<>();
+            long bytes = ModernSetupApp.performDirectoryInstall(src, dst, (pct, rel) -> pcts.add(pct));
+            assertTrue(bytes > 0, "Copied bytes must be positive");
+            assertTrue(!pcts.isEmpty() && pcts.get(pcts.size() - 1) == 100, "Final progress should reach 100%");
+            assertEquals("hello-v6.1", Files.readString(dst.resolve("app/sample.txt")), "Nested file copied");
+            assertTrue(Files.exists(dst.resolve("FamilyTravelPlanner.exe")), "Root file copied");
+        } finally {
+            try (var s1 = Files.walk(src)) { s1.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete()); }
+            try (var s2 = Files.walk(dst)) { s2.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete()); }
         }
     }
 }

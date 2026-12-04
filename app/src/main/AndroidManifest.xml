@@ -33,6 +33,8 @@
 
     <queries>
         <package android:name="moe.shizuku.privileged.api" />
+        <package android:name="dev.imranr.obtainium" />
+        <package android:name="dev.imranr.obtainium.fdroid" />
     </queries>
 
     <application

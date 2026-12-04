@@ -39,13 +39,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -73,6 +70,7 @@ import com.example.core.designsystem.CustomGlyphIcon
 import com.example.core.designsystem.CustomGlyphId
 import com.example.core.designsystem.CustomGlyphs
 import com.example.core.designsystem.LocalLiquidGlassTokens
+import com.example.core.designsystem.PureGlassMotion
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.CatalogTranslations
 import com.example.core.i18n.LocalAppStrings
@@ -86,11 +84,11 @@ import com.example.core.uikit.ExpressiveTonalButton
 import com.example.core.uikit.ExpressiveWaveProgressBar
 import com.example.core.uikit.LanguageSelectorCard
 import com.example.core.uikit.LiquidGlassCard
+import com.example.core.uikit.customScallopShape
 import com.example.core.uikit.rememberFlowingGradientBrush
 import com.example.data.prefs.ExpressiveThemeId
 import kotlinx.coroutines.delay
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AnimatedIntroSplash(onFinished: () -> Unit) {
     val tokens = LocalLiquidGlassTokens.current
@@ -138,9 +136,11 @@ fun AnimatedIntroSplash(onFinished: () -> Unit) {
                 .padding(24.dp),
             contentAlignment = Alignment.Center
         ) {
+            val outerScallop = remember { customScallopShape(lobes = 9, depthRatio = 0.085f) }
+            val innerFlower = remember { customScallopShape(lobes = 12, depthRatio = 0.12f) }
             AnimatedVisibility(
                 visible = revealStage1,
-                enter = fadeIn(tween(420)) + scaleIn(initialScale = 0.86f, animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec())
+                enter = fadeIn(tween(420)) + scaleIn(initialScale = 0.86f, animationSpec = PureGlassMotion.defaultSpatial())
             ) {
                 LiquidGlassCard(
                     modifier = Modifier.widthIn(max = 420.dp),
@@ -160,8 +160,8 @@ fun AnimatedIntroSplash(onFinished: () -> Unit) {
                                 modifier = Modifier
                                     .size(188.dp)
                                     .graphicsLayer { rotationZ = ringRotation }
-                                    .clip(MaterialShapes.Cookie9Sided.toShape())
-                                    .border(2.5.dp, ringBrush, MaterialShapes.Cookie9Sided.toShape())
+                                    .clip(outerScallop)
+                                    .border(2.5.dp, ringBrush, outerScallop)
                                     .background(
                                         Brush.radialGradient(
                                             tokens.accentGradient.map { it.copy(alpha = 0.16f) } + Color.Transparent
@@ -176,7 +176,7 @@ fun AnimatedIntroSplash(onFinished: () -> Unit) {
                                         scaleY = emblemPulse
                                         rotationZ = -ringRotation * 0.35f
                                     }
-                                    .clip(MaterialShapes.Flower.toShape())
+                                    .clip(innerFlower)
                                     .background(Brush.radialGradient(tokens.accentGradient.map { it.copy(alpha = 0.28f) })),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -196,7 +196,7 @@ fun AnimatedIntroSplash(onFinished: () -> Unit) {
                             visible = revealStage2,
                             enter = fadeIn(tween(380)) + slideInVertically(
                                 initialOffsetY = { it / 3 },
-                                animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()
+                                animationSpec = PureGlassMotion.defaultSpatial()
                             )
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -233,7 +233,7 @@ fun AnimatedIntroSplash(onFinished: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun UnifiedOnboardingScreen(
     currentThemeId: ExpressiveThemeId,
@@ -330,16 +330,14 @@ fun UnifiedOnboardingScreen(
                                 )
                                 Text(strings.onboardingAvatarLabel, style = MaterialTheme.typography.labelLarge)
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    val pickedAvatarShape = remember { customScallopShape(lobes = 9, depthRatio = 0.085f) }
                                     avatars.forEach { glyphKey ->
                                         val isPicked = avatar == glyphKey
                                         val info = CustomGlyphs.resolve(glyphKey)
                                         Box(
                                             modifier = Modifier
                                                 .size(52.dp)
-                                                .clip(
-                                                    if (isPicked) MaterialShapes.Cookie9Sided.toShape()
-                                                    else CircleShape
-                                                )
+                                                .clip(if (isPicked) pickedAvatarShape else CircleShape)
                                                 .background(
                                                     if (isPicked) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
                                                     else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)

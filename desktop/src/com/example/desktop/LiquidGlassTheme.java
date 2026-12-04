@@ -4,7 +4,7 @@ import java.awt.*;
 import java.util.Locale;
 
 /**
- * Liquid Glass x Material 3 Expressive Desktop Theme system matching Android ExpressiveThemeId palettes.
+ * Pure Custom Liquid Glass Desktop Theme system matching Android PureGlassTheme palettes.
  */
 public final class LiquidGlassTheme {
 

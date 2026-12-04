@@ -1,7 +1,9 @@
 package com.example.service
 
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.StatFs
 import com.example.BuildConfig
 import com.example.core.foundation.AppDiagnosticsLog
@@ -39,9 +41,22 @@ data class GitHubReleaseInfo(
     val sha256DownloadUrl: String?
 )
 
+data class ObtainiumStatus(
+    val isInstalled: Boolean = false,
+    val packageName: String? = null,
+    val isInstallerSource: Boolean = false
+)
+
+enum class AutoUpdateDecision {
+    SKIP_MANAGED_BY_OBTAINIUM,
+    SKIP_PREF_DISABLED,
+    RUN_AUTO_CHECK
+}
+
 sealed interface AppUpdateUiState {
     data object Idle : AppUpdateUiState
     data object LockedRequiresShizuku : AppUpdateUiState
+    data class ManagedByObtainium(val packageName: String, val isInstallerSource: Boolean) : AppUpdateUiState
     data object Checking : AppUpdateUiState
     data class UpToDate(val currentVersion: String, val latestTag: String) : AppUpdateUiState
     data class UpdateAvailable(val currentVersion: String, val release: GitHubReleaseInfo) : AppUpdateUiState
@@ -76,12 +91,15 @@ object AppVersionComparator {
 
 /**
  * In-app updater backed by GitHub Releases API + SHA-256 verification.
- * Strictly gated so update check, download, and installation operate ONLY when Shizuku is connected.
+ * - Automatically defers to Obtainium when installed to prevent update/installer conflicts.
+ * - When Obtainium is NOT installed, checks GitHub Releases automatically even without Shizuku,
+ *   allowing browser APK download or 1-tap silent install when Shizuku is connected.
  */
 object AppUpdateManager {
     const val REPO_OWNER = "chi20253032"
     const val REPO_NAME = "travel-planner"
     const val LATEST_RELEASE_API_URL = "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases/latest"
+    private val OBTAINIUM_PACKAGES = listOf("dev.imranr.obtainium", "dev.imranr.obtainium.fdroid")
 
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -95,14 +113,83 @@ object AppUpdateManager {
     private val _updateState = MutableStateFlow<AppUpdateUiState>(AppUpdateUiState.Idle)
     val updateState: StateFlow<AppUpdateUiState> = _updateState.asStateFlow()
 
+    private val _obtainiumStatus = MutableStateFlow(ObtainiumStatus())
+    val obtainiumStatus: StateFlow<ObtainiumStatus> = _obtainiumStatus.asStateFlow()
+
     @Volatile
     private var hasAutoCheckedThisSession = false
 
+    fun evaluateAutoUpdatePolicy(
+        obtainiumInstalled: Boolean,
+        autoCheckPref: Boolean,
+        forceManual: Boolean
+    ): AutoUpdateDecision = when {
+        obtainiumInstalled && !forceManual -> AutoUpdateDecision.SKIP_MANAGED_BY_OBTAINIUM
+        !autoCheckPref && !forceManual -> AutoUpdateDecision.SKIP_PREF_DISABLED
+        else -> AutoUpdateDecision.RUN_AUTO_CHECK
+    }
+
+    fun detectObtainium(context: Context): ObtainiumStatus {
+        val pm = context.packageManager
+        val installedPkg = OBTAINIUM_PACKAGES.firstOrNull { pkg ->
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.getPackageInfo(pkg, 0)
+                }
+            }.isSuccess
+        }
+        val installerPkg = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val src = pm.getInstallSourceInfo(context.packageName)
+                src.installingPackageName ?: src.initiatingPackageName
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getInstallerPackageName(context.packageName)
+            }
+        }.getOrNull()
+        val status = ObtainiumStatus(
+            isInstalled = installedPkg != null,
+            packageName = installedPkg,
+            isInstallerSource = installerPkg != null && installerPkg in OBTAINIUM_PACKAGES
+        )
+        _obtainiumStatus.value = status
+        return status
+    }
+
+    fun openObtainiumApp(context: Context): Boolean {
+        val status = detectObtainium(context)
+        val pkg = status.packageName ?: return false
+        val intent = context.packageManager.getLaunchIntentForPackage(pkg)?.apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        } ?: return false
+        return runCatching {
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
+    }
+
     fun syncLockState(context: Context, language: AppLanguage = AppLanguage.SYSTEM) {
-        val shizukuState = ShizukuManager.refreshStatus(context, language)
-        if (shizukuState !is ShizukuConnectionState.Connected) {
-            _updateState.value = AppUpdateUiState.LockedRequiresShizuku
-        } else if (_updateState.value is AppUpdateUiState.LockedRequiresShizuku) {
+        ShizukuManager.refreshStatus(context, language)
+        val obtainium = detectObtainium(context)
+        val current = _updateState.value
+        val isActiveFlow = current is AppUpdateUiState.Checking ||
+            current is AppUpdateUiState.UpdateAvailable ||
+            current is AppUpdateUiState.UpToDate ||
+            current is AppUpdateUiState.Downloading ||
+            current is AppUpdateUiState.Verifying ||
+            current is AppUpdateUiState.InstallingViaShizuku ||
+            current is AppUpdateUiState.Installed
+        if (obtainium.isInstalled) {
+            if (!isActiveFlow) {
+                _updateState.value = AppUpdateUiState.ManagedByObtainium(
+                    packageName = obtainium.packageName ?: OBTAINIUM_PACKAGES.first(),
+                    isInstallerSource = obtainium.isInstallerSource
+                )
+            }
+        } else if (current is AppUpdateUiState.ManagedByObtainium || current is AppUpdateUiState.LockedRequiresShizuku) {
             _updateState.value = AppUpdateUiState.Idle
         }
     }
@@ -111,22 +198,44 @@ object AppUpdateManager {
         context: Context,
         language: AppLanguage = AppLanguage.JA
     ): AppUpdateUiState? {
+        val obtainium = detectObtainium(context)
+        val decision = evaluateAutoUpdatePolicy(
+            obtainiumInstalled = obtainium.isInstalled,
+            autoCheckPref = true,
+            forceManual = false
+        )
+        if (decision == AutoUpdateDecision.SKIP_MANAGED_BY_OBTAINIUM) {
+            val managed = AppUpdateUiState.ManagedByObtainium(
+                packageName = obtainium.packageName ?: OBTAINIUM_PACKAGES.first(),
+                isInstallerSource = obtainium.isInstallerSource
+            )
+            _updateState.value = managed
+            return managed
+        }
         if (hasAutoCheckedThisSession) return null
-        val shizuku = ShizukuManager.refreshStatus(context, language)
-        if (shizuku !is ShizukuConnectionState.Connected) return null
         hasAutoCheckedThisSession = true
-        return checkForUpdates(context, language)
+        return checkForUpdates(context, language, forceIgnoreObtainium = false)
     }
 
     suspend fun checkForUpdates(
         context: Context,
-        language: AppLanguage = AppLanguage.JA
+        language: AppLanguage = AppLanguage.JA,
+        forceIgnoreObtainium: Boolean = false
     ): AppUpdateUiState = withContext(Dispatchers.IO) {
         val strings = AppLocalization.stringsFor(language)
-        val shizuku = ShizukuManager.refreshStatus(context, language)
-        if (shizuku !is ShizukuConnectionState.Connected) {
-            _updateState.value = AppUpdateUiState.LockedRequiresShizuku
-            return@withContext AppUpdateUiState.LockedRequiresShizuku
+        val obtainium = detectObtainium(context)
+        val decision = evaluateAutoUpdatePolicy(
+            obtainiumInstalled = obtainium.isInstalled,
+            autoCheckPref = true,
+            forceManual = forceIgnoreObtainium
+        )
+        if (decision == AutoUpdateDecision.SKIP_MANAGED_BY_OBTAINIUM) {
+            val managed = AppUpdateUiState.ManagedByObtainium(
+                packageName = obtainium.packageName ?: OBTAINIUM_PACKAGES.first(),
+                isInstallerSource = obtainium.isInstallerSource
+            )
+            _updateState.value = managed
+            return@withContext managed
         }
 
         _updateState.value = AppUpdateUiState.Checking

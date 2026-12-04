@@ -18,6 +18,7 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -51,25 +53,19 @@ import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.WideNavigationRail
-import androidx.compose.material3.WideNavigationRailDefaults
-import androidx.compose.material3.WideNavigationRailItem
-import androidx.compose.material3.WideNavigationRailValue
-import androidx.compose.material3.rememberWideNavigationRailState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,11 +86,11 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.example.core.designsystem.CustomGlyphIcon
 import com.example.core.designsystem.LocalLiquidGlassTokens
+import com.example.core.designsystem.PureGlassMotion
 import com.example.core.i18n.AppStrings
 import com.example.core.i18n.LocalAppStrings
 import com.example.data.models.TravelPlan
 import com.example.ui.navigation.MainTab
-import kotlinx.coroutines.launch
 
 fun MainTab.localizedLabel(strings: AppStrings): String = when (this) {
     MainTab.HOME -> strings.tabHome
@@ -116,7 +112,7 @@ fun MainTab.localizedShortLabel(strings: AppStrings): String = when (this) {
     MainTab.AI_CONCIERGE -> strings.tabAiConciergeShort
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DynamicLiquidTopIsland(
     tripTitle: String,
@@ -161,7 +157,7 @@ fun DynamicLiquidTopIsland(
     val strings = LocalAppStrings.current
     val islandCorner by animateDpAsState(
         targetValue = if (expanded) 28.dp else 32.dp,
-        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        animationSpec = PureGlassMotion.defaultSpatial(),
         label = "uikit_island_corner"
     )
     val shape = RoundedCornerShape(islandCorner.coerceAtLeast(0.dp))
@@ -359,12 +355,12 @@ fun DynamicLiquidTopIsland(
                 visible = expanded,
                 enter = expandVertically(
                     expandFrom = Alignment.Top,
-                    animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()
-                ) + fadeIn(animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()),
+                    animationSpec = PureGlassMotion.defaultSpatial()
+                ) + fadeIn(animationSpec = PureGlassMotion.defaultEffects()),
                 exit = shrinkVertically(
                     shrinkTowards = Alignment.Top,
-                    animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()
-                ) + fadeOut(animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec())
+                    animationSpec = PureGlassMotion.defaultSpatial()
+                ) + fadeOut(animationSpec = PureGlassMotion.defaultEffects())
             ) {
                 Column(
                     modifier = Modifier
@@ -519,7 +515,6 @@ fun DynamicLiquidTopIsland(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LiquidGlassBottomDock(
     currentTab: MainTab,
@@ -544,8 +539,8 @@ fun LiquidGlassBottomDock(
         }
     }
 
-    val spatialIntSizeSpec = MaterialTheme.motionScheme.fastSpatialSpec<IntSize>()
-    val effectsFloatSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val spatialIntSizeSpec = PureGlassMotion.fastSpatial<IntSize>()
+    val effectsFloatSpec = PureGlassMotion.fastEffects<Float>()
     val dockBorderBrush = rememberFlowingGradientBrush(tokens.accentGradient + tokens.glassBorderStart, spanPx = 680f, verticalRatio = 0.1f)
     val activePillBrush = rememberFlowingGradientBrush(tokens.accentGradient, spanPx = 280f, verticalRatio = 0.2f)
 
@@ -587,7 +582,7 @@ fun LiquidGlassBottomDock(
                 val isPressed by interactionSource.collectIsPressedAsState()
                 val scale by animateFloatAsState(
                     targetValue = if (isPressed) 0.94f else 1f,
-                    animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                    animationSpec = PureGlassMotion.fastSpatial(),
                     label = "uikit_dock_scale_${tab.route}"
                 )
                 val cornerRadius by animateDpAsState(
@@ -596,12 +591,12 @@ fun LiquidGlassBottomDock(
                         selected -> 26.dp
                         else -> 18.dp
                     },
-                    animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                    animationSpec = PureGlassMotion.fastSpatial(),
                     label = "uikit_dock_corner_${tab.route}"
                 )
                 val iconTint by animateColorAsState(
                     targetValue = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                    animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                    animationSpec = PureGlassMotion.fastEffects(),
                     label = "uikit_dock_tint_${tab.route}"
                 )
                 val activeAlpha by animateFloatAsState(
@@ -666,7 +661,6 @@ fun LiquidGlassBottomDock(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveNavigationRail(
     currentTab: MainTab,
@@ -676,38 +670,73 @@ fun ExpressiveNavigationRail(
 ) {
     val tokens = LocalLiquidGlassTokens.current
     val strings = LocalAppStrings.current
-    val railState = rememberWideNavigationRailState()
-    val scope = rememberCoroutineScope()
-    val isExpanded = railState.targetValue == WideNavigationRailValue.Expanded
+    var isExpanded by remember { mutableStateOf(false) }
+    val railWidth by animateDpAsState(
+        targetValue = if (isExpanded) 216.dp else 82.dp,
+        animationSpec = PureGlassMotion.defaultSpatial(),
+        label = "uikit_custom_rail_width"
+    )
+    val railBorderBrush = rememberFlowingGradientBrush(
+        colors = listOf(tokens.glassBorderStart, tokens.accentGradient.first().copy(alpha = 0.45f), tokens.glassBorderEnd),
+        spanPx = 420f,
+        verticalRatio = 0.65f
+    )
+    val activePillBrush = rememberFlowingGradientBrush(tokens.accentGradient, spanPx = 280f, verticalRatio = 0.2f)
 
-    WideNavigationRail(
-        state = railState,
-        colors = WideNavigationRailDefaults.colors(
-            containerColor = tokens.glassContainerStrong,
-            contentColor = MaterialTheme.colorScheme.onSurface
-        ),
-        header = {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(start = 10.dp, top = 8.dp, bottom = 6.dp)
+    Surface(
+        modifier = Modifier
+            .width(railWidth)
+            .fillMaxHeight()
+            .padding(start = 10.dp, top = 8.dp, bottom = 10.dp, end = 6.dp),
+        shape = RoundedCornerShape(30.dp),
+        color = tokens.glassContainerStrong,
+        shadowElevation = 10.dp,
+        border = BorderStroke(1.3.dp, railBorderBrush)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxHeight()
+                .padding(horizontal = 10.dp, vertical = 12.dp),
+            horizontalAlignment = if (isExpanded) Alignment.Start else Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = if (isExpanded) Arrangement.SpaceBetween else Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(
-                    onClick = {
-                        scope.launch {
-                            if (isExpanded) railState.collapse() else railState.expand()
-                        }
-                    },
-                    modifier = Modifier.size(48.dp)
+                    onClick = { isExpanded = !isExpanded },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("rail_expand_toggle_button")
                 ) {
                     Icon(
                         imageVector = if (isExpanded) Icons.AutoMirrored.Filled.MenuOpen else Icons.Default.Menu,
                         contentDescription = if (isExpanded) strings.menuCollapseDesc else strings.menuExpandDesc
                     )
                 }
+                if (isExpanded) {
+                    IconButton(
+                        onClick = onOpenCommandPalette,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("rail_command_palette_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = strings.searchBadge,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+            if (!isExpanded) {
                 IconButton(
                     onClick = onOpenCommandPalette,
-                    modifier = Modifier.size(48.dp).testTag("rail_command_palette_button")
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("rail_command_palette_button")
                 ) {
                     Icon(
                         imageVector = Icons.Default.Search,
@@ -715,24 +744,72 @@ fun ExpressiveNavigationRail(
                         tint = MaterialTheme.colorScheme.primary
                     )
                 }
-                ExpressiveBadgeChip(
-                    text = if (isExpanded) strings.readinessLabelTemplate.format(readinessScore) else "${readinessScore}%",
-                    color = if (readinessScore >= 75) tokens.successColor else MaterialTheme.colorScheme.primary,
-                    selected = readinessScore >= 75
-                )
             }
-        },
-        modifier = Modifier.padding(end = 4.dp)
-    ) {
-        MainTab.entries.forEach { tab ->
-            WideNavigationRailItem(
-                railExpanded = isExpanded,
-                selected = tab == currentTab,
-                onClick = { onSelectTab(tab) },
-                icon = { Icon(tab.icon, contentDescription = tab.localizedLabel(strings)) },
-                label = { Text(tab.localizedShortLabel(strings), maxLines = 1) },
-                modifier = Modifier.testTag("rail_tab_${tab.route}")
+
+            ExpressiveBadgeChip(
+                text = if (isExpanded) strings.readinessLabelTemplate.format(readinessScore) else "${readinessScore}%",
+                color = if (readinessScore >= 75) tokens.successColor else MaterialTheme.colorScheme.primary,
+                selected = readinessScore >= 75,
+                modifier = if (isExpanded) Modifier.fillMaxWidth() else Modifier
             )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                MainTab.entries.forEach { tab ->
+                    val selected = tab == currentTab
+                    val itemShape = RoundedCornerShape(18.dp)
+                    val labelColor by animateColorAsState(
+                        targetValue = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                        animationSpec = PureGlassMotion.fastEffects(),
+                        label = "uikit_rail_tint_${tab.route}"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(itemShape)
+                            .then(
+                                if (selected) {
+                                    Modifier
+                                        .background(activePillBrush)
+                                        .border(1.dp, Color.White.copy(alpha = 0.42f), itemShape)
+                                } else {
+                                    Modifier.background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f))
+                                }
+                            )
+                            .clickable { onSelectTab(tab) }
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .testTag("rail_tab_${tab.route}"),
+                        contentAlignment = if (isExpanded) Alignment.CenterStart else Alignment.Center
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = tab.localizedLabel(strings),
+                                tint = labelColor,
+                                modifier = Modifier.size(21.dp)
+                            )
+                            if (isExpanded) {
+                                Text(
+                                    text = tab.localizedShortLabel(strings),
+                                    color = labelColor,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

@@ -12,8 +12,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -123,10 +121,9 @@ fun TelemetryAstronomyModal(
             skyReport?.let { sky ->
                 LiquidGlassCard(cornerRadius = 24.dp, strong = true) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        @OptIn(ExperimentalMaterial3ExpressiveApi::class)
                         ExpressiveShapeMedallion(
                             emoji = sky.phaseEmoji,
-                            polygon = MaterialShapes.Sunny,
+                            lobes = 12,
                             size = 44.dp
                         )
                         Spacer(Modifier.width(10.dp))

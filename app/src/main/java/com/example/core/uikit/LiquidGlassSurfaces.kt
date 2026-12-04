@@ -42,13 +42,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -73,13 +71,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.graphics.shapes.RoundedPolygon
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import com.example.core.designsystem.CustomGlyphIcon
 import com.example.core.designsystem.CustomGlyphs
 import com.example.core.designsystem.LocalFlowGradientConfig
 import com.example.core.designsystem.LocalLiquidGlassTokens
+import com.example.core.designsystem.PureGlassMotion
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.CatalogTranslations
 import com.example.core.i18n.LocalAppLanguage
@@ -147,7 +145,6 @@ fun rememberFlowingGradientBrush(
     )
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun <T> ExpressiveDirectionalTabContent(
     targetState: T,
@@ -156,9 +153,9 @@ fun <T> ExpressiveDirectionalTabContent(
     label: String = "expressive_tab_content",
     content: @Composable (T) -> Unit
 ) {
-    val spatialOffsetSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
-    val spatialFloatSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
-    val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val spatialOffsetSpec = PureGlassMotion.defaultSpatial<IntOffset>()
+    val spatialFloatSpec = PureGlassMotion.defaultSpatial<Float>()
+    val effectsSpec = PureGlassMotion.defaultEffects<Float>()
 
     AnimatedContent(
         targetState = targetState,
@@ -299,10 +296,9 @@ fun AuroraFlowBackground(
 }
 
 /**
- * Liquid Glass × Material 3 Expressive container card with dual-layer prismatic refraction,
+ * Pure Custom Liquid Glass container card with dual-layer prismatic refraction,
  * specular top highlight, inner luminance wash, and spring-driven press corner morphing.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LiquidGlassCard(
     modifier: Modifier = Modifier,
@@ -319,12 +315,12 @@ fun LiquidGlassCard(
 
     val scale by animateFloatAsState(
         targetValue = if (isPressed && onClick != null) 0.964f else 1f,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        animationSpec = PureGlassMotion.fastSpatial(),
         label = "uikit_card_scale"
     )
     val morphedCorner by animateDpAsState(
         targetValue = if (isPressed && onClick != null) (cornerRadius - 10.dp).coerceAtLeast(14.dp) else cornerRadius,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        animationSpec = PureGlassMotion.fastSpatial(),
         label = "uikit_card_corner"
     )
 
@@ -440,16 +436,36 @@ fun LiquidGlassCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+fun customScallopShape(
+    lobes: Int = 9,
+    depthRatio: Float = 0.085f
+): Shape = GenericShape { size, _ ->
+    val safeLobes = lobes.coerceAtLeast(3)
+    val safeDepth = depthRatio.coerceIn(0.02f, 0.22f)
+    val cx = size.width / 2f
+    val cy = size.height / 2f
+    val maxR = minOf(cx, cy)
+    val steps = safeLobes * 16
+    for (i in 0..steps) {
+        val angle = (2.0 * PI * i / steps) - (PI / 2.0)
+        val wave = 0.5 + 0.5 * cos(safeLobes * angle)
+        val r = maxR * (1f - safeDepth + safeDepth * wave.toFloat())
+        val x = cx + (r * cos(angle)).toFloat()
+        val y = cy + (r * sin(angle)).toFloat()
+        if (i == 0) moveTo(x, y) else lineTo(x, y)
+    }
+    close()
+}
+
 @Composable
 fun ExpressiveShapeMedallion(
     emoji: String,
-    polygon: RoundedPolygon = MaterialShapes.Cookie9Sided,
+    lobes: Int = 9,
     size: Dp = 46.dp,
     containerColor: Color = MaterialTheme.colorScheme.primaryContainer,
     modifier: Modifier = Modifier
 ) {
-    val shape: Shape = polygon.toShape()
+    val shape: Shape = remember(lobes) { customScallopShape(lobes = lobes) }
     val strings = LocalAppStrings.current
     Box(
         modifier = modifier
@@ -466,7 +482,6 @@ fun ExpressiveShapeMedallion(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveSectionHeader(
     title: String,
@@ -488,7 +503,7 @@ fun ExpressiveSectionHeader(
             if (!emoji.isNullOrBlank()) {
                 ExpressiveShapeMedallion(
                     emoji = emoji,
-                    polygon = MaterialShapes.Cookie9Sided,
+                    lobes = 9,
                     size = 42.dp,
                     containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.76f)
                 )

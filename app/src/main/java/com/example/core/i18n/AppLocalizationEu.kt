@@ -5,7 +5,7 @@ internal object AppLocalizationEu {
     val esStrings = AppStrings(
         language = AppLanguage.ES,
         appTitle = "Planificador Familiar de Viajes",
-        appSubtitle = "Liquid Glass × Material 3 Expressive",
+        appSubtitle = "Pure Liquid Glass UI Kit",
         tabHome = "Inicio",
         tabHomeShort = "Inicio",
         tabItinerary = "Itinerario",
@@ -160,7 +160,7 @@ internal object AppLocalizationEu {
     val frStrings = AppStrings(
         language = AppLanguage.FR,
         appTitle = "Planificateur de Voyage Familial",
-        appSubtitle = "Liquid Glass × Material 3 Expressive",
+        appSubtitle = "Pure Liquid Glass UI Kit",
         tabHome = "Accueil",
         tabHomeShort = "Accueil",
         tabItinerary = "Itinéraire",
@@ -315,7 +315,7 @@ internal object AppLocalizationEu {
     val deStrings = AppStrings(
         language = AppLanguage.DE,
         appTitle = "Familien-Reiseplaner",
-        appSubtitle = "Liquid Glass × Material 3 Expressive",
+        appSubtitle = "Pure Liquid Glass UI Kit",
         tabHome = "Start",
         tabHomeShort = "Start",
         tabItinerary = "Reiseplan",
@@ -470,7 +470,7 @@ internal object AppLocalizationEu {
     val ptStrings = AppStrings(
         language = AppLanguage.PT,
         appTitle = "Planejador de Viagem Familiar",
-        appSubtitle = "Liquid Glass × Material 3 Expressive",
+        appSubtitle = "Pure Liquid Glass UI Kit",
         tabHome = "Início",
         tabHomeShort = "Início",
         tabItinerary = "Roteiro",

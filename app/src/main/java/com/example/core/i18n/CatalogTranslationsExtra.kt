@@ -336,6 +336,110 @@ object V61Translations {
         pt = "Sincronização LAN Windows pronta (/api/desktop-snapshot)"
     )
 
+    fun obtainiumManagedTitle(lang: AppLanguage): String = pick(
+        lang,
+        ja = "Obtainium で更新管理中（競合防止モード）",
+        en = "Updates Managed by Obtainium (Conflict Guard Active)",
+        zhCn = "已由 Obtainium 接管更新（防冲突模式）",
+        zhTw = "已由 Obtainium 接管更新（防衝突模式）",
+        ko = "Obtainium에서 업데이트 관리 중 (충돌 방지)",
+        es = "Actualizaciones gestionadas por Obtainium (Sin conflictos)",
+        fr = "Mises à jour gérées par Obtainium (Anti-conflit actif)",
+        de = "Updates über Obtainium verwaltet (Konfliktschutz aktiv)",
+        pt = "Atualizações gerenciadas pelo Obtainium (Sem conflitos)"
+    )
+
+    fun obtainiumManagedBody(lang: AppLanguage): String = pick(
+        lang,
+        ja = "Obtainium が検出されたため、起動時のアプリ内自動チェックを休止して更新の競合を防いでいます。",
+        en = "Obtainium is installed on this device, so startup auto-checks inside the app are paused to avoid duplicate prompts or installer conflicts.",
+        zhCn = "检测到已安装 Obtainium，已自动暂停应用启动时内置更新检查以避免重复弹窗或安装冲突。",
+        zhTw = "偵測到已安裝 Obtainium，已自動暫停啟動時內建更新檢查以避免重複提示或安裝衝突。",
+        ko = "Obtainium이 설치되어 있어 중복 알림 및 설치 충돌을 막기 위해 앱 내 자동 업데이트 확인을 일시 중지했습니다.",
+        es = "Se detectó Obtainium en el dispositivo; la comprobación automática interna está en pausa para evitar conflictos.",
+        fr = "Obtainium est installé : la vérification automatique intégrée est mise en pause pour éviter tout conflit.",
+        de = "Obtainium ist installiert; die automatische In-App-Prüfung pausiert, um Update-Konflikte zu vermeiden.",
+        pt = "Obtainium detectado neste aparelho; a verificação automática interna está pausada para evitar conflitos."
+    )
+
+    fun obtainiumOpenBtn(lang: AppLanguage): String = pick(
+        lang,
+        ja = "Obtainium を開く",
+        en = "Open Obtainium",
+        zhCn = "打开 Obtainium",
+        zhTw = "開啟 Obtainium",
+        ko = "Obtainium 열기",
+        es = "Abrir Obtainium",
+        fr = "Ouvrir Obtainium",
+        de = "Obtainium öffnen",
+        pt = "Abrir Obtainium"
+    )
+
+    fun obtainiumOverrideCheckBtn(lang: AppLanguage): String = pick(
+        lang,
+        ja = "手動で今すぐ確認する",
+        en = "Check Manually Anyway",
+        zhCn = "仍要手动立即检查",
+        zhTw = "仍要手動立即檢查",
+        ko = "수동으로 지금 확인",
+        es = "Comprobar manualmente",
+        fr = "Vérifier manuellement",
+        de = "Trotzdem manuell prüfen",
+        pt = "Verificar manualmente"
+    )
+
+    fun noObtainiumAutoCheckBadge(lang: AppLanguage): String = pick(
+        lang,
+        ja = "Obtainium未導入：GitHub自動更新チェック有効",
+        en = "No Obtainium Detected: Auto-Check Active",
+        zhCn = "未安装 Obtainium：已启用自动更新检查",
+        zhTw = "未安裝 Obtainium：已啟用自動更新檢查",
+        ko = "Obtainium 미설치: 자동 업데이트 확인 활성",
+        es = "Sin Obtainium: Autocomprobación activa",
+        fr = "Sans Obtainium : Vérification auto active",
+        de = "Ohne Obtainium: Auto-Update-Check aktiv",
+        pt = "Sem Obtainium: Verificação automática ativa"
+    )
+
+    fun downloadApkBrowserBtn(lang: AppLanguage): String = pick(
+        lang,
+        ja = "ブラウザでAPKをダウンロード",
+        en = "Download APK in Browser",
+        zhCn = "在浏览器下载 APK",
+        zhTw = "在瀏覽器下載 APK",
+        ko = "브라우저에서 APK 다운로드",
+        es = "Descargar APK en navegador",
+        fr = "Télécharger l'APK (Navigateur)",
+        de = "APK im Browser laden",
+        pt = "Baixar APK no navegador"
+    )
+
+    fun homeUpdateAvailableFmt(lang: AppLanguage): String = pick(
+        lang,
+        ja = "新しいバージョン %s が利用可能です",
+        en = "New version %s is available",
+        zhCn = "发现新版本 %s",
+        zhTw = "發現新版本 %s",
+        ko = "새 버전 %s 출시됨",
+        es = "Nueva versión %s disponible",
+        fr = "Nouvelle version %s disponible",
+        de = "Neue Version %s verfügbar",
+        pt = "Nova versão %s disponível"
+    )
+
+    fun homeUpdateActionHint(lang: AppLanguage): String = pick(
+        lang,
+        ja = "Shizuku未接続でもブラウザから更新、またはShizukuでサイレント更新できます",
+        en = "Update via Shizuku silent install or download directly in your browser",
+        zhCn = "可使用 Shizuku 静默安装或直接通过浏览器下载更新",
+        zhTw = "可使用 Shizuku 靜默安裝或直接透過瀏覽器下載更新",
+        ko = "Shizuku 자동 설치 또는 브라우저 직접 다운로드로 업데이트할 수 있습니다",
+        es = "Actualiza silenciosamente con Shizuku o descarga el APK en el navegador",
+        fr = "Installez silencieusement via Shizuku ou téléchargez depuis le navigateur",
+        de = "Per Shizuku lautlos installieren oder direkt im Browser herunterladen",
+        pt = "Atualize silenciosamente via Shizuku ou baixe pelo navegador"
+    )
+
     fun normalizeFoodMealType(raw: String): String {
         val t = raw.trim().lowercase()
         return when {

@@ -6,7 +6,7 @@ internal object I18nPacksExtraEu {
         core = ScreenExtraCoreStrings(
         splashTagline = "Guía digital de viaje de nueva generación para toda la familia",
         splashLoadingStep0 = "Cargando base de datos local e itinerarios...",
-        splashLoadingStep1 = "Optimizando el tema Material 3 Expressive Liquid Glass...",
+        splashLoadingStep1 = "Optimizando el tema Pure Liquid Glass...",
         splashLoadingStep2 = "Sincronización familiar en vivo y Conserje IA listos",
         splashStep0Title = "Itinerario en vivo y asientos Shinkansen",
         splashStep0Body = "Organiza el viaje según el clima y elige asientos familiares en el tren fácilmente.",
@@ -498,7 +498,7 @@ internal object I18nPacksExtraEu {
         core = ScreenExtraCoreStrings(
         splashTagline = "Carnet de voyage numérique nouvelle génération pour toute la famille",
         splashLoadingStep0 = "Chargement de la base locale et des itinéraires...",
-        splashLoadingStep1 = "Optimisation du thème Liquid Glass Material 3 Expressive...",
+        splashLoadingStep1 = "Optimisation du thème Pure Liquid Glass...",
         splashLoadingStep2 = "Synchronisation familiale en direct et Concierge IA prêts",
         splashStep0Title = "Programme en direct et places Shinkansen",
         splashStep0Body = "Organisez vos étapes selon la météo et placez votre famille dans le train facilement.",
@@ -990,7 +990,7 @@ internal object I18nPacksExtraEu {
         core = ScreenExtraCoreStrings(
         splashTagline = "Digitales Familien-Reiseheft der nächsten Generation",
         splashLoadingStep0 = "Lokale Datenbank und Reisepläne werden geladen...",
-        splashLoadingStep1 = "Material 3 Expressive Liquid Glass Design wird optimiert...",
+        splashLoadingStep1 = "Pure Liquid Glass Design wird optimiert...",
         splashLoadingStep2 = "Familien-Echtzeitsync und KI-Concierge sind bereit",
         splashStep0Title = "Live-Zeitplan & Shinkansen-Familiensitze",
         splashStep0Body = "Plane mit Wetterblick und reserviere Familienplätze im Zug mühelos.",
@@ -1482,7 +1482,7 @@ internal object I18nPacksExtraEu {
         core = ScreenExtraCoreStrings(
         splashTagline = "Livreto digital de viagem de nova geração para toda a família",
         splashLoadingStep0 = "Carregando banco de dados local e roteiros...",
-        splashLoadingStep1 = "Otimizando o tema Material 3 Expressive Liquid Glass...",
+        splashLoadingStep1 = "Otimizando o tema Pure Liquid Glass...",
         splashLoadingStep2 = "Sincronização em tempo real e Concierge IA prontos",
         splashStep0Title = "Roteiro ao vivo e assentos Shinkansen",
         splashStep0Body = "Gerencie horários com previsão do tempo e escolha assentos familiares no trem.",

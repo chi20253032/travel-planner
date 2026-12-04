@@ -30,6 +30,7 @@ import com.example.data.models.AiAgentMemory
 import com.example.data.repository.TravelRepository
 import com.example.service.AppUpdateManager
 import com.example.service.AppVersionComparator
+import com.example.service.AutoUpdateDecision
 import com.example.service.GeminiService
 import com.example.service.LiveUpdatesManager
 import com.example.service.ShioriHtmlGenerator
@@ -685,7 +686,15 @@ class CoreFoundationUnitTest {
                 V61Translations.progressStripAiFixBtn(lang),
                 V61Translations.aiQuickFixPrompt(lang, "Kyoto", 80, "Alert"),
                 V61Translations.aiErrorBubbleFmt(lang),
-                V61Translations.windowsCompanionBadge(lang)
+                V61Translations.windowsCompanionBadge(lang),
+                V61Translations.obtainiumManagedTitle(lang),
+                V61Translations.obtainiumManagedBody(lang),
+                V61Translations.obtainiumOpenBtn(lang),
+                V61Translations.obtainiumOverrideCheckBtn(lang),
+                V61Translations.noObtainiumAutoCheckBadge(lang),
+                V61Translations.downloadApkBrowserBtn(lang),
+                V61Translations.homeUpdateAvailableFmt(lang),
+                V61Translations.homeUpdateActionHint(lang)
             )
             samples.forEach { text ->
                 assertTrue("V61 translation blank for $lang", text.isNotBlank())
@@ -694,6 +703,28 @@ class CoreFoundationUnitTest {
                 }
             }
         }
+
+        // Obtainium conflict guard & auto-update policy without Shizuku requirement
+        assertEquals(
+            AutoUpdateDecision.SKIP_MANAGED_BY_OBTAINIUM,
+            AppUpdateManager.evaluateAutoUpdatePolicy(obtainiumInstalled = true, autoCheckPref = true, forceManual = false)
+        )
+        assertEquals(
+            AutoUpdateDecision.RUN_AUTO_CHECK,
+            AppUpdateManager.evaluateAutoUpdatePolicy(obtainiumInstalled = true, autoCheckPref = false, forceManual = true)
+        )
+        assertEquals(
+            AutoUpdateDecision.RUN_AUTO_CHECK,
+            AppUpdateManager.evaluateAutoUpdatePolicy(obtainiumInstalled = false, autoCheckPref = true, forceManual = false)
+        )
+        assertEquals(
+            AutoUpdateDecision.SKIP_PREF_DISABLED,
+            AppUpdateManager.evaluateAutoUpdatePolicy(obtainiumInstalled = false, autoCheckPref = false, forceManual = false)
+        )
+        assertEquals(
+            AutoUpdateDecision.RUN_AUTO_CHECK,
+            AppUpdateManager.evaluateAutoUpdatePolicy(obtainiumInstalled = false, autoCheckPref = false, forceManual = true)
+        )
 
         assertEquals("朝食", V61Translations.normalizeFoodMealType("Breakfast"))
         assertEquals("夕食", V61Translations.normalizeFoodMealType("Dîner"))

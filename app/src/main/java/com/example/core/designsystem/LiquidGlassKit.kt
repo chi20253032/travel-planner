@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -14,7 +12,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.graphics.shapes.RoundedPolygon
 import com.example.core.uikit.AuroraFlowBackground as UiKitAuroraFlowBackground
 import com.example.core.uikit.ClipboardUtils as UiKitClipboardUtils
 import com.example.core.uikit.ExpressiveBadgeChip as UiKitExpressiveBadgeChip
@@ -143,17 +140,16 @@ fun ExpressiveSegmentedGroup(
     scrollable = scrollable
 )
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveShapeMedallion(
     emoji: String,
-    polygon: RoundedPolygon = MaterialShapes.Cookie9Sided,
+    lobes: Int = 9,
     size: Dp = 46.dp,
     containerColor: Color = MaterialTheme.colorScheme.primaryContainer,
     modifier: Modifier = Modifier
 ) = UiKitExpressiveShapeMedallion(
     emoji = emoji,
-    polygon = polygon,
+    lobes = lobes,
     size = size,
     containerColor = containerColor,
     modifier = modifier

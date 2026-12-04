@@ -1,9 +1,16 @@
 package com.example.core.uikit
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -37,21 +44,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.ButtonGroup
-import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.CircularWavyProgressIndicator
-import androidx.compose.material3.ContainedLoadingIndicator
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.ToggleButtonDefaults
-import androidx.compose.material3.TonalToggleButton
-import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -67,6 +64,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -80,6 +79,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.core.designsystem.CustomGlyphIcon
 import com.example.core.designsystem.LocalLiquidGlassTokens
+import com.example.core.designsystem.PureGlassMotion
 import com.example.core.haptics.AppHapticsManager
 import com.example.core.haptics.HapticPattern
 import com.example.core.i18n.LocalAppStrings
@@ -87,8 +87,10 @@ import com.example.domain.AlertSeverity
 import com.example.domain.BudgetCategorySegment
 import com.example.domain.TripHealthAlert
 import com.example.domain.TripHealthReport
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveGradientButton(
     text: String,
@@ -104,12 +106,12 @@ fun ExpressiveGradientButton(
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (isPressed && enabled) 0.94f else 1f,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        animationSpec = PureGlassMotion.fastSpatial(),
         label = "uikit_btn_scale"
     )
     val cornerRadius by animateDpAsState(
         targetValue = if (isPressed && enabled) 16.dp else 40.dp,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        animationSpec = PureGlassMotion.fastSpatial(),
         label = "uikit_btn_shape_morph"
     )
     val colors = gradientColors ?: tokens.accentGradient
@@ -169,7 +171,6 @@ fun ExpressiveGradientButton(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveTonalButton(
     text: String,
@@ -185,12 +186,12 @@ fun ExpressiveTonalButton(
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (isPressed && enabled) 0.94f else 1f,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        animationSpec = PureGlassMotion.fastSpatial(),
         label = "uikit_tonal_scale"
     )
     val corner by animateDpAsState(
         targetValue = if (isPressed && enabled) 14.dp else 26.dp,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        animationSpec = PureGlassMotion.fastSpatial(),
         label = "uikit_tonal_corner"
     )
     val shape = RoundedCornerShape(corner.coerceAtLeast(0.dp))
@@ -236,7 +237,6 @@ fun ExpressiveTonalButton(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveSegmentedGroup(
     options: List<String>,
@@ -246,66 +246,94 @@ fun ExpressiveSegmentedGroup(
     scrollable: Boolean = true
 ) {
     val tokens = LocalLiquidGlassTokens.current
-    val rowMod = if (scrollable) {
-        modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-    } else {
-        modifier.fillMaxWidth()
-    }
+    val context = LocalContext.current
+    val activePillBrush = rememberFlowingGradientBrush(tokens.accentGradient, spanPx = 320f, verticalRatio = 0.25f)
+    val trackShape = RoundedCornerShape(24.dp)
 
-    Box(modifier = rowMod) {
-        ButtonGroup(
-            overflowIndicator = { menuState ->
-                ButtonGroupDefaults.OverflowIndicator(menuState = menuState)
-            }
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = trackShape,
+        color = if (tokens.isDark) tokens.glassContainer else Color.White.copy(alpha = 0.72f),
+        border = BorderStroke(1.1.dp, tokens.glassBorderStart.copy(alpha = 0.7f))
+    ) {
+        val rowMod = if (scrollable) {
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(4.dp)
+        } else {
+            Modifier
+                .fillMaxWidth()
+                .padding(4.dp)
+        }
+        Row(
+            modifier = rowMod,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             options.forEachIndexed { index, label ->
                 val isSelected = index == selectedIndex
-                customItem(
-                    buttonGroupContent = {
-                        val shapes = when {
-                            options.size == 1 -> ToggleButtonDefaults.shapes()
-                            index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                            index == options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                        }
-                        val interactionSource = remember { MutableInteractionSource() }
-                        TonalToggleButton(
-                            checked = isSelected,
-                            onCheckedChange = { onSelect(index) },
-                            shapes = shapes,
-                            colors = ToggleButtonDefaults.tonalToggleButtonColors(
-                                containerColor = if (tokens.isDark) {
-                                    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.80f)
-                                } else {
-                                    Color.White.copy(alpha = 0.72f)
-                                },
-                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                checkedContainerColor = MaterialTheme.colorScheme.primary,
-                                checkedContentColor = MaterialTheme.colorScheme.onPrimary
-                            ),
-                            interactionSource = interactionSource,
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .animateWidth(interactionSource)
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    },
-                    menuContent = {}
+                val interactionSource = remember { MutableInteractionSource() }
+                val isPressed by interactionSource.collectIsPressedAsState()
+                val scale by animateFloatAsState(
+                    targetValue = if (isPressed) 0.96f else 1f,
+                    animationSpec = PureGlassMotion.fastSpatial(),
+                    label = "uikit_seg_scale_$index"
                 )
+                val pillCorner by animateDpAsState(
+                    targetValue = if (isSelected) 20.dp else 14.dp,
+                    animationSpec = PureGlassMotion.fastSpatial(),
+                    label = "uikit_seg_corner_$index"
+                )
+                val textColor by animateColorAsState(
+                    targetValue = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                    animationSpec = PureGlassMotion.fastEffects(),
+                    label = "uikit_seg_fg_$index"
+                )
+                val pillShape = RoundedCornerShape(pillCorner.coerceAtLeast(8.dp))
+                val itemModifier = (if (scrollable) Modifier else Modifier.weight(1f))
+                    .heightIn(min = 44.dp)
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                    }
+                    .clip(pillShape)
+                    .then(
+                        if (isSelected) {
+                            Modifier
+                                .background(activePillBrush)
+                                .border(1.dp, Color.White.copy(alpha = 0.42f), pillShape)
+                        } else {
+                            Modifier.background(Color.Transparent)
+                        }
+                    )
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = null
+                    ) {
+                        AppHapticsManager.play(context, HapticPattern.TICK)
+                        onSelect(index)
+                    }
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+
+                Box(
+                    modifier = itemModifier,
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        color = textColor,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveBadgeChip(
     text: String,
@@ -325,7 +353,7 @@ fun ExpressiveBadgeChip(
             selected -> 14.dp
             else -> 32.dp
         },
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        animationSpec = PureGlassMotion.fastSpatial(),
         label = "uikit_badge_morph"
     )
     val shape = RoundedCornerShape(corner.coerceAtLeast(0.dp))
@@ -381,7 +409,6 @@ fun ExpressiveBadgeChip(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveWaveProgressBar(
     progress: Float,
@@ -393,24 +420,55 @@ fun ExpressiveWaveProgressBar(
     val clamped = progress.coerceIn(0f, 1f)
     val animProgress by animateFloatAsState(
         targetValue = clamped,
-        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-        label = "uikit_m3e_wave_progress"
+        animationSpec = PureGlassMotion.defaultSpatial(),
+        label = "uikit_glass_wave_progress"
     )
-    val activeColor = gradientColors?.firstOrNull() ?: tokens.accentGradient.first()
-    val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+    val phaseTransition = rememberInfiniteTransition(label = "uikit_wave_bar_shimmer")
+    val wavePhase by phaseTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart),
+        label = "uikit_wave_phase"
+    )
+    val fillColors = gradientColors ?: tokens.accentGradient
+    val safeColors = if (fillColors.size >= 2) fillColors else listOf(fillColors.first(), fillColors.first())
+    val trackColor = if (tokens.isDark) Color.White.copy(alpha = 0.12f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+    val borderColor = tokens.glassBorderStart.copy(alpha = 0.55f)
 
-    LinearWavyProgressIndicator(
-        progress = { animProgress.coerceIn(0f, 1f) },
+    Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = height.coerceAtLeast(12.dp)),
-        color = activeColor,
-        trackColor = trackColor,
-        wavelength = WavyProgressIndicatorDefaults.LinearDeterminateWavelength
-    )
+            .height(height.coerceAtLeast(10.dp))
+    ) {
+        val w = size.width
+        val h = size.height
+        val radius = CornerRadius(h / 2f, h / 2f)
+        drawRoundRect(color = trackColor, size = Size(w, h), cornerRadius = radius)
+        drawRoundRect(color = borderColor, size = Size(w, h), cornerRadius = radius, style = Stroke(width = 1.dp.toPx()))
+
+        val fillW = (w * animProgress.coerceIn(0f, 1f))
+        if (fillW > 2f) {
+            val activeBrush = Brush.horizontalGradient(colors = safeColors, startX = 0f, endX = fillW.coerceAtLeast(h))
+            drawRoundRect(
+                brush = activeBrush,
+                size = Size(fillW.coerceAtLeast(h.coerceAtMost(w)), h),
+                cornerRadius = radius
+            )
+            val crestX = (fillW * (0.5f + 0.35f * sin(wavePhase))).coerceIn(h * 0.4f, fillW)
+            drawRoundRect(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.48f), Color.Transparent),
+                    startX = (crestX - h * 2.2f).coerceAtLeast(0f),
+                    endX = (crestX + h * 2.2f).coerceAtMost(fillW)
+                ),
+                topLeft = Offset(0f, 1f),
+                size = Size(fillW, (h * 0.44f).coerceAtLeast(2f)),
+                cornerRadius = radius
+            )
+        }
+    }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveCircularWavyProgress(
     progress: Float,
@@ -418,21 +476,58 @@ fun ExpressiveCircularWavyProgress(
     size: Dp = 58.dp,
     color: Color = MaterialTheme.colorScheme.primary
 ) {
+    val tokens = LocalLiquidGlassTokens.current
     val clamped = progress.coerceIn(0f, 1f)
     val animProgress by animateFloatAsState(
         targetValue = clamped,
-        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-        label = "uikit_m3e_circular_wavy"
+        animationSpec = PureGlassMotion.defaultSpatial(),
+        label = "uikit_glass_circular_ring"
     )
-    CircularWavyProgressIndicator(
-        progress = { animProgress.coerceIn(0f, 1f) },
-        modifier = modifier.size(size),
-        color = color,
-        trackColor = color.copy(alpha = 0.18f)
-    )
+    val sweepColors = listOf(color, tokens.accentGradient.last())
+
+    Canvas(modifier = modifier.size(size)) {
+        val strokeWidth = (this.size.minDimension * 0.125f).coerceIn(4.dp.toPx(), 8.dp.toPx())
+        val pad = strokeWidth / 2f + 1.5.dp.toPx()
+        val arcSize = Size(this.size.width - pad * 2f, this.size.height - pad * 2f)
+        val topLeft = Offset(pad, pad)
+
+        drawArc(
+            color = color.copy(alpha = if (tokens.isDark) 0.22f else 0.14f),
+            startAngle = 0f,
+            sweepAngle = 360f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+        )
+        val sweep = 360f * animProgress.coerceIn(0f, 1f)
+        if (sweep > 1f) {
+            drawArc(
+                color = color.copy(alpha = 0.24f),
+                startAngle = -90f,
+                sweepAngle = sweep,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = strokeWidth * 1.55f, cap = StrokeCap.Round)
+            )
+            drawArc(
+                brush = Brush.sweepGradient(sweepColors),
+                startAngle = -90f,
+                sweepAngle = sweep,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+            )
+            val endRad = ((-90f + sweep) * PI / 180.0)
+            val rx = topLeft.x + arcSize.width / 2f + (arcSize.width / 2f * cos(endRad)).toFloat()
+            val ry = topLeft.y + arcSize.height / 2f + (arcSize.height / 2f * sin(endRad)).toFloat()
+            drawCircle(color = Color.White.copy(alpha = 0.92f), radius = strokeWidth * 0.34f, center = Offset(rx, ry))
+        }
+    }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveDialogShell(
     title: String,
@@ -448,8 +543,8 @@ fun ExpressiveDialogShell(
     var entered by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { entered = true }
 
-    val scaleSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
-    val fadeSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val scaleSpec = PureGlassMotion.defaultSpatial<Float>()
+    val fadeSpec = PureGlassMotion.defaultEffects<Float>()
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -490,7 +585,7 @@ fun ExpressiveDialogShell(
                             ) {
                                 ExpressiveShapeMedallion(
                                     emoji = emoji,
-                                    polygon = MaterialShapes.Cookie7Sided,
+                                    lobes = 7,
                                     size = 48.dp,
                                     containerColor = Color.White.copy(alpha = 0.24f)
                                 )
@@ -542,12 +637,22 @@ fun ExpressiveDialogShell(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveLoadingPulse(
     label: String,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalLiquidGlassTokens.current
+    val transition = rememberInfiniteTransition(label = "uikit_glass_orbital_loader")
+    val angle by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(1300, easing = LinearEasing), RepeatMode.Restart),
+        label = "uikit_loader_angle"
+    )
+    val accent = tokens.accentGradient.first()
+    val accent2 = tokens.accentGradient.last()
+
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -555,11 +660,34 @@ fun ExpressiveLoadingPulse(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
-        ContainedLoadingIndicator(
-            modifier = Modifier.size(46.dp),
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            indicatorColor = MaterialTheme.colorScheme.primary
-        )
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(tokens.glassContainerStrong)
+                .border(1.dp, tokens.glassBorderStart.copy(alpha = 0.7f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.size(30.dp)) {
+                val stroke = 3.5.dp.toPx()
+                drawArc(
+                    brush = Brush.sweepGradient(listOf(accent, accent2, Color.Transparent)),
+                    startAngle = angle,
+                    sweepAngle = 220f,
+                    useCenter = false,
+                    style = Stroke(width = stroke, cap = StrokeCap.Round)
+                )
+                drawArc(
+                    color = accent2.copy(alpha = 0.5f),
+                    startAngle = -angle * 1.3f,
+                    sweepAngle = 110f,
+                    useCenter = false,
+                    topLeft = Offset(5.dp.toPx(), 5.dp.toPx()),
+                    size = Size(size.width - 10.dp.toPx(), size.height - 10.dp.toPx()),
+                    style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
+                )
+            }
+        }
         Spacer(Modifier.width(12.dp))
         Text(
             text = label,
@@ -569,7 +697,6 @@ fun ExpressiveLoadingPulse(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveEmptyState(
     glyph: String,
@@ -591,7 +718,7 @@ fun ExpressiveEmptyState(
         ) {
             ExpressiveShapeMedallion(
                 emoji = glyph,
-                polygon = MaterialShapes.Cookie9Sided,
+                lobes = 9,
                 size = 56.dp,
                 containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.82f)
             )
@@ -659,7 +786,6 @@ fun ExpressiveStatPill(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AnimatedCounterText(
     targetValue: Int,
@@ -673,7 +799,7 @@ fun AnimatedCounterText(
 ) {
     val animated by animateIntAsState(
         targetValue = targetValue,
-        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        animationSpec = PureGlassMotion.defaultSpatial(),
         label = "uikit_animated_counter"
     )
     val formatted = if (formatThousands) "%,d".format(animated) else animated.toString()

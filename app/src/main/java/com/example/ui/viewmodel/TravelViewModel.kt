@@ -60,9 +60,11 @@ import com.example.service.AiHistoryTurn
 import com.example.service.AppNotificationHelper
 import com.example.service.AppUpdateManager
 import com.example.service.AppUpdateUiState
+import com.example.service.AutoUpdateDecision
 import com.example.service.CurrencyRates
 import com.example.service.GeminiService
 import com.example.service.GitHubReleaseInfo
+import com.example.service.ObtainiumStatus
 import com.example.service.GoogleAuthAndCredHelper
 import com.example.service.LiveUpdatesManager
 import com.example.service.LocationService
@@ -373,6 +375,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     val shizukuDiagnostics: StateFlow<ShizukuDiagnosticsSnapshot?> = ShizukuManager.diagnostics
     val isShizukuToolBusy: StateFlow<Boolean> = ShizukuManager.isToolBusy
     val appUpdateState: StateFlow<AppUpdateUiState> = AppUpdateManager.updateState
+    val obtainiumStatus: StateFlow<ObtainiumStatus> = AppUpdateManager.obtainiumStatus
     val googleAuthState: StateFlow<GoogleAuthUiState> = _googleAuthState.asStateFlow()
     val activeFamilyGroup: StateFlow<FamilyGroupDoc?> = _activeFamilyGroup.asStateFlow()
     val myFamilyGroups: StateFlow<List<FamilyGroupDoc>> = _myFamilyGroups.asStateFlow()
@@ -558,6 +561,17 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             }
             ShizukuManager.initialize(appContext, initLang)
             AppUpdateManager.syncLockState(appContext, initLang)
+            val obtainium = AppUpdateManager.detectObtainium(appContext)
+            if (AppUpdateManager.evaluateAutoUpdatePolicy(
+                    obtainiumInstalled = obtainium.isInstalled,
+                    autoCheckPref = savedPrefs.shizukuAutoCheckUpdates,
+                    forceManual = false
+                ) == AutoUpdateDecision.RUN_AUTO_CHECK
+            ) {
+                viewModelScope.launch {
+                    AppUpdateManager.maybeAutoCheckForUpdates(appContext, initLang)
+                }
+            }
 
             val latestPlans = repo.allTravelPlans.first()
             val currentSelected = _selectedTravelId.value
@@ -592,7 +606,8 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                     if (ShizukuManager.diagnostics.value == null) {
                         ShizukuManager.fetchPrivilegedDiagnostics(appContext, resolvedLang)
                     }
-                    if (savedPrefs.shizukuAutoCheckUpdates) {
+                    val obt = AppUpdateManager.detectObtainium(appContext)
+                    if (savedPrefs.shizukuAutoCheckUpdates && !obt.isInstalled) {
                         AppUpdateManager.maybeAutoCheckForUpdates(appContext, resolvedLang)
                     }
                 }
@@ -2669,23 +2684,29 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         return ShizukuManager.formatDiagnosticsReport(snap, com.example.BuildConfig.VERSION_NAME)
     }
 
-    fun checkForAppUpdate() {
+    fun checkForAppUpdate(forceIgnoreObtainium: Boolean = false) {
         val lang = currentLanguage()
         val s = currentStrings(lang)
-        if (!ShizukuManager.isConnected()) {
-            AppUpdateManager.syncLockState(appContext, lang)
-            showToast(s.services.toastUpdateRequiresShizuku)
-            return
-        }
         viewModelScope.launch {
-            val result = AppUpdateManager.checkForUpdates(appContext, lang)
+            val result = AppUpdateManager.checkForUpdates(
+                context = appContext,
+                language = lang,
+                forceIgnoreObtainium = forceIgnoreObtainium
+            )
             when (result) {
                 is AppUpdateUiState.UpdateAvailable -> showToast(s.services.toastUpdateAvailableFmt.format(result.release.tagName))
                 is AppUpdateUiState.UpToDate -> showToast(s.services.toastUpToDateFmt.format(result.latestTag))
-                is AppUpdateUiState.LockedRequiresShizuku -> showToast(s.services.toastUpdateRequiresShizuku)
+                is AppUpdateUiState.ManagedByObtainium -> showToast(V61Translations.obtainiumManagedTitle(lang))
                 is AppUpdateUiState.Error -> showToast(result.message)
                 else -> Unit
             }
+        }
+    }
+
+    fun openObtainiumApp(context: Context = appContext) {
+        val opened = AppUpdateManager.openObtainiumApp(context)
+        if (!opened) {
+            showToast(V61Translations.obtainiumManagedTitle(currentLanguage()))
         }
     }
 
