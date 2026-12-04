@@ -37,6 +37,11 @@ jobs:
           distribution: temurin
           java-version: "21"
 
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
       - name: Extract app version
         id: ver
         shell: pwsh
@@ -45,7 +50,7 @@ jobs:
           if ($raw -match 'versionName\s*=\s*"([^"]+)"') {
             $ver = $Matches[1].Trim()
           } else {
-            $ver = "6.1.0"
+            $ver = "6.2.0"
           }
           "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 

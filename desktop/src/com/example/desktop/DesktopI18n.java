@@ -118,15 +118,15 @@ public final class DesktopI18n {
 
     public String desktopEditionBadge() {
         return pick(lang,
-                "Windows デスクトップ版 v6.1.0",
-                "Windows Desktop Edition v6.1.0",
-                "Windows 桌面版 v6.1.0",
-                "Windows 桌面版 v6.1.0",
-                "Windows 데스크톱 에디션 v6.1.0",
-                "Edición Windows Desktop v6.1.0",
-                "Édition Windows Desktop v6.1.0",
-                "Windows-Desktop-Edition v6.1.0",
-                "Edição Windows Desktop v6.1.0");
+                "Windows デスクトップ版 v",
+                "Windows Desktop Edition v",
+                "Windows 桌面版 v",
+                "Windows 桌面版 v",
+                "Windows 데스크톱 에디션 v",
+                "Edición Windows Desktop v",
+                "Édition Windows Desktop v",
+                "Windows-Desktop-Edition v",
+                "Edição Windows Desktop v") + DesktopModels.APP_VERSION;
     }
 
     public String tabDashboard() {

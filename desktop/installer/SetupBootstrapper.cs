@@ -131,7 +131,7 @@ namespace FamilyTravelPlanner.Bootstrapper
                     FileName = setupUiExe,
                     Arguments = "--source-dir \"" + appDir + "\"",
                     WorkingDirectory = appDir,
-                    UseExecuteShell = false
+                    UseShellExecute = false
                 };
                 using (Process proc = Process.Start(psi))
                 {
