@@ -3,6 +3,8 @@ package com.example.service
 import com.example.core.foundation.AppDiagnosticsLog
 import com.example.core.foundation.DiagnosticCategory
 import com.example.core.foundation.NetworkResilience
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.AppLocalization
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -43,15 +45,19 @@ object OfficialTravelApisService {
         .readTimeout(10, TimeUnit.SECONDS)
         .build()
 
-    suspend fun fetchWikipediaSummary(query: String): Result<WikipediaSummary> = withContext(Dispatchers.IO) {
+    suspend fun fetchWikipediaSummary(
+        query: String,
+        language: AppLanguage = AppLanguage.JA
+    ): Result<WikipediaSummary> = withContext(Dispatchers.IO) {
+        val strings = AppLocalization.stringsFor(language)
+        val sub = strings.services.wikiLangSubdomain
         runCatching {
-            val clean = query.trim().ifBlank { "箱根町" }
+            val clean = query.trim().ifBlank { strings.extra.modalWikiDefaultQuery }
             val encoded = URLEncoder.encode(clean, "UTF-8")
 
-            // First try direct summary endpoint
             val directReq = Request.Builder()
-                .url("https://ja.wikipedia.org/api/rest_v1/page/summary/$encoded")
-                .header("User-Agent", "FamilyTravelPlanner/3.0")
+                .url("https://$sub.wikipedia.org/api/rest_v1/page/summary/$encoded")
+                .header("User-Agent", "FamilyTravelPlanner/6.0")
                 .build()
 
             client.newCall(directReq).execute().use { resp ->
@@ -63,57 +69,61 @@ object OfficialTravelApisService {
                             title = json.optString("title", clean),
                             extract = extract,
                             pageUrl = json.optJSONObject("content_urls")
-                                ?.optJSONObject("mobile")?.optString("page", "") ?: "https://ja.wikipedia.org/wiki/$encoded",
+                                ?.optJSONObject("mobile")?.optString("page", "") ?: "https://$sub.wikipedia.org/wiki/$encoded",
                             thumbnailUrl = json.optJSONObject("thumbnail")?.optString("source", "") ?: ""
                         )
                     }
                 }
             }
 
-            // Search fallback on Wikipedia opensearch
             val searchReq = Request.Builder()
-                .url("https://ja.wikipedia.org/w/api.php?action=opensearch&search=$encoded&limit=1&format=json")
-                .header("User-Agent", "FamilyTravelPlanner/3.0")
+                .url("https://$sub.wikipedia.org/w/api.php?action=opensearch&search=$encoded&limit=1&format=json")
+                .header("User-Agent", "FamilyTravelPlanner/6.0")
                 .build()
 
             val bestTitle = client.newCall(searchReq).execute().use { resp ->
-                if (!resp.isSuccessful) error("Wikipedia検索に失敗しました (HTTP ${resp.code})")
+                if (!resp.isSuccessful) error(strings.extra.wikiFetchFailFmt.format(resp.code))
                 val arr = JSONArray(resp.body?.string() ?: "[]")
                 val titles = arr.optJSONArray(1)
-                if (titles != null && titles.length() > 0) titles.getString(0) else error("該当する記事が見つかりません")
+                if (titles != null && titles.length() > 0) titles.getString(0) else error(strings.extra.wikiNotFound)
             }
 
             val secondEncoded = URLEncoder.encode(bestTitle, "UTF-8")
             val summaryReq = Request.Builder()
-                .url("https://ja.wikipedia.org/api/rest_v1/page/summary/$secondEncoded")
-                .header("User-Agent", "FamilyTravelPlanner/3.0")
+                .url("https://$sub.wikipedia.org/api/rest_v1/page/summary/$secondEncoded")
+                .header("User-Agent", "FamilyTravelPlanner/6.0")
                 .build()
 
             client.newCall(summaryReq).execute().use { resp ->
-                if (!resp.isSuccessful) error("記事の取得に失敗しました (HTTP ${resp.code})")
+                if (!resp.isSuccessful) error(strings.extra.wikiFetchFailFmt.format(resp.code))
                 val json = JSONObject(resp.body?.string() ?: "{}")
                 WikipediaSummary(
                     title = json.optString("title", bestTitle),
-                    extract = json.optString("extract", "概要文が取得できませんでした。"),
+                    extract = json.optString("extract", strings.extra.wikiNoExtract),
                     pageUrl = json.optJSONObject("content_urls")
-                        ?.optJSONObject("mobile")?.optString("page", "") ?: "https://ja.wikipedia.org/wiki/$secondEncoded",
+                        ?.optJSONObject("mobile")?.optString("page", "") ?: "https://$sub.wikipedia.org/wiki/$secondEncoded",
                     thumbnailUrl = json.optJSONObject("thumbnail")?.optString("source", "") ?: ""
                 )
             }
         }
     }
 
-    suspend fun geocodePlaceNominatim(query: String): Result<Pair<Double, Double>> = withContext(Dispatchers.IO) {
+    suspend fun geocodePlaceNominatim(
+        query: String,
+        language: AppLanguage = AppLanguage.JA
+    ): Result<Pair<Double, Double>> = withContext(Dispatchers.IO) {
+        val strings = AppLocalization.stringsFor(language)
         runCatching {
             val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+            val acceptLang = strings.services.osmAcceptLanguage
             val req = Request.Builder()
-                .url("https://nominatim.openstreetmap.org/search?q=$encoded&format=json&limit=1&accept-language=ja")
-                .header("User-Agent", "FamilyTravelPlanner/3.0")
+                .url("https://nominatim.openstreetmap.org/search?q=$encoded&format=json&limit=1&accept-language=$acceptLang")
+                .header("User-Agent", "FamilyTravelPlanner/6.0")
                 .build()
             client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) error("ジオコーディング失敗 (HTTP ${resp.code})")
+                if (!resp.isSuccessful) error(strings.extra.osmApiErrorFmt.format(resp.code))
                 val arr = JSONArray(resp.body?.string() ?: "[]")
-                if (arr.length() == 0) error("座標が見つかりませんでした: $query")
+                if (arr.length() == 0) error(strings.extra.wikiNotFound)
                 val obj = arr.getJSONObject(0)
                 obj.getString("lat").toDouble() to obj.getString("lon").toDouble()
             }
@@ -123,8 +133,11 @@ object OfficialTravelApisService {
     suspend fun searchNearbyPoisOverpass(
         lat: Double,
         lon: Double,
-        categoryFilter: String = "all"
+        categoryFilter: String = "all",
+        language: AppLanguage = AppLanguage.JA
     ): Result<List<OsmPoiResult>> = withContext(Dispatchers.IO) {
+        val strings = AppLocalization.stringsFor(language)
+        val langTag = "name:${strings.services.wikiLangSubdomain}"
         NetworkResilience.retryWithBackoff(
             maxAttempts = 2,
             initialDelayMs = 400L,
@@ -160,25 +173,32 @@ object OfficialTravelApisService {
             val encoded = URLEncoder.encode(queryBody, "UTF-8")
             val req = Request.Builder()
                 .url("https://overpass-api.de/api/interpreter?data=$encoded")
-                .header("User-Agent", "FamilyTravelPlanner/5.0")
+                .header("User-Agent", "FamilyTravelPlanner/6.0")
                 .build()
 
             client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) error("Overpass APIエラー (HTTP ${resp.code})")
+                if (!resp.isSuccessful) error(strings.extra.osmApiErrorFmt.format(resp.code))
                 val root = JSONObject(resp.body?.string() ?: "{}")
                 val elements = root.optJSONArray("elements") ?: JSONArray()
                 val results = mutableListOf<OsmPoiResult>()
                 for (i in 0 until elements.length()) {
                     val el = elements.getJSONObject(i)
                     val tags = el.optJSONObject("tags") ?: continue
-                    val name = tags.optString("name:ja", tags.optString("name", "")).trim()
+                    val name = tags.optString(
+                        langTag,
+                        tags.optString("name:en", tags.optString("name", ""))
+                    ).trim()
                     if (name.isBlank()) continue
-                    val cat = tags.optString("tourism", tags.optString("amenity", "スポット"))
+                    val cat = tags.optString("tourism", tags.optString("amenity", "attraction"))
                     val noteParts = listOfNotNull(
-                        tags.optString("cuisine").takeIf { it.isNotBlank() }?.let { "料理: $it" },
-                        tags.optString("changing_table").takeIf { it == "yes" }?.let { "おむつ交換台あり" },
-                        tags.optString("wheelchair").takeIf { it == "yes" }?.let { "バリアフリー対応" },
-                        tags.optString("opening_hours").takeIf { it.isNotBlank() }?.let { "営業: $it" }
+                        tags.optString("cuisine").takeIf { it.isNotBlank() }
+                            ?.let { strings.extra.osmNoteCuisineFmt.format(it) },
+                        tags.optString("changing_table").takeIf { it == "yes" }
+                            ?.let { strings.extra.osmNoteChangingTable },
+                        tags.optString("wheelchair").takeIf { it == "yes" }
+                            ?.let { strings.extra.osmNoteWheelchair },
+                        tags.optString("opening_hours").takeIf { it.isNotBlank() }
+                            ?.let { strings.extra.osmNoteHoursFmt.format(it) }
                     )
                     results.add(
                         OsmPoiResult(
@@ -186,17 +206,20 @@ object OfficialTravelApisService {
                             category = cat,
                             latitude = el.getDouble("lat"),
                             longitude = el.getDouble("lon"),
-                            addressOrNote = noteParts.joinToString(" / ").ifBlank { "OpenStreetMap実データ" }
+                            addressOrNote = noteParts.joinToString(" / ").ifBlank { strings.extra.osmNoteDefault }
                         )
                     )
                 }
-                AppDiagnosticsLog.info(DiagnosticCategory.API, "Overpass POI取得成功: ${results.size}件 ($categoryFilter)")
+                AppDiagnosticsLog.info(DiagnosticCategory.API, "Overpass POI success: ${results.size} ($categoryFilter)")
                 results
             }
         }
     }
 
-    suspend fun fetchLiveCurrencyRates(): Result<CurrencyRates> = withContext(Dispatchers.IO) {
+    suspend fun fetchLiveCurrencyRates(
+        language: AppLanguage = AppLanguage.JA
+    ): Result<CurrencyRates> = withContext(Dispatchers.IO) {
+        val strings = AppLocalization.stringsFor(language)
         NetworkResilience.retryWithBackoff(
             maxAttempts = 2,
             initialDelayMs = 300L,
@@ -204,20 +227,20 @@ object OfficialTravelApisService {
         ) {
             val req = Request.Builder()
                 .url("https://api.frankfurter.app/latest?from=JPY&to=USD,EUR,KRW")
-                .header("User-Agent", "FamilyTravelPlanner/5.0")
+                .header("User-Agent", "FamilyTravelPlanner/6.0")
                 .build()
             client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) error("為替APIエラー (HTTP ${resp.code})")
+                if (!resp.isSuccessful) error(strings.extra.fxErrorFmt.format(resp.code))
                 val json = JSONObject(resp.body?.string() ?: "{}")
                 val rates = json.getJSONObject("rates")
                 val usd = rates.optDouble("USD", 0.0065)
-                AppDiagnosticsLog.info(DiagnosticCategory.API, "為替レート取得成功 (${json.optString("date", "")})")
+                AppDiagnosticsLog.info(DiagnosticCategory.API, "FX rates updated (${json.optString("date", "")})")
                 CurrencyRates(
                     base = "JPY",
                     usdRate = usd,
                     eurRate = rates.optDouble("EUR", 0.0060),
                     krwRate = rates.optDouble("KRW", 9.0),
-                    twdRate = usd * 32.0, // Derived cross rate via live USD
+                    twdRate = usd * 32.0,
                     date = json.optString("date", "")
                 )
             }

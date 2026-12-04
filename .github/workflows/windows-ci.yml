@@ -1,0 +1,76 @@
+name: Windows Desktop CI
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "desktop/**"
+      - ".github/workflows/windows-ci.yml"
+      - ".github/workflows/android-release.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "desktop/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build_windows:
+    name: Test & Package Windows Desktop (.exe)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Ensure Inno Setup 6 is installed
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc) -and -not (Get-Command ISCC.exe -ErrorAction SilentlyContinue)) {
+            choco install innosetup -y --no-progress
+          }
+
+      - name: Extract app version
+        id: ver
+        shell: pwsh
+        run: |
+          $raw = Get-Content app/build.gradle.kts -Raw
+          if ($raw -match 'versionName\s*=\s*"([^"]+)"') {
+            $ver = $Matches[1].Trim()
+          } else {
+            $ver = "6.1.0"
+          }
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Generate Windows icon, run DesktopSelfTest & build Setup EXE
+        shell: pwsh
+        run: |
+          python desktop/scripts/generate_ico.py
+          .\desktop\scripts\build-windows-installer.ps1 -Version "${{ steps.ver.outputs.version }}"
+
+      - name: Upload Windows Installer & Portable artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: family-travel-planner-windows-ci
+          path: |
+            dist/FamilyTravelPlanner-Setup.exe
+            dist/FamilyTravelPlanner-Setup.exe.sha256
+            dist/FamilyTravelPlanner-Windows-Portable.zip
+            dist/FamilyTravelPlanner-Windows-Portable.zip.sha256
+          if-no-files-found: error
+          retention-days: 14

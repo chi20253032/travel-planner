@@ -1,5 +1,14 @@
 package com.example.service.shiori
 
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.AppLocalization
+import com.example.core.i18n.AppStrings
+import com.example.core.i18n.CatalogTranslationsC
+import com.example.core.i18n.bcp47Locale
+import com.example.core.i18n.localizeCrowdSpotCategory
+import com.example.core.i18n.localizeMealType
+import com.example.core.i18n.localizeRole
+import com.example.core.i18n.localizeWishCategory
 import com.example.data.catalog.BingoCellItem
 import com.example.data.catalog.RendezvousSpot
 import com.example.data.catalog.TravelCatalogs
@@ -120,16 +129,22 @@ object ShioriPrintBookletEngine {
 
     fun generateHtml(
         snapshot: ShioriTripSnapshot,
-        options: ShioriPrintOptions = ShioriPrintOptions()
+        options: ShioriPrintOptions = ShioriPrintOptions(),
+        language: AppLanguage = AppLanguage.JA
     ): String {
+        val strings = AppLocalization.stringsFor(language)
+        val eff = AppLanguage.resolveEffective(language)
+        val htmlLang = strings.bcp47Locale().toLanguageTag().ifBlank { "en" }
         val plan = snapshot.plan
-        val coverTitle = options.customCoverTitle.ifBlank { "${plan.title} 旅のしおり" }
+        val coverTitle = options.customCoverTitle.ifBlank {
+            if (eff == AppLanguage.JA) "${plan.title} 旅のしおり" else "${plan.title} - ${strings.extra.webNavShiori}"
+        }
         val tagline = options.customTagline.ifBlank {
             listOfNotNull(
                 plan.destinations.takeIf { it.isNotBlank() },
                 plan.days.takeIf { it.isNotBlank() },
                 plan.startDateString.takeIf { it.isNotBlank() }
-            ).joinToString(" / ").ifBlank { "家族みんなで楽しむオリジナル旅行ガイド" }
+            ).joinToString(" / ").ifBlank { strings.extra.printCoverSubtitleDefault }
         }
         val accent = normalizeHexColor(
             if (options.inkSaverMonochrome) "#1E293B"
@@ -138,15 +153,15 @@ object ShioriPrintBookletEngine {
         val palette = resolvePalette(options.template, accent, options.inkSaverMonochrome)
 
         val css = buildCss(options, palette)
-        val coverHtml = buildCoverSection(snapshot, options, coverTitle, tagline, palette)
-        val overviewStrip = buildOverviewStrip(snapshot)
-        val timelineSection = if (options.includeTimeline) buildTimelineSection(snapshot.timeline) else ""
-        val foodSection = if (options.includeFoodAndAllergens) buildFoodAndWishSection(snapshot.foodPlans, snapshot.wishPlaces) else ""
-        val packingSection = if (options.includePackingChecklist) buildPackingSection(snapshot.checklist) else ""
-        val budgetSection = if (options.includeBudgetAndSplit) buildBudgetSection(snapshot.budget, snapshot.expenses, snapshot.settlement) else ""
-        val membersSection = if (options.includeMembersAndRooms) buildMembersRoomsStickySection(snapshot.members, snapshot.roomAllocations, snapshot.stickyNotes) else ""
-        val safetySection = if (options.includeCrowdSafetySpots) buildCrowdSafetySection(snapshot.rendezvousSpots, snapshot.familyGroupCode) else ""
-        val memoBingoSection = if (options.includeMemoAndBingo) buildMemoAndBingoSection(options.template, snapshot.bingoItems) else ""
+        val coverHtml = buildCoverSection(snapshot, options, coverTitle, tagline, palette, strings)
+        val overviewStrip = buildOverviewStrip(snapshot, strings)
+        val timelineSection = if (options.includeTimeline) buildTimelineSection(snapshot.timeline, strings) else ""
+        val foodSection = if (options.includeFoodAndAllergens) buildFoodAndWishSection(snapshot.foodPlans, snapshot.wishPlaces, strings) else ""
+        val packingSection = if (options.includePackingChecklist) buildPackingSection(snapshot.checklist, strings) else ""
+        val budgetSection = if (options.includeBudgetAndSplit) buildBudgetSection(snapshot.budget, snapshot.expenses, snapshot.settlement, strings) else ""
+        val membersSection = if (options.includeMembersAndRooms) buildMembersRoomsStickySection(snapshot.members, snapshot.roomAllocations, snapshot.stickyNotes, strings) else ""
+        val safetySection = if (options.includeCrowdSafetySpots) buildCrowdSafetySection(snapshot.rendezvousSpots, snapshot.familyGroupCode, strings) else ""
+        val memoBingoSection = if (options.includeMemoAndBingo) buildMemoAndBingoSection(options.template, snapshot.bingoItems, strings) else ""
 
         val layoutClass = when {
             options.template == ShioriBookletTemplate.POCKET_A5 ||
@@ -156,7 +171,7 @@ object ShioriPrintBookletEngine {
 
         val rawHtml = """
             <!DOCTYPE html>
-            <html lang="ja">
+            <html lang="${esc(htmlLang)}">
             <head>
               <meta charset="UTF-8">
               <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -178,81 +193,87 @@ object ShioriPrintBookletEngine {
                 $memoBingoSection
                 <footer class="booklet-footer">
                   <span>${esc(coverTitle)}</span>
-                  <span>発行日: ${LocalDate.now()} ${if (snapshot.familyGroupCode.isNotBlank()) " / FAM: ${esc(snapshot.familyGroupCode)}" else ""}</span>
+                  <span>${esc(strings.extra.printMetaDates)}: ${LocalDate.now()} ${if (snapshot.familyGroupCode.isNotBlank()) " / ${esc(strings.extra.printMetaGroup)}: ${esc(snapshot.familyGroupCode)}" else ""}</span>
                 </footer>
               </main>
             </body>
             </html>
         """.trimIndent()
 
-        return ShioriHtmlSanitizer.sanitize(rawHtml, coverTitle)
+        return ShioriHtmlSanitizer.sanitize(rawHtml, coverTitle, language)
     }
 
     /**
      * Compact, structured plain-text summary of the trip fed to Gemini for AI-coded HTML/CSS/SVG generation.
      */
-    fun buildAiPromptDataContext(snapshot: ShioriTripSnapshot): String = buildString {
+    fun buildAiPromptDataContext(
+        snapshot: ShioriTripSnapshot,
+        language: AppLanguage = AppLanguage.JA
+    ): String = buildString {
+        val strings = AppLocalization.stringsFor(language)
+        val unset = strings.services.defaultPlanUnset
         val p = snapshot.plan
-        appendLine("【旅行基本情報】")
-        appendLine("タイトル: ${p.title}")
-        appendLine("目的地: ${p.destinations.ifBlank { "未設定" }}")
-        appendLine("出発地: ${p.homeLocation.ifBlank { "未設定" }}")
-        appendLine("出発日: ${p.startDateString.ifBlank { p.year }} / 日数: ${p.days}")
-        appendLine("交通手段: ${p.transport} / 宿泊先: ${p.accommodation} (${p.reservationStatus})")
-        if (p.memo.isNotBlank()) appendLine("旅行メモ: ${p.memo}")
-        if (snapshot.familyGroupCode.isNotBlank()) appendLine("家族共有FAMコード: ${snapshot.familyGroupCode}")
+        appendLine("[${strings.appTitle}]")
+        appendLine("${strings.modals.tripTitleHint}: ${p.title}")
+        appendLine("${strings.extra.printMetaDest}: ${p.destinations.ifBlank { unset }}")
+        appendLine("${strings.modals.tripHomeHint}: ${p.homeLocation.ifBlank { unset }}")
+        appendLine("${strings.extra.printMetaDates}: ${p.startDateString.ifBlank { p.year }} / ${p.days}")
+        appendLine("${strings.extra.printMetaTransport}: ${p.transport} / ${strings.extra.printMetaLodging}: ${p.accommodation} (${p.reservationStatus})")
+        if (p.memo.isNotBlank()) appendLine("${strings.extra.printColNote}: ${p.memo}")
+        if (snapshot.familyGroupCode.isNotBlank()) appendLine("${strings.extra.printMetaGroup}: ${snapshot.familyGroupCode}")
 
         if (snapshot.members.isNotEmpty()) {
-            appendLine("\n【参加メンバー (${snapshot.members.size}名)】")
-            snapshot.members.forEach { m -> appendLine("- ${m.name} (${m.role})") }
+            appendLine("\n[${strings.extra.printTocMembers} (${snapshot.members.size})]")
+            snapshot.members.forEach { m -> appendLine("- ${m.name} (${strings.localizeRole(m.role)})") }
         }
         if (snapshot.timeline.isNotEmpty()) {
-            appendLine("\n【タイムライン行程 (${snapshot.timeline.size}件)】")
+            appendLine("\n[${strings.extra.printTocTimeline} (${snapshot.timeline.size})]")
             snapshot.timeline.sortedWith(compareBy({ it.day }, { it.time })).forEach { t ->
-                appendLine("- Day${t.day} ${t.time} ${t.activity}${if (t.note.isNotBlank()) "（${t.note}）" else ""}")
+                appendLine("- Day${t.day} ${t.time} ${t.activity}${if (t.note.isNotBlank()) " (${t.note})" else ""}")
             }
         }
         if (snapshot.foodPlans.isNotEmpty()) {
-            appendLine("\n【食事プラン (${snapshot.foodPlans.size}件)】")
+            appendLine("\n[${strings.extra.printTocFood} (${snapshot.foodPlans.size})]")
             snapshot.foodPlans.sortedBy { it.day }.forEach { f ->
-                val resv = if (f.isReserved) "予約済" else "未予約"
-                appendLine("- Day${f.day} [${f.mealType}] ${f.restaurantName} ($resv)${if (f.note.isNotBlank()) " : ${f.note}" else ""}")
+                val resv = if (f.isReserved) strings.extra.foodReservedChip else strings.extra.foodUnreservedChip
+                appendLine("- Day${f.day} [${strings.localizeMealType(f.mealType)}] ${f.restaurantName} ($resv)${if (f.note.isNotBlank()) " : ${f.note}" else ""}")
             }
         }
         if (snapshot.wishPlaces.isNotEmpty()) {
-            appendLine("\n【行きたいスポット】")
+            appendLine("\n[${strings.extra.webWishTitle}]")
             snapshot.wishPlaces.take(10).forEach { w ->
-                appendLine("- [${w.category}] ${w.name}${if (w.note.isNotBlank()) "（${w.note}）" else ""}")
+                appendLine("- [${strings.localizeWishCategory(w.category)}] ${w.name}${if (w.note.isNotBlank()) " (${w.note})" else ""}")
             }
         }
         if (snapshot.checklist.isNotEmpty()) {
-            appendLine("\n【持ち物チェックリスト (${snapshot.checklist.size}件)】")
+            appendLine("\n[${strings.extra.printTocChecklist} (${snapshot.checklist.size})]")
             snapshot.checklist.forEach { c ->
-                appendLine("- [${if (c.isChecked) "済" else "未"}] ${c.name}")
+                appendLine("- [${if (c.isChecked) strings.extra.printDoneCheck else strings.extra.printTodoCheck}] ${c.name}")
             }
         }
         snapshot.budget?.let { b ->
             val total = b.transportCost + b.accommodationCost + b.foodCost + b.souvenirCost + b.otherCost
-            appendLine("\n【予算内訳 (合計 ¥${"%,d".format(total)})】")
-            appendLine("交通: ¥${"%,d".format(b.transportCost)} / 宿泊: ¥${"%,d".format(b.accommodationCost)} / 食費: ¥${"%,d".format(b.foodCost)} / お土産: ¥${"%,d".format(b.souvenirCost)} / その他: ¥${"%,d".format(b.otherCost)}")
+            appendLine("\n[${strings.extra.printTocBudget} (¥${"%,d".format(total)})]")
+            appendLine("${strings.wallet.transportLabel}: ¥${"%,d".format(b.transportCost)} / ${strings.wallet.lodgingLabel}: ¥${"%,d".format(b.accommodationCost)} / ${strings.wallet.foodLabel}: ¥${"%,d".format(b.foodCost)} / ${strings.wallet.souvenirLabel}: ¥${"%,d".format(b.souvenirCost)} / ${strings.extra.printColItem}: ¥${"%,d".format(b.otherCost)}")
         }
         if (snapshot.settlement.payments.isNotEmpty()) {
-            appendLine("最小送金精算: " + snapshot.settlement.payments.joinToString(", ") {
-                "${it.fromMember}→${it.toMember} ¥${"%,d".format(it.amount)}"
+            appendLine("${strings.extra.walletSettlementRouteTitle}: " + snapshot.settlement.payments.joinToString(", ") {
+                "${it.fromMember} -> ${it.toMember} ¥${"%,d".format(it.amount)}"
             })
         }
         if (snapshot.roomAllocations.isNotEmpty()) {
-            appendLine("\n【部屋割り】")
+            appendLine("\n[${strings.extra.webRoomsTitle}]")
             snapshot.roomAllocations.forEach { r -> appendLine("- ${r.roomNumber}: ${r.members}") }
         }
         if (snapshot.stickyNotes.isNotEmpty()) {
-            appendLine("\n【家族付箋メモ】")
+            appendLine("\n[${strings.extra.webStickyTitle}]")
             snapshot.stickyNotes.take(8).forEach { s -> appendLine("- ${s.author}: ${s.content}") }
         }
-        if (snapshot.rendezvousSpots.isNotEmpty()) {
-            appendLine("\n【混雑時モード 合流ポイント】")
-            snapshot.rendezvousSpots.take(4).forEach { sp ->
-                appendLine("- [${sp.category}] ${sp.name}: ${sp.note}")
+        val localizedSpots = CatalogTranslationsC.localizedRendezvousSpots(snapshot.rendezvousSpots, language)
+        if (localizedSpots.isNotEmpty()) {
+            appendLine("\n[${strings.extra.printTocCrowd}]")
+            localizedSpots.take(4).forEach { sp ->
+                appendLine("- [${strings.localizeCrowdSpotCategory(sp.category)}] ${sp.name}: ${sp.note}")
             }
         }
     }
@@ -376,9 +397,9 @@ object ShioriPrintBookletEngine {
             "background-image: radial-gradient(rgba(146,64,14,0.16) 1px, transparent 1px); background-size: 16px 16px;"
         } else ""
         val fontFamily = if (options.template == ShioriBookletTemplate.WA_MODERN) {
-            "\"Hiragino Mincho ProN\", \"Yu Mincho\", \"Noto Serif JP\", serif"
+            "\"Hiragino Mincho ProN\", \"Yu Mincho\", \"Noto Serif\", \"Noto Serif JP\", serif"
         } else {
-            "\"Hiragino Maru Gothic ProN\", \"Hiragino Kaku Gothic ProN\", \"Yu Gothic\", \"Noto Sans JP\", sans-serif"
+            "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Noto Sans\", \"Noto Sans JP\", \"Noto Sans SC\", \"Noto Sans TC\", \"Noto Sans KR\", sans-serif"
         }
 
         return """
@@ -598,7 +619,8 @@ object ShioriPrintBookletEngine {
         options: ShioriPrintOptions,
         title: String,
         tagline: String,
-        p: PrintPalette
+        p: PrintPalette,
+        strings: AppStrings
     ): String {
         val stroke = if (options.inkSaverMonochrome || options.template == ShioriBookletTemplate.MINIMAL_INK_SAVER) "#0F172A" else "#FFFFFF"
         val coverSvg = when (options.template) {
@@ -628,7 +650,7 @@ object ShioriPrintBookletEngine {
         }
 
         val famPill = if (snapshot.familyGroupCode.isNotBlank()) {
-            """<span class="cover-eyebrow">FAM: ${esc(snapshot.familyGroupCode)}</span>"""
+            """<span class="cover-eyebrow">${esc(strings.extra.printMetaGroup)}: ${esc(snapshot.familyGroupCode)}</span>"""
         } else ""
 
         return """
@@ -636,7 +658,7 @@ object ShioriPrintBookletEngine {
           <div class="cover-top-row">
             <div style="flex:1;min-width:220px;">
               <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                <span class="cover-eyebrow">FAMILY TRAVEL BOOKLET</span>
+                <span class="cover-eyebrow">${esc(strings.extra.webAppTitle)}</span>
                 $famPill
               </div>
               <h1 class="cover-title">${esc(title)}</h1>
@@ -648,24 +670,25 @@ object ShioriPrintBookletEngine {
         """.trimIndent()
     }
 
-    private fun buildOverviewStrip(snapshot: ShioriTripSnapshot): String {
+    private fun buildOverviewStrip(snapshot: ShioriTripSnapshot, strings: AppStrings): String {
         val p = snapshot.plan
+        val unset = strings.services.defaultPlanUnset
         val totalBudget = snapshot.budget?.let {
             it.transportCost + it.accommodationCost + it.foodCost + it.souvenirCost + it.otherCost
         } ?: 0L
         return """
         <section class="overview-strip">
-          <div class="ov-cell"><span class="ov-label">目的地</span><span class="ov-val">${esc(p.destinations.ifBlank { "未設定" })}</span></div>
-          <div class="ov-cell"><span class="ov-label">移動・交通</span><span class="ov-val">${esc(p.transport.ifBlank { "未定" })}</span></div>
-          <div class="ov-cell"><span class="ov-label">宿泊先</span><span class="ov-val">${esc(p.accommodation.ifBlank { "未定" })}</span></div>
-          <div class="ov-cell"><span class="ov-label">参加 / 予算</span><span class="ov-val">${snapshot.members.size}名 / ¥${"%,d".format(totalBudget)}</span></div>
+          <div class="ov-cell"><span class="ov-label">${esc(strings.extra.printMetaDest)}</span><span class="ov-val">${esc(p.destinations.ifBlank { unset })}</span></div>
+          <div class="ov-cell"><span class="ov-label">${esc(strings.extra.printMetaTransport)}</span><span class="ov-val">${esc(p.transport.ifBlank { unset })}</span></div>
+          <div class="ov-cell"><span class="ov-label">${esc(strings.extra.printMetaLodging)}</span><span class="ov-val">${esc(p.accommodation.ifBlank { unset })}</span></div>
+          <div class="ov-cell"><span class="ov-label">${esc(strings.extra.careKpiMembers)} / ${esc(strings.wallet.plannedBudgetLabel)}</span><span class="ov-val">${esc(strings.extra.careMemberCountFmt.format(snapshot.members.size))} / ¥${"%,d".format(totalBudget)}</span></div>
         </section>
         """.trimIndent()
     }
 
-    private fun buildTimelineSection(timeline: List<TimelineItem>): String {
+    private fun buildTimelineSection(timeline: List<TimelineItem>, strings: AppStrings): String {
         val body = if (timeline.isEmpty()) {
-            """<p style="margin:0;color:#64748b;">タイムラインの予定はまだ登録されていません。</p>"""
+            """<p style="margin:0;color:#64748b;">${esc(strings.extra.webNoItems)}</p>"""
         } else {
             timeline.groupBy { it.day }.toSortedMap().entries.joinToString("") { (day, items) ->
                 val rows = items.sortedBy { it.time }.joinToString("") { item ->
@@ -680,46 +703,50 @@ object ShioriPrintBookletEngine {
                     </div>
                     """.trimIndent()
                 }
-                """<div><span class="day-badge">Day $day</span>$rows</div>"""
+                """<div><span class="day-badge">${esc(strings.itinerary.dayLabelFmt.format(day))}</span>$rows</div>"""
             }
         }
         return """
         <section class="sec-card">
-          <h2 class="sec-title"><span class="sec-title-left">${inlineSvg("calendar")} タイムライン行程表</span><span style="font-size:0.78em;">${timeline.size}件</span></h2>
+          <h2 class="sec-title"><span class="sec-title-left">${inlineSvg("calendar")} ${esc(strings.extra.printTocTimeline)}</span><span style="font-size:0.78em;">${timeline.size}</span></h2>
           $body
         </section>
         """.trimIndent()
     }
 
-    private fun buildFoodAndWishSection(foodPlans: List<FoodPlan>, wishPlaces: List<WishPlace>): String {
+    private fun buildFoodAndWishSection(
+        foodPlans: List<FoodPlan>,
+        wishPlaces: List<WishPlace>,
+        strings: AppStrings
+    ): String {
         val foodHtml = if (foodPlans.isEmpty()) {
-            """<p style="margin:0 0 8px 0;color:#64748b;">食事プランは未登録です。</p>"""
+            """<p style="margin:0 0 8px 0;color:#64748b;">${esc(strings.extra.webNoItems)}</p>"""
         } else {
             val rows = foodPlans.sortedBy { it.day }.joinToString("") { f ->
-                val status = if (f.isReserved) "予約済" else "未予約"
-                """<tr><td>Day ${f.day} ${esc(f.mealType)}</td><td><strong>${esc(f.restaurantName)}</strong>${if (f.note.isNotBlank()) "<br><small>${esc(f.note)}</small>" else ""}</td><td>$status</td></tr>"""
+                val status = if (f.isReserved) strings.extra.foodReservedChip else strings.extra.foodUnreservedChip
+                """<tr><td>${esc(strings.itinerary.dayLabelFmt.format(f.day))} ${esc(strings.localizeMealType(f.mealType))}</td><td><strong>${esc(f.restaurantName)}</strong>${if (f.note.isNotBlank()) "<br><small>${esc(f.note)}</small>" else ""}</td><td>${esc(status)}</td></tr>"""
             }
-            """<table class="table-clean"><thead><tr><th>日時</th><th>お店・メモ</th><th>状況</th></tr></thead><tbody>$rows</tbody></table>"""
+            """<table class="table-clean"><thead><tr><th>${esc(strings.extra.printMetaDates)}</th><th>${esc(strings.extra.printColVenue)}</th><th>${esc(strings.extra.printColStatus)}</th></tr></thead><tbody>$rows</tbody></table>"""
         }
         val wishHtml = if (wishPlaces.isEmpty()) "" else {
             val chips = wishPlaces.joinToString("") { w ->
-                """<span class="pill">[${esc(w.category)}] ${esc(w.name)}</span>"""
+                """<span class="pill">[${esc(strings.localizeWishCategory(w.category))}] ${esc(w.name)}</span>"""
             }
-            """<div style="margin-top:10px;"><strong style="font-size:0.86em;">行きたいスポット候補</strong><div class="pill-row">$chips</div></div>"""
+            """<div style="margin-top:10px;"><strong style="font-size:0.86em;">${esc(strings.extra.webWishTitle)}</strong><div class="pill-row">$chips</div></div>"""
         }
         return """
         <section class="sec-card">
-          <h2 class="sec-title"><span class="sec-title-left">${inlineSvg("food")} 食事・グルメ＆スポット</span><span style="font-size:0.78em;">${foodPlans.size}件</span></h2>
+          <h2 class="sec-title"><span class="sec-title-left">${inlineSvg("food")} ${esc(strings.extra.printTocFood)}</span><span style="font-size:0.78em;">${foodPlans.size}</span></h2>
           $foodHtml
           $wishHtml
         </section>
         """.trimIndent()
     }
 
-    private fun buildPackingSection(checklist: List<ChecklistItem>): String {
+    private fun buildPackingSection(checklist: List<ChecklistItem>, strings: AppStrings): String {
         val done = checklist.count { it.isChecked }
         val body = if (checklist.isEmpty()) {
-            """<p style="margin:0;color:#64748b;">持ち物リストは未登録です。</p>"""
+            """<p style="margin:0;color:#64748b;">${esc(strings.extra.webNoItems)}</p>"""
         } else {
             val rows = checklist.joinToString("") { item ->
                 val mark = if (item.isChecked) "✓" else ""
@@ -729,7 +756,7 @@ object ShioriPrintBookletEngine {
         }
         return """
         <section class="sec-card">
-          <h2 class="sec-title"><span class="sec-title-left">${inlineSvg("check")} 持ち物チェックリスト</span><span style="font-size:0.78em;">$done / ${checklist.size}</span></h2>
+          <h2 class="sec-title"><span class="sec-title-left">${inlineSvg("check")} ${esc(strings.extra.printTocChecklist)}</span><span style="font-size:0.78em;">$done / ${checklist.size}</span></h2>
           $body
         </section>
         """.trimIndent()
@@ -738,14 +765,15 @@ object ShioriPrintBookletEngine {
     private fun buildBudgetSection(
         budget: TravelBudget?,
         expenses: List<ExpenseRecord>,
-        settlement: SettlementSummary
+        settlement: SettlementSummary,
+        strings: AppStrings
     ): String {
         val items = listOf(
-            "交通費" to (budget?.transportCost ?: 0L),
-            "宿泊費" to (budget?.accommodationCost ?: 0L),
-            "食費" to (budget?.foodCost ?: 0L),
-            "お土産" to (budget?.souvenirCost ?: 0L),
-            "その他" to (budget?.otherCost ?: 0L)
+            strings.wallet.transportLabel to (budget?.transportCost ?: 0L),
+            strings.wallet.lodgingLabel to (budget?.accommodationCost ?: 0L),
+            strings.wallet.foodLabel to (budget?.foodCost ?: 0L),
+            strings.wallet.souvenirLabel to (budget?.souvenirCost ?: 0L),
+            strings.extra.printColItem to (budget?.otherCost ?: 0L)
         )
         val total = items.sumOf { it.second }
         val maxVal = items.maxOfOrNull { it.second }?.coerceAtLeast(1L) ?: 1L
@@ -753,10 +781,10 @@ object ShioriPrintBookletEngine {
             append("""<svg width="100%" viewBox="0 0 360 108" xmlns="http://www.w3.org/2000/svg" style="display:block;margin-bottom:8px;">""")
             items.forEachIndexed { idx, (label, amount) ->
                 val y = 6 + idx * 20
-                val barW = ((amount.toDouble() / maxVal.toDouble()) * 195.0).toInt().coerceAtLeast(if (amount > 0) 6 else 2)
-                append("""<text x="0" y="${y + 12}" font-size="11" fill="#334155" font-weight="700">${esc(label)}</text>""")
-                append("""<rect x="64" y="$y" width="195" height="14" rx="5" fill="#E2E8F0"/>""")
-                append("""<rect x="64" y="$y" width="$barW" height="14" rx="5" fill="#4F46E5"/>""")
+                val barW = ((amount.toDouble() / maxVal.toDouble()) * 185.0).toInt().coerceAtLeast(if (amount > 0) 6 else 2)
+                append("""<text x="0" y="${y + 12}" font-size="10.5" fill="#334155" font-weight="700">${esc(label.take(12))}</text>""")
+                append("""<rect x="84" y="$y" width="185" height="14" rx="5" fill="#E2E8F0"/>""")
+                append("""<rect x="84" y="$y" width="$barW" height="14" rx="5" fill="#4F46E5"/>""")
                 append("""<text x="356" y="${y + 12}" font-size="11" text-anchor="end" fill="#0F172A" font-weight="800">¥${"%,d".format(amount)}</text>""")
             }
             append("</svg>")
@@ -764,16 +792,16 @@ object ShioriPrintBookletEngine {
 
         val settleHtml = if (settlement.payments.isNotEmpty()) {
             val rows = settlement.payments.joinToString("") { p ->
-                """<tr><td>${esc(p.fromMember)} → ${esc(p.toMember)}</td><td class="num">¥${"%,d".format(p.amount)}</td></tr>"""
+                """<tr><td>${esc(p.fromMember)} -> ${esc(p.toMember)}</td><td class="num">¥${"%,d".format(p.amount)}</td></tr>"""
             }
-            """<div style="margin-top:8px;"><strong style="font-size:0.86em;">最小送金精算ルート（立替計 ¥${"%,d".format(settlement.totalExpense)}）</strong><table class="table-clean"><tbody>$rows</tbody></table></div>"""
+            """<div style="margin-top:8px;"><strong style="font-size:0.86em;">${esc(strings.extra.walletSettlementRouteTitle)} (¥${"%,d".format(settlement.totalExpense)})</strong><table class="table-clean"><tbody>$rows</tbody></table></div>"""
         } else if (expenses.isNotEmpty()) {
-            """<p style="margin:6px 0 0 0;font-size:0.86em;color:#475569;">立替記録: ${expenses.size}件（合計 ¥${"%,d".format(expenses.sumOf { it.amount })}）</p>"""
+            """<p style="margin:6px 0 0 0;font-size:0.86em;color:#475569;">${esc(strings.extra.webExpenseTitle)}: ${expenses.size} (¥${"%,d".format(expenses.sumOf { it.amount })})</p>"""
         } else ""
 
         return """
         <section class="sec-card">
-          <h2 class="sec-title"><span class="sec-title-left">${inlineSvg("wallet")} 予算内訳＆精算ガイド</span><span style="font-size:0.78em;">計 ¥${"%,d".format(total)}</span></h2>
+          <h2 class="sec-title"><span class="sec-title-left">${inlineSvg("wallet")} ${esc(strings.extra.printTocBudget)}</span><span style="font-size:0.78em;">¥${"%,d".format(total)}</span></h2>
           $svgBars
           $settleHtml
         </section>
@@ -783,28 +811,29 @@ object ShioriPrintBookletEngine {
     private fun buildMembersRoomsStickySection(
         members: List<Member>,
         rooms: List<RoomAllocation>,
-        stickies: List<StickyNote>
+        stickies: List<StickyNote>,
+        strings: AppStrings
     ): String {
-        val memChips = if (members.isEmpty()) """<span class="pill">メンバー未登録</span>"""
-        else members.joinToString("") { m -> """<span class="pill">${esc(m.name)} (${esc(m.role)})</span>""" }
+        val memChips = if (members.isEmpty()) """<span class="pill">${esc(strings.extra.careEmptyMembers)}</span>"""
+        else members.joinToString("") { m -> """<span class="pill">${esc(m.name)} (${esc(strings.localizeRole(m.role))})</span>""" }
 
         val roomHtml = if (rooms.isEmpty()) "" else {
             val rows = rooms.joinToString("") { r ->
                 """<tr><td><strong>${esc(r.roomNumber)}</strong></td><td>${esc(r.members)}</td></tr>"""
             }
-            """<div style="margin-top:8px;"><strong style="font-size:0.86em;">部屋割り</strong><table class="table-clean"><tbody>$rows</tbody></table></div>"""
+            """<div style="margin-top:8px;"><strong style="font-size:0.86em;">${esc(strings.extra.webRoomsTitle)}</strong><table class="table-clean"><tbody>$rows</tbody></table></div>"""
         }
 
         val stickyHtml = if (stickies.isEmpty()) "" else {
             val rows = stickies.take(8).joinToString("") { s ->
                 """<div style="padding:4px 0;border-bottom:1px dotted #cbd5e1;"><strong>${esc(s.author)}:</strong> ${esc(s.content)}</div>"""
             }
-            """<div style="margin-top:8px;"><strong style="font-size:0.86em;">家族メモ・連絡事項</strong>$rows</div>"""
+            """<div style="margin-top:8px;"><strong style="font-size:0.86em;">${esc(strings.extra.webStickyTitle)}</strong>$rows</div>"""
         }
 
         return """
         <section class="sec-card">
-          <h2 class="sec-title"><span class="sec-title-left">${inlineSvg("users")} メンバー・部屋割り・連絡メモ</span><span style="font-size:0.78em;">${members.size}名</span></h2>
+          <h2 class="sec-title"><span class="sec-title-left">${inlineSvg("users")} ${esc(strings.extra.printTocMembers)}</span><span style="font-size:0.78em;">${esc(strings.extra.careMemberCountFmt.format(members.size))}</span></h2>
           <div class="pill-row">$memChips</div>
           $roomHtml
           $stickyHtml
@@ -812,19 +841,23 @@ object ShioriPrintBookletEngine {
         """.trimIndent()
     }
 
-    private fun buildCrowdSafetySection(spots: List<RendezvousSpot>, famCode: String): String {
-        val rows = spots.take(5).joinToString("") { sp ->
-            """<tr><td><strong>${esc(sp.name)}</strong><br><small>${esc(sp.note)}</small></td><td>${esc(sp.category)}</td></tr>"""
+    private fun buildCrowdSafetySection(
+        spots: List<RendezvousSpot>,
+        famCode: String,
+        strings: AppStrings
+    ): String {
+        val localizedSpots = CatalogTranslationsC.localizedRendezvousSpots(spots, strings.language)
+        val rows = localizedSpots.take(5).joinToString("") { sp ->
+            """<tr><td><strong>${esc(sp.name)}</strong><br><small>${esc(sp.note)}</small></td><td>${esc(strings.localizeCrowdSpotCategory(sp.category))}</td></tr>"""
         }
         return """
         <section class="sec-card">
-          <h2 class="sec-title"><span class="sec-title-left">${inlineSvg("shield")} 混雑時モード・緊急合流＆連絡先</span></h2>
-          <table class="table-clean"><thead><tr><th>合流ポイント・目印</th><th>分類</th></tr></thead><tbody>$rows</tbody></table>
+          <h2 class="sec-title"><span class="sec-title-left">${inlineSvg("shield")} ${esc(strings.extra.printTocCrowd)}</span></h2>
+          <table class="table-clean"><thead><tr><th>${esc(strings.extra.printColActivity)}</th><th>${esc(strings.extra.printColStatus)}</th></tr></thead><tbody>$rows</tbody></table>
           <div class="pill-row" style="margin-top:8px;">
-            <span class="pill">こども医療相談: #8000</span>
-            <span class="pill">救急安心センター: #7119</span>
-            <span class="pill">緊急通報: 119 / 110</span>
-            ${if (famCode.isNotBlank()) """<span class="pill">家族同期コード: ${esc(famCode)}</span>""" else ""}
+            <span class="pill">${esc(strings.extra.careNurse8000Btn)}</span>
+            <span class="pill">${esc(strings.extra.careCall119Btn)} / #7119</span>
+            ${if (famCode.isNotBlank()) """<span class="pill">${esc(strings.extra.printMetaGroup)}: ${esc(famCode)}</span>""" else ""}
           </div>
         </section>
         """.trimIndent()
@@ -832,16 +865,18 @@ object ShioriPrintBookletEngine {
 
     private fun buildMemoAndBingoSection(
         template: ShioriBookletTemplate,
-        bingoItems: List<BingoCellItem>
+        bingoItems: List<BingoCellItem>,
+        strings: AppStrings
     ): String {
-        val bingoBlock = if (template == ShioriBookletTemplate.KIDS_EXPLORER || bingoItems.isNotEmpty()) {
-            val cells = bingoItems.sortedBy { it.index }.take(9).joinToString("") { b ->
-                val doneMark = if (b.isCompleted) " [達成]" else ""
-                """<div class="bingo-box"><span>${esc(b.title)}$doneMark</span></div>"""
+        val localizedBingo = CatalogTranslationsC.localizedBingoItems(bingoItems, strings.language)
+        val bingoBlock = if (template == ShioriBookletTemplate.KIDS_EXPLORER || localizedBingo.isNotEmpty()) {
+            val cells = localizedBingo.sortedBy { it.index }.take(9).joinToString("") { b ->
+                val doneMark = if (b.isCompleted) " [${strings.extra.printDoneCheck}]" else ""
+                """<div class="bingo-box"><span>${esc(b.title)}${esc(doneMark)}</span></div>"""
             }
             """
             <section class="sec-card" style="margin-top:12px;">
-              <h2 class="sec-title"><span class="sec-title-left">${inlineSvg("star")} お出かけ 3x3 旅ビンゴ＆スタンプ欄</span></h2>
+              <h2 class="sec-title"><span class="sec-title-left">${inlineSvg("star")} ${esc(strings.extra.printTocStamps)}</span></h2>
               <div class="bingo-print-grid">$cells</div>
             </section>
             """.trimIndent()
@@ -850,7 +885,7 @@ object ShioriPrintBookletEngine {
         return """
         $bingoBlock
         <section class="sec-card" style="margin-top:12px;">
-          <h2 class="sec-title"><span class="sec-title-left">${inlineSvg("note")} 旅のフリーメモ・思い出日記</span></h2>
+          <h2 class="sec-title"><span class="sec-title-left">${inlineSvg("note")} ${esc(strings.extra.webStickyTitle)} — ${esc(strings.extra.printColNote)}</span></h2>
           <div class="memo-lines">
             <div class="memo-line"></div>
             <div class="memo-line"></div>

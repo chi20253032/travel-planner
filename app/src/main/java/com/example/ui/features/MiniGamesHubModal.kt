@@ -26,6 +26,9 @@ import com.example.core.designsystem.CustomGlyphIcon
 import com.example.core.designsystem.ExpressiveBadgeChip
 import com.example.core.designsystem.ExpressiveDialogShell
 import com.example.core.designsystem.LiquidGlassCard
+import com.example.core.i18n.CatalogTranslations
+import com.example.core.i18n.LocalAppStrings
+import com.example.data.prefs.ExpressiveThemeId
 import com.example.ui.features.games.BedwarsGameCanvas
 import com.example.ui.features.games.DiceAndShopArcadeGame
 import com.example.ui.features.games.SlidePuzzleMiniGame
@@ -36,37 +39,59 @@ private enum class GameEngineType { BEDWARS, QUIZ, PUZZLE, ARCADE }
 private data class MiniGameItem(
     val id: Int,
     val title: String,
-    val category: String,
+    val categoryKey: String,
+    val categoryLabel: String,
     val glyph: String,
     val engine: GameEngineType
 )
 
 @Composable
 fun MiniGamesHubModal(onDismiss: () -> Unit) {
-    val catalog = remember {
+    val strings = LocalAppStrings.current
+    val catalog = remember(strings.language) {
+        val quizCat = strings.toolsGames.gameTabQuiz
+        val puzzleCat = strings.extra.modalGamesTabSlidePuzzle
+        val boardCat = strings.extra.modalGamesTabSugoroku
+        val battleCat = strings.toolsGames.gameTabBedwars
+
         val list = mutableListOf(
-            MiniGameItem(1, "2D Hive Bedwars (ベッド防衛バトル)", "バトル", "sword", GameEngineType.BEDWARS),
-            MiniGameItem(2, "日本全国・旅トリビアクイズ", "クイズ", "brain", GameEngineType.QUIZ),
-            MiniGameItem(3, "3×3 スライドパズル", "パズル", "puzzle", GameEngineType.PUZZLE),
-            MiniGameItem(4, "家族お出かけスゴロク＆商店", "ボード", "dice", GameEngineType.ARCADE)
+            MiniGameItem(1, strings.toolsGames.bedwarsTitle, "BATTLE", battleCat, "sword", GameEngineType.BEDWARS),
+            MiniGameItem(2, strings.toolsGames.gameTabQuiz, "QUIZ", quizCat, "brain", GameEngineType.QUIZ),
+            MiniGameItem(3, strings.extra.puzzleTitle, "PUZZLE", puzzleCat, "puzzle", GameEngineType.PUZZLE),
+            MiniGameItem(4, strings.extra.sugorokuTitle, "BOARD", boardCat, "dice", GameEngineType.ARCADE)
         )
-        val themes = listOf("新幹線", "温泉", "ご当地グルメ", "花火大会", "動物園", "水族館", "北海道", "京都", "沖縄", "箱根", "キャンプ", "宇宙")
+        val themedTopics = listOf(
+            strings.toolsGames.vrSceneFuji,
+            strings.toolsGames.vrSceneAtami,
+            strings.toolsGames.vrSceneArashiyama,
+            strings.toolsGames.vrSceneStarry
+        ) + ExpressiveThemeId.entries.map { CatalogTranslations.localizedThemeName(it, strings.language) }
+
         var idx = 5
-        themes.forEach { t ->
-            list.add(MiniGameItem(idx++, "${t}マスタークイズ", "クイズ", "brain", GameEngineType.QUIZ))
-            list.add(MiniGameItem(idx++, "${t}ナンバーパズル", "パズル", "puzzle", GameEngineType.PUZZLE))
-            list.add(MiniGameItem(idx++, "${t}すごろくアドベンチャー", "ボード", "dice", GameEngineType.ARCADE))
+        themedTopics.forEach { topic ->
+            list.add(MiniGameItem(idx++, "$topic · $quizCat", "QUIZ", quizCat, "brain", GameEngineType.QUIZ))
+            list.add(MiniGameItem(idx++, "$topic · $puzzleCat", "PUZZLE", puzzleCat, "puzzle", GameEngineType.PUZZLE))
+            list.add(MiniGameItem(idx++, "$topic · $boardCat", "BOARD", boardCat, "dice", GameEngineType.ARCADE))
         }
         list
     }
 
     var search by remember { mutableStateOf("") }
-    var catFilter by remember { mutableStateOf("すべて") }
-    var activeGame by remember { mutableStateOf<MiniGameItem?>(null) }
+    var catFilterKey by remember { mutableStateOf("ALL") }
+    var activeGameId by remember { mutableStateOf<Int?>(null) }
+
+    val activeGame = catalog.firstOrNull { it.id == activeGameId }
+    val categoryTabs = listOf(
+        "ALL" to strings.toolsGames.mapFilterAll,
+        "BATTLE" to strings.toolsGames.gameTabBedwars,
+        "QUIZ" to strings.toolsGames.gameTabQuiz,
+        "PUZZLE" to strings.extra.modalGamesTabSlidePuzzle,
+        "BOARD" to strings.extra.modalGamesTabSugoroku
+    )
 
     ExpressiveDialogShell(
-        title = "ファミリー移動中ミニゲームハブ",
-        subtitle = "オフライン完全動作・待ち時間退屈ゼロコレクション",
+        title = strings.toolsGames.gamesHubTitle,
+        subtitle = strings.toolsGames.gamesHubSub,
         emoji = "gamepad",
         onDismiss = onDismiss
     ) {
@@ -76,34 +101,33 @@ fun MiniGamesHubModal(onDismiss: () -> Unit) {
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            val running = activeGame
-            if (running != null) {
-                when (running.engine) {
-                    GameEngineType.BEDWARS -> BedwarsGameCanvas(onBack = { activeGame = null })
-                    GameEngineType.QUIZ -> TravelQuizMiniGame(running.title, onBack = { activeGame = null })
-                    GameEngineType.PUZZLE -> SlidePuzzleMiniGame(running.title, onBack = { activeGame = null })
-                    GameEngineType.ARCADE -> DiceAndShopArcadeGame(running.title, onBack = { activeGame = null })
+            if (activeGame != null) {
+                when (activeGame.engine) {
+                    GameEngineType.BEDWARS -> BedwarsGameCanvas(onBack = { activeGameId = null })
+                    GameEngineType.QUIZ -> TravelQuizMiniGame(activeGame.title, onBack = { activeGameId = null })
+                    GameEngineType.PUZZLE -> SlidePuzzleMiniGame(activeGame.title, onBack = { activeGameId = null })
+                    GameEngineType.ARCADE -> DiceAndShopArcadeGame(activeGame.title, onBack = { activeGameId = null })
                 }
             } else {
                 OutlinedTextField(
                     value = search,
                     onValueChange = { search = it },
-                    label = { Text("ゲーム検索 (${catalog.size}タイトル)") },
+                    label = { Text("${strings.searchBadge} (${catalog.size})") },
                     singleLine = true,
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("すべて", "バトル", "クイズ", "パズル", "ボード").forEach { c ->
-                        ExpressiveBadgeChip(c, selected = catFilter == c, onClick = { catFilter = c })
+                    categoryTabs.forEach { (key, label) ->
+                        ExpressiveBadgeChip(label, selected = catFilterKey == key, onClick = { catFilterKey = key })
                     }
                 }
                 val filtered = catalog.filter {
-                    (catFilter == "すべて" || it.category == catFilter) &&
+                    (catFilterKey == "ALL" || it.categoryKey == catFilterKey) &&
                         (search.isBlank() || it.title.contains(search, ignoreCase = true))
                 }
                 filtered.forEach { g ->
-                    LiquidGlassCard(cornerRadius = 20.dp, onClick = { activeGame = g }) {
+                    LiquidGlassCard(cornerRadius = 20.dp, onClick = { activeGameId = g.id }) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -117,7 +141,7 @@ fun MiniGamesHubModal(onDismiss: () -> Unit) {
                                 CustomGlyphIcon(glyph = g.glyph, size = 20.dp)
                                 Text(g.title, style = MaterialTheme.typography.titleSmall)
                             }
-                            ExpressiveBadgeChip(g.category, selected = g.id == 1)
+                            ExpressiveBadgeChip(g.categoryLabel, selected = g.id == 1)
                         }
                     }
                 }

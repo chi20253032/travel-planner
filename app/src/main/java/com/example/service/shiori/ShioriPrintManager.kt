@@ -8,6 +8,8 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.core.content.FileProvider
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.AppLocalization
 import java.io.File
 
 /**
@@ -28,12 +30,14 @@ object ShioriPrintManager {
         rawHtml: String,
         paperSize: ShioriPaperSize = ShioriPaperSize.A4_PORTRAIT,
         monochrome: Boolean = false,
+        language: AppLanguage = AppLanguage.JA,
         onStatus: (String) -> Unit
     ) {
-        val safeHtml = ShioriHtmlSanitizer.sanitize(rawHtml, jobName)
+        val strings = AppLocalization.stringsFor(language)
+        val safeHtml = ShioriHtmlSanitizer.sanitize(rawHtml, jobName, language)
         val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
         if (printManager == null) {
-            onStatus("この端末ではAndroid印刷サービスを利用できません")
+            onStatus(strings.extra.modalShioriPrintErrorFmt.format("PrintManager"))
             return
         }
 
@@ -51,7 +55,7 @@ object ShioriPrintManager {
                     override fun onPageFinished(view: WebView, url: String?) {
                         if (!triggered.compareAndSet(false, true)) return
                         runCatching {
-                            val safeJob = jobName.ifBlank { "旅のしおり" }.take(48)
+                            val safeJob = jobName.ifBlank { strings.appTitle }.take(48)
                             val adapter = view.createPrintDocumentAdapter(safeJob)
                             val mediaSize = when (paperSize) {
                                 ShioriPaperSize.A4_PORTRAIT -> PrintAttributes.MediaSize.ISO_A4
@@ -67,9 +71,9 @@ object ShioriPrintManager {
                                 .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
                                 .build()
                             printManager.print(safeJob, adapter, attrs)
-                            onStatus("印刷 / PDF保存ダイアログを開きました")
+                            onStatus(strings.extra.modalShioriPrintedToast)
                         }.onFailure { err ->
-                            onStatus("印刷ジョブの作成に失敗しました: ${err.localizedMessage ?: "不明なエラー"}")
+                            onStatus(strings.extra.modalShioriPrintErrorFmt.format(err.localizedMessage ?: "Print"))
                         }
                         view.postDelayed({
                             activePrintWebViews.remove(view)
@@ -80,7 +84,7 @@ object ShioriPrintManager {
             activePrintWebViews.add(webView)
             webView.loadDataWithBaseURL("https://shiori.local/", safeHtml, "text/html", "UTF-8", null)
         }.onFailure { err ->
-            onStatus("印刷プレビューの初期化に失敗しました: ${err.localizedMessage ?: "不明なエラー"}")
+            onStatus(strings.extra.modalShioriPrintErrorFmt.format(err.localizedMessage ?: "WebView"))
         }
     }
 
@@ -92,9 +96,11 @@ object ShioriPrintManager {
         context: Context,
         title: String,
         rawHtml: String,
+        language: AppLanguage = AppLanguage.JA,
         onStatus: (String) -> Unit
     ) {
-        val safeHtml = ShioriHtmlSanitizer.sanitize(rawHtml, title)
+        val strings = AppLocalization.stringsFor(language)
+        val safeHtml = ShioriHtmlSanitizer.sanitize(rawHtml, title, language)
         runCatching {
             val exportDir = File(context.cacheDir, "shiori_exports").apply { mkdirs() }
             val safeFileBase = title
@@ -112,18 +118,18 @@ object ShioriPrintManager {
             )
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/html"
-                putExtra(Intent.EXTRA_SUBJECT, "$title (旅のしおり HTML)")
+                putExtra(Intent.EXTRA_SUBJECT, "$title (${strings.modals.shioriStudioTitle})")
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            val chooser = Intent.createChooser(intent, "しおりHTMLを共有・保存").apply {
+            val chooser = Intent.createChooser(intent, strings.modals.shioriShareHtmlBtn).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(chooser)
-            onStatus("HTMLしおりファイルを共有メニューへ送りました")
+            onStatus(strings.extra.modalShioriSavedToast)
         }.onFailure { err ->
-            onStatus("HTMLファイルの書き出しに失敗しました: ${err.localizedMessage ?: "不明なエラー"}")
+            onStatus(strings.extra.modalShioriPrintErrorFmt.format(err.localizedMessage ?: "Export"))
         }
     }
 }

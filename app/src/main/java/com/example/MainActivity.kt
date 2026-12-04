@@ -34,12 +34,15 @@ import com.example.ui.viewmodel.TravelViewModel
 
 class MainActivity : ComponentActivity() {
 
+    @Volatile
+    private var activeAppLanguage: AppLanguage = AppLanguage.SYSTEM
+
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         configureAppCheck(this, intent)
-        ShizukuManager.initialize(this)
+        ShizukuManager.initialize(this, activeAppLanguage)
         LiveUpdatesManager.refreshPromotedPermissionState(this)
         enableEdgeToEdge()
 
@@ -77,6 +80,10 @@ class MainActivity : ComponentActivity() {
             }
 
             val appLanguage = AppLanguage.fromCode(state.prefs.appLanguageCode)
+            LaunchedEffect(appLanguage) {
+                activeAppLanguage = appLanguage
+                ShizukuManager.refreshStatus(this@MainActivity, appLanguage)
+            }
             FamilyTravelExpressiveTheme(
                 themeId = state.prefs.themeId,
                 isDark = state.prefs.isDarkMode,
@@ -111,8 +118,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        ShizukuManager.refreshStatus(this)
-        AppUpdateManager.syncLockState(this)
+        ShizukuManager.refreshStatus(this, activeAppLanguage)
+        AppUpdateManager.syncLockState(this, activeAppLanguage)
         LiveUpdatesManager.refreshPromotedPermissionState(this)
     }
 }

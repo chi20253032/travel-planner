@@ -1,6 +1,8 @@
 package com.example.domain
 
 import androidx.compose.runtime.Immutable
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.AppLocalization
 import com.example.data.models.ChecklistItem
 import com.example.data.models.ExpenseRecord
 import com.example.data.models.FoodPlan
@@ -50,7 +52,7 @@ data class BudgetCategorySegment(
 data class TripHealthReport(
     val readinessScore: Int = 0,
     val readinessGrade: String = "C",
-    val readinessSummary: String = "旅行プランを準備しましょう",
+    val readinessSummary: String = "",
     val timelineCount: Int = 0,
     val daysCovered: Int = 0,
     val isChronologicallySorted: Boolean = true,
@@ -70,10 +72,6 @@ data class TripHealthReport(
     val alerts: List<TripHealthAlert> = emptyList()
 )
 
-/**
- * Pure domain intelligence engine powering readiness scoring, itinerary conflict/overlap detection,
- * chronological sorting, budget breakdown telemetry, and actionable alerts across Android + Web SPA.
- */
 object TripAnalyticsEngine {
 
     private val timeRegex = Regex("""(\d{1,2})\s*[:：]\s*(\d{2})""")
@@ -145,14 +143,30 @@ object TripAnalyticsEngine {
         return issues
     }
 
-    fun buildBudgetSegments(budget: TravelBudget?): List<BudgetCategorySegment> {
+    private fun localizedOtherLabel(language: AppLanguage): String =
+        when (AppLanguage.resolveEffective(language)) {
+            AppLanguage.JA -> "その他"
+            AppLanguage.ZH_CN, AppLanguage.ZH_TW -> "其他"
+            AppLanguage.KO -> "기타"
+            AppLanguage.ES -> "Otros"
+            AppLanguage.FR -> "Autres"
+            AppLanguage.DE -> "Sonstiges"
+            AppLanguage.PT -> "Outros"
+            else -> "Other"
+        }
+
+    fun buildBudgetSegments(
+        budget: TravelBudget?,
+        language: AppLanguage = AppLanguage.JA
+    ): List<BudgetCategorySegment> {
         if (budget == null) return emptyList()
+        val strings = AppLocalization.stringsFor(language)
         val raw = listOf(
-            Triple("transport", "交通費", budget.transportCost to 0xFF6366F1L),
-            Triple("accommodation", "宿泊費", budget.accommodationCost to 0xFFEC4899L),
-            Triple("food", "食費", budget.foodCost to 0xFFF59E0BL),
-            Triple("souvenir", "お土産", budget.souvenirCost to 0xFF10B981L),
-            Triple("other", "その他", budget.otherCost to 0xFF06B6D4L)
+            Triple("transport", strings.wallet.expCatTransport, budget.transportCost to 0xFF6366F1L),
+            Triple("accommodation", strings.wallet.expCatLodging, budget.accommodationCost to 0xFFEC4899L),
+            Triple("food", strings.wallet.expCatFood, budget.foodCost to 0xFFF59E0BL),
+            Triple("souvenir", strings.wallet.expCatSouvenir, budget.souvenirCost to 0xFF10B981L),
+            Triple("other", localizedOtherLabel(language), budget.otherCost to 0xFF06B6D4L)
         ).filter { it.third.first > 0L }
         val total = raw.sumOf { it.third.first }.coerceAtLeast(1L)
         return raw.map { (key, label, pair) ->
@@ -174,8 +188,10 @@ object TripAnalyticsEngine {
         budget: TravelBudget?,
         expenses: List<ExpenseRecord>,
         members: List<Member>,
-        savedShioriCount: Int
+        savedShioriCount: Int,
+        language: AppLanguage = AppLanguage.JA
     ): TripHealthReport {
+        val strings = AppLocalization.stringsFor(language)
         val sortedTimeline = sortTimelineChronologically(timeline)
         val isSorted = isTimelineChronologicallySorted(timeline)
         val issues = detectTimelineIssues(timeline)
@@ -194,7 +210,7 @@ object TripAnalyticsEngine {
             actualExpenseTotal.toFloat() / plannedBudgetTotal.toFloat()
         } else 0f
         val isOverBudget = plannedBudgetTotal > 0L && actualExpenseTotal > plannedBudgetTotal
-        val budgetSegments = buildBudgetSegments(budget)
+        val budgetSegments = buildBudgetSegments(budget, language)
         val unreservedMealCount = foodPlans.count { !it.isReserved }
 
         var score = 0
@@ -218,23 +234,45 @@ object TripAnalyticsEngine {
         }
 
         val summary = when {
-            activePlan == null -> "まずは新規プランまたはブループリントを作成しましょう"
-            clampedScore >= 90 -> "完璧な出発準備！印刷しおりも整っています"
-            clampedScore >= 75 -> "あと少しで万全！細かい確認を進めましょう"
-            clampedScore >= 45 -> "計画が進行中。行程と持ち物を仕上げましょう"
-            else -> "旅の土台づくり段階です。行程や予算を追加しましょう"
+            activePlan == null -> strings.extra.analyticsScoreNeedsWork
+            clampedScore >= 90 -> strings.extra.analyticsScoreGreat
+            clampedScore >= 75 -> strings.extra.analyticsScoreGood
+            clampedScore >= 45 -> strings.extra.analyticsScoreFair
+            else -> strings.extra.analyticsScoreNeedsWork
         }
 
         val alerts = mutableListOf<TripHealthAlert>()
+        if (timeline.isEmpty()) {
+            alerts.add(
+                TripHealthAlert(
+                    id = "timeline_empty",
+                    severity = AlertSeverity.INFO,
+                    title = strings.extra.analyticsAlertNoTimelineTitle,
+                    detail = strings.extra.analyticsAlertNoTimelineDesc,
+                    actionLabel = strings.tabItineraryShort,
+                    targetTabRoute = "itinerary",
+                    glyph = "calendar"
+                )
+            )
+        }
         if (issues.isNotEmpty()) {
             val collisionCount = issues.count { it.isExactCollision }
+            val tightCount = issues.count { !it.isExactCollision }
             alerts.add(
                 TripHealthAlert(
                     id = "timeline_overlap",
                     severity = if (collisionCount > 0) AlertSeverity.ACTION_REQUIRED else AlertSeverity.WARNING,
-                    title = if (collisionCount > 0) "時刻が重複している予定が${collisionCount}組あります" else "移動間隔が15分未満のタイトな予定があります",
-                    detail = "Day${issues.first().day}: ${issues.first().firstLabel} / ${issues.first().secondLabel}",
-                    actionLabel = "行程を確認",
+                    title = if (collisionCount > 0) {
+                        strings.extra.analyticsAlertConflictTitle
+                    } else {
+                        strings.extra.analyticsAlertTightTitle
+                    },
+                    detail = if (collisionCount > 0) {
+                        strings.extra.analyticsAlertConflictDescFmt.format(collisionCount)
+                    } else {
+                        strings.extra.analyticsAlertTightDescFmt.format(tightCount)
+                    },
+                    actionLabel = strings.tabItineraryShort,
                     targetTabRoute = "itinerary",
                     glyph = "warn_amber"
                 )
@@ -245,9 +283,9 @@ object TripAnalyticsEngine {
                 TripHealthAlert(
                     id = "timeline_unsorted",
                     severity = AlertSeverity.INFO,
-                    title = "行程の並び順が時刻と前後しています",
-                    detail = "ワンタップでDay・時刻順にきれいに自動整列できます",
-                    actionLabel = "自動整列へ",
+                    title = strings.extra.itSortChronoBtn,
+                    detail = strings.itinerary.sortChronoBtn,
+                    actionLabel = strings.extra.itSortNowBtn,
                     targetTabRoute = "itinerary",
                     glyph = "calendar"
                 )
@@ -259,9 +297,9 @@ object TripAnalyticsEngine {
                 TripHealthAlert(
                     id = "budget_overspend",
                     severity = AlertSeverity.ACTION_REQUIRED,
-                    title = "実支出が予定予算を ¥${"%,d".format(over)} 超過しています",
-                    detail = "予算配分の見直しまたは割り勘精算を確認してください",
-                    actionLabel = "財布を確認",
+                    title = strings.extra.analyticsAlertOverBudgetTitle,
+                    detail = strings.extra.analyticsAlertOverBudgetDescFmt.format(over),
+                    actionLabel = strings.tabWalletLogShort,
                     targetTabRoute = "wallet_log",
                     glyph = "wallet"
                 )
@@ -272,9 +310,9 @@ object TripAnalyticsEngine {
                 TripHealthAlert(
                     id = "unreserved_meals",
                     severity = AlertSeverity.WARNING,
-                    title = "未予約のお食事スポットが ${unreservedMealCount}件あります",
-                    detail = "人気店や子連れキッズ席は事前予約が安心です",
-                    actionLabel = "食事タブへ",
+                    title = strings.extra.analyticsAlertUnbookedTitle,
+                    detail = strings.extra.analyticsAlertUnbookedDescFmt.format(unreservedMealCount),
+                    actionLabel = strings.tabFoodGoodsShort,
                     targetTabRoute = "food_goods",
                     glyph = "food_bento"
                 )
@@ -285,11 +323,24 @@ object TripAnalyticsEngine {
                 TripHealthAlert(
                     id = "packing_remaining",
                     severity = AlertSeverity.INFO,
-                    title = "未準備の持ち物があと ${packingTotal - packingDone}件",
-                    detail = "現在のパッキング完了率 ${packingPercent}%",
-                    actionLabel = "持ち物へ",
+                    title = strings.extra.analyticsAlertUnpackedTitle,
+                    detail = strings.extra.analyticsAlertUnpackedDescFmt.format(packingTotal - packingDone),
+                    actionLabel = strings.tabFoodGoodsShort,
                     targetTabRoute = "food_goods",
                     glyph = "backpack"
+                )
+            )
+        }
+        if (members.isEmpty()) {
+            alerts.add(
+                TripHealthAlert(
+                    id = "zero_members",
+                    severity = AlertSeverity.INFO,
+                    title = strings.extra.analyticsAlertZeroMembersTitle,
+                    detail = strings.extra.analyticsAlertZeroMembersDesc,
+                    actionLabel = strings.tabCareShort,
+                    targetTabRoute = "care",
+                    glyph = "avatar_family"
                 )
             )
         }
@@ -298,9 +349,9 @@ object TripAnalyticsEngine {
                 TripHealthAlert(
                     id = "shiori_not_printed",
                     severity = AlertSeverity.INFO,
-                    title = "印刷用しおりがまだ作成されていません",
-                    detail = "テンプレートまたはAIコード生成でPDF製本できます",
-                    actionLabel = "しおり工房へ",
+                    title = strings.modals.shioriSavedEmptyTitle,
+                    detail = strings.home.tilePrintShioriSub,
+                    actionLabel = strings.home.tilePrintShioriTitle,
                     targetTabRoute = "shiori_studio",
                     glyph = "printer"
                 )

@@ -44,12 +44,13 @@ import com.example.core.designsystem.LiquidGlassCard
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.haptics.AppHapticsManager
 import com.example.core.haptics.HapticPattern
+import com.example.core.i18n.LocalAppStrings
+import com.example.core.i18n.bcp47Locale
 import com.example.service.OfficialTravelApisService
 import com.example.service.WikipediaSummary
 import com.example.ui.viewmodel.TravelViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import java.util.Locale
 
 @Composable
 fun WikipediaAudioGuideModal(
@@ -59,16 +60,17 @@ fun WikipediaAudioGuideModal(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val tokens = LocalLiquidGlassTokens.current
+    val strings = LocalAppStrings.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     var query by remember {
         mutableStateOf(
             state.activePlan?.destinations
-                ?.split("・", " ", "　")
+                ?.split("・", " ", "　", ",", "/")
                 ?.firstOrNull()
                 ?.takeIf { it.isNotBlank() }
-                ?: ""
+                ?: strings.extra.modalWikiDefaultQuery
         )
     }
     var summary by remember { mutableStateOf<WikipediaSummary?>(null) }
@@ -85,7 +87,7 @@ fun WikipediaAudioGuideModal(
         runCatching {
             localEngine = TextToSpeech(context.applicationContext) { status ->
                 if (!disposed && status == TextToSpeech.SUCCESS) {
-                    runCatching { localEngine?.language = Locale.JAPANESE }
+                    runCatching { localEngine?.language = strings.bcp47Locale() }
                     ttsReady = true
                 }
             }
@@ -103,32 +105,38 @@ fun WikipediaAudioGuideModal(
         }
     }
 
+    LaunchedEffect(strings.language, ttsReady) {
+        if (ttsReady) {
+            runCatching { ttsEngine?.language = strings.bcp47Locale() }
+        }
+    }
+
     fun fetchWiki(q: String) {
         val trimmed = q.trim()
         if (trimmed.isBlank()) {
-            viewModel.showToast("検索キーワードを入力してください")
+            viewModel.showToast(strings.toolsGames.wikiQueryHint)
             return
         }
         searchJob?.cancel()
         searchJob = scope.launch {
             loading = true
             errorMsg = null
-            OfficialTravelApisService.fetchWikipediaSummary(trimmed)
+            OfficialTravelApisService.fetchWikipediaSummary(trimmed, strings.language)
                 .onSuccess { summary = it }
                 .onFailure { errorMsg = it.localizedMessage }
             loading = false
         }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(strings.language) {
         if (query.isNotBlank()) {
             fetchWiki(query)
         }
     }
 
     ExpressiveDialogShell(
-        title = "Wikipedia 豆知識＆音声ツアーガイド",
-        subtitle = "旅先トリビア取得＋Android標準TextToSpeech朗読",
+        title = strings.toolsGames.wikiTitle,
+        subtitle = strings.toolsGames.wikiSub,
         emoji = "headphones",
         onDismiss = onDismiss
     ) {
@@ -142,7 +150,7 @@ fun WikipediaAudioGuideModal(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    label = { Text("観光地・歴史・グルメ検索") },
+                    label = { Text(strings.toolsGames.wikiQueryHint) },
                     singleLine = true,
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier
@@ -150,7 +158,7 @@ fun WikipediaAudioGuideModal(
                         .testTag("wiki_query_input")
                 )
                 ExpressiveGradientButton(
-                    text = "検索",
+                    text = strings.toolsGames.wikiSearchBtn,
                     icon = Icons.Default.Search,
                     onClick = { fetchWiki(query) },
                     modifier = Modifier.testTag("wiki_search_button")
@@ -158,7 +166,7 @@ fun WikipediaAudioGuideModal(
             }
 
             if (loading) {
-                ExpressiveLoadingPulse("Wikipedia REST APIから記事を取得中...")
+                ExpressiveLoadingPulse(strings.toolsGames.wikiLoading)
             }
             errorMsg?.let {
                 LiquidGlassCard(cornerRadius = 20.dp) {
@@ -166,9 +174,9 @@ fun WikipediaAudioGuideModal(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        CustomGlyphIcon(glyph = "warn_amber", size = 18.dp, contentDescription = "エラー")
+                        CustomGlyphIcon(glyph = "warn_amber", size = 18.dp, contentDescription = strings.services.syncErrorShort)
                         Text(
-                            "取得できませんでした: $it",
+                            it,
                             color = tokens.dangerColor,
                             style = MaterialTheme.typography.bodySmall
                         )
@@ -182,25 +190,26 @@ fun WikipediaAudioGuideModal(
                     Spacer(Modifier.height(6.dp))
                     Text(wiki.extract, style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(10.dp))
-                    Text("朗読速度: ${"%.1f".format(speechRate)}x", style = MaterialTheme.typography.labelMedium)
+                    Text("${strings.extra.modalWikiSpeechRateLabel}: ${"%.1f".format(speechRate)}x", style = MaterialTheme.typography.labelMedium)
                     Slider(value = speechRate, onValueChange = { speechRate = it }, valueRange = 0.6f..1.6f)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ExpressiveGradientButton(
-                            text = "音声ガイド再生",
+                            text = strings.toolsGames.wikiSpeakBtn,
                             icon = Icons.Default.RecordVoiceOver,
                             onClick = {
                                 val currentTts = ttsEngine
                                 if (ttsReady && currentTts != null) {
                                     runCatching {
+                                        currentTts.language = strings.bcp47Locale()
                                         currentTts.setSpeechRate(speechRate)
-                                        currentTts.speak("${wiki.title}。${wiki.extract}", TextToSpeech.QUEUE_FLUSH, null, "wiki_tour")
+                                        currentTts.speak("${wiki.title}. ${wiki.extract}", TextToSpeech.QUEUE_FLUSH, null, "wiki_tour")
                                         AppHapticsManager.play(context, HapticPattern.SUCCESS)
                                     }.onFailure {
                                         AppHapticsManager.play(context, HapticPattern.WARNING)
-                                        viewModel.showToast("音声ガイド再生に失敗しました")
+                                        viewModel.showToast(strings.services.syncErrorShort)
                                     }
                                 } else {
-                                    viewModel.showToast("音声エンジン準備中です")
+                                    viewModel.showToast(strings.toolsGames.wikiLoading)
                                 }
                             },
                             modifier = Modifier
@@ -208,7 +217,7 @@ fun WikipediaAudioGuideModal(
                                 .testTag("wiki_tts_play_button")
                         )
                         ExpressiveTonalButton(
-                            text = "停止",
+                            text = strings.toolsGames.wikiStopSpeakBtn,
                             icon = Icons.Default.Stop,
                             tint = tokens.dangerColor,
                             onClick = { runCatching { ttsEngine?.stop() } },
@@ -218,7 +227,7 @@ fun WikipediaAudioGuideModal(
                     if (wiki.pageUrl.isNotBlank()) {
                         Spacer(Modifier.height(8.dp))
                         ExpressiveTonalButton(
-                            text = "記事全文をブラウザで読む",
+                            text = strings.extra.modalWikiOpenBrowserBtn,
                             icon = Icons.Default.OpenInBrowser,
                             onClick = { onOpenBrowser(wiki.title, wiki.pageUrl) },
                             modifier = Modifier

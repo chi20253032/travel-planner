@@ -10,6 +10,8 @@ import android.os.BatteryManager
 import android.os.Debug
 import android.os.Environment
 import android.os.StatFs
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.AppLocalization
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -54,7 +56,11 @@ object DeviceTelemetryAndAstronomyEngine {
         .readTimeout(7, TimeUnit.SECONDS)
         .build()
 
-    fun collectDeviceTelemetry(context: Context): RealDeviceTelemetry {
+    fun collectDeviceTelemetry(
+        context: Context,
+        language: AppLanguage = AppLanguage.JA
+    ): RealDeviceTelemetry {
+        val strings = AppLocalization.stringsFor(language)
         val batteryIntent = runCatching {
             context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         }.getOrNull()
@@ -71,14 +77,17 @@ object DeviceTelemetryAndAstronomyEngine {
             cm?.getNetworkCapabilities(cm.activeNetwork)
         }.getOrNull()
         val networkLabel = when {
-            cap == null -> "オフライン（圏外）"
-            cap.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi 接続"
+            cap == null -> strings.extra.netOfflineChip
+            cap.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> strings.extra.netWifiChip
             cap.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> {
-                if (cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) "モバイル通信 (オンライン)"
-                else "モバイル通信 (混雑/制限あり)"
+                if (cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+                    strings.extra.netCellularOkChip
+                } else {
+                    strings.extra.netCellularSlowChip
+                }
             }
-            cap.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "有線LAN"
-            else -> "ネットワーク接続"
+            cap.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> strings.extra.netEthernetChip
+            else -> strings.extra.netOtherChip
         }
         val downstreamMbps = (cap?.linkDownstreamBandwidthKbps ?: 0) / 1000f
 
@@ -139,30 +148,41 @@ object DeviceTelemetryAndAstronomyEngine {
         return moonAge to illumination
     }
 
-    fun describeMoonPhase(moonAge: Double): Pair<String, String> = when {
-        moonAge < 1.8 -> "新月（星空観察に最適！）" to "moon_new"
-        moonAge < 6.4 -> "三日月" to "moon_crescent"
-        moonAge < 8.4 -> "上弦の月" to "moon_first_quarter"
-        moonAge < 13.8 -> "十三夜〜小望月" to "moon_waxing_gibbous"
-        moonAge < 15.8 -> "満月" to "moon_full"
-        moonAge < 21.2 -> "更待月・寝待月" to "moon_waning_gibbous"
-        moonAge < 23.2 -> "下弦の月" to "moon_last_quarter"
-        else -> "有明の月" to "moon_waning_crescent"
+    fun describeMoonPhase(
+        moonAge: Double,
+        language: AppLanguage = AppLanguage.JA
+    ): Pair<String, String> {
+        val s = AppLocalization.stringsFor(language).services
+        return when {
+            moonAge < 1.8 -> s.moonNew to "moon_new"
+            moonAge < 6.4 -> s.moonCrescent to "moon_crescent"
+            moonAge < 8.4 -> s.moonFirstQuarter to "moon_first_quarter"
+            moonAge < 13.8 -> s.moonWaxingGibbous to "moon_waxing_gibbous"
+            moonAge < 15.8 -> s.moonFull to "moon_full"
+            moonAge < 21.2 -> s.moonWaningGibbous to "moon_waning_gibbous"
+            moonAge < 23.2 -> s.moonLastQuarter to "moon_last_quarter"
+            else -> s.moonWaningCrescent to "moon_waning_crescent"
+        }
     }
 
-    suspend fun fetchSkyReport(lat: Double, lon: Double): MoonAndSkyReport = withContext(Dispatchers.IO) {
+    suspend fun fetchSkyReport(
+        lat: Double,
+        lon: Double,
+        language: AppLanguage = AppLanguage.JA
+    ): MoonAndSkyReport = withContext(Dispatchers.IO) {
+        val strings = AppLocalization.stringsFor(language)
         val (age, illum) = calculateMoonPhase()
-        val (name, emoji) = describeMoonPhase(age)
+        val (name, emoji) = describeMoonPhase(age, language)
 
         val apiResult = runCatching {
             val url = "https://api.open-meteo.com/v1/forecast" +
                 "?latitude=$lat&longitude=$lon" +
                 "&current=cloud_cover" +
                 "&daily=sunrise,sunset" +
-                "&timezone=Asia%2FTokyo&forecast_days=1"
-            val req = Request.Builder().url(url).header("User-Agent", "FamilyTravelPlanner/3.0").build()
+                "&timezone=auto&forecast_days=1"
+            val req = Request.Builder().url(url).header("User-Agent", "FamilyTravelPlanner/6.0").build()
             client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) error("HTTP ${resp.code}")
+                if (!resp.isSuccessful) error(strings.extra.weatherHttpErrorFmt.format(resp.code))
                 val json = JSONObject(resp.body?.string() ?: "{}")
                 val cloud = json.optJSONObject("current")?.optInt("cloud_cover", 40)
                 val daily = json.optJSONObject("daily")
@@ -175,11 +195,11 @@ object DeviceTelemetryAndAstronomyEngine {
         if (apiResult != null) {
             val cloud = apiResult.third
             val score = when {
-                cloud == null -> "標準"
-                cloud <= 25 && illum <= 40 -> "最高（雲少×暗夜）"
-                cloud <= 35 -> "良好（天体観察におすすめ）"
-                cloud <= 70 -> "やや雲多め"
-                else -> "曇天（屋内プラネタリウム推奨）"
+                cloud == null -> strings.services.stargazeFair
+                cloud <= 25 && illum <= 40 -> strings.services.stargazeExcellent
+                cloud <= 35 -> strings.services.stargazeGood
+                cloud <= 70 -> strings.services.stargazeFair
+                else -> strings.services.stargazeCloudy
             }
             MoonAndSkyReport(
                 moonAgeDays = age,
@@ -198,10 +218,10 @@ object DeviceTelemetryAndAstronomyEngine {
                 illuminationPercent = illum,
                 phaseName = name,
                 phaseEmoji = emoji,
-                sunriseTime = "オフライン",
-                sunsetTime = "オフライン",
+                sunriseTime = strings.services.networkOffline,
+                sunsetTime = strings.services.networkOffline,
                 cloudCoverPercent = null,
-                stargazingScore = "オフライン（月齢のみ計算済）",
+                stargazingScore = strings.services.networkOffline,
                 isFromNetwork = false
             )
         }

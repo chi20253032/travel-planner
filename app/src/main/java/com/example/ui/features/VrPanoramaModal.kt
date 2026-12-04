@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.example.core.designsystem.ExpressiveBadgeChip
 import com.example.core.designsystem.ExpressiveDialogShell
 import com.example.core.designsystem.LiquidGlassCard
+import com.example.core.i18n.LocalAppStrings
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -56,11 +57,13 @@ private data class VrScenePreset(
 @Composable
 fun VrPanoramaModal(onDismiss: () -> Unit) {
     val context = LocalContext.current
-    val presets = remember {
+    val strings = LocalAppStrings.current
+    val presets = remember(strings.language) {
         listOf(
-            VrScenePreset("芦ノ湖＆富士山サンライズ", "travel_mount", listOf(Color(0xFF1E1B4B), Color(0xFFEA580C), Color(0xFFFDE68A)), Color(0xFF1E293B), Color(0xFF38BDF8)),
-            VrScenePreset("淀川河川敷 ナイト花火ドーム", "travel_fireworks", listOf(Color(0xFF020617), Color(0xFF312E81), Color(0xFF4C1D95)), Color(0xFF0F172A), Color(0xFFF472B6)),
-            VrScenePreset("熱海オーシャンビュー露天", "travel_onsen", listOf(Color(0xFF0C4A6E), Color(0xFF0284C7), Color(0xFFBAE6FD)), Color(0xFF065F46), Color(0xFFFBBF24))
+            VrScenePreset(strings.toolsGames.vrSceneFuji, "travel_mount", listOf(Color(0xFF1E1B4B), Color(0xFFEA580C), Color(0xFFFDE68A)), Color(0xFF1E293B), Color(0xFF38BDF8)),
+            VrScenePreset(strings.toolsGames.vrSceneStarry, "travel_fireworks", listOf(Color(0xFF020617), Color(0xFF312E81), Color(0xFF4C1D95)), Color(0xFF0F172A), Color(0xFFF472B6)),
+            VrScenePreset(strings.toolsGames.vrSceneAtami, "travel_onsen", listOf(Color(0xFF0C4A6E), Color(0xFF0284C7), Color(0xFFBAE6FD)), Color(0xFF065F46), Color(0xFFFBBF24)),
+            VrScenePreset(strings.toolsGames.vrSceneArashiyama, "travel_torii", listOf(Color(0xFF064E3B), Color(0xFF059669), Color(0xFFA7F3D0)), Color(0xFF14532D), Color(0xFFFDE047))
         )
     }
 
@@ -100,11 +103,11 @@ fun VrPanoramaModal(onDismiss: () -> Unit) {
 
     val totalYaw = yawOffset + sensorYaw
     val totalPitch = (pitchOffset + sensorPitch).coerceIn(-45f, 45f)
-    val scene = presets[selectedIndex]
+    val scene = presets[selectedIndex.coerceIn(presets.indices)]
 
     ExpressiveDialogShell(
-        title = "360°ジャイロ VRパノラマビュー",
-        subtitle = if (hasGyro) "端末の傾き・ドラッグ連動＆VRゴーグル分割対応" else "スワイプドラッグ360°パノラマ操作",
+        title = strings.toolsGames.vrTitle,
+        subtitle = if (hasGyro) strings.extra.modalVrTiltHint else strings.extra.modalVrManualDragHint,
         emoji = "vr_goggles",
         onDismiss = onDismiss
     ) {
@@ -129,7 +132,7 @@ fun VrPanoramaModal(onDismiss: () -> Unit) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Cardboard 2眼ステレオVR表示", style = MaterialTheme.typography.titleSmall)
+                Text("Cardboard Stereo VR", style = MaterialTheme.typography.titleSmall)
                 Switch(
                     checked = cardboardStereo,
                     onCheckedChange = { cardboardStereo = it },
@@ -161,10 +164,20 @@ fun VrPanoramaModal(onDismiss: () -> Unit) {
             }
 
             LiquidGlassCard(cornerRadius = 20.dp) {
-                Text(
-                    "方位角 ${"%.0f".format((totalYaw + 360f) % 360f)}° / 仰角 ${"%.0f".format(totalPitch)}°",
-                    style = MaterialTheme.typography.bodySmall
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "${strings.toolsGames.vrAzimuthFmt.format((totalYaw + 360f) % 360f)} / ${"%.0f".format(totalPitch)}°",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    ExpressiveBadgeChip(
+                        text = strings.toolsGames.vrResetBtn,
+                        onClick = { yawOffset = 0f; pitchOffset = 0f }
+                    )
+                }
             }
         }
     }
@@ -181,7 +194,6 @@ private fun VrEyeCanvas(
         val horizonY = size.height * (0.55f + pitchDeg / 140f)
         drawRect(Brush.verticalGradient(scene.skyColors))
 
-        // Stars / Fireworks / Sun parallax
         val shift = ((yawDeg % 360f) / 360f) * size.width
         for (i in 0..14) {
             val px = ((i * 97f - shift) % size.width + size.width) % size.width
@@ -193,7 +205,6 @@ private fun VrEyeCanvas(
             )
         }
 
-        // 360 Horizon Mountain Ridge
         val mountainPath = Path().apply {
             moveTo(0f, size.height)
             lineTo(0f, horizonY)
@@ -209,7 +220,6 @@ private fun VrEyeCanvas(
         }
         drawPath(mountainPath, color = scene.mountainColor)
 
-        // Reflective Lake / Ground
         drawRect(
             brush = Brush.verticalGradient(
                 listOf(scene.accentColor.copy(alpha = 0.25f), scene.mountainColor.copy(alpha = 0.92f)),

@@ -76,7 +76,14 @@ import com.example.core.designsystem.ExpressiveSegmentedGroup
 import com.example.core.designsystem.ExpressiveTonalButton
 import com.example.core.designsystem.LiquidGlassCard
 import com.example.core.designsystem.LocalLiquidGlassTokens
-import com.example.data.catalog.TravelCatalogs
+import com.example.core.i18n.CatalogTranslations
+import com.example.core.i18n.CatalogTranslationsC
+import com.example.core.i18n.LocalAppStrings
+import com.example.core.i18n.V61Translations
+import com.example.core.i18n.bcp47Locale
+import com.example.core.i18n.localizeDiagnosticCategory
+import com.example.core.i18n.localizeInviteStatus
+import com.example.core.i18n.localizeRole
 import com.example.data.sync.FirestoreFamilySyncRepository
 import com.example.service.CalendarIntegrationHelper
 import com.example.service.ShioriServerService
@@ -86,7 +93,6 @@ import com.example.ui.navigation.ModalFeature
 import com.example.ui.viewmodel.TravelViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -109,6 +115,7 @@ fun CollabAndToolsScreen(
     val pendingConflicts by viewModel.pendingSyncConflicts.collectAsStateWithLifecycle()
     val diagnosticsLog by viewModel.diagnosticsLog.collectAsStateWithLifecycle()
     val tokens = LocalLiquidGlassTokens.current
+    val strings = LocalAppStrings.current
     val context = LocalContext.current
 
     var subTab by remember { mutableIntStateOf(0) } // 0=Collab(Family/Sticky/Chat/Room), 1=Share&Server, 2=Lab&Extensions
@@ -117,7 +124,7 @@ fun CollabAndToolsScreen(
         ?: state.members.firstOrNull()?.name
         ?: googleAuthState.displayName.takeIf { it.isNotBlank() }
         ?: state.accounts.firstOrNull()?.username
-        ?: "自分"
+        ?: strings.services.defaultSelfAuthor
     var stickyAuthor by remember { mutableStateOf(defaultAuthor) }
     var stickyContent by remember { mutableStateOf("") }
     var stickyGlyph by remember { mutableStateOf(CustomGlyphId.PIN.key) }
@@ -144,7 +151,11 @@ fun CollabAndToolsScreen(
         Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp)) {
             LiquidGlassCard(cornerRadius = 28.dp) {
                 ExpressiveSegmentedGroup(
-                    options = listOf("家族SYNC・チャット", "LAN＆複数共有・クラウド保存", "旅ラボ＆設定"),
+                    options = listOf(
+                        strings.collab.subTabFamily,
+                        strings.collab.subTabShare,
+                        strings.collab.subTabLab
+                    ),
                     selectedIndex = subTab,
                     onSelect = { subTab = it }
                 )
@@ -172,22 +183,22 @@ fun CollabAndToolsScreen(
                                 val conflict = pendingConflicts.first()
                                 LiquidGlassCard(cornerRadius = 26.dp, strong = true, glowAccent = true) {
                                     ExpressiveSectionHeader(
-                                        title = "同期の競合ガード",
-                                        subtitle = "${conflict.updatedByName}さんが「${conflict.planTitle}」を更新しました",
+                                        title = strings.collab.conflictGuardTitle,
+                                        subtitle = strings.collab.conflictGuardSubFmt.format(conflict.updatedByName, conflict.planTitle),
                                         emoji = "warn_amber"
                                     )
                                     Spacer(Modifier.height(8.dp))
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         ExpressiveGradientButton(
-                                            text = "更新を取り込む",
+                                            text = strings.collab.conflictApplyRemote,
                                             onClick = { viewModel.resolveSyncConflictApplyRemote(conflict) }
                                         )
                                         ExpressiveTonalButton(
-                                            text = "自分の編集を優先",
+                                            text = strings.collab.conflictKeepLocal,
                                             onClick = { viewModel.resolveSyncConflictKeepLocal(conflict) }
                                         )
                                         ExpressiveTonalButton(
-                                            text = "別プランに保存",
+                                            text = strings.collab.conflictDuplicate,
                                             onClick = { viewModel.resolveSyncConflictDuplicate(conflict) }
                                         )
                                     }
@@ -199,12 +210,15 @@ fun CollabAndToolsScreen(
                         item(key = "account_quick_hub") {
                             LiquidGlassCard(cornerRadius = 28.dp) {
                                 ExpressiveSectionHeader(
-                                    title = "アカウント管理・プロフィール切替",
-                                    subtitle = "現在: ${state.activeAccount?.username ?: "未設定"} (${state.activeAccount?.familyRole ?: "代表"})",
+                                    title = strings.collab.accountHubTitle,
+                                    subtitle = strings.collab.accountHubSubFmt.format(
+                                        state.activeAccount?.username ?: strings.collab.unsetName,
+                                        strings.localizeRole(state.activeAccount?.familyRole ?: strings.collab.defaultRole)
+                                    ),
                                     emoji = state.activeAccount?.avatarEmoji ?: "avatar_fox"
                                 ) {
                                     ExpressiveTonalButton(
-                                        text = "管理・追加",
+                                        text = strings.collab.manageAddBtn,
                                         onClick = { onOpenModal(ModalFeature.ThemeSettings) },
                                         modifier = Modifier.testTag("open_account_settings_btn")
                                     )
@@ -217,7 +231,7 @@ fun CollabAndToolsScreen(
                                     ) {
                                         state.accounts.forEach { acc ->
                                             ExpressiveBadgeChip(
-                                                text = "${acc.username} (${acc.familyRole})",
+                                                text = "${acc.username} (${strings.localizeRole(acc.familyRole)})",
                                                 glyph = acc.avatarEmoji,
                                                 selected = acc.id == state.prefs.selectedAccountId,
                                                 onClick = { viewModel.switchActiveAccount(acc.id) }
@@ -237,12 +251,12 @@ fun CollabAndToolsScreen(
                                 modifier = Modifier.animateItem()
                             ) {
                                 ExpressiveSectionHeader(
-                                    title = "リアルタイム家族グループ (FAM-XXXXXX)",
-                                    subtitle = "予定・持ち物・予算・食事・チャットを家族全員で常時クラウド同期",
+                                    title = strings.collab.famGroupTitle,
+                                    subtitle = strings.collab.famGroupSub,
                                     emoji = "weather_cloud"
                                 ) {
                                     ExpressiveBadgeChip(
-                                        text = if (activeFamilyGroup != null) "LIVE同期中" else if (googleAuthState.isSignedIn) "認証済" else "未サインイン",
+                                        text = if (activeFamilyGroup != null) strings.collab.badgeLiveSync else if (googleAuthState.isSignedIn) strings.collab.badgeSignedIn else strings.collab.badgeSignedOut,
                                         glyph = if (activeFamilyGroup != null) "check_green" else null,
                                         color = if (activeFamilyGroup != null) tokens.successColor else MaterialTheme.colorScheme.primary,
                                         selected = activeFamilyGroup != null
@@ -251,19 +265,19 @@ fun CollabAndToolsScreen(
                                 Spacer(Modifier.height(8.dp))
 
                                 if (isFamilySyncBusy) {
-                                    ExpressiveLoadingPulse("クラウド同期処理中...")
+                                    ExpressiveLoadingPulse(strings.collab.cloudBusy)
                                     Spacer(Modifier.height(6.dp))
                                 }
 
                                 if (!googleAuthState.isSignedIn) {
                                     Text(
-                                        text = "Googleサインインすると、統一コード FAM-XXXXXX を使って家族のスマホ間でリアルタイム共同編集が永続的に有効になります。",
+                                        text = strings.collab.googleSignInDesc,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Spacer(Modifier.height(10.dp))
                                     ExpressiveGradientButton(
-                                        text = "Googleでサインインしてリアルタイム同期を開始",
+                                        text = strings.collab.googleSignInBtn,
                                         icon = Icons.AutoMirrored.Filled.Login,
                                         enabled = !isFamilySyncBusy,
                                         onClick = {
@@ -271,7 +285,7 @@ fun CollabAndToolsScreen(
                                             if (activity != null) {
                                                 viewModel.signInWithGoogle(activity)
                                             } else {
-                                                viewModel.showToast("サインイン画面を起動できませんでした")
+                                                viewModel.showToast(strings.collab.toastSignInFailed)
                                             }
                                         },
                                         modifier = Modifier.fillMaxWidth().testTag("google_signin_button")
@@ -297,7 +311,7 @@ fun CollabAndToolsScreen(
                                             onClick = { viewModel.signOutFromGoogle() },
                                             modifier = Modifier.size(48.dp)
                                         ) {
-                                            Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "サインアウト")
+                                            Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = strings.collab.signOutDesc)
                                         }
                                     }
 
@@ -320,15 +334,15 @@ fun CollabAndToolsScreen(
                                                     CustomGlyphIcon(glyph = "home", size = 22.dp)
                                                     Column {
                                                         Text(group.name, style = MaterialTheme.typography.titleMedium)
-                                                        Text("家族コード: ${group.inviteCode}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                                                        Text(strings.collab.famCodeLabelFmt.format(group.inviteCode), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                                                     }
                                                 }
                                                 ExpressiveTonalButton(
-                                                    text = "コピー",
+                                                    text = strings.copy,
                                                     icon = Icons.Default.ContentCopy,
                                                     onClick = {
-                                                        ClipboardUtils.copyText(context, "家族グループコード", group.inviteCode)
-                                                        viewModel.showToast("コード ${group.inviteCode} をコピーしました")
+                                                        ClipboardUtils.copyText(context, strings.collab.famGroupTitle, group.inviteCode)
+                                                        viewModel.showToast(strings.collab.toastCopiedCodeFmt.format(group.inviteCode))
                                                     }
                                                 )
                                             }
@@ -343,14 +357,14 @@ fun CollabAndToolsScreen(
                                             Spacer(Modifier.height(10.dp))
                                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 ExpressiveGradientButton(
-                                                    text = "今すぐ同期",
+                                                    text = strings.collab.syncNowBtn,
                                                     icon = Icons.Default.CloudSync,
                                                     enabled = !isFamilySyncBusy,
                                                     onClick = { viewModel.syncNow() },
                                                     modifier = Modifier.weight(1f)
                                                 )
                                                 ExpressiveTonalButton(
-                                                    text = "同期を停止",
+                                                    text = strings.collab.leaveSyncBtn,
                                                     tint = tokens.dangerColor,
                                                     onClick = { viewModel.leaveActiveFamilyGroup() }
                                                 )
@@ -360,7 +374,7 @@ fun CollabAndToolsScreen(
 
                                     if (myFamilyGroups.isNotEmpty()) {
                                         Spacer(Modifier.height(8.dp))
-                                        Text("参加済みの家族グループ:", style = MaterialTheme.typography.labelMedium)
+                                        Text(strings.collab.joinedGroupsLabel, style = MaterialTheme.typography.labelMedium)
                                         Spacer(Modifier.height(4.dp))
                                         Row(
                                             modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -381,13 +395,13 @@ fun CollabAndToolsScreen(
                                         OutlinedTextField(
                                             value = newGroupName,
                                             onValueChange = { newGroupName = it },
-                                            label = { Text("新規家族グループ名 (例: 我が家の旅)") },
+                                            label = { Text(strings.collab.newGroupHint) },
                                             singleLine = true,
                                             shape = RoundedCornerShape(16.dp),
                                             modifier = Modifier.weight(1f)
                                         )
                                         ExpressiveGradientButton(
-                                            text = "FAM発行",
+                                            text = strings.collab.createFamBtn,
                                             icon = Icons.Default.GroupAdd,
                                             enabled = !isFamilySyncBusy,
                                             onClick = {
@@ -403,20 +417,20 @@ fun CollabAndToolsScreen(
                                     OutlinedTextField(
                                         value = inviteCodeInput,
                                         onValueChange = { inviteCodeInput = it.uppercase() },
-                                        label = { Text("FAM-XXXXXX コードを入力して参加") },
+                                        label = { Text(strings.collab.joinCodeHint) },
                                         singleLine = true,
                                         shape = RoundedCornerShape(16.dp),
                                         modifier = Modifier.weight(1f).testTag("fam_code_input")
                                     )
                                     ExpressiveGradientButton(
-                                        text = "参加",
+                                        text = strings.collab.joinBtn,
                                         icon = Icons.Default.CloudDone,
                                         onClick = {
                                             if (inviteCodeInput.isNotBlank()) {
                                                 viewModel.redeemInviteCode(inviteCodeInput)
                                                 inviteCodeInput = ""
                                             } else {
-                                                viewModel.showToast("FAM-XXXXXX コードを入力してください")
+                                                viewModel.showToast(strings.collab.toastEnterFamCode)
                                             }
                                         },
                                         modifier = Modifier.testTag("redeem_fam_code_button")
@@ -442,7 +456,7 @@ fun CollabAndToolsScreen(
                                                 viewModel.addStickyNote(stickyAuthor, stickyContent, "#FEF08A", stickyGlyph)
                                                 stickyContent = ""
                                             } else {
-                                                viewModel.showToast("付箋の内容を入力してください")
+                                                viewModel.showToast(strings.collab.toastEnterSticky)
                                             }
                                         },
                                         onDeleteSticky = { viewModel.deleteStickyNote(it) },
@@ -464,7 +478,7 @@ fun CollabAndToolsScreen(
                                                 }
                                                 chatInput = ""
                                             } else {
-                                                viewModel.showToast("メッセージを入力してください")
+                                                viewModel.showToast(strings.collab.toastEnterMessage)
                                             }
                                         },
                                         modifier = Modifier.weight(1f)
@@ -486,7 +500,7 @@ fun CollabAndToolsScreen(
                                             viewModel.addStickyNote(stickyAuthor, stickyContent, "#FEF08A", stickyGlyph)
                                             stickyContent = ""
                                         } else {
-                                            viewModel.showToast("付箋の内容を入力してください")
+                                            viewModel.showToast(strings.collab.toastEnterSticky)
                                         }
                                     },
                                     onDeleteSticky = { viewModel.deleteStickyNote(it) }
@@ -510,7 +524,7 @@ fun CollabAndToolsScreen(
                                             }
                                             chatInput = ""
                                         } else {
-                                            viewModel.showToast("メッセージを入力してください")
+                                            viewModel.showToast(strings.collab.toastEnterMessage)
                                         }
                                     }
                                 )
@@ -520,13 +534,13 @@ fun CollabAndToolsScreen(
                         // Room Allocations & Local Invites
                         item(key = "room_invites_card") {
                             LiquidGlassCard(cornerRadius = 28.dp, modifier = Modifier.animateItem()) {
-                                ExpressiveSectionHeader(title = "部屋割り＆招待リスト", emoji = "travel_hotel")
+                                ExpressiveSectionHeader(title = strings.collab.roomInviteTitle, emoji = "travel_hotel")
                                 Spacer(Modifier.height(8.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                     OutlinedTextField(
                                         value = roomNum,
                                         onValueChange = { roomNum = it },
-                                        label = { Text("部屋番号") },
+                                        label = { Text(strings.collab.roomNumHint) },
                                         singleLine = true,
                                         shape = RoundedCornerShape(16.dp),
                                         modifier = Modifier.width(96.dp)
@@ -534,19 +548,19 @@ fun CollabAndToolsScreen(
                                     OutlinedTextField(
                                         value = roomMembers,
                                         onValueChange = { roomMembers = it },
-                                        label = { Text("宿泊者 (例: 太郎, 花子)") },
+                                        label = { Text(strings.collab.roomMembersHint) },
                                         singleLine = true,
                                         shape = RoundedCornerShape(16.dp),
                                         modifier = Modifier.weight(1f)
                                     )
                                     ExpressiveTonalButton(
-                                        text = "追加",
+                                        text = strings.collab.addBtn,
                                         onClick = {
                                             if (roomMembers.isNotBlank()) {
-                                                viewModel.addRoomAllocation(roomNum, "客室", roomMembers, "")
+                                                viewModel.addRoomAllocation(roomNum, strings.services.defaultRoomName, roomMembers, "")
                                                 roomMembers = ""
                                             } else {
-                                                viewModel.showToast("宿泊者を入力してください")
+                                                viewModel.showToast(strings.collab.toastEnterRoomMembers)
                                             }
                                         }
                                     )
@@ -566,7 +580,7 @@ fun CollabAndToolsScreen(
                                             Text("${r.roomNumber} (${r.roomName}): ${r.members}", style = MaterialTheme.typography.bodyMedium)
                                         }
                                         IconButton(onClick = { viewModel.deleteRoomAllocation(r) }, modifier = Modifier.size(48.dp)) {
-                                            Icon(Icons.Default.Delete, contentDescription = "部屋割削除")
+                                            Icon(Icons.Default.Delete, contentDescription = strings.collab.deleteRoomDesc)
                                         }
                                     }
                                 }
@@ -576,19 +590,19 @@ fun CollabAndToolsScreen(
                                     OutlinedTextField(
                                         value = inviteContact,
                                         onValueChange = { inviteContact = it },
-                                        label = { Text("招待メモ (名前・連絡先)") },
+                                        label = { Text(strings.collab.inviteHint) },
                                         singleLine = true,
                                         shape = RoundedCornerShape(16.dp),
                                         modifier = Modifier.weight(1f)
                                     )
                                     ExpressiveTonalButton(
-                                        text = "招待発行",
+                                        text = strings.collab.issueInviteBtn,
                                         onClick = {
                                             if (inviteContact.isNotBlank()) {
-                                                viewModel.addInvite(inviteContact, "家族", "編集可能")
+                                                viewModel.addInvite(inviteContact, "家族", "編集可")
                                                 inviteContact = ""
                                             } else {
-                                                viewModel.showToast("家族の名前または連絡先を入力してください")
+                                                viewModel.showToast(strings.collab.toastEnterInvite)
                                             }
                                         }
                                     )
@@ -607,16 +621,16 @@ fun CollabAndToolsScreen(
                                             CustomGlyphIcon(glyph = "stamp", size = 18.dp)
                                             Column {
                                                 Text("${inv.contactEmailOrPhone} [${inv.inviteCode}]", style = MaterialTheme.typography.bodySmall)
-                                                Text(inv.status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                                Text(strings.localizeInviteStatus(inv.status), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                             }
                                         }
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            ExpressiveBadgeChip("コピー", onClick = {
-                                                ClipboardUtils.copyText(context, "FAM招待コード", inv.inviteCode)
-                                                viewModel.showToast("招待コード ${inv.inviteCode} をコピーしました")
+                                            ExpressiveBadgeChip(strings.copy, onClick = {
+                                                ClipboardUtils.copyText(context, strings.collab.famGroupTitle, inv.inviteCode)
+                                                viewModel.showToast(strings.collab.toastCopiedInviteFmt.format(inv.inviteCode))
                                             })
                                             IconButton(onClick = { viewModel.deleteInvite(inv) }, modifier = Modifier.size(48.dp)) {
-                                                Icon(Icons.Default.Delete, contentDescription = "招待削除")
+                                                Icon(Icons.Default.Delete, contentDescription = strings.collab.deleteInviteDesc)
                                             }
                                         }
                                     }
@@ -632,21 +646,21 @@ fun CollabAndToolsScreen(
                     ) {
                         // Full Data Cloud Auto-Save Card
                         item(key = "full_cloud_autosave_card") {
-                            val lastSaved = remember(state.prefs.lastCloudBackupAt) {
+                            val lastSaved = remember(state.prefs.lastCloudBackupAt, strings.language) {
                                 if (state.prefs.lastCloudBackupAt > 0L) {
-                                    SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.JAPAN).format(Date(state.prefs.lastCloudBackupAt))
+                                    SimpleDateFormat("yyyy/MM/dd HH:mm", strings.bcp47Locale()).format(Date(state.prefs.lastCloudBackupAt))
                                 } else {
-                                    "未バックアップ"
+                                    strings.collab.neverBackedUp
                                 }
                             }
                             LiquidGlassCard(cornerRadius = 30.dp, strong = true, glowAccent = true) {
                                 ExpressiveSectionHeader(
-                                    title = "全データ クラウド自動保存・復元",
-                                    subtitle = "全旅行プラン・温泉回数・メモ・写真URI・アカウント設定を一括バックアップ",
+                                    title = strings.collab.fullBackupTitle,
+                                    subtitle = strings.collab.fullBackupSub,
                                     emoji = "weather_cloud"
                                 ) {
                                     ExpressiveBadgeChip(
-                                        text = if (state.prefs.fullCloudAutoSaveEnabled) "自動保存ON" else "手動のみ",
+                                        text = if (state.prefs.fullCloudAutoSaveEnabled) strings.collab.badgeAutoSaveOn else strings.collab.badgeManualOnly,
                                         glyph = "check_green",
                                         color = if (state.prefs.fullCloudAutoSaveEnabled) tokens.successColor else tokens.warningColor,
                                         selected = state.prefs.fullCloudAutoSaveEnabled
@@ -659,8 +673,8 @@ fun CollabAndToolsScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("編集時の自動バックアップ", style = MaterialTheme.typography.titleSmall)
-                                        Text("最終保存: $lastSaved", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(strings.collab.autoSaveToggleLabel, style = MaterialTheme.typography.titleSmall)
+                                        Text(strings.collab.lastBackupFmt.format(lastSaved), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     Switch(
                                         checked = state.prefs.fullCloudAutoSaveEnabled,
@@ -669,19 +683,19 @@ fun CollabAndToolsScreen(
                                     )
                                 }
                                 if (isCloudBackupBusy) {
-                                    ExpressiveLoadingPulse("クラウドと通信中...")
+                                    ExpressiveLoadingPulse(strings.collab.cloudCommunicating)
                                 }
                                 Spacer(Modifier.height(8.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     ExpressiveGradientButton(
-                                        text = "今すぐ全保存",
+                                        text = strings.collab.backupNowBtn,
                                         icon = Icons.Default.Backup,
                                         enabled = !isCloudBackupBusy,
                                         onClick = { viewModel.backupAllToCloudNow() },
                                         modifier = Modifier.weight(1f).testTag("backup_all_now_button")
                                     )
                                     ExpressiveTonalButton(
-                                        text = "クラウドから復元",
+                                        text = strings.collab.restoreNowBtn,
                                         icon = Icons.Default.CloudDownload,
                                         onClick = { viewModel.restoreAllFromCloudNow() },
                                         modifier = Modifier.weight(1f).testTag("restore_all_now_button")
@@ -694,32 +708,39 @@ fun CollabAndToolsScreen(
                         item(key = "shiori_server_card") {
                             LiquidGlassCard(cornerRadius = 30.dp, strong = true, glowAccent = true, modifier = Modifier.animateItem()) {
                                 ExpressiveSectionHeader(
-                                    title = "ローカルWebしおり HTTPサーバー",
-                                    subtitle = "同一Wi-Fi内の家族スマホ・PCブラウザからプラン切替・予定編集・温泉記録が可能",
+                                    title = strings.collab.lanServerTitle,
+                                    subtitle = strings.collab.lanServerSub,
                                     emoji = "globe"
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                ExpressiveBadgeChip(
+                                    text = V61Translations.windowsCompanionBadge(strings.language),
+                                    glyph = "sync",
+                                    color = MaterialTheme.colorScheme.secondary,
+                                    selected = serverRunning
                                 )
                                 Spacer(Modifier.height(10.dp))
                                 if (serverRunning && serverUrl.isNotBlank()) {
-                                    ExpressiveBadgeChip("公開中: $serverUrl", glyph = "check_green", color = tokens.successColor, selected = true)
+                                    ExpressiveBadgeChip(strings.collab.serverPublishingFmt.format(serverUrl), glyph = "check_green", color = tokens.successColor, selected = true)
                                     Spacer(Modifier.height(8.dp))
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         ExpressiveTonalButton(
-                                            text = "URLをコピー",
+                                            text = strings.collab.copyUrlBtn,
                                             onClick = {
                                                 ClipboardUtils.copyText(context, "Shiori URL", serverUrl)
-                                                viewModel.showToast("URLをコピーしました: $serverUrl")
+                                                viewModel.showToast(strings.collab.toastCopiedUrlFmt.format(serverUrl))
                                             }
                                         )
                                         ExpressiveTonalButton(
-                                            text = "ブラウザで確認",
+                                            text = strings.collab.openInBrowserBtn,
                                             icon = Icons.Default.Public,
-                                            onClick = { onOpenModal(ModalFeature.InAppBrowser("Webしおりサーバー", serverUrl)) }
+                                            onClick = { onOpenModal(ModalFeature.InAppBrowser(strings.extra.webAppTitle, serverUrl)) }
                                         )
                                     }
                                     Spacer(Modifier.height(10.dp))
                                 }
                                 ExpressiveGradientButton(
-                                    text = if (serverRunning) "サーバーを停止する" else "Webしおりサーバーを起動",
+                                    text = if (serverRunning) strings.collab.stopServerBtn else strings.collab.startServerBtn,
                                     icon = Icons.Default.Public,
                                     gradientColors = if (serverRunning) listOf(tokens.dangerColor, tokens.warningColor) else null,
                                     onClick = {
@@ -734,12 +755,12 @@ fun CollabAndToolsScreen(
                         item(key = "shiori_print_studio_collab_card") {
                             LiquidGlassCard(cornerRadius = 30.dp, strong = true, glowAccent = true) {
                                 ExpressiveSectionHeader(
-                                    title = "しおり印刷・AIコード製本スタジオ",
-                                    subtitle = "6種の印刷テンプレート＋Gemini HTML/CSS/SVGコード生成でそのままPDF保存＆印刷",
+                                    title = strings.collab.shioriStudioCardTitle,
+                                    subtitle = strings.collab.shioriStudioCardSub,
                                     emoji = "printer"
                                 ) {
                                     ExpressiveBadgeChip(
-                                        text = "保存 ${state.prefs.savedShioriEditions.size}冊",
+                                        text = strings.collab.savedCountFmt.format(state.prefs.savedShioriEditions.size),
                                         glyph = "book_open",
                                         selected = state.prefs.savedShioriEditions.isNotEmpty()
                                     )
@@ -747,13 +768,13 @@ fun CollabAndToolsScreen(
                                 Spacer(Modifier.height(10.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     ExpressiveGradientButton(
-                                        text = "印刷 / PDFスタジオ",
+                                        text = strings.collab.openPrintStudioBtn,
                                         icon = Icons.Default.Print,
                                         onClick = { onOpenModal(ModalFeature.ShioriStudio(initialAiMode = false)) },
                                         modifier = Modifier.weight(1f)
                                     )
                                     ExpressiveTonalButton(
-                                        text = "AIコードで設計",
+                                        text = strings.collab.openAiCodeStudioBtn,
                                         icon = Icons.Default.Code,
                                         onClick = { onOpenModal(ModalFeature.ShioriStudio(initialAiMode = true)) },
                                         modifier = Modifier.weight(1f)
@@ -766,33 +787,33 @@ fun CollabAndToolsScreen(
                         item {
                             LiquidGlassCard(cornerRadius = 28.dp) {
                                 ExpressiveSectionHeader(
-                                    title = "端末間シンク・複数プラン共有・外部連携",
-                                    subtitle = "複数プラン一括送信 (SHIORI_MULTI3) / Bluetooth / JSON・Markdown / Googleカレンダー",
+                                    title = strings.collab.syncHubTitle,
+                                    subtitle = strings.collab.syncHubSub,
                                     emoji = "sync"
                                 )
                                 Spacer(Modifier.height(10.dp))
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     ExpressiveGradientButton(
-                                        text = "Bluetooth / 複数プラン共有ハブ",
+                                        text = strings.collab.openBtHubBtn,
                                         icon = Icons.Default.Bluetooth,
                                         onClick = { onOpenModal(ModalFeature.BluetoothAndShare) },
                                         modifier = Modifier.fillMaxWidth().testTag("open_bt_share_modal")
                                     )
                                     ExpressiveTonalButton(
-                                        text = "Googleカレンダーへ登録",
+                                        text = strings.collab.addToGoogleCalendarBtn,
                                         icon = Icons.Default.Event,
                                         onClick = {
                                             val plan = state.activePlan
                                             if (plan == null) {
-                                                viewModel.showToast("先に旅行プランを作成・選択してください")
+                                                viewModel.showToast(strings.collab.toastNeedPlanFirst)
                                             } else {
-                                                val ok = CalendarIntegrationHelper.launchAddToGoogleCalendar(context, plan)
-                                                if (!ok) viewModel.showToast("カレンダーアプリが見つかりません")
+                                                val ok = CalendarIntegrationHelper.launchAddToGoogleCalendar(context, plan, strings.language)
+                                                if (!ok) viewModel.showToast(strings.collab.toastNoCalendarApp)
                                             }
                                         }
                                     )
                                     ExpressiveTonalButton(
-                                        text = "重複データを整理",
+                                        text = strings.collab.deduplicateBtn,
                                         icon = Icons.Default.CleaningServices,
                                         onClick = { viewModel.deduplicateCurrentTrip() }
                                     )
@@ -809,57 +830,57 @@ fun CollabAndToolsScreen(
                         item(key = "lab_settings_card") {
                             LiquidGlassCard(cornerRadius = 28.dp, strong = true, modifier = Modifier.animateItem()) {
                                 ExpressiveSectionHeader(
-                                    title = "アプリ設定・トラベルラボ＆エンタメ",
-                                    subtitle = "バイブレーション・流れるグラデーション・アカウント・Android Auto・実機ツール",
+                                    title = strings.collab.labCardTitle,
+                                    subtitle = strings.collab.labCardSub,
                                     emoji = "sparkles"
                                 )
                                 Spacer(Modifier.height(10.dp))
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     ExpressiveGradientButton(
-                                        text = "アプリ・アカウント・外観・クラウド設定",
+                                        text = strings.collab.openAllSettingsBtn,
                                         icon = Icons.Default.Settings,
                                         onClick = { onOpenModal(ModalFeature.ThemeSettings) },
                                         modifier = Modifier.fillMaxWidth().testTag("open_theme_settings")
                                     )
                                     ExpressiveTonalButton(
-                                        text = "外観・グラデ高速切替",
+                                        text = strings.collab.themeQuickSwitchBtn,
                                         icon = Icons.Default.Palette,
                                         onClick = { onOpenModal(ModalFeature.ThemeSettings) }
                                     )
                                     ExpressiveTonalButton(
-                                        text = "ミニゲームハブ (Bedwars等)",
+                                        text = strings.collab.miniGamesBtn,
                                         icon = Icons.Default.Games,
                                         onClick = { onOpenModal(ModalFeature.MiniGamesHub) }
                                     )
                                     ExpressiveTonalButton(
-                                        text = "360°VRパノラマ",
+                                        text = strings.collab.vrPanoramaBtn,
                                         onClick = { onOpenModal(ModalFeature.VrPanorama) }
                                     )
                                     ExpressiveTonalButton(
-                                        text = "GPS車載HUD / Android Auto",
+                                        text = strings.collab.driverHudBtn,
                                         onClick = { onOpenModal(ModalFeature.DriverHud) }
                                     )
                                     ExpressiveTonalButton(
-                                        text = "Wikipedia音声ツアー",
+                                        text = strings.collab.wikiAudioBtn,
                                         onClick = { onOpenModal(ModalFeature.WikipediaAudioGuide) }
                                     )
                                     ExpressiveTonalButton(
-                                        text = "しおり印刷・AIコード製本",
+                                        text = strings.collab.shioriPrintBtn,
                                         icon = Icons.Default.Print,
                                         onClick = { onOpenModal(ModalFeature.ShioriStudio(initialAiMode = false)) }
                                     )
                                     ExpressiveTonalButton(
-                                        text = "実機診断＆天体・月齢",
+                                        text = strings.collab.telemetryAstroBtn,
                                         onClick = { onOpenModal(ModalFeature.TelemetryAstronomy) }
                                     )
                                 }
                                 Spacer(Modifier.height(10.dp))
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    ExpressiveBadgeChip("旅行プラン: ${state.plans.size}件", glyph = "travel_plane")
-                                    ExpressiveBadgeChip("保存しおり: ${state.prefs.savedShioriEditions.size}冊", glyph = "book_open")
-                                    ExpressiveBadgeChip("有効拡張: ${state.prefs.enabledExtensions.size}個", glyph = "check_shield")
+                                    ExpressiveBadgeChip(strings.collab.statPlansFmt.format(state.plans.size), glyph = "travel_plane")
+                                    ExpressiveBadgeChip(strings.collab.statShiorisFmt.format(state.prefs.savedShioriEditions.size), glyph = "book_open")
+                                    ExpressiveBadgeChip(strings.collab.statExtensionsFmt.format(state.prefs.enabledExtensions.size), glyph = "check_shield")
                                     ExpressiveBadgeChip(
-                                        "準備度 Rank ${state.healthReport.readinessGrade} (${state.healthReport.readinessScore}%)",
+                                        strings.collab.statReadinessFmt.format(state.healthReport.readinessGrade, state.healthReport.readinessScore),
                                         glyph = "sparkles",
                                         color = tokens.successColor,
                                         selected = state.healthReport.readinessScore >= 75
@@ -888,13 +909,13 @@ fun CollabAndToolsScreen(
                         item(key = "lab_system_diagnostics_card") {
                             LiquidGlassCard(cornerRadius = 28.dp, modifier = Modifier.animateItem()) {
                                 ExpressiveSectionHeader(
-                                    title = "システム基盤ヘルス＆リアルタイム診断ログ",
-                                    subtitle = "APIリトライ・同期・しおり製本・内部イベントをシークレット自動マスク記録",
+                                    title = strings.collab.diagnosticsTitle,
+                                    subtitle = strings.collab.diagnosticsSub,
                                     emoji = "check_shield"
                                 ) {
                                     if (diagnosticsLog.isNotEmpty()) {
                                         ExpressiveBadgeChip(
-                                            text = "ログ消去",
+                                            text = strings.collab.clearLogBtn,
                                             color = tokens.warningColor,
                                             onClick = { viewModel.clearDiagnosticsLog() }
                                         )
@@ -902,21 +923,21 @@ fun CollabAndToolsScreen(
                                 }
                                 Spacer(Modifier.height(8.dp))
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    ExpressiveBadgeChip("行程: ${state.timeline.size}", glyph = "calendar")
-                                    ExpressiveBadgeChip("持ち物: ${state.checklist.size}", glyph = "backpack")
-                                    ExpressiveBadgeChip("食事: ${state.foodPlans.size}", glyph = "food_bento")
-                                    ExpressiveBadgeChip("支出: ${state.expenses.size}", glyph = "coin")
-                                    ExpressiveBadgeChip("記録イベント: ${diagnosticsLog.size}件", glyph = "bolt")
+                                    ExpressiveBadgeChip(strings.collab.statTimelineFmt.format(state.timeline.size), glyph = "calendar")
+                                    ExpressiveBadgeChip(strings.collab.statPackingFmt.format(state.checklist.size), glyph = "backpack")
+                                    ExpressiveBadgeChip(strings.collab.statMealsFmt.format(state.foodPlans.size), glyph = "food_bento")
+                                    ExpressiveBadgeChip(strings.collab.statExpensesFmt.format(state.expenses.size), glyph = "coin")
+                                    ExpressiveBadgeChip(strings.collab.statEventsFmt.format(diagnosticsLog.size), glyph = "bolt")
                                 }
                                 Spacer(Modifier.height(8.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     ExpressiveTonalButton(
-                                        text = "重複データ整理",
+                                        text = strings.collab.deduplicateBtn,
                                         icon = Icons.Default.CleaningServices,
                                         onClick = { viewModel.deduplicateCurrentTrip() }
                                     )
                                     ExpressiveTonalButton(
-                                        text = "行程時刻順整列",
+                                        text = strings.collab.sortTimelineBtn,
                                         onClick = { viewModel.autoSortTimelineChronologically() }
                                     )
                                 }
@@ -939,7 +960,7 @@ fun CollabAndToolsScreen(
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
                                             Text(
-                                                text = "${entry.formattedTime()} [${entry.category.label}]",
+                                                text = "${entry.formattedTime()} [${strings.localizeDiagnosticCategory(entry.category)}]",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = sevColor
                                             )
@@ -953,7 +974,7 @@ fun CollabAndToolsScreen(
                                 } else {
                                     Spacer(Modifier.height(6.dp))
                                     Text(
-                                        text = "まだ記録されたイベントはありません。天気取得・同期・しおり製本等を実行するとここにリアルタイム表示されます。",
+                                        text = strings.collab.emptyDiagnostics,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -964,26 +985,26 @@ fun CollabAndToolsScreen(
                         // Custom Sticker Studio
                         item {
                             LiquidGlassCard(cornerRadius = 28.dp) {
-                                ExpressiveSectionHeader(title = "カスタムステッカー工房", emoji = "palette")
+                                ExpressiveSectionHeader(title = strings.collab.customStickerTitle, emoji = "palette")
                                 Spacer(Modifier.height(8.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                     OutlinedTextField(
                                         value = customStickerInput,
                                         onValueChange = { customStickerInput = it },
-                                        label = { Text("好きなアイコンラベル・メモステッカーを追加") },
+                                        label = { Text(strings.collab.customStickerHint) },
                                         singleLine = true,
                                         shape = RoundedCornerShape(18.dp),
                                         modifier = Modifier.weight(1f)
                                     )
                                     ExpressiveTonalButton(
-                                        text = "追加",
+                                        text = strings.collab.addBtn,
                                         icon = Icons.Default.Add,
                                         onClick = {
                                             if (customStickerInput.isNotBlank()) {
                                                 viewModel.addCustomSticker(customStickerInput)
                                                 customStickerInput = ""
                                             } else {
-                                                viewModel.showToast("ステッカーを入力してください")
+                                                viewModel.showToast(strings.collab.toastEnterSticker)
                                             }
                                         }
                                     )
@@ -993,7 +1014,7 @@ fun CollabAndToolsScreen(
                                     state.prefs.customStickers.forEach { st ->
                                         val glyph = CustomGlyphs.resolveOrNull(st)
                                         if (glyph != null) {
-                                            ExpressiveBadgeChip(text = glyph.label, glyph = glyph.key)
+                                            ExpressiveBadgeChip(text = CatalogTranslations.localizedGlyphLabel(glyph.key, strings.language), glyph = glyph.key)
                                         } else {
                                             ExpressiveBadgeChip(text = st, glyph = "sparkles")
                                         }
@@ -1004,14 +1025,17 @@ fun CollabAndToolsScreen(
 
                         // Extension Modules Store
                         item {
+                            val localizedExtensions = remember(strings.language) {
+                                CatalogTranslationsC.localizedExtensionModules(strings.language)
+                            }
                             LiquidGlassCard(cornerRadius = 28.dp) {
                                 ExpressiveSectionHeader(
-                                    title = "拡張機能モジュールストア",
-                                    subtitle = "必要な機能をワンタップで有効/無効化",
+                                    title = strings.collab.extensionsTitle,
+                                    subtitle = strings.collab.extensionsSub,
                                     emoji = "puzzle"
                                 )
                                 Spacer(Modifier.height(8.dp))
-                                TravelCatalogs.extensionModules.forEach { ext ->
+                                localizedExtensions.forEach { ext ->
                                     val enabled = state.prefs.enabledExtensions.contains(ext.id)
                                     Row(
                                         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
@@ -1059,8 +1083,9 @@ private fun StickyBoardCard(
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalLiquidGlassTokens.current
+    val strings = LocalAppStrings.current
     LiquidGlassCard(cornerRadius = 28.dp, modifier = modifier) {
-        ExpressiveSectionHeader(title = "家族付箋ボード", emoji = "sticky")
+        ExpressiveSectionHeader(title = strings.collab.stickyTitle, emoji = "sticky")
         Spacer(Modifier.height(6.dp))
         if (state.members.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1074,7 +1099,7 @@ private fun StickyBoardCard(
             state.prefs.customStickers.forEach { st ->
                 val resolved = CustomGlyphs.resolveOrNull(st)
                 ExpressiveBadgeChip(
-                    text = resolved?.label ?: st,
+                    text = if (resolved != null) CatalogTranslations.localizedGlyphLabel(resolved.key, strings.language) else st,
                     glyph = resolved?.key ?: "sparkles",
                     selected = stickyGlyph == st,
                     onClick = { onSelectGlyph(st) }
@@ -1086,12 +1111,12 @@ private fun StickyBoardCard(
             OutlinedTextField(
                 value = stickyContent,
                 onValueChange = onContentChange,
-                label = { Text("メモを残す...") },
+                label = { Text(strings.collab.stickyHint) },
                 singleLine = true,
                 shape = RoundedCornerShape(18.dp),
                 modifier = Modifier.weight(1f)
             )
-            ExpressiveGradientButton(text = "貼る", onClick = onAddSticky)
+            ExpressiveGradientButton(text = strings.collab.stickyPostBtn, onClick = onAddSticky)
         }
         Spacer(Modifier.height(8.dp))
         state.stickyNotes.forEach { note ->
@@ -1117,7 +1142,7 @@ private fun StickyBoardCard(
                     }
                 }
                 IconButton(onClick = { onDeleteSticky(note) }, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Default.Delete, contentDescription = "付箋削除", tint = tokens.dangerColor)
+                    Icon(Icons.Default.Delete, contentDescription = strings.collab.deleteStickyDesc, tint = tokens.dangerColor)
                 }
             }
         }
@@ -1135,15 +1160,16 @@ private fun FamilyChatCard(
     onSend: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
     LiquidGlassCard(cornerRadius = 28.dp, modifier = modifier) {
         ExpressiveSectionHeader(
-            title = if (isCloudChat) "ファミリーライブチャット ($groupCode)" else "ファミリーメモチャット",
+            title = if (isCloudChat) strings.collab.liveChatTitleFmt.format(groupCode) else strings.collab.memoChatTitle,
             emoji = "chat"
         )
         Spacer(Modifier.height(8.dp))
         if (isCloudChat) {
             if (cloudMessages.isEmpty()) {
-                Text("まだメッセージはありません。家族に声をかけてみましょう！", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(strings.collab.emptyCloudChat, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 cloudMessages.takeLast(12).forEach { msg ->
                     Column(
@@ -1161,7 +1187,7 @@ private fun FamilyChatCard(
             }
         } else {
             if (localMessages.isEmpty()) {
-                Text("まだメッセージはありません。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(strings.collab.emptyLocalChat, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 localMessages.takeLast(8).forEach { msg ->
                     Column(
@@ -1183,13 +1209,13 @@ private fun FamilyChatCard(
             OutlinedTextField(
                 value = chatInput,
                 onValueChange = onChatInputChange,
-                label = { Text("メッセージ...") },
+                label = { Text(strings.collab.chatInputHint) },
                 singleLine = true,
                 shape = RoundedCornerShape(18.dp),
                 modifier = Modifier.weight(1f)
             )
             ExpressiveGradientButton(
-                text = "送信",
+                text = strings.collab.chatSendBtn,
                 icon = Icons.AutoMirrored.Filled.Send,
                 onClick = onSend
             )

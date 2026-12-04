@@ -34,22 +34,18 @@ import com.example.core.designsystem.LiquidGlassCard
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.haptics.AppHapticsManager
 import com.example.core.haptics.HapticPattern
+import com.example.core.i18n.LocalAppStrings
 
 @Composable
 fun TravelQuizMiniGame(gameTitle: String, onBack: () -> Unit) {
     val context = LocalContext.current
-    val questions = remember(gameTitle) {
-        listOf(
-            Triple("日本の都道府県の中で、温泉源泉数がもっとも多いのは？", listOf("大分県", "静岡県", "群馬県"), 0),
-            Triple("新幹線で多目的室（授乳・体調不良時優先）が多く配置されている号車は？", listOf("1号車", "11号車", "16号車"), 1),
-            Triple("花火大会や大規模イベントで電波が繋がらない時に使える方角確認手段は？", listOf("端末の磁気コンパス＋オフラインGPS", "クラウド自動同期", "SMS連打"), 0),
-            Triple("子どもの急な発熱や受診判断を夜間に相談できる日本の短縮ダイヤルは？", listOf("#7119", "#8000", "#9110"), 1)
-        )
-    }
+    val strings = LocalAppStrings.current
+    val questions = strings.toolsGames.quizItems
     var qIdx by remember { mutableIntStateOf(0) }
     var score by remember { mutableIntStateOf(0) }
-    var feedback by remember { mutableStateOf("") }
+    var answeredCount by remember { mutableIntStateOf(0) }
     var feedbackCorrect by remember { mutableStateOf<Boolean?>(null) }
+    var lastAnswerLabel by remember { mutableStateOf("") }
     val current = questions[qIdx % questions.size]
 
     LiquidGlassCard(cornerRadius = 24.dp, strong = true) {
@@ -59,34 +55,36 @@ fun TravelQuizMiniGame(gameTitle: String, onBack: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CustomGlyphIcon(glyph = "brain", size = 20.dp, contentDescription = "クイズ")
+                CustomGlyphIcon(glyph = "brain", size = 20.dp, contentDescription = strings.toolsGames.gameTabQuiz)
                 Text(gameTitle, style = MaterialTheme.typography.titleMedium)
             }
-            ExpressiveBadgeChip("戻る", onClick = onBack, modifier = Modifier.testTag("quiz_back_button"))
+            ExpressiveBadgeChip(strings.back, onClick = onBack, modifier = Modifier.testTag("quiz_back_button"))
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            "問題 ${qIdx + 1} / ${questions.size} ｜ スコア: $score 点",
+            "${qIdx + 1} / ${questions.size} | ${strings.toolsGames.quizScoreFmt.format(score, questions.size * 100)}",
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary
         )
         Spacer(Modifier.height(8.dp))
-        Text(current.first, style = MaterialTheme.typography.titleSmall)
+        Text(current.question, style = MaterialTheme.typography.titleSmall)
         Spacer(Modifier.height(8.dp))
-        current.second.forEachIndexed { idx, opt ->
+        current.options.forEachIndexed { idx, opt ->
             ExpressiveTonalButton(
                 text = opt,
                 onClick = {
-                    if (idx == current.third) {
+                    val correctOpt = current.options.getOrElse(current.correctIndex) { "" }
+                    if (idx == current.correctIndex) {
                         score += 100
                         feedbackCorrect = true
-                        feedback = "正解！ +100点"
+                        lastAnswerLabel = "+100 ($correctOpt)"
                         AppHapticsManager.play(context, HapticPattern.SUCCESS)
                     } else {
                         feedbackCorrect = false
-                        feedback = "残念！ 正解は「${current.second[current.third]}」"
+                        lastAnswerLabel = correctOpt
                         AppHapticsManager.play(context, HapticPattern.WARNING)
                     }
+                    answeredCount += 1
                     qIdx = (qIdx + 1) % questions.size
                 },
                 modifier = Modifier
@@ -95,7 +93,7 @@ fun TravelQuizMiniGame(gameTitle: String, onBack: () -> Unit) {
                     .testTag("quiz_option_$idx")
             )
         }
-        if (feedback.isNotBlank()) {
+        if (feedbackCorrect != null) {
             Spacer(Modifier.height(8.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -105,7 +103,10 @@ fun TravelQuizMiniGame(gameTitle: String, onBack: () -> Unit) {
                     glyph = if (feedbackCorrect == true) "check_green" else "alert_red",
                     size = 18.dp
                 )
-                Text(feedback, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    if (answeredCount >= questions.size) "${strings.toolsGames.quizFinishedTitle} · $lastAnswerLabel" else lastAnswerLabel,
+                    style = MaterialTheme.typography.bodyMedium
+                )
             }
         }
     }
@@ -114,6 +115,7 @@ fun TravelQuizMiniGame(gameTitle: String, onBack: () -> Unit) {
 @Composable
 fun SlidePuzzleMiniGame(gameTitle: String, onBack: () -> Unit) {
     val context = LocalContext.current
+    val strings = LocalAppStrings.current
     val board = remember { mutableStateListOf(1, 2, 3, 4, 5, 6, 7, 0, 8) }
     var moves by remember { mutableIntStateOf(0) }
     val solved = board.toList() == listOf(1, 2, 3, 4, 5, 6, 7, 8, 0)
@@ -125,10 +127,10 @@ fun SlidePuzzleMiniGame(gameTitle: String, onBack: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CustomGlyphIcon(glyph = "puzzle", size = 20.dp, contentDescription = "パズル")
+                CustomGlyphIcon(glyph = "puzzle", size = 20.dp, contentDescription = strings.extra.modalGamesTabSlidePuzzle)
                 Text(gameTitle, style = MaterialTheme.typography.titleMedium)
             }
-            ExpressiveBadgeChip("戻る", onClick = onBack, modifier = Modifier.testTag("puzzle_back_button"))
+            ExpressiveBadgeChip(strings.back, onClick = onBack, modifier = Modifier.testTag("puzzle_back_button"))
         }
         Spacer(Modifier.height(4.dp))
         Row(
@@ -136,12 +138,12 @@ fun SlidePuzzleMiniGame(gameTitle: String, onBack: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
-                "手数: $moves ${if (solved) "・クリア！" else ""}",
+                if (solved) strings.extra.puzzleSolvedBanner.format(moves) else strings.extra.puzzleMovesFmt.format(moves),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary
             )
             if (solved) {
-                CustomGlyphIcon(glyph = "trophy", size = 18.dp, contentDescription = "クリア")
+                CustomGlyphIcon(glyph = "trophy", size = 18.dp, contentDescription = strings.extra.puzzleTitle)
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -187,7 +189,7 @@ fun SlidePuzzleMiniGame(gameTitle: String, onBack: () -> Unit) {
         }
         Spacer(Modifier.height(8.dp))
         ExpressiveTonalButton(
-            text = "シャッフルして再挑戦",
+            text = strings.extra.puzzleShuffleBtn,
             onClick = {
                 val shuffled = listOf(1, 2, 3, 4, 5, 6, 7, 0, 8).toMutableList()
                 repeat(15) {
@@ -216,10 +218,13 @@ fun SlidePuzzleMiniGame(gameTitle: String, onBack: () -> Unit) {
 fun DiceAndShopArcadeGame(gameTitle: String, onBack: () -> Unit) {
     val context = LocalContext.current
     val tokens = LocalLiquidGlassTokens.current
-    var coins by remember { mutableIntStateOf(500) }
-    var distanceGoal by remember { mutableIntStateOf(30) }
+    val strings = LocalAppStrings.current
+    var position by remember { mutableIntStateOf(0) }
+    var turns by remember { mutableIntStateOf(0) }
     var lastRoll by remember { mutableIntStateOf(0) }
-    var eventMsg by remember { mutableStateOf("サイコロを振って観光地ゴールを目指そう！") }
+    var eventIndex by remember { mutableIntStateOf(-1) }
+    val goalTiles = 24
+    val isFinished = position >= goalTiles
 
     LiquidGlassCard(cornerRadius = 24.dp, strong = true) {
         Row(
@@ -228,10 +233,10 @@ fun DiceAndShopArcadeGame(gameTitle: String, onBack: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CustomGlyphIcon(glyph = "dice", size = 20.dp, contentDescription = "スゴロク")
+                CustomGlyphIcon(glyph = "dice", size = 20.dp, contentDescription = strings.extra.modalGamesTabSugoroku)
                 Text(gameTitle, style = MaterialTheme.typography.titleMedium)
             }
-            ExpressiveBadgeChip("戻る", onClick = onBack, modifier = Modifier.testTag("dice_back_button"))
+            ExpressiveBadgeChip(strings.back, onClick = onBack, modifier = Modifier.testTag("dice_back_button"))
         }
         Spacer(Modifier.height(8.dp))
         Row(
@@ -240,7 +245,7 @@ fun DiceAndShopArcadeGame(gameTitle: String, onBack: () -> Unit) {
         ) {
             CustomGlyphIcon(glyph = "coin", size = 16.dp)
             Text(
-                "旅コイン: $coins ｜ ゴールまで残り: ${distanceGoal}マス",
+                strings.extra.sugorokuStepFmt.format(position),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary
             )
@@ -252,38 +257,47 @@ fun DiceAndShopArcadeGame(gameTitle: String, onBack: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 CustomGlyphIcon(glyph = "dice", size = 22.dp)
-                Text("出目: $lastRoll", style = MaterialTheme.typography.headlineMedium)
+                Text(strings.toolsGames.diceCurrentResultFmt.format("$lastRoll"), style = MaterialTheme.typography.headlineSmall)
             }
         }
         Spacer(Modifier.height(4.dp))
-        Text(eventMsg, style = MaterialTheme.typography.bodyMedium)
+        val eventText = when {
+            isFinished -> strings.extra.sugorokuGoalTitleFmt.format(turns)
+            eventIndex in strings.extra.sugorokuEvents.indices -> strings.extra.sugorokuEvents[eventIndex]
+            else -> strings.extra.sugorokuSub
+        }
+        Text(eventText, style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ExpressiveGradientButton(
-                text = "サイコロを振る",
+                text = strings.extra.sugorokuRollBtn,
                 onClick = {
+                    if (isFinished) {
+                        position = 0
+                        turns = 0
+                    }
                     val roll = (1..6).random()
                     lastRoll = roll
-                    distanceGoal = (distanceGoal - roll).coerceAtLeast(0)
-                    coins += roll * 50
-                    if (distanceGoal == 0) {
-                        coins += 500
-                        eventMsg = "ゴール到着！家族お土産ボーナス +500コイン獲得！"
+                    turns += 1
+                    position = (position + roll).coerceAtMost(goalTiles)
+                    if (position >= goalTiles) {
                         AppHapticsManager.play(context, HapticPattern.CELEBRATE)
                     } else {
-                        eventMsg = "ご当地駅弁を発見して +${roll * 50}コイン！"
+                        val events = strings.extra.sugorokuEvents
+                        eventIndex = if (events.isNotEmpty()) roll % events.size else -1
                         AppHapticsManager.play(context, HapticPattern.CLICK)
                     }
                 },
                 modifier = Modifier.weight(1f).testTag("dice_roll_button")
             )
             ExpressiveTonalButton(
-                text = "リセット",
+                text = strings.extra.sugorokuRestartBtn,
                 tint = tokens.warningColor,
                 onClick = {
-                    distanceGoal = 30
+                    position = 0
+                    turns = 0
                     lastRoll = 0
-                    eventMsg = "新しい旅スゴロクスタート！"
+                    eventIndex = -1
                 },
                 modifier = Modifier.testTag("dice_reset_button")
             )

@@ -47,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.designsystem.CustomGlyphIcon
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.i18n.LocalAppStrings
+import com.example.core.i18n.weatherForCode
 import com.example.core.uikit.AuroraFlowBackground
 import com.example.core.uikit.ClipboardUtils
 import com.example.core.uikit.DynamicLiquidTopIsland
@@ -132,6 +133,7 @@ fun MainShellScreen(
             title = title,
             url = url,
             prefs = state.prefs,
+            language = strings.language,
             onOpenInApp = { safeTitle, safeUrl ->
                 activeModal = ModalFeature.InAppBrowser(safeTitle, safeUrl)
             },
@@ -187,8 +189,8 @@ fun MainShellScreen(
                             .statusBarsPadding()
                     ) {
                         val weatherGlyphKey = destWeather?.emoji ?: homeWeather?.emoji ?: "pin"
-                        val weatherBadgeText = destWeather?.let { "${"%.0f".format(it.temperatureCelsius)}°C ${it.description}" }
-                            ?: homeWeather?.let { "${"%.0f".format(it.temperatureCelsius)}°C ${it.description}" }
+                        val weatherBadgeText = destWeather?.let { "${"%.0f".format(it.temperatureCelsius)}°C ${strings.weatherForCode(it.weatherCode)}" }
+                            ?: homeWeather?.let { "${"%.0f".format(it.temperatureCelsius)}°C ${strings.weatherForCode(it.weatherCode)}" }
                             ?: userLocation.addressName.take(10)
 
                         DynamicLiquidTopIsland(
@@ -276,14 +278,14 @@ fun MainShellScreen(
                                         ) {
                                             CustomGlyphIcon(glyph = "sync", size = 18.dp)
                                             Text(
-                                                text = "${topConflict.updatedByName}さんの変更と未同期の編集が競合しました",
+                                                text = strings.modals.conflictBannerFmt.format(topConflict.updatedByName),
                                                 style = MaterialTheme.typography.labelMedium,
                                                 maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                         ExpressiveBadgeChip(
-                                            text = "解決する",
+                                            text = strings.modals.conflictResolveBtn,
                                             color = LocalLiquidGlassTokens.current.warningColor,
                                             selected = true,
                                             onClick = { activeConflictForDialog = topConflict },
@@ -485,11 +487,11 @@ fun MainShellScreen(
                         viewModel.dismissSyncConflict(conflict)
                         activeConflictForDialog = null
                     },
-                    title = { Text("同期競合の解決") },
+                    title = { Text(strings.modals.conflictDialogTitle) },
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("${conflict.updatedByName}さんが「${conflict.planTitle}」の新しい変更 (v${conflict.remoteVersion}) を同期しました。")
-                            Text("未同期の編集箇所が競合しているため、適用方法を選択してください。", style = MaterialTheme.typography.bodySmall)
+                            Text(strings.modals.conflictDialogBodyFmt.format(conflict.updatedByName, conflict.planTitle, conflict.remoteVersion))
+                            Text(strings.modals.conflictDialogHint, style = MaterialTheme.typography.bodySmall)
                             OutlinedButton(
                                 onClick = {
                                     viewModel.resolveSyncConflictKeepLocal(conflict)
@@ -497,7 +499,7 @@ fun MainShellScreen(
                                 },
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("conflict_keep_local")
                             ) {
-                                Text("この端末の内容を残す（クラウドへ反映）")
+                                Text(strings.modals.conflictKeepLocalLong)
                             }
                             OutlinedButton(
                                 onClick = {
@@ -506,7 +508,7 @@ fun MainShellScreen(
                                 },
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("conflict_duplicate")
                             ) {
-                                Text("リモート版を別プランとして保存")
+                                Text(strings.modals.conflictDuplicateLong)
                             }
                         }
                     },
@@ -518,7 +520,7 @@ fun MainShellScreen(
                             },
                             modifier = Modifier.testTag("conflict_apply_remote")
                         ) {
-                            Text("リモート版を反映")
+                            Text(strings.modals.conflictApplyRemoteLong)
                         }
                     },
                     dismissButton = {
@@ -526,7 +528,7 @@ fun MainShellScreen(
                             viewModel.dismissSyncConflict(conflict)
                             activeConflictForDialog = null
                         }) {
-                            Text("あとで決める")
+                            Text(strings.modals.conflictDecideLater)
                         }
                     }
                 )

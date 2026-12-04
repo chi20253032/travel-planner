@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.CalendarContract
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.AppLocalization
 import com.example.data.models.TravelPlan
 import java.net.URLEncoder
 import java.time.LocalDate
@@ -30,8 +32,10 @@ object TaxiDispatchService {
         origin: String,
         destination: String,
         distanceKm: Double,
-        hasChildSeat: Boolean
+        hasChildSeat: Boolean,
+        language: AppLanguage = AppLanguage.JA
     ): List<TaxiProviderQuote> {
+        val strings = AppLocalization.stringsFor(language)
         val safeKm = distanceKm.coerceIn(1.0, 120.0)
         val encOrigin = URLEncoder.encode(origin, "UTF-8")
         val encDest = URLEncoder.encode(destination, "UTF-8")
@@ -43,15 +47,20 @@ object TaxiDispatchService {
         val baseWaymo = (600 + (safeKm * 440).roundToInt()).toLong()
 
         val etaMin = (safeKm / 26.0 * 60.0).roundToInt().coerceIn(5, 180)
+        val vehicleLabel = if (hasChildSeat) {
+            strings.extra.taxiVehicleChildSeat
+        } else {
+            strings.extra.taxiVehicleStandard
+        }
 
         return listOf(
             TaxiProviderQuote(
                 providerId = "GO",
-                displayName = "GO タクシー",
-                vehicleType = "JPN TAXI (スライドドア・ベビーカー積載◯)",
+                displayName = strings.extra.taxiGoName,
+                vehicleType = vehicleLabel,
                 estimatedFareJpy = baseGo,
                 estimatedMinutes = etaMin,
-                areaNote = "日本全国46都道府県対応・優先配車対応",
+                areaNote = strings.extra.taxiAreaRegional,
                 packageName = "com.dena.automotive.taxibell",
                 isAppInstalled = isPackageInstalled(context, "com.dena.automotive.taxibell"),
                 deepLinkUrl = "taxibell://",
@@ -59,11 +68,11 @@ object TaxiDispatchService {
             ),
             TaxiProviderQuote(
                 providerId = "Uber",
-                displayName = "Uber Taxi",
-                vehicleType = "スタンダード / プレミアムミニバン",
+                displayName = strings.extra.taxiUberName,
+                vehicleType = vehicleLabel,
                 estimatedFareJpy = baseUber,
                 estimatedMinutes = etaMin + 2,
-                areaNote = "主要都市・観光地・空港送迎に対応",
+                areaNote = strings.extra.taxiAreaTokyo,
                 packageName = "com.ubercab",
                 isAppInstalled = isPackageInstalled(context, "com.ubercab"),
                 deepLinkUrl = "uber://?action=setPickup&pickup=my_location&dropoff[nickname]=$encDest",
@@ -71,11 +80,11 @@ object TaxiDispatchService {
             ),
             TaxiProviderQuote(
                 providerId = "DiDi",
-                displayName = "DiDi モビリティ",
-                vehicleType = "エコノミー / チャイルド対応タクシー",
+                displayName = strings.extra.taxiDidiName,
+                vehicleType = vehicleLabel,
                 estimatedFareJpy = baseDidi,
                 estimatedMinutes = etaMin + 1,
-                areaNote = "大阪・京都・東京・福岡エリアで配車充実",
+                areaNote = strings.extra.taxiAreaOsaka,
                 packageName = "com.didiglobal.passenger",
                 isAppInstalled = isPackageInstalled(context, "com.didiglobal.passenger"),
                 deepLinkUrl = "didipas://",
@@ -83,11 +92,11 @@ object TaxiDispatchService {
             ),
             TaxiProviderQuote(
                 providerId = "Waymo",
-                displayName = "Waymo One (海外・都市実証)",
-                vehicleType = "Waymo 自動運転EV (Jaguar I-PACE)",
+                displayName = "Waymo One",
+                vehicleType = "EV / Autonomous",
                 estimatedFareJpy = baseWaymo,
                 estimatedMinutes = etaMin + 3,
-                areaNote = "対象エリア（米国主要都市・東京実証確認）のみ運行",
+                areaNote = strings.extra.taxiAreaTokyo,
                 packageName = "com.waymo.carapp",
                 isAppInstalled = isPackageInstalled(context, "com.waymo.carapp"),
                 deepLinkUrl = "https://waymo.com/waymo-one/",
@@ -128,7 +137,12 @@ object TaxiDispatchService {
 }
 
 object CalendarIntegrationHelper {
-    fun launchAddToGoogleCalendar(context: Context, plan: TravelPlan): Boolean {
+    fun launchAddToGoogleCalendar(
+        context: Context,
+        plan: TravelPlan,
+        language: AppLanguage = AppLanguage.JA
+    ): Boolean {
+        val strings = AppLocalization.stringsFor(language)
         val startMillis = runCatching {
             if (plan.startDateString.isNotBlank()) {
                 LocalDate.parse(plan.startDateString)
@@ -149,7 +163,9 @@ object CalendarIntegrationHelper {
                 putExtra(CalendarContract.Events.EVENT_LOCATION, plan.destinations)
                 putExtra(
                     CalendarContract.Events.DESCRIPTION,
-                    "交通: ${plan.transport}\n宿泊: ${plan.accommodation}\nメモ: ${plan.memo}"
+                    "${strings.extra.printMetaTransport}: ${plan.transport}\n" +
+                        "${strings.extra.printMetaLodging}: ${plan.accommodation}\n" +
+                        "${strings.extra.shareMdMemo}: ${plan.memo}"
                 )
                 putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, startMillis)
                 putExtra(CalendarContract.EXTRA_EVENT_END_TIME, endMillis)

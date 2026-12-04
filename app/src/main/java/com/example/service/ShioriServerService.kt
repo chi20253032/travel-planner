@@ -11,6 +11,9 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.AppLocalization
+import com.example.core.i18n.AppStrings
 import com.example.data.db.AppDatabase
 import com.example.data.models.TravelPlan
 import com.example.data.prefs.AppPreferencesState
@@ -18,6 +21,7 @@ import com.example.data.prefs.AppSettingsDataStore
 import com.example.data.repository.TravelRepository
 import com.example.service.web.ShioriSyncBridge
 import com.example.service.web.ShioriWebApiHandler
+import com.example.service.web.ShioriWebI18n
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -72,11 +76,13 @@ class ShioriServerService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        createNotificationChannel()
+        createNotificationChannel(AppLocalization.stringsFor(AppLanguage.SYSTEM))
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val notification = buildNotification("しおりサーバー起動中...", "同一Wi-Fi内の家族端末からアクセスできます")
+        val initLang = AppLanguage.SYSTEM
+        val initWeb = ShioriWebI18n.forLanguage(initLang)
+        val notification = buildNotification(initWeb.serverStartingTitle, initWeb.serverStartingBody)
         val started = runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 startForeground(
@@ -117,6 +123,11 @@ class ShioriServerService : Service() {
             val dao = db.travelDao()
             val settings = AppSettingsDataStore(applicationContext)
             val sharedPrefs = getSharedPreferences("family_travel_settings", Context.MODE_PRIVATE)
+            val initPrefs = runCatching { settings.stateFlow.first() }.getOrElse { AppPreferencesState() }
+            val initLang = AppLanguage.fromCode(initPrefs.appLanguageCode)
+            val initStrings = AppLocalization.stringsFor(initLang)
+            val initWeb = ShioriWebI18n.forLanguage(initLang)
+            createNotificationChannel(initStrings)
             try {
                 var boundSocket: ServerSocket? = null
                 var boundPort = 8080
@@ -133,12 +144,12 @@ class ShioriServerService : Service() {
                         break
                     }
                 }
-                val socket = boundSocket ?: throw java.io.IOException("利用可能なポート(8080-8085)を確保できませんでした")
+                val socket = boundSocket ?: throw java.io.IOException(initWeb.serverPortError)
                 serverSocket = socket
                 val ip = getLocalIpAddress()
                 val url = "http://$ip:$boundPort"
                 serverUrl.value = url
-                updateNotification("しおりWebサーバー公開中", "アクセスURL: $url")
+                updateNotification(initStrings.services.serverRunningTitle, initStrings.services.serverRunningBodyFmt.format(url))
 
                 while (isServiceRunning.value) {
                     val client = runCatching { socket.accept() }.getOrNull() ?: break
@@ -152,6 +163,7 @@ class ShioriServerService : Service() {
                                 val requestLine = readAsciiLine(bis) ?: return@use
                                 val parts = requestLine.split(" ")
                                 if (parts.size < 2) return@use
+                                val method = parts[0].uppercase()
                                 val path = parts[1]
 
                                 var contentLength = 0
@@ -172,12 +184,33 @@ class ShioriServerService : Service() {
                                     }
                                 }
 
+                                if (method == "OPTIONS") {
+                                    writeHttpResponse(
+                                        os = os,
+                                        statusCode = 204,
+                                        contentType = "text/plain; charset=utf-8",
+                                        body = ByteArray(0),
+                                        extraHeaders = mapOf(
+                                            "Access-Control-Allow-Origin" to "*",
+                                            "Access-Control-Allow-Methods" to "GET, POST, OPTIONS",
+                                            "Access-Control-Allow-Headers" to "Content-Type, Accept"
+                                        )
+                                    )
+                                    return@use
+                                }
+
                                 if (contentLength > MAX_BODY_BYTES) {
+                                    val errPrefs = runCatching { settings.stateFlow.first() }.getOrElse { initPrefs }
+                                    val errWeb = ShioriWebI18n.forLanguage(AppLanguage.fromCode(errPrefs.appLanguageCode))
+                                    val escapedErr = errWeb.payloadTooLargeError.replace("\"", "\\\"")
                                     writeHttpResponse(
                                         os = os,
                                         statusCode = 413,
                                         contentType = "application/json; charset=utf-8",
-                                        body = """{"ok":false,"error":"リクエストサイズが上限(6MB)を超えています"}""".toByteArray(Charsets.UTF_8)
+                                        body = """{"ok":false,"error":"$escapedErr"}""".toByteArray(Charsets.UTF_8),
+                                        extraHeaders = mapOf(
+                                            "Access-Control-Allow-Origin" to "*"
+                                        )
                                     )
                                     return@use
                                 }
@@ -197,6 +230,11 @@ class ShioriServerService : Service() {
                                         bodyBytes = bodyBytes,
                                         contentTypeHeader = contentType
                                     )
+                                    val mergedHeaders = LinkedHashMap<String, String>(apiResp.extraHeaders).apply {
+                                        putIfAbsent("Access-Control-Allow-Origin", "*")
+                                        putIfAbsent("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+                                        putIfAbsent("Access-Control-Allow-Headers", "Content-Type, Accept")
+                                    }
                                     writeHttpResponse(
                                         os = os,
                                         statusCode = apiResp.statusCode,
@@ -204,31 +242,35 @@ class ShioriServerService : Service() {
                                         body = apiResp.body,
                                         isRedirect = apiResp.isRedirect,
                                         redirectLocation = apiResp.redirectLocation,
-                                        extraHeaders = apiResp.extraHeaders
+                                        extraHeaders = mergedHeaders
                                     )
                                     return@use
                                 }
+
+                                val prefsState = runCatching { settings.stateFlow.first() }
+                                    .getOrElse { AppPreferencesState() }
+                                val activeLanguage = AppLanguage.fromCode(prefsState.appLanguageCode)
+                                val strings = AppLocalization.stringsFor(activeLanguage)
+                                val web = ShioriWebI18n.forLanguage(activeLanguage)
 
                                 val travelId = ShioriWebApiHandler.resolveActiveTravelId(dao, sharedPrefs, settings)
                                 val realPlan = if (travelId > 0) dao.getTravelPlanById(travelId).first() else null
                                 val hasRealPlan = (travelId > 0 && realPlan != null)
                                 val plan = realPlan ?: TravelPlan(
                                     id = -1,
-                                    title = "家族お出かけプランナー",
-                                    destinations = "未設定",
+                                    title = strings.appTitle,
+                                    destinations = strings.services.defaultPlanUnset,
                                     year = LocalDate.now().year.toString(),
-                                    days = "1泊2日",
-                                    transport = "電車・車",
-                                    accommodation = "未定",
+                                    days = strings.services.defaultPlanDays,
+                                    transport = web.defaultTransportBoth,
+                                    accommodation = web.defaultUnplanned,
                                     reservationStatus = "計画中",
-                                    memo = "新規プラン作成またはおすすめブループリントから旅を始めましょう。",
-                                    homeLocation = "東京駅"
+                                    memo = web.defaultNewPlanMemo,
+                                    homeLocation = strings.services.defaultPlanDest
                                 )
 
                                 val members = dao.getAllMembers().first()
                                 val allPlans = dao.getAllTravelPlans().first()
-                                val prefsState = runCatching { settings.stateFlow.first() }
-                                    .getOrElse { AppPreferencesState() }
 
                                 val timeline = if (hasRealPlan) dao.getTimelineForTravel(travelId).first() else emptyList()
                                 val checklist = if (hasRealPlan) dao.getChecklistForTravel(travelId).first() else emptyList()
@@ -254,9 +296,9 @@ class ShioriServerService : Service() {
                                 val bathTypes = prefsState.customBathTypes.ifEmpty { listOf("内湯", "露天") }
                                 val customTitle = prefsState.shioriCustomTitle
                                     .ifBlank { sharedPrefs.getString("shiori_custom_title", "") ?: "" }
-                                    .ifBlank { "${plan.title} 旅のしおり" }
+                                    .ifBlank { "${plan.title} — ${strings.extra.printCoverSubtitleDefault}" }
                                 val stickersCsv = prefsState.shioriStickersCsv
-                                    .ifBlank { sharedPrefs.getString("shiori_stickers", "travel_onsen 温泉,food_bento グルメ,travel_car 安全第一") ?: "" }
+                                    .ifBlank { sharedPrefs.getString("shiori_stickers", web.defaultStickersCsv) ?: "" }
 
                                 val html = ShioriHtmlGenerator.generate(
                                     plan = plan,
@@ -313,7 +355,7 @@ class ShioriServerService : Service() {
             } catch (e: Exception) {
                 isServiceRunning.value = false
                 serverUrl.value = ""
-                updateNotification("Webサーバー起動エラー", e.message ?: "ソケットを開けませんでした")
+                updateNotification(initWeb.serverErrorTitle, e.message ?: initWeb.serverErrorFallback)
                 stopSelf()
             }
         }
@@ -356,6 +398,7 @@ class ShioriServerService : Service() {
         extraHeaders: Map<String, String> = emptyMap()
     ) {
         val statusText = when (statusCode) {
+            204 -> "204 No Content"
             303 -> "303 See Other"
             400 -> "400 Bad Request"
             404 -> "404 Not Found"
@@ -401,31 +444,53 @@ class ShioriServerService : Service() {
     }
 
     private fun getLocalIpAddress(): String {
+        var bestAddress: String? = null
+        var bestScore = Int.MIN_VALUE
         runCatching {
             val interfaces = NetworkInterface.getNetworkInterfaces() ?: return "127.0.0.1"
             while (interfaces.hasMoreElements()) {
                 val iface = interfaces.nextElement()
+                val isActivePhysical = runCatching {
+                    iface.isUp && !iface.isLoopback && !iface.isVirtual
+                }.getOrDefault(false)
+                if (!isActivePhysical) continue
+
+                val ifName = iface.name.lowercase()
+                val ifaceBaseScore = when {
+                    ifName.startsWith("wlan") || ifName.startsWith("wifi") || ifName.startsWith("ap") -> 100
+                    ifName.startsWith("eth") || ifName.startsWith("en") -> 80
+                    ifName.startsWith("rmnet") || ifName.startsWith("ccmni") || ifName.startsWith("pdp") -> 10
+                    ifName.startsWith("tun") || ifName.startsWith("ppp") || ifName.startsWith("wg") || ifName.startsWith("dummy") -> 5
+                    else -> 50
+                }
+
                 val addresses = iface.inetAddresses
                 while (addresses.hasMoreElements()) {
                     val addr = addresses.nextElement()
                     if (!addr.isLoopbackAddress && addr is Inet4Address) {
-                        return addr.hostAddress ?: "127.0.0.1"
+                        val host = addr.hostAddress ?: continue
+                        val siteBonus = if (addr.isSiteLocalAddress) 25 else 0
+                        val score = ifaceBaseScore + siteBonus
+                        if (score > bestScore) {
+                            bestScore = score
+                            bestAddress = host
+                        }
                     }
                 }
             }
         }
-        return "127.0.0.1"
+        return bestAddress ?: "127.0.0.1"
     }
 
-    private fun createNotificationChannel() {
+    private fun createNotificationChannel(strings: AppStrings) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             runCatching {
                 val channel = NotificationChannel(
                     CHANNEL_ID,
-                    "しおり共有サーバー",
+                    strings.services.serverChannelName,
                     NotificationManager.IMPORTANCE_LOW
                 ).apply {
-                    description = "同一Wi-Fi内の家族としおりをリアルタイム共有するサーバー"
+                    description = strings.services.serverChannelDesc
                 }
                 (getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)
                     ?.createNotificationChannel(channel)

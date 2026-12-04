@@ -35,16 +35,16 @@ class ShizukuUpdaterUserService : IShizukuUpdaterService.Stub {
         expectedPackageName: String?
     ): String {
         if (apkFd == null) {
-            return "ERR:APKファイルディスクリプタが無効です"
+            return "ERR:Invalid APK file descriptor"
         }
         if (apkSizeBytes <= 1024L || apkSizeBytes > MAX_APK_SIZE_BYTES) {
             runCatching { apkFd.close() }
-            return "ERR:APKサイズが許容範囲外です ($apkSizeBytes bytes)"
+            return "ERR:APK size out of allowed range ($apkSizeBytes bytes)"
         }
         val safePkg = expectedPackageName?.trim().orEmpty()
         if (safePkg.isEmpty() || !PACKAGE_NAME_REGEX.matches(safePkg)) {
             runCatching { apkFd.close() }
-            return "ERR:対象パッケージ名が不正です"
+            return "ERR:Invalid target package name"
         }
 
         var process: java.lang.Process? = null
@@ -88,22 +88,22 @@ class ShizukuUpdaterUserService : IShizukuUpdaterService.Stub {
             val finished = process.waitFor(120, TimeUnit.SECONDS)
             if (!finished) {
                 process.destroyForcibly()
-                return "ERR:パッケージインストールがタイムアウトしました"
+                return "ERR:Package installation timed out"
             }
             val exitCode = process.exitValue()
             if (exitCode == 0 && outputText.contains("Success", ignoreCase = true) && totalCopied == apkSizeBytes) {
-                "OK:Shizuku権限(UID ${Process.myUid()})でインストール完了 ($outputText)"
+                "OK:Installed with Shizuku privilege (UID ${Process.myUid()}) ($outputText)"
             } else if (outputText.isNotBlank()) {
-                "ERR:インストール失敗 (exit=$exitCode): $outputText"
+                "ERR:Install failed (exit=$exitCode): $outputText"
             } else if (writeError != null) {
-                "ERR:APK転送中に切断されました (${writeError?.localizedMessage ?: "Broken pipe"})"
+                "ERR:Disconnected during APK stream (${writeError?.localizedMessage ?: "Broken pipe"})"
             } else if (totalCopied != apkSizeBytes) {
-                "ERR:APK転送バイト数が一致しません (期待=$apkSizeBytes, 実際=$totalCopied)"
+                "ERR:Transferred APK byte count mismatch (expected=$apkSizeBytes, actual=$totalCopied)"
             } else {
-                "ERR:インストール失敗 (exit=$exitCode): 詳細不明"
+                "ERR:Install failed (exit=$exitCode): Unknown error"
             }
         } catch (e: Exception) {
-            "ERR:Shizukuインストール中に例外発生: ${e.localizedMessage ?: e.javaClass.simpleName}"
+            "ERR:Exception during Shizuku install: ${e.localizedMessage ?: e.javaClass.simpleName}"
         } finally {
             runCatching { apkFd.close() }
             runCatching { process?.destroy() }
@@ -115,10 +115,10 @@ class ShizukuUpdaterUserService : IShizukuUpdaterService.Stub {
         permissions: Array<out String>?
     ): String {
         val safePkg = validatePackageName(targetPackageName)
-            ?: return "ERR:対象パッケージ名が不正です"
+            ?: return "ERR:Invalid target package name"
         val requested = permissions?.filterNotNull().orEmpty()
         if (requested.isEmpty()) {
-            return "ERR:付与対象の権限が指定されていません"
+            return "ERR:No permissions specified to grant"
         }
 
         var grantedCount = 0
@@ -126,7 +126,7 @@ class ShizukuUpdaterUserService : IShizukuUpdaterService.Stub {
         for (rawPerm in requested) {
             val perm = rawPerm.trim()
             if (perm !in ALLOWED_RUNTIME_PERMISSIONS) {
-                failed.add("$perm(非許可対象)")
+                failed.add("$perm(not allowed)")
                 continue
             }
             val (code, out) = runCommand(listOf("pm", "grant", safePkg, perm), timeoutSeconds = 15L)
@@ -139,47 +139,47 @@ class ShizukuUpdaterUserService : IShizukuUpdaterService.Stub {
         }
 
         return if (failed.isEmpty()) {
-            "OK:${grantedCount}件の権限をShizukuで一括付与しました (UID ${Process.myUid()})"
+            "OK:Granted $grantedCount permission(s) via Shizuku (UID ${Process.myUid()})"
         } else if (grantedCount > 0) {
-            "OK:${grantedCount}件付与完了 / 一部スキップ: ${failed.joinToString(", ")}"
+            "OK:Granted $grantedCount permission(s) / skipped: ${failed.joinToString(", ")}"
         } else {
-            "ERR:権限付与に失敗しました: ${failed.joinToString(", ")}"
+            "ERR:Permission grant failed: ${failed.joinToString(", ")}"
         }
     }
 
     override fun setBatteryWhitelist(targetPackageName: String?, allowWhitelist: Boolean): String {
         val safePkg = validatePackageName(targetPackageName)
-            ?: return "ERR:対象パッケージ名が不正です"
+            ?: return "ERR:Invalid target package name"
         val arg = if (allowWhitelist) "+$safePkg" else "-$safePkg"
         val (code, out) = runCommand(listOf("dumpsys", "deviceidle", "whitelist", arg), timeoutSeconds = 15L)
         return if (code == 0) {
-            val action = if (allowWhitelist) "バッテリー最適化の除外リストに追加しました" else "バッテリー最適化の除外を解除しました"
+            val action = if (allowWhitelist) "Added to battery optimization whitelist" else "Removed from battery optimization whitelist"
             "OK:$action (${out.ifBlank { "UID ${Process.myUid()}" }})"
         } else {
-            "ERR:バッテリー最適化設定に失敗 (exit=$code): ${out.ifBlank { "詳細不明" }}"
+            "ERR:Battery whitelist update failed (exit=$code): ${out.ifBlank { "Unknown error" }}"
         }
     }
 
     override fun compileSpeedProfile(targetPackageName: String?): String {
         val safePkg = validatePackageName(targetPackageName)
-            ?: return "ERR:対象パッケージ名が不正です"
+            ?: return "ERR:Invalid target package name"
         val (code, out) = runCommand(
             listOf("cmd", "package", "compile", "-m", "speed-profile", "-f", safePkg),
             timeoutSeconds = 90L
         )
         return if (code == 0 && !out.contains("Error", ignoreCase = true)) {
-            "OK:AOTプロファイル最適化(speed-profile)が完了しました (${out.ifBlank { "Success" }})"
+            "OK:AOT speed-profile compilation completed (${out.ifBlank { "Success" }})"
         } else {
-            "ERR:AOT最適化に失敗 (exit=$code): ${out.ifBlank { "詳細不明" }}"
+            "ERR:AOT optimization failed (exit=$code): ${out.ifBlank { "Unknown error" }}"
         }
     }
 
     override fun getPrivilegedDiagnostics(targetPackageName: String?): String {
         val safePkg = validatePackageName(targetPackageName)
-            ?: return "ERR:対象パッケージ名が不正です"
+            ?: return "ERR:Invalid target package name"
         val uid = Process.myUid()
         val (_, selinuxOut) = runCommand(listOf("getenforce"), timeoutSeconds = 5L)
-        val selinux = selinuxOut.lines().firstOrNull()?.trim().orEmpty().ifBlank { "不明" }
+        val selinux = selinuxOut.lines().firstOrNull()?.trim().orEmpty().ifBlank { "unknown" }
 
         val (_, idleOut) = runCommand(listOf("dumpsys", "deviceidle", "whitelist"), timeoutSeconds = 10L)
         val batteryWhitelisted = idleOut.lines().any { line ->
@@ -192,7 +192,7 @@ class ShizukuUpdaterUserService : IShizukuUpdaterService.Stub {
             ?.substringAfter("installerPackageName=")
             ?.trim()
             .orEmpty()
-            .ifBlank { "未記録" }
+            .ifBlank { "unrecorded" }
 
         val dexFilter = Regex("\\[status=([^\\]]+)]").find(pkgOut)?.groupValues?.getOrNull(1)
             ?.trim()
@@ -246,7 +246,7 @@ class ShizukuUpdaterUserService : IShizukuUpdaterService.Stub {
             val finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS)
             if (!finished) {
                 process.destroyForcibly()
-                -1 to "タイムアウト(${timeoutSeconds}s)"
+                -1 to "timeout (${timeoutSeconds}s)"
             } else {
                 process.exitValue() to text
             }

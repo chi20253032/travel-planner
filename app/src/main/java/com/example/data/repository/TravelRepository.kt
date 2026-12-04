@@ -1,5 +1,7 @@
 package com.example.data.repository
 
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.AppLocalization
 import com.example.data.catalog.TripBlueprint
 import com.example.data.dao.TravelDao
 import com.example.data.models.AiAgentMemory
@@ -57,8 +59,24 @@ class TravelRepository(val dao: TravelDao) {
         return existingPlans.firstOrNull()?.id ?: -1
     }
 
-    suspend fun createPlanFromBlueprint(blueprint: TripBlueprint, homeLocation: String): Int {
+    suspend fun createPlanFromBlueprint(
+        blueprint: TripBlueprint,
+        homeLocation: String,
+        language: AppLanguage = AppLanguage.JA
+    ): Int {
         val defaultDate = LocalDate.now().plusDays(21).format(DateTimeFormatter.ISO_LOCAL_DATE)
+        val fallbackHome = when (AppLanguage.resolveEffective(language)) {
+            AppLanguage.JA -> "東京駅"
+            AppLanguage.EN -> "Tokyo Station"
+            AppLanguage.ZH_CN -> "东京站"
+            AppLanguage.ZH_TW -> "東京車站"
+            AppLanguage.KO -> "도쿄역"
+            AppLanguage.ES -> "Estación de Tokio"
+            AppLanguage.FR -> "Gare de Tokyo"
+            AppLanguage.DE -> "Bahnhof Tokio"
+            AppLanguage.PT -> "Estação de Tóquio"
+            else -> "Tokyo Station"
+        }
         val newId = dao.insertTravelPlan(
             TravelPlan(
                 title = blueprint.title,
@@ -70,7 +88,7 @@ class TravelRepository(val dao: TravelDao) {
                 reservationStatus = "検討中",
                 memo = blueprint.description,
                 startDateString = defaultDate,
-                homeLocation = homeLocation.ifBlank { "東京駅" }
+                homeLocation = homeLocation.ifBlank { fallbackHome }
             )
         ).toInt()
 
@@ -141,6 +159,15 @@ class TravelRepository(val dao: TravelDao) {
         DataDeduplicationManager.deduplicateAllData(dao, travelId)
 
     companion object {
+        private val SPLIT_ALL_TOKENS = setOf(
+            "全員", "all", "everyone", "全部", "전체", "todos", "tous", "alle"
+        )
+
+        internal fun isSplitAllToken(raw: String): Boolean {
+            val trimmed = raw.trim()
+            return trimmed.isEmpty() || trimmed.lowercase() in SPLIT_ALL_TOKENS
+        }
+
         fun calculateSettlement(
             expenses: List<ExpenseRecord>,
             members: List<Member>
@@ -151,12 +178,12 @@ class TravelRepository(val dao: TravelDao) {
             members.forEach { if (it.name.isNotBlank()) participantNames.add(it.name.trim()) }
             expenses.forEach { exp ->
                 if (exp.paidByMember.isNotBlank()) participantNames.add(exp.paidByMember.trim())
-                if (exp.splitForMembers != "全員" && exp.splitForMembers.isNotBlank()) {
+                if (!isSplitAllToken(exp.splitForMembers)) {
                     exp.splitForMembers.split(",").map { it.trim() }.filter { it.isNotEmpty() }
                         .forEach { participantNames.add(it) }
                 }
             }
-            if (participantNames.isEmpty()) participantNames.add("代表")
+            if (participantNames.isEmpty()) participantNames.add("Member")
 
             val paidMap = participantNames.associateWith { 0L }.toMutableMap()
             val targetMap = participantNames.associateWith { 0L }.toMutableMap()
@@ -168,7 +195,7 @@ class TravelRepository(val dao: TravelDao) {
                 val payer = exp.paidByMember.trim().ifEmpty { participantNames.first() }
                 paidMap[payer] = (paidMap[payer] ?: 0L) + exp.amount
 
-                val splitTargets = if (exp.splitForMembers.isBlank() || exp.splitForMembers == "全員") {
+                val splitTargets = if (isSplitAllToken(exp.splitForMembers)) {
                     participantNames.toList()
                 } else {
                     exp.splitForMembers.split(",").map { it.trim() }.filter { it.isNotEmpty() }

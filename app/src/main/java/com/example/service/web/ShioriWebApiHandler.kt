@@ -2,8 +2,17 @@ package com.example.service.web
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.example.BuildConfig
 import com.example.core.foundation.AppDiagnosticsLog
 import com.example.core.foundation.DiagnosticCategory
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.AppLocalization
+import com.example.core.i18n.AppStrings
+import com.example.core.i18n.CatalogTranslationsB
+import com.example.core.i18n.CatalogTranslationsC
+import com.example.core.i18n.V61Translations
+import com.example.core.i18n.bcp47Locale
+import com.example.core.i18n.localizeAllergen
 import com.example.data.catalog.ChildHealthPassport
 import com.example.data.catalog.RendezvousSpot
 import com.example.data.catalog.TimeCapsuleEntry
@@ -73,6 +82,9 @@ private class ApiRequestCtx(
     val settings: AppSettingsDataStore,
     val sharedPrefs: SharedPreferences,
     val repo: TravelRepository,
+    val language: AppLanguage,
+    val strings: AppStrings,
+    val web: WebStrings,
     val actionPath: String,
     val params: Map<String, String>,
     val jsonBody: JSONObject?,
@@ -141,12 +153,19 @@ object ShioriWebApiHandler {
         val travelId = resolveActiveTravelId(dao, sharedPrefs, settings)
         val clientId = params["clientId"]?.trim().takeIf { !it.isNullOrBlank() } ?: "web_client"
         val isAjax = params["ajax"] == "1" || jsonBody != null || actionPath in setOf(
-            "/api/version", "/api/live-weather", "/api/live-currency", "/api/live-pois",
+            "/api/version", "/api/desktop-snapshot", "/api/live-weather", "/api/live-currency", "/api/live-pois",
             "/api/live-wiki", "/api/live-sky", "/api/taxi-quotes", "/api/ai-models",
             "/api/ai-chat", "/api/ai-apply-proposals", "/api/export-sharecode", "/api/import-sharecode",
             "/api/ai-generate-shiori", "/api/ai-refine-shiori", "/api/saved-shiori",
             "/api/save-shiori", "/api/delete-shiori", "/api/health-report", "/api/sort-timeline"
         )
+
+        val prefsSnapshot = runCatching { settings.stateFlow.first() }.getOrElse {
+            com.example.data.prefs.AppPreferencesState()
+        }
+        val language = AppLanguage.fromCode(prefsSnapshot.appLanguageCode)
+        val strings = AppLocalization.stringsFor(language)
+        val web = ShioriWebI18n.forLanguage(language)
 
         val req = ApiRequestCtx(
             context = context,
@@ -154,6 +173,9 @@ object ShioriWebApiHandler {
             settings = settings,
             sharedPrefs = sharedPrefs,
             repo = TravelRepository(dao),
+            language = language,
+            strings = strings,
+            web = web,
             actionPath = actionPath,
             params = params,
             jsonBody = jsonBody,
@@ -212,9 +234,10 @@ object ShioriWebApiHandler {
                         .put("activeTravelId", travelId)
                 )
             }
+            "/api/desktop-snapshot" -> buildDesktopSnapshotResponse(req)
             "/api/export.json" -> {
                 val plan = if (travelId > 0) dao.getTravelPlanById(travelId).first() else null
-                if (plan == null) return jsonError("選択中の旅行プランが見つかりません", 404)
+                if (plan == null) return jsonError(req.web.errPlanNotFound, 404)
                 val bundle = buildPortableBundle(dao, plan)
                 val json = CloudShareCodeManager.exportToJson(bundle)
                 WebApiResponse(
@@ -244,15 +267,15 @@ object ShioriWebApiHandler {
                 val allMode = req.params["all"] == "1"
                 val plans = if (allMode) dao.getAllTravelPlans().first()
                 else listOfNotNull(if (travelId > 0) dao.getTravelPlanById(travelId).first() else null)
-                if (plans.isEmpty()) return jsonError("共有できる旅行プランがありません")
+                if (plans.isEmpty()) return jsonError(req.web.errNoPlansToShare)
                 val bundles = plans.map { buildPortableBundle(dao, it) }
                 val code = CloudShareCodeManager.encodeMultiToShareString(bundles)
                 jsonOk(JSONObject().put("ok", true).put("code", code).put("planCount", plans.size))
             }
             "/api/export-calendar.ics" -> {
                 val plan = if (travelId > 0) dao.getTravelPlanById(travelId).first() else null
-                if (plan == null) return jsonError("旅行プランがありません", 404)
-                val ics = buildIcsCalendar(plan, dao.getTimelineForTravel(travelId).first())
+                if (plan == null) return jsonError(req.web.errNoPlan, 404)
+                val ics = buildIcsCalendar(plan, dao.getTimelineForTravel(travelId).first(), req.language)
                 WebApiResponse(
                     statusCode = 200,
                     contentType = "text/calendar; charset=utf-8",
@@ -264,7 +287,7 @@ object ShioriWebApiHandler {
                 )
             }
             "/api/shiori-booklet" -> {
-                val snapshot = buildWebShioriSnapshot(dao, req.settings, req.sharedPrefs, travelId)
+                val snapshot = buildWebShioriSnapshot(dao, req.settings, req.sharedPrefs, travelId, req.strings)
                 val template = ShioriBookletTemplate.fromId(req.params["template"])
                 val paper = ShioriPaperSize.fromId(req.params["paper"])
                 val inkSaver = req.params["inkSaver"] == "1" || req.params["inkSaver"] == "true"
@@ -280,8 +303,9 @@ object ShioriWebApiHandler {
                     inkSaverMonochrome = inkSaver
                 )
                 val html = ShioriHtmlSanitizer.sanitize(
-                    ShioriPrintBookletEngine.generateHtml(snapshot, options),
-                    fallbackTitle = title.ifBlank { snapshot.plan.title }
+                    ShioriPrintBookletEngine.generateHtml(snapshot, options, req.language),
+                    fallbackTitle = title.ifBlank { snapshot.plan.title },
+                    language = req.language
                 )
                 val extra = linkedMapOf("Cache-Control" to "no-store")
                 if (req.params["download"] == "1") {
@@ -329,7 +353,8 @@ object ShioriWebApiHandler {
                     budget = budget,
                     expenses = expenses,
                     members = members,
-                    savedShioriCount = savedShioriCount
+                    savedShioriCount = savedShioriCount,
+                    language = req.language
                 )
                 val alertsArr = JSONArray()
                 report.alerts.forEach { a ->
@@ -368,10 +393,11 @@ object ShioriWebApiHandler {
         return when (req.actionPath) {
             "/api/live-weather" -> {
                 val plan = if (travelId > 0) dao.getTravelPlanById(travelId).first() else null
-                val homeName = params["home"]?.ifBlank { null } ?: plan?.homeLocation?.ifBlank { "東京" } ?: "東京"
-                val destName = params["dest"]?.ifBlank { null } ?: plan?.destinations?.ifBlank { "東京" } ?: "東京"
-                val homeRes = WeatherService.fetchWeatherForLocation(context, homeName).getOrNull()
-                val destRes = WeatherService.fetchWeatherForLocation(context, destName).getOrNull()
+                val fallbackCity = if (AppLanguage.resolveEffective(req.language) == AppLanguage.JA) "東京" else "Tokyo"
+                val homeName = params["home"]?.ifBlank { null } ?: plan?.homeLocation?.ifBlank { fallbackCity } ?: fallbackCity
+                val destName = params["dest"]?.ifBlank { null } ?: plan?.destinations?.ifBlank { fallbackCity } ?: fallbackCity
+                val homeRes = WeatherService.fetchWeatherForLocation(context, homeName, language = req.language).getOrNull()
+                val destRes = WeatherService.fetchWeatherForLocation(context, destName, language = req.language).getOrNull()
                 fun wJson(w: com.example.service.WeatherForecastData?): Any = if (w == null) JSONObject.NULL else JSONObject()
                     .put("locationName", w.locationName)
                     .put("tempC", w.temperatureCelsius)
@@ -383,7 +409,7 @@ object ShioriWebApiHandler {
                     .put("isFromCache", w.isFromCache)
                 jsonOk(JSONObject().put("ok", true).put("home", wJson(homeRes)).put("dest", wJson(destRes)))
             }
-            "/api/live-currency" -> OfficialTravelApisService.fetchLiveCurrencyRates().fold(
+            "/api/live-currency" -> OfficialTravelApisService.fetchLiveCurrencyRates(req.language).fold(
                 onSuccess = { r ->
                     jsonOk(
                         JSONObject().put("ok", true).put("base", r.base)
@@ -391,7 +417,7 @@ object ShioriWebApiHandler {
                             .put("krw", r.krwRate).put("twd", r.twdRate).put("date", r.date)
                     )
                 },
-                onFailure = { err -> jsonError(err.localizedMessage ?: "為替取得に失敗しました") }
+                onFailure = { err -> jsonError(err.localizedMessage ?: req.web.errCurrencyFetch) }
             )
             "/api/live-pois" -> {
                 val category = params["category"] ?: "all"
@@ -400,12 +426,12 @@ object ShioriWebApiHandler {
                 val plan = if (travelId > 0) dao.getTravelPlanById(travelId).first() else null
                 val query = params["query"]?.ifBlank { null } ?: plan?.destinations.orEmpty()
                 val coords = if (latParam != null && lonParam != null) latParam to lonParam
-                else if (query.isNotBlank()) OfficialTravelApisService.geocodePlaceNominatim(query).getOrNull() ?: (35.6812 to 139.7671)
+                else if (query.isNotBlank()) OfficialTravelApisService.geocodePlaceNominatim(query, req.language).getOrNull() ?: (35.6812 to 139.7671)
                 else {
-                    val loc = LocationService.getCurrentLocation(context)
+                    val loc = LocationService.getCurrentLocation(context, req.language)
                     loc.latitude to loc.longitude
                 }
-                OfficialTravelApisService.searchNearbyPoisOverpass(coords.first, coords.second, category).fold(
+                OfficialTravelApisService.searchNearbyPoisOverpass(coords.first, coords.second, category, req.language).fold(
                     onSuccess = { list ->
                         val arr = JSONArray()
                         list.forEach { p ->
@@ -416,13 +442,14 @@ object ShioriWebApiHandler {
                         }
                         jsonOk(JSONObject().put("ok", true).put("lat", coords.first).put("lon", coords.second).put("pois", arr))
                     },
-                    onFailure = { err -> jsonError(err.localizedMessage ?: "周辺スポット検索に失敗しました") }
+                    onFailure = { err -> jsonError(err.localizedMessage ?: req.web.errPoiSearch) }
                 )
             }
             "/api/live-wiki" -> {
                 val plan = if (travelId > 0) dao.getTravelPlanById(travelId).first() else null
-                val query = params["query"]?.ifBlank { null } ?: plan?.destinations?.ifBlank { "箱根町" } ?: "箱根町"
-                OfficialTravelApisService.fetchWikipediaSummary(query).fold(
+                val defaultWiki = req.strings.extra.modalWikiDefaultQuery
+                val query = params["query"]?.ifBlank { null } ?: plan?.destinations?.ifBlank { defaultWiki } ?: defaultWiki
+                OfficialTravelApisService.fetchWikipediaSummary(query, req.language).fold(
                     onSuccess = { w ->
                         jsonOk(
                             JSONObject().put("ok", true).put("title", w.title)
@@ -430,14 +457,14 @@ object ShioriWebApiHandler {
                                 .put("thumbnailUrl", w.thumbnailUrl)
                         )
                     },
-                    onFailure = { err -> jsonError(err.localizedMessage ?: "Wikipedia取得に失敗しました") }
+                    onFailure = { err -> jsonError(err.localizedMessage ?: req.web.errWikiFetch) }
                 )
             }
             "/api/live-sky" -> {
                 val lat = params["lat"]?.toDoubleOrNull() ?: 35.6812
                 val lon = params["lon"]?.toDoubleOrNull() ?: 139.7671
-                val sky = DeviceTelemetryAndAstronomyEngine.fetchSkyReport(lat, lon)
-                val telemetry = runCatching { DeviceTelemetryAndAstronomyEngine.collectDeviceTelemetry(context) }.getOrNull()
+                val sky = DeviceTelemetryAndAstronomyEngine.fetchSkyReport(lat, lon, req.language)
+                val telemetry = runCatching { DeviceTelemetryAndAstronomyEngine.collectDeviceTelemetry(context, req.language) }.getOrNull()
                 val obj = JSONObject()
                     .put("ok", true)
                     .put("moonAgeDays", sky.moonAgeDays)
@@ -458,12 +485,12 @@ object ShioriWebApiHandler {
                 jsonOk(obj)
             }
             "/api/taxi-quotes" -> {
-                val origin = params["origin"]?.ifBlank { "現在地" } ?: "現在地"
-                val dest = params["dest"]?.ifBlank { "目的地" } ?: "目的地"
+                val origin = params["origin"]?.ifBlank { req.web.walletTaxiOriginHint } ?: req.web.walletTaxiOriginHint
+                val dest = params["dest"]?.ifBlank { req.web.walletTaxiDestHint } ?: req.web.walletTaxiDestHint
                 val km = (params["km"]?.toDoubleOrNull() ?: 4.5).coerceIn(1.0, 120.0)
                 val childSeat = params["childSeat"] == "1" || params["childSeat"] == "true"
                 val arr = JSONArray()
-                TaxiDispatchService.buildQuotes(context, origin, dest, km, childSeat).forEach { q ->
+                TaxiDispatchService.buildQuotes(context, origin, dest, km, childSeat, req.language).forEach { q ->
                     arr.put(
                         JSONObject().put("providerId", q.providerId).put("displayName", q.displayName)
                             .put("vehicleType", q.vehicleType).put("estimatedFareJpy", q.estimatedFareJpy)
@@ -487,12 +514,12 @@ object ShioriWebApiHandler {
     private suspend fun handleAiChat(req: ApiRequestCtx): WebApiResponse {
         val prefsState = req.settings.stateFlow.first()
         if (prefsState.aiKillSwitchActive) {
-            return jsonError("AIキルスイッチが有効なため停止中です。AI設定から解除してください。")
+            return jsonError(req.strings.services.toastAiKillSwitch)
         }
         val prompt = req.params["prompt"]?.trim().orEmpty()
         val imageBase64 = req.jsonBody?.optString("imageBase64")?.takeIf { it.isNotBlank() }
             ?: req.params["imageBase64"]?.takeIf { it.isNotBlank() }
-        if (prompt.isBlank() && imageBase64 == null) return jsonError("質問または画像を入力してください")
+        if (prompt.isBlank() && imageBase64 == null) return jsonError(req.web.errAiPromptRequired)
 
         val travelId = req.initialTravelId
         val plan = if (travelId > 0) req.dao.getTravelPlanById(travelId).first() else null
@@ -503,20 +530,21 @@ object ShioriWebApiHandler {
 
         val planContext = buildString {
             if (plan != null) {
-                appendLine("旅行名: ${plan.title}, 目的地: ${plan.destinations}, 日数: ${plan.days}, 交通: ${plan.transport}, 宿: ${plan.accommodation}")
+                appendLine("Trip: ${plan.title}, Destination: ${plan.destinations}, Duration: ${plan.days}, Transport: ${plan.transport}, Lodging: ${plan.accommodation}")
             }
-            appendLine("参加メンバー: ${members.joinToString { "${it.name}(${it.role})" }}")
-            appendLine("登録済みタイムライン件数: ${timeline.size}, 持ち物: ${checklist.size}")
+            appendLine("Members: ${members.joinToString { "${it.name}(${it.role})" }}")
+            appendLine("Timeline items: ${timeline.size}, Packing items: ${checklist.size}")
         }
 
         val reply = GeminiService.chatWithTravelAgent(
-            userMessage = prompt.ifBlank { "この写真に写っている観光スポットや注意点、子連れ向けのポイントを教えてください。" },
+            userMessage = prompt.ifBlank { req.web.errAiPhotoDefaultPrompt },
             modelName = GeminiService.DEFAULT_MODEL,
             persona = prefsState.aiPersona,
             temperature = prefsState.aiTemperature,
             planContext = planContext,
             memories = memories,
-            imageBase64 = imageBase64
+            imageBase64 = imageBase64,
+            language = req.language
         )
         val propArr = JSONArray()
         reply.proposals.forEach { p ->
@@ -534,25 +562,30 @@ object ShioriWebApiHandler {
     private suspend fun handleAiGenerateShiori(req: ApiRequestCtx): WebApiResponse {
         val prefsState = req.settings.stateFlow.first()
         if (prefsState.aiKillSwitchActive) {
-            return jsonError("AIキルスイッチが有効なため停止中です。AI設定から解除してください。")
+            return jsonError(req.strings.services.toastAiKillSwitch)
         }
         val stylePrompt = req.params["stylePrompt"]?.trim().orEmpty()
         val paper = ShioriPaperSize.fromId(req.params["paper"])
         val inkSaver = req.params["inkSaver"] == "1" || req.params["inkSaver"] == "true"
-        val snapshot = buildWebShioriSnapshot(req.dao, req.settings, req.sharedPrefs, req.initialTravelId)
-        val tripContext = ShioriPrintBookletEngine.buildAiPromptDataContext(snapshot)
+        val snapshot = buildWebShioriSnapshot(req.dao, req.settings, req.sharedPrefs, req.initialTravelId, req.strings)
+        val tripContext = ShioriPrintBookletEngine.buildAiPromptDataContext(snapshot, req.language)
         val res = GeminiService.generateCodedShioriHtml(
             tripContext = tripContext,
             stylePrompt = stylePrompt,
             paperSizeLabel = paper.cssPageRule,
             inkSaver = inkSaver,
             modelName = GeminiService.DEFAULT_MODEL,
-            temperature = prefsState.aiTemperature
+            temperature = prefsState.aiTemperature,
+            language = req.language
         )
         if (!res.isSuccess) {
-            return jsonError(res.errorMessage ?: "AIしおりコード生成に失敗しました")
+            return jsonError(res.errorMessage ?: req.web.errAiShioriGenFail)
         }
-        val cleanHtml = ShioriHtmlSanitizer.sanitize(res.html, fallbackTitle = snapshot.plan.title)
+        val cleanHtml = ShioriHtmlSanitizer.sanitize(
+            res.html,
+            fallbackTitle = snapshot.plan.title,
+            language = req.language
+        )
         val stats = ShioriHtmlSanitizer.inspectStats(cleanHtml)
         return jsonOk(
             JSONObject()
@@ -573,25 +606,30 @@ object ShioriWebApiHandler {
     private suspend fun handleAiRefineShiori(req: ApiRequestCtx): WebApiResponse {
         val prefsState = req.settings.stateFlow.first()
         if (prefsState.aiKillSwitchActive) {
-            return jsonError("AIキルスイッチが有効なため停止中です。AI設定から解除してください。")
+            return jsonError(req.strings.services.toastAiKillSwitch)
         }
         val currentHtml = req.jsonBody?.optString("currentHtml").orEmpty().ifBlank { req.params["currentHtml"].orEmpty() }
         val refinementPrompt = req.params["refinementPrompt"]?.trim().orEmpty()
         if (currentHtml.isBlank() || refinementPrompt.isBlank()) {
-            return jsonError("元のHTMLコードと修正指示を入力してください")
+            return jsonError(req.web.errAiShioriRefineMissing)
         }
-        val snapshot = buildWebShioriSnapshot(req.dao, req.settings, req.sharedPrefs, req.initialTravelId)
-        val tripContext = ShioriPrintBookletEngine.buildAiPromptDataContext(snapshot)
+        val snapshot = buildWebShioriSnapshot(req.dao, req.settings, req.sharedPrefs, req.initialTravelId, req.strings)
+        val tripContext = ShioriPrintBookletEngine.buildAiPromptDataContext(snapshot, req.language)
         val res = GeminiService.refineCodedShioriHtml(
             currentHtml = currentHtml,
             refinementPrompt = refinementPrompt,
             tripContext = tripContext,
-            modelName = GeminiService.DEFAULT_MODEL
+            modelName = GeminiService.DEFAULT_MODEL,
+            language = req.language
         )
         if (!res.isSuccess) {
-            return jsonError(res.errorMessage ?: "AIしおりコード修正に失敗しました")
+            return jsonError(res.errorMessage ?: req.web.errAiShioriRefineFail)
         }
-        val cleanHtml = ShioriHtmlSanitizer.sanitize(res.html, fallbackTitle = snapshot.plan.title)
+        val cleanHtml = ShioriHtmlSanitizer.sanitize(
+            res.html,
+            fallbackTitle = snapshot.plan.title,
+            language = req.language
+        )
         val stats = ShioriHtmlSanitizer.inspectStats(cleanHtml)
         return jsonOk(
             JSONObject()
@@ -613,22 +651,25 @@ object ShioriWebApiHandler {
         dao: TravelDao,
         settings: AppSettingsDataStore,
         sharedPrefs: SharedPreferences,
-        travelId: Int
+        travelId: Int,
+        strings: AppStrings
     ): ShioriTripSnapshot {
         val prefs = runCatching { settings.stateFlow.first() }.getOrElse { com.example.data.prefs.AppPreferencesState() }
         val realPlan = if (travelId > 0) dao.getTravelPlanById(travelId).first() else null
         val hasReal = travelId > 0 && realPlan != null
+        val web = ShioriWebI18n.forLanguage(strings.language)
+        val defaultStation = if (AppLanguage.resolveEffective(strings.language) == AppLanguage.JA) "東京駅" else "Tokyo Station"
         val plan = realPlan ?: TravelPlan(
             id = -1,
-            title = "家族お出かけプランナー",
-            destinations = "未設定",
+            title = strings.appTitle,
+            destinations = strings.services.defaultPlanUnset,
             year = LocalDate.now().year.toString(),
-            days = "1泊2日",
-            transport = "電車・車",
-            accommodation = "未定",
+            days = strings.services.defaultPlanDays,
+            transport = web.defaultTransportBoth,
+            accommodation = strings.services.defaultPlanDest,
             reservationStatus = "計画中",
             memo = "",
-            homeLocation = "東京駅"
+            homeLocation = defaultStation
         )
         val members = dao.getAllMembers().first()
         val expenses = if (hasReal) dao.getExpensesForTravel(travelId).first() else emptyList()
@@ -668,20 +709,22 @@ object ShioriWebApiHandler {
                 }
             }
             "/api/create-plan" -> {
-                val title = params["title"]?.trim().orEmpty().ifBlank { "新しい家族旅行" }
+                val svc = req.strings.services
+                val title = params["title"]?.trim().orEmpty().ifBlank { svc.defaultPlanTitle }
                 val startDate = params["startDate"]?.trim().orEmpty()
+                val defaultStation = if (AppLanguage.resolveEffective(req.language) == AppLanguage.JA) "東京駅" else "Tokyo Station"
                 val newId = dao.insertTravelPlan(
                     TravelPlan(
                         title = title,
-                        destinations = params["destination"]?.trim().orEmpty().ifBlank { "未定" },
+                        destinations = params["destination"]?.trim().orEmpty().ifBlank { svc.defaultPlanDest },
                         year = startDate.take(4).ifBlank { LocalDate.now().year.toString() },
-                        days = params["days"]?.trim().orEmpty().ifBlank { "1泊2日" },
-                        transport = params["transport"]?.trim().orEmpty().ifBlank { "電車・車" },
-                        accommodation = params["accommodation"]?.trim().orEmpty().ifBlank { "未定" },
+                        days = params["days"]?.trim().orEmpty().ifBlank { svc.defaultPlanDays },
+                        transport = params["transport"]?.trim().orEmpty().ifBlank { req.web.defaultTransportBoth },
+                        accommodation = params["accommodation"]?.trim().orEmpty().ifBlank { svc.defaultPlanDest },
                         reservationStatus = params["status"]?.trim().orEmpty().ifBlank { "計画中" },
                         memo = params["memo"]?.trim().orEmpty(),
                         startDateString = startDate,
-                        homeLocation = params["homeLocation"]?.trim().orEmpty().ifBlank { "東京駅" }
+                        homeLocation = params["homeLocation"]?.trim().orEmpty().ifBlank { defaultStation }
                     )
                 ).toInt()
                 dao.insertBudget(TravelBudget(travelId = newId))
@@ -690,7 +733,7 @@ object ShioriWebApiHandler {
                 req.mutatedPlanId = newId
                 ShioriSyncBridge.emitEvent(ShioriSyncBridge.WebMutationEvent.PlanSelected(newId))
                 req.eventType = ShioriSyncBridge.WebMutationEvent.TripChanged(newId)
-                req.resultMessage = "新しい旅行プラン「$title」を作成しました"
+                req.resultMessage = req.web.msgPlanCreatedFmt.format(title)
             }
             "/api/update-plan" -> {
                 val plan = if (travelId > 0) dao.getTravelPlanById(travelId).first() else null
@@ -711,7 +754,7 @@ object ShioriWebApiHandler {
                             updatedAt = System.currentTimeMillis()
                         )
                     )
-                    req.resultMessage = "旅行プランを更新しました"
+                    req.resultMessage = req.strings.services.toastPlanUpdated
                 }
             }
             "/api/delete-plan" -> {
@@ -723,20 +766,21 @@ object ShioriWebApiHandler {
                     req.settings.setActiveTravelId(remaining)
                     req.mutatedPlanId = remaining
                     req.eventType = ShioriSyncBridge.WebMutationEvent.PlanSelected(remaining)
-                    req.resultMessage = "旅行プランを削除しました"
+                    req.resultMessage = req.web.msgPlanDeleted
                 }
             }
             "/api/create-blueprint" -> {
-                val bp = TravelCatalogs.tripBlueprints.find { it.id == params["id"].orEmpty() }
+                val bp = CatalogTranslationsB.localizedTripBlueprints(req.language).find { it.id == params["id"].orEmpty() }
                 if (bp != null) {
                     val activePlan = if (travelId > 0) dao.getTravelPlanById(travelId).first() else null
-                    val newId = req.repo.createPlanFromBlueprint(bp, activePlan?.homeLocation ?: "東京駅")
+                    val defaultStation = if (AppLanguage.resolveEffective(req.language) == AppLanguage.JA) "東京駅" else "Tokyo Station"
+                    val newId = req.repo.createPlanFromBlueprint(bp, activePlan?.homeLocation ?: defaultStation)
                     req.sharedPrefs.edit().putInt("selected_travel_id", newId).apply()
                     req.settings.setActiveTravelId(newId)
                     req.mutatedPlanId = newId
                     ShioriSyncBridge.emitEvent(ShioriSyncBridge.WebMutationEvent.PlanSelected(newId))
                     req.eventType = ShioriSyncBridge.WebMutationEvent.TripChanged(newId)
-                    req.resultMessage = "「${bp.title}」を作成しました"
+                    req.resultMessage = req.strings.services.toastBlueprintCreatedFmt.format(bp.title)
                 }
             }
             "/api/add-timeline" -> if (travelId > 0) {
@@ -782,13 +826,13 @@ object ShioriWebApiHandler {
             "/api/undo-timeline" -> if (travelId > 0) {
                 ShioriSyncBridge.popUndo(travelId, dao.getTimelineForTravel(travelId).first())?.let { prev ->
                     req.repo.replaceTimelineForTravel(travelId, prev)
-                    req.resultMessage = "タイムラインを元に戻しました"
+                    req.resultMessage = req.strings.services.toastTimelineUndo
                 }
             }
             "/api/redo-timeline" -> if (travelId > 0) {
                 ShioriSyncBridge.popRedo(travelId, dao.getTimelineForTravel(travelId).first())?.let { next ->
                     req.repo.replaceTimelineForTravel(travelId, next)
-                    req.resultMessage = "タイムラインをやり直しました"
+                    req.resultMessage = req.strings.services.toastTimelineRedo
                 }
             }
             "/api/rainy-reroute" -> if (travelId > 0) {
@@ -796,20 +840,22 @@ object ShioriWebApiHandler {
                 if (current.isNotEmpty()) {
                     ShioriSyncBridge.pushUndoSnapshot(travelId, current)
                     var changed = 0
+                    val backupTag = req.strings.itinerary.rainyRerouteBtn
+                    val indoorSuffix = req.strings.extra.itRainyRerouteBtn
                     val updated = current.map { item ->
-                        val lower = item.activity + item.note
-                        val isOutdoor = listOf("公園", "海", "山", "ハイキング", "散策", "動物園", "屋外", "花火", "ビーチ").any { lower.contains(it) }
-                        if (isOutdoor && !item.activity.startsWith("[屋内代替]")) {
+                        val lower = (item.activity + " " + item.note).lowercase()
+                        val isOutdoor = OUTDOOR_KEYWORDS.any { lower.contains(it) }
+                        if (isOutdoor && !item.activity.startsWith("[")) {
                             changed++
                             item.copy(
-                                activity = "[屋内代替] ${item.activity} 周辺ミュージアム/水族館",
-                                note = "${item.note} [雨天リスク回避ルート適用]".trim()
+                                activity = "[$backupTag] ${item.activity}",
+                                note = "${item.note} [$indoorSuffix]".trim()
                             )
                         } else item
                     }
                     req.repo.replaceTimelineForTravel(travelId, updated)
-                    AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, "Web Companionから雨天屋内代替を実行 (${changed}件変更)")
-                    req.resultMessage = if (changed > 0) "${changed}件を屋内安心ルートに調整しました" else "対象の屋外予定はありませんでした"
+                    AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, "Web Companion rainy reroute ($changed updated)")
+                    req.resultMessage = if (changed > 0) req.strings.services.toastRainyRerouteDoneFmt.format(changed) else req.strings.services.toastNoOutdoorSpots
                 }
             }
             "/api/sort-timeline" -> if (travelId > 0) {
@@ -818,10 +864,10 @@ object ShioriWebApiHandler {
                     val sorted = TripAnalyticsEngine.sortTimelineChronologically(current)
                     ShioriSyncBridge.pushUndoSnapshot(travelId, current)
                     req.repo.replaceTimelineForTravel(travelId, sorted)
-                    AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, "Web Companionからタイムラインを時刻順自動整列 (${sorted.size}件)")
-                    req.resultMessage = "タイムラインをDay・時刻順に自動整列しました（${sorted.size}件）"
+                    AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, "Web Companion sorted timeline (${sorted.size} items)")
+                    req.resultMessage = req.web.msgSortedFmt.format(sorted.size)
                 } else {
-                    req.resultMessage = "整列対象の予定はすでに整理されています"
+                    req.resultMessage = req.web.msgAllSorted
                 }
             }
             "/api/save-shinkansen-seats" -> if (travelId > 0) {
@@ -881,15 +927,16 @@ object ShioriWebApiHandler {
                 }
             }
             "/api/checklist-preset" -> if (travelId > 0) {
+                val svc = req.strings.services
                 val items = when (params["preset"].orEmpty()) {
-                    "乳幼児" -> listOf("粉ミルク・哺乳瓶・お湯魔法瓶", "おむつ（予備＋5枚）", "離乳食・使い捨てエプロン", "ベビーカーレインカバー", "お気に入りおもちゃ")
-                    "温泉" -> listOf("着替え用ビニール袋", "保湿クリーム（子ども用）", "ヘアゴム・防水ポーチ", "湯冷め防止羽織もの")
-                    "花火・夏" -> listOf("モバイルバッテリー", "冷感タオル・携帯扇風機", "経口補水液・水筒", "レジャーシート", "虫よけ・光る腕輪")
-                    else -> listOf("モバイルバッテリー", "常備薬・絆創膏", "折りたたみ傘", "保険証コピー・現金小銭")
+                    "乳幼児" -> svc.checklistInfant
+                    "温泉" -> svc.checklistOnsen
+                    "花火・夏" -> svc.checklistSummer
+                    else -> svc.checklistBasic
                 }
                 var added = 0
                 items.forEach { if (req.repo.smartAddChecklist(ChecklistItem(travelId = travelId, name = it))) added++ }
-                req.resultMessage = "${added}件の持ち物を追加しました"
+                req.resultMessage = req.web.msgChecklistAddedFmt.format(added)
             }
             "/api/add-food" -> if (travelId > 0) {
                 params["restaurant"]?.trim()?.takeIf { it.isNotBlank() }?.let { rest ->
@@ -920,18 +967,19 @@ object ShioriWebApiHandler {
                 }
             }
             "/api/add-regional-gourmet" -> if (travelId > 0) {
-                TravelCatalogs.regionalGourmets.find { it.id == params["id"].orEmpty() }?.let { g ->
+                CatalogTranslationsC.localizedRegionalGourmets(req.language).find { it.id == params["id"].orEmpty() }?.let { g ->
+                    val allergensText = g.allergens.joinToString { req.strings.localizeAllergen(it) }
                     req.repo.smartAddFood(
                         FoodPlan(
                             travelId = travelId,
                             day = 1,
                             mealType = g.category,
                             restaurantName = "${g.name} (${g.stationOrSpot})",
-                            note = "アレルゲン: ${g.allergens.joinToString()}",
+                            note = req.strings.extra.foodAllergenFmt.format(allergensText),
                             cost = g.priceYen.toLong()
                         )
                     )
-                    req.resultMessage = "「${g.name}」を食事プランに追加しました"
+                    req.resultMessage = req.web.msgGourmetAddedFmt.format(g.name)
                 }
             }
             "/api/add-wish" -> if (travelId > 0) {
@@ -1016,12 +1064,12 @@ object ShioriWebApiHandler {
                 if (name.isNotBlank()) {
                     val passport = ChildHealthPassport(
                         memberName = name,
-                        ageLabel = params["age"]?.trim().orEmpty().ifBlank { "未設定" },
+                        ageLabel = params["age"]?.trim().orEmpty().ifBlank { req.web.defaultPassportUnset },
                         weightKg = params["weight"]?.toFloatOrNull() ?: 15.0f,
                         normalTempC = params["normalTemp"]?.toFloatOrNull() ?: 36.6f,
                         latestTempC = params["latestTemp"]?.toFloatOrNull() ?: (params["normalTemp"]?.toFloatOrNull() ?: 36.6f),
-                        regularMedications = params["meds"]?.trim().orEmpty().ifBlank { "なし" },
-                        allergiesNote = params["allergies"]?.trim().orEmpty().ifBlank { "なし" },
+                        regularMedications = params["meds"]?.trim().orEmpty().ifBlank { req.web.defaultPassportNone },
+                        allergiesNote = params["allergies"]?.trim().orEmpty().ifBlank { req.web.defaultPassportNone },
                         motionSicknessProne = params["motion"] == "1" || params["motion"] == "true"
                     )
                     req.settings.saveChildPassports(req.settings.stateFlow.first().childPassports + passport)
@@ -1050,7 +1098,7 @@ object ShioriWebApiHandler {
                         category = "カスタム",
                         latitude = params["lat"]?.toDoubleOrNull() ?: 34.7172,
                         longitude = params["lon"]?.toDoubleOrNull() ?: 135.4852,
-                        note = params["note"]?.trim().orEmpty().ifBlank { "Webしおりから登録した家族集合スポット" },
+                        note = params["note"]?.trim().orEmpty().ifBlank { req.web.defaultCustomSpotWebNote },
                         iconEmoji = "pin"
                     )
                     req.settings.saveCustomSpots(listOf(spot) + req.settings.stateFlow.first().customRendezvousSpots)
@@ -1136,7 +1184,7 @@ object ShioriWebApiHandler {
                 if (isSafePhotoUri) {
                     dao.insertPhoto(TravelPhoto(travelId = travelId, photoUri = uri))
                 } else {
-                    req.resultMessage = "対応していない画像形式またはサイズ上限超過です"
+                    req.resultMessage = req.web.msgUnsupportedImage
                 }
                 req.eventType = ShioriSyncBridge.WebMutationEvent.GlobalChanged
             }
@@ -1162,9 +1210,9 @@ object ShioriWebApiHandler {
                         TravelStamp(
                             travelId = travelId,
                             title = title,
-                            spotCategory = params["category"]?.ifBlank { "観光地" } ?: "観光地",
+                            spotCategory = params["category"]?.ifBlank { req.strings.home.catSightseeing } ?: req.strings.home.catSightseeing,
                             stampIcon = params["icon"]?.ifBlank { "travel_onsen" } ?: "travel_onsen",
-                            stampedByName = params["byName"]?.ifBlank { "Web家族" } ?: "Web家族",
+                            stampedByName = params["byName"]?.ifBlank { req.web.defaultWebUser } ?: req.web.defaultWebUser,
                             memo = params["memo"]?.trim().orEmpty()
                         )
                     )
@@ -1186,9 +1234,9 @@ object ShioriWebApiHandler {
                         id = "cap_${UUID.randomUUID()}",
                         title = title,
                         targetOpenYear = (params["openYear"]?.toIntOrNull() ?: 2028).coerceIn(2025, 2100),
-                        author = params["author"]?.ifBlank { "家族" } ?: "家族",
+                        author = params["author"]?.ifBlank { req.strings.services.defaultRoleFamily } ?: req.strings.services.defaultRoleFamily,
                         message = msg,
-                        memorySummary = plan?.title ?: "旅の思い出",
+                        memorySummary = plan?.title ?: req.strings.services.defaultMilestoneTitle,
                         createdAt = LocalDate.now().toString()
                     )
                     req.settings.saveTimeCapsules(listOf(entry) + req.settings.stateFlow.first().timeCapsules)
@@ -1200,13 +1248,13 @@ object ShioriWebApiHandler {
                     TaxiBooking(
                         travelId = travelId,
                         provider = params["provider"]?.ifBlank { "GO" } ?: "GO",
-                        origin = params["origin"]?.ifBlank { "現在地" } ?: "現在地",
-                        destination = params["dest"]?.ifBlank { "目的地" } ?: "目的地",
+                        origin = params["origin"]?.ifBlank { req.web.walletTaxiOriginHint } ?: req.web.walletTaxiOriginHint,
+                        destination = params["dest"]?.ifBlank { req.web.walletTaxiDestHint } ?: req.web.walletTaxiDestHint,
                         estimatedFareJpy = params["fare"]?.toLongOrNull() ?: 2200L,
                         estimatedMinutes = params["minutes"]?.toIntOrNull() ?: 12,
-                        vehicleType = params["vehicleType"]?.ifBlank { "ファミリー車両" } ?: "ファミリー車両",
+                        vehicleType = params["vehicleType"]?.ifBlank { req.web.defaultTaxiVehicle } ?: req.web.defaultTaxiVehicle,
                         hasChildSeat = params["childSeat"] == "1" || params["childSeat"] == "true",
-                        status = "Web配車記録",
+                        status = req.web.defaultTaxiStatusWeb,
                         webFallbackUrl = params["webUrl"].orEmpty()
                     )
                 )
@@ -1227,7 +1275,7 @@ object ShioriWebApiHandler {
                     dao.insertStickyNote(
                         StickyNote(
                             travelId = travelId,
-                            author = params["author"]?.ifBlank { "家族" } ?: "家族",
+                            author = params["author"]?.ifBlank { req.strings.services.defaultRoleFamily } ?: req.strings.services.defaultRoleFamily,
                             content = content,
                             colorHex = params["color"] ?: "#FEF08A",
                             stickerEmoji = params["emoji"]?.ifBlank { "pin" } ?: "pin"
@@ -1246,7 +1294,7 @@ object ShioriWebApiHandler {
                         RoomAllocation(
                             travelId = travelId,
                             roomNumber = params["roomNumber"]?.ifBlank { "101" } ?: "101",
-                            roomName = params["roomName"]?.ifBlank { "客室" } ?: "客室",
+                            roomName = params["roomName"]?.ifBlank { req.strings.services.defaultRoomName } ?: req.strings.services.defaultRoomName,
                             members = members,
                             note = params["note"]?.trim().orEmpty()
                         )
@@ -1263,7 +1311,7 @@ object ShioriWebApiHandler {
                     dao.insertChatMessage(
                         GroupChatMessage(
                             travelId = travelId,
-                            sender = params["sender"]?.ifBlank { "Web家族" } ?: "Web家族",
+                            sender = params["sender"]?.ifBlank { req.web.defaultWebUser } ?: req.web.defaultWebUser,
                             messageText = msg
                         )
                     )
@@ -1283,7 +1331,7 @@ object ShioriWebApiHandler {
                             inviteCode = code
                         )
                     )
-                    req.resultMessage = "招待コード $code を発行しました"
+                    req.resultMessage = req.web.msgInviteIssuedFmt.format(code)
                 }
                 req.eventType = ShioriSyncBridge.WebMutationEvent.GlobalChanged
             }
@@ -1304,9 +1352,9 @@ object ShioriWebApiHandler {
                             )
                         )
                     }
-                    req.resultMessage = "招待コード ${match.inviteCode} で参加確定しました"
+                    req.resultMessage = req.web.msgInviteJoinedFmt.format(match.inviteCode)
                 } else {
-                    req.resultMessage = "招待コード「$normalized」が見つかりませんでした"
+                    req.resultMessage = req.web.msgInviteNotFoundFmt.format(normalized)
                 }
                 req.eventType = ShioriSyncBridge.WebMutationEvent.GlobalChanged
             }
@@ -1407,10 +1455,10 @@ object ShioriWebApiHandler {
             "/api/save-shiori" -> {
                 val rawHtml = req.jsonBody?.optString("html").orEmpty().ifBlank { req.params["html"].orEmpty() }
                 if (rawHtml.isNotBlank()) {
-                    val title = req.params["title"]?.trim().orEmpty().ifBlank { "旅のしおり" }
+                    val title = req.params["title"]?.trim().orEmpty().ifBlank { req.strings.appTitle }
                     val mode = if (req.params["mode"]?.equals("AI_CODED", ignoreCase = true) == true) "AI_CODED" else "TEMPLATE"
                     val stylePrompt = req.params["stylePrompt"]?.trim().orEmpty()
-                    val cleanHtml = ShioriHtmlSanitizer.sanitize(rawHtml, fallbackTitle = title)
+                    val cleanHtml = ShioriHtmlSanitizer.sanitize(rawHtml, fallbackTitle = title, language = req.language)
                     val cur = req.settings.stateFlow.first().savedShioriEditions
                     val now = System.currentTimeMillis()
                     val edition = SavedShioriEdition(
@@ -1424,7 +1472,7 @@ object ShioriWebApiHandler {
                         updatedAt = now
                     )
                     req.settings.saveShioriEditions(listOf(edition) + cur)
-                    req.resultMessage = "しおり「$title」を保存庫に保存しました"
+                    req.resultMessage = req.web.msgShioriSavedFmt.format(title)
                 }
                 req.eventType = ShioriSyncBridge.WebMutationEvent.GlobalChanged
             }
@@ -1433,13 +1481,17 @@ object ShioriWebApiHandler {
                 if (id.isNotBlank()) {
                     val remaining = req.settings.stateFlow.first().savedShioriEditions.filterNot { it.id == id }
                     req.settings.saveShioriEditions(remaining)
-                    req.resultMessage = "保存済みしおりを削除しました"
+                    req.resultMessage = req.strings.services.toastShioriDeleted
                 }
                 req.eventType = ShioriSyncBridge.WebMutationEvent.GlobalChanged
             }
             "/api/deduplicate" -> if (travelId > 0) {
                 val removed = DataDeduplicationManager.deduplicateAllData(dao, travelId)
-                req.resultMessage = if (removed > 0) "${removed}件の重複を整理しました" else "重複データはありませんでした"
+                req.resultMessage = if (removed > 0) {
+                    req.strings.services.toastDeduplicateDoneFmt.format(removed)
+                } else {
+                    req.strings.services.toastDeduplicateNone
+                }
             }
             else -> return false
         }
@@ -1473,6 +1525,9 @@ object ShioriWebApiHandler {
         params["hapticsEnabled"]?.let { req.settings.setHapticsEnabled(it == "1" || it == "true") }
         params["fontScale"]?.toFloatOrNull()?.let { req.settings.setFontScale(it.coerceIn(0.85f, 1.3f)) }
         params["fullCloudAutoSave"]?.let { req.settings.setFullCloudAutoSaveEnabled(it == "1" || it == "true") }
+        params["appLanguage"]?.let { langCode ->
+            req.settings.setAppLanguage(AppLanguage.fromCode(langCode).code)
+        }
         req.eventType = ShioriSyncBridge.WebMutationEvent.GlobalChanged
     }
 
@@ -1495,15 +1550,15 @@ object ShioriWebApiHandler {
                 when (p.type.uppercase()) {
                     "ADD_TIMELINE" -> if (req.repo.smartAddTimeline(TimelineItem(travelId = travelId, day = p.day.coerceAtLeast(1), time = p.time.ifBlank { "12:00" }, activity = p.title, note = p.note))) count++
                     "ADD_CHECKLIST" -> if (req.repo.smartAddChecklist(ChecklistItem(travelId = travelId, name = p.title))) count++
-                    "ADD_FOOD" -> if (req.repo.smartAddFood(FoodPlan(travelId = travelId, day = p.day.coerceAtLeast(1), mealType = p.category.ifBlank { "昼食" }, restaurantName = p.title, note = p.note))) count++
-                    "ADD_WISH" -> if (req.repo.smartAddWish(WishPlace(travelId = travelId, name = p.title, category = p.category.ifBlank { "観光" }, note = p.note))) count++
+                    "ADD_FOOD" -> if (req.repo.smartAddFood(FoodPlan(travelId = travelId, day = p.day.coerceAtLeast(1), mealType = V61Translations.normalizeFoodMealType(p.category), restaurantName = p.title, note = p.note))) count++
+                    "ADD_WISH" -> if (req.repo.smartAddWish(WishPlace(travelId = travelId, name = p.title, category = V61Translations.normalizeWishCategory(p.category), note = p.note))) count++
                     "ADD_EXPENSE" -> {
                         req.dao.insertExpense(
                             ExpenseRecord(
                                 travelId = travelId,
                                 title = if (p.note.isNotBlank()) "${p.title} (${p.note})" else p.title,
                                 amount = p.amount,
-                                category = p.category.ifBlank { "旅行準備" }
+                                category = V61Translations.normalizeExpenseCategory(p.category)
                             )
                         )
                         count++
@@ -1515,20 +1570,229 @@ object ShioriWebApiHandler {
                 }
             }
         }
-        req.resultMessage = "AIの提案を${count}件、しおりへ反映しました"
+        req.resultMessage = req.strings.services.toastAiAppliedMultiFmt.format(count)
+    }
+
+    private suspend fun buildDesktopSnapshotResponse(req: ApiRequestCtx): WebApiResponse {
+        val dao = req.dao
+        val travelId = req.initialTravelId
+        val allPlans = dao.getAllTravelPlans().first()
+        val members = dao.getAllMembers().first()
+        val activePlan = if (travelId > 0) dao.getTravelPlanById(travelId).first() else null
+        val hasReal = activePlan != null
+        val timeline = if (hasReal) dao.getTimelineForTravel(travelId).first() else emptyList()
+        val checklist = if (hasReal) dao.getChecklistForTravel(travelId).first() else emptyList()
+        val foodPlans = if (hasReal) dao.getFoodPlansForTravel(travelId).first() else emptyList()
+        val wishPlaces = if (hasReal) dao.getWishPlacesForTravel(travelId).first() else emptyList()
+        val stickyNotes = if (hasReal) dao.getStickyNotesForTravel(travelId).first() else emptyList()
+        val budget = if (hasReal) dao.getBudgetForTravel(travelId).first() else null
+        val expenses = if (hasReal) dao.getExpensesForTravel(travelId).first() else emptyList()
+        val settlement = TravelRepository.calculateSettlement(expenses, members)
+        val savedShioriCount = runCatching { req.settings.stateFlow.first().savedShioriEditions.size }.getOrDefault(0)
+        val health = TripAnalyticsEngine.analyze(
+            activePlan = activePlan,
+            timeline = timeline,
+            checklist = checklist,
+            foodPlans = foodPlans,
+            budget = budget,
+            expenses = expenses,
+            members = members,
+            savedShioriCount = savedShioriCount,
+            language = req.language
+        )
+
+        val plansJson = JSONArray()
+        allPlans.forEach { p ->
+            plansJson.put(
+                JSONObject()
+                    .put("id", p.id)
+                    .put("title", p.title)
+                    .put("destinations", p.destinations)
+                    .put("year", p.year)
+                    .put("days", p.days)
+                    .put("transport", p.transport)
+                    .put("accommodation", p.accommodation)
+                    .put("reservationStatus", p.reservationStatus)
+                    .put("memo", p.memo)
+                    .put("startDateString", p.startDateString)
+                    .put("homeLocation", p.homeLocation)
+            )
+        }
+        val membersJson = JSONArray()
+        members.forEach { m ->
+            membersJson.put(
+                JSONObject()
+                    .put("code", m.code)
+                    .put("name", m.name)
+                    .put("role", m.role)
+                    .put("avatar", m.avatar)
+                    .put("colorHex", m.colorHex)
+            )
+        }
+        val timelineJson = JSONArray()
+        timeline.forEach { t ->
+            timelineJson.put(
+                JSONObject()
+                    .put("id", t.id)
+                    .put("day", t.day)
+                    .put("time", t.time)
+                    .put("activity", t.activity)
+                    .put("note", t.note)
+            )
+        }
+        val checklistJson = JSONArray()
+        checklist.forEach { c ->
+            checklistJson.put(
+                JSONObject()
+                    .put("id", c.id)
+                    .put("name", c.name)
+                    .put("isChecked", c.isChecked)
+            )
+        }
+        val foodJson = JSONArray()
+        foodPlans.forEach { f ->
+            foodJson.put(
+                JSONObject()
+                    .put("id", f.id)
+                    .put("day", f.day)
+                    .put("mealType", f.mealType)
+                    .put("restaurantName", f.restaurantName)
+                    .put("time", f.time)
+                    .put("isReserved", f.isReserved)
+                    .put("cost", f.cost)
+                    .put("note", f.note)
+            )
+        }
+        val wishJson = JSONArray()
+        wishPlaces.forEach { w ->
+            wishJson.put(
+                JSONObject()
+                    .put("id", w.id)
+                    .put("name", w.name)
+                    .put("category", w.category)
+                    .put("area", w.area)
+                    .put("priority", w.priority)
+                    .put("isVisited", w.isVisited)
+                    .put("note", w.note)
+            )
+        }
+        val stickyJson = JSONArray()
+        stickyNotes.forEach { s ->
+            stickyJson.put(
+                JSONObject()
+                    .put("id", s.id)
+                    .put("author", s.author)
+                    .put("content", s.content)
+                    .put("colorHex", s.colorHex)
+            )
+        }
+        val expensesJson = JSONArray()
+        expenses.forEach { e ->
+            expensesJson.put(
+                JSONObject()
+                    .put("id", e.id)
+                    .put("title", e.title)
+                    .put("amount", e.amount)
+                    .put("paidByMember", e.paidByMember)
+                    .put("splitForMembers", e.splitForMembers)
+                    .put("category", e.category)
+                    .put("date", e.date)
+            )
+        }
+        val paymentsJson = JSONArray()
+        settlement.payments.forEach { p ->
+            paymentsJson.put(
+                JSONObject()
+                    .put("from", p.fromMember)
+                    .put("to", p.toMember)
+                    .put("amount", p.amount)
+            )
+        }
+        val alertsJson = JSONArray()
+        health.alerts.forEach { a ->
+            alertsJson.put(
+                JSONObject()
+                    .put("id", a.id)
+                    .put("severity", a.severity.name)
+                    .put("title", a.title)
+                    .put("detail", a.detail)
+            )
+        }
+        val budgetJson = if (budget != null) {
+            JSONObject()
+                .put("transportCost", budget.transportCost)
+                .put("accommodationCost", budget.accommodationCost)
+                .put("foodCost", budget.foodCost)
+                .put("souvenirCost", budget.souvenirCost)
+                .put("otherCost", budget.otherCost)
+        } else {
+            JSONObject()
+                .put("transportCost", 0L)
+                .put("accommodationCost", 0L)
+                .put("foodCost", 0L)
+                .put("souvenirCost", 0L)
+                .put("otherCost", 0L)
+        }
+        val shareCode = if (allPlans.isNotEmpty()) {
+            runCatching {
+                val bundles = allPlans.map { buildPortableBundle(dao, it) }
+                CloudShareCodeManager.encodeMultiToShareString(bundles)
+            }.getOrDefault("")
+        } else ""
+
+        return jsonOk(
+            JSONObject()
+                .put("ok", true)
+                .put("versionName", BuildConfig.VERSION_NAME)
+                .put("versionCode", BuildConfig.VERSION_CODE)
+                .put("dataRevision", ShioriServerService.dataRevision.value)
+                .put("serverUrl", ShioriServerService.serverUrl.value)
+                .put("languageCode", req.language.code)
+                .put("activeTravelId", travelId)
+                .put("plans", plansJson)
+                .put("members", membersJson)
+                .put("shareCode", shareCode)
+                .put(
+                    "active",
+                    JSONObject()
+                        .put("timeline", timelineJson)
+                        .put("checklist", checklistJson)
+                        .put("foodPlans", foodJson)
+                        .put("wishPlaces", wishJson)
+                        .put("stickyNotes", stickyJson)
+                        .put("budget", budgetJson)
+                        .put("expenses", expensesJson)
+                        .put(
+                            "settlement",
+                            JSONObject()
+                                .put("totalExpense", settlement.totalExpense)
+                                .put("payments", paymentsJson)
+                        )
+                        .put(
+                            "health",
+                            JSONObject()
+                                .put("score", health.readinessScore)
+                                .put("grade", health.readinessGrade)
+                                .put("summary", health.readinessSummary)
+                                .put("packingPercent", health.packingPercent)
+                                .put("isOverBudget", health.isOverBudget)
+                                .put("alerts", alertsJson)
+                        )
+                )
+        )
     }
 
     private suspend fun handleImportShareCode(req: ApiRequestCtx): WebApiResponse? {
         val raw = (req.jsonBody?.optString("payload") ?: req.params["payload"]).orEmpty().trim()
         val bundlesResult = if (raw.startsWith(CloudShareCodeManager.PREFIX) || raw.startsWith(CloudShareCodeManager.MULTI_PREFIX)) {
-            CloudShareCodeManager.decodeAnyFromShareString(raw)
+            CloudShareCodeManager.decodeAnyFromShareString(raw, req.language)
         } else if (raw.startsWith("{")) {
-            CloudShareCodeManager.importAnyFromJson(raw)
+            CloudShareCodeManager.importAnyFromJson(raw, req.language)
         } else {
-            CloudShareCodeManager.downloadAnyFromCloudRelay(raw)
+            CloudShareCodeManager.downloadAnyFromCloudRelay(raw, req.language)
         }
         val imported = bundlesResult.getOrElse {
-            return jsonError(it.localizedMessage ?: "共有コードまたはJSONの読み込みに失敗しました")
+            return jsonError(it.localizedMessage ?: req.web.msgShareImportFail)
         }
         var lastId = -1
         imported.forEach { b ->
@@ -1554,7 +1818,7 @@ object ShioriWebApiHandler {
             ShioriSyncBridge.emitEvent(ShioriSyncBridge.WebMutationEvent.PlanSelected(lastId))
         }
         req.eventType = ShioriSyncBridge.WebMutationEvent.TripChanged(lastId)
-        req.resultMessage = "${imported.size}件のプランをインポートしました"
+        req.resultMessage = req.web.msgShareImportOkFmt.format(imported.size)
         return null
     }
 
@@ -1592,17 +1856,18 @@ object ShioriWebApiHandler {
         }
     }
 
-    private fun buildIcsCalendar(plan: TravelPlan, timeline: List<TimelineItem>): String {
+    private fun buildIcsCalendar(plan: TravelPlan, timeline: List<TimelineItem>, language: AppLanguage): String {
         val baseDate = runCatching {
             if (plan.startDateString.isNotBlank()) LocalDate.parse(plan.startDateString)
             else LocalDate.now()
         }.getOrElse { LocalDate.now() }
         val fmt = DateTimeFormatter.BASIC_ISO_DATE
+        val langTag = AppLocalization.stringsFor(language).bcp47Locale().toLanguageTag().uppercase()
 
         return buildString {
             appendLine("BEGIN:VCALENDAR")
             appendLine("VERSION:2.0")
-            appendLine("PRODID:-//FamilyTravelPlanner//Shiori//JA")
+            appendLine("PRODID:-//FamilyTravelPlanner//Shiori//$langTag")
             if (timeline.isEmpty()) {
                 val d = baseDate.format(fmt)
                 appendLine("BEGIN:VEVENT")
@@ -1628,4 +1893,11 @@ object ShioriWebApiHandler {
             appendLine("END:VCALENDAR")
         }
     }
+
+    private val OUTDOOR_KEYWORDS = listOf(
+        "公園", "海", "山", "ハイキング", "散策", "動物園", "屋外", "花火", "ビーチ",
+        "park", "beach", "sea", "mountain", "hike", "hiking", "outdoor", "zoo", "firework", "walk",
+        "plage", "parc", "parque", "strand", "garten", "jardim",
+        "공원", "해변", "산", "动物园", "海滩", "公园", "戶外", "海灘", "動物園"
+    )
 }

@@ -12,11 +12,13 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Looper
 import androidx.core.content.ContextCompat
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.AppLocalization
+import com.example.core.i18n.bcp47Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -40,25 +42,29 @@ data class UserLocationData(
 object LocationService {
 
     private data class OfflineLandmark(
-        val name: String,
+        val jaName: String,
+        val enName: String,
         val lat: Double,
         val lon: Double,
         val radiusKm: Double
-    )
+    ) {
+        fun localized(language: AppLanguage): String =
+            if (AppLanguage.resolveEffective(language) == AppLanguage.JA) jaName else enName
+    }
 
     private val offlineLandmarks = listOf(
-        OfflineLandmark("大阪市淀川区・淀川河川敷周辺", 34.7172, 135.4852, 4.0),
-        OfflineLandmark("大阪市北区・梅田エリア", 34.7025, 135.4960, 4.5),
-        OfflineLandmark("大阪市中央区・難波エリア", 34.6669, 135.5003, 5.0),
-        OfflineLandmark("大阪市此花区・大阪ベイエリア", 34.6654, 135.4323, 5.5),
-        OfflineLandmark("京都市下京区・京都駅周辺", 34.9858, 135.7588, 7.0),
-        OfflineLandmark("東京都千代田区・東京駅周辺", 35.6812, 139.7671, 8.0),
-        OfflineLandmark("東京都新宿区・新宿エリア", 35.6896, 139.7006, 7.0),
-        OfflineLandmark("神奈川県足柄下郡・箱根エリア", 35.2324, 139.1069, 14.0),
-        OfflineLandmark("静岡県熱海市・熱海エリア", 35.0962, 139.0717, 10.0),
-        OfflineLandmark("千葉県浦安市・舞浜ベイエリア", 35.6329, 139.8804, 6.0),
-        OfflineLandmark("札幌市中央区・札幌駅周辺", 43.0687, 141.3508, 12.0),
-        OfflineLandmark("福岡市博多区・博多駅周辺", 33.5897, 130.4207, 10.0)
+        OfflineLandmark("大阪市淀川区・淀川河川敷周辺", "Yodogawa Riverside, Osaka", 34.7172, 135.4852, 4.0),
+        OfflineLandmark("大阪市北区・梅田エリア", "Umeda, Kita-ku, Osaka", 34.7025, 135.4960, 4.5),
+        OfflineLandmark("大阪市中央区・難波エリア", "Namba, Chuo-ku, Osaka", 34.6669, 135.5003, 5.0),
+        OfflineLandmark("大阪市此花区・大阪ベイエリア", "Osaka Bay Area", 34.6654, 135.4323, 5.5),
+        OfflineLandmark("京都市下京区・京都駅周辺", "Kyoto Station Area", 34.9858, 135.7588, 7.0),
+        OfflineLandmark("東京都千代田区・東京駅周辺", "Tokyo Station Area", 35.6812, 139.7671, 8.0),
+        OfflineLandmark("東京都新宿区・新宿エリア", "Shinjuku, Tokyo", 35.6896, 139.7006, 7.0),
+        OfflineLandmark("神奈川県足柄下郡・箱根エリア", "Hakone, Kanagawa", 35.2324, 139.1069, 14.0),
+        OfflineLandmark("静岡県熱海市・熱海エリア", "Atami, Shizuoka", 35.0962, 139.0717, 10.0),
+        OfflineLandmark("千葉県浦安市・舞浜ベイエリア", "Maihama Bay, Chiba", 35.6329, 139.8804, 6.0),
+        OfflineLandmark("札幌市中央区・札幌駅周辺", "Sapporo Station Area", 43.0687, 141.3508, 12.0),
+        OfflineLandmark("福岡市博多区・博多駅周辺", "Hakata Station Area, Fukuoka", 33.5897, 130.4207, 10.0)
     )
 
     fun hasLocationPermission(context: Context): Boolean {
@@ -68,17 +74,24 @@ object LocationService {
     }
 
     @SuppressLint("MissingPermission")
-    suspend fun getCurrentLocation(context: Context): UserLocationData = withContext(Dispatchers.IO) {
+    suspend fun getCurrentLocation(
+        context: Context,
+        language: AppLanguage = AppLanguage.JA
+    ): UserLocationData = withContext(Dispatchers.IO) {
+        val strings = AppLocalization.stringsFor(language)
         if (!hasLocationPermission(context)) {
             return@withContext UserLocationData(
                 isLiveGps = false,
-                addressName = "位置情報権限が未許可です",
-                statusMessage = "設定または権限許可ダイアログから位置情報を許可してください"
+                addressName = strings.extra.locPermMissing,
+                statusMessage = strings.extra.locPermMissing
             )
         }
 
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
-            ?: return@withContext UserLocationData(statusMessage = "LocationManagerが利用できません")
+            ?: return@withContext UserLocationData(
+                addressName = strings.extra.locUnacquired,
+                statusMessage = strings.extra.locProviderMissing
+            )
 
         val bestLastKnown: Location? = listOf(
             LocationManager.GPS_PROVIDER,
@@ -90,7 +103,6 @@ object LocationService {
             }.getOrNull()
         }.maxByOrNull { it.time }
 
-        // Try active single fix briefly if no recent fix (<2 min)
         val isRecent = bestLastKnown != null && (System.currentTimeMillis() - bestLastKnown.time) < 120_000L
         val freshFix: Location? = if (isRecent) {
             bestLastKnown
@@ -112,12 +124,12 @@ object LocationService {
         if (freshFix == null) {
             return@withContext UserLocationData(
                 isLiveGps = false,
-                addressName = "GPS測位待機中（屋外で再試行してください）",
-                statusMessage = "位置情報プロバイダーからまだ座標を取得できていません"
+                addressName = strings.extra.locWaitingGps,
+                statusMessage = strings.extra.locWaitingGps
             )
         }
 
-        val resolvedName = reverseGeocodeSafe(context, freshFix.latitude, freshFix.longitude)
+        val resolvedName = reverseGeocodeSafe(context, freshFix.latitude, freshFix.longitude, language)
         UserLocationData(
             latitude = freshFix.latitude,
             longitude = freshFix.longitude,
@@ -126,7 +138,7 @@ object LocationService {
             accuracyMeters = if (freshFix.hasAccuracy()) freshFix.accuracy else 0f,
             addressName = resolvedName,
             isLiveGps = true,
-            statusMessage = "測位完了 (${freshFix.provider ?: "GPS"})"
+            statusMessage = strings.extra.locFixCompleteFmt.format(freshFix.provider ?: "GPS")
         )
     }
 
@@ -153,25 +165,42 @@ object LocationService {
             }
         }
 
-    fun offlineReverseGeocode(lat: Double, lon: Double): String {
+    fun offlineReverseGeocode(
+        lat: Double,
+        lon: Double,
+        language: AppLanguage = AppLanguage.JA
+    ): String {
+        val strings = AppLocalization.stringsFor(language)
         val match = offlineLandmarks
             .map { it to calculateDistanceKm(lat, lon, it.lat, it.lon) }
             .filter { it.second <= it.first.radiusKm }
             .minByOrNull { it.second }
-        return match?.first?.name ?: "緯度 ${"%.4f".format(lat)}, 経度 ${"%.4f".format(lon)}"
+        return match?.first?.localized(language) ?: strings.extra.locLatLonFmt.format(lat, lon)
     }
 
-    private suspend fun reverseGeocodeSafe(context: Context, lat: Double, lon: Double): String {
-        val offlineFallback = offlineReverseGeocode(lat, lon)
+    private suspend fun reverseGeocodeSafe(
+        context: Context,
+        lat: Double,
+        lon: Double,
+        language: AppLanguage = AppLanguage.JA
+    ): String {
+        val offlineFallback = offlineReverseGeocode(lat, lon, language)
         if (!Geocoder.isPresent()) return offlineFallback
+        val locale = AppLocalization.stringsFor(language).bcp47Locale()
         return withTimeoutOrNull(2500L) {
             runCatching {
-                val geocoder = Geocoder(context, Locale.JAPAN)
+                val geocoder = Geocoder(context, locale)
                 suspendCancellableCoroutine { cont ->
                     geocoder.getFromLocation(lat, lon, 1) { list ->
                         val addr = list.firstOrNull()
-                        val label = listOfNotNull(addr?.adminArea, addr?.locality, addr?.subLocality)
-                            .joinToString("")
+                        val joiner = if (AppLanguage.resolveEffective(language) == AppLanguage.JA ||
+                            AppLanguage.resolveEffective(language) == AppLanguage.ZH_CN ||
+                            AppLanguage.resolveEffective(language) == AppLanguage.ZH_TW
+                        ) "" else ", "
+                        val label = listOfNotNull(addr?.subLocality, addr?.locality, addr?.adminArea)
+                            .let { parts ->
+                                if (joiner.isEmpty()) parts.asReversed().joinToString("") else parts.joinToString(joiner)
+                            }
                             .ifBlank { addr?.getAddressLine(0) ?: offlineFallback }
                         if (cont.isActive) cont.resume(label)
                     }

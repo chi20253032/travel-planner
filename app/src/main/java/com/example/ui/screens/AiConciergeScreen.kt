@@ -56,6 +56,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.i18n.LocalAppStrings
+import com.example.core.i18n.localizeAiProposalType
+import com.example.core.i18n.localizePersona
 import com.example.core.uikit.ClipboardUtils
 import com.example.core.uikit.ExpressiveBadgeChip
 import com.example.core.uikit.ExpressiveGradientButton
@@ -95,16 +97,16 @@ fun AiConciergeScreen(
         if (uri != null) {
             runCatching {
                 val stream = context.contentResolver.openInputStream(uri)
-                    ?: error("Failed to open image")
+                    ?: error(strings.services.syncErrorShort)
                 val bytes = stream.use { it.readBytes() }
                 if (bytes.size > 6 * 1024 * 1024) {
-                    viewModel.showToast("Please pick an image under 6 MB")
+                    viewModel.showToast(strings.uiKit.shizukuErrorPrefix + " < 6 MB")
                 } else {
                     attachedImageBase64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
                     viewModel.showToast(strings.aiPhotoAttachedBadge)
                 }
             }.onFailure {
-                viewModel.showToast(it.localizedMessage ?: "Failed to load image")
+                viewModel.showToast(it.localizedMessage ?: strings.services.syncErrorShort)
             }
         }
     }
@@ -160,7 +162,7 @@ fun AiConciergeScreen(
                         Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf("優しい家族コンシェルジュ", "子連れ安全プロフェッショナル", "グルメ＆穴場ハンター", "関西弁ガイド").forEach { p ->
                                 ExpressiveBadgeChip(
-                                    text = p,
+                                    text = strings.localizePersona(p),
                                     selected = state.prefs.aiPersona == p,
                                     onClick = { viewModel.updateAiConfig(state.prefs.aiModel, p, state.prefs.aiTemperature, state.prefs.aiKillSwitchActive) }
                                 )
@@ -200,7 +202,7 @@ fun AiConciergeScreen(
                                         memoryKey = ""
                                         memoryValue = ""
                                     } else {
-                                        viewModel.showToast("Please enter both key and value")
+                                        viewModel.showToast("${strings.aiMemoryKeyHint} / ${strings.aiMemoryValHint}")
                                     }
                                 }
                             )
@@ -302,7 +304,7 @@ fun AiConciergeScreen(
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = "[${prop.type}] ${prop.title}$amountSuffix",
+                                                text = "[${strings.localizeAiProposalType(prop.type)}] ${prop.title}$amountSuffix",
                                                 style = MaterialTheme.typography.labelLarge,
                                                 fontWeight = FontWeight.SemiBold
                                             )

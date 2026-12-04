@@ -3,6 +3,8 @@ package com.example.service
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.AppLocalization
 import com.example.data.prefs.AppPreferencesState
 
 object ExternalBrowserHelper {
@@ -19,11 +21,13 @@ object ExternalBrowserHelper {
         url: String,
         prefs: AppPreferencesState,
         onOpenInApp: (String, String) -> Unit,
-        onFeedback: (String) -> Unit
+        onFeedback: (String) -> Unit,
+        language: AppLanguage = AppLanguage.fromCode(prefs.appLanguageCode)
     ) {
+        val strings = AppLocalization.stringsFor(language)
         val safeUrl = url.trim()
         if (safeUrl.isBlank()) {
-            onFeedback("有効なURLが見つかりません")
+            onFeedback(strings.modals.browserFallbackMsg)
             return
         }
         val normalizedUrl = if (safeUrl.startsWith("http://") || safeUrl.startsWith("https://")) {
@@ -35,7 +39,7 @@ object ExternalBrowserHelper {
         if (prefs.disableInAppBrowser || prefs.useDefaultExternalBrowser) {
             val launched = launchSystemBrowser(context, normalizedUrl)
             if (!launched) {
-                onFeedback("標準ブラウザを開けませんでした（端末にブラウザが設定されていません）")
+                onFeedback(strings.modals.browserFallbackMsg)
             }
         } else {
             onOpenInApp(title, normalizedUrl)

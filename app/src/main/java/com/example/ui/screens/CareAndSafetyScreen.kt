@@ -67,7 +67,11 @@ import com.example.core.designsystem.ExpressiveWaveProgressBar
 import com.example.core.designsystem.LiquidGlassCard
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.haptics.HapticPattern
-import com.example.data.catalog.TravelCatalogs
+import com.example.core.i18n.AppStrings
+import com.example.core.i18n.CatalogTranslationsC
+import com.example.core.i18n.LocalAppStrings
+import com.example.core.i18n.localizeBathType
+import com.example.core.i18n.localizeRole
 import com.example.ui.navigation.ModalFeature
 import com.example.ui.viewmodel.TravelViewModel
 import kotlinx.coroutines.delay
@@ -83,6 +87,7 @@ fun CareAndSafetyScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val tokens = LocalLiquidGlassTokens.current
+    val strings = LocalAppStrings.current
     val context = LocalContext.current
 
     var newMemberName by remember { mutableStateOf("") }
@@ -123,7 +128,7 @@ fun CareAndSafetyScreen(
                     if (activeToneGenerator === tg) activeToneGenerator = null
                 }
             }
-            viewModel.showToast("お風呂タイマー完了！のぼせる前に上がって水分補給しましょう")
+            viewModel.showToast(strings.extra.careBathDoneToast)
         }
     }
 
@@ -146,22 +151,22 @@ fun CareAndSafetyScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     ExpressiveStatPill(
-                        label = "水分達成",
+                        label = strings.extra.careKpiHydration,
                         value = "${(hydrationProgress * 100).toInt()}%",
                         accent = Color(0xFF06B6D4),
                         glyph = "water",
                         modifier = Modifier.weight(1f)
                     )
                     ExpressiveStatPill(
-                        label = "参加家族",
-                        value = "${state.members.size}名",
+                        label = strings.extra.careKpiMembers,
+                        value = strings.extra.careMemberCountFmt.format(state.members.size),
                         accent = tokens.successColor,
                         glyph = "avatar_family",
                         modifier = Modifier.weight(1f)
                     )
                     ExpressiveStatPill(
-                        label = "健康手帳",
-                        value = "${state.prefs.childPassports.size}件",
+                        label = strings.extra.careKpiPassports,
+                        value = strings.extra.careItemCountFmt.format(state.prefs.childPassports.size),
                         accent = MaterialTheme.colorScheme.secondary,
                         glyph = "medical",
                         modifier = Modifier.weight(1f)
@@ -176,13 +181,13 @@ fun CareAndSafetyScreen(
                     first = { cardMod ->
                         LiquidGlassCard(cornerRadius = 30.dp, strong = true, glowAccent = true, modifier = cardMod.animateItem()) {
                             ExpressiveSectionHeader(
-                                title = "混雑時モード（オフライン防衛・合流レーダー）",
-                                subtitle = "お祭り・テーマパーク・大型駅の圏外時も磁気コンパス＆GPS座標・SOSホイッスルが単独稼働",
+                                title = strings.care.crowdGuardianBtn,
+                                subtitle = strings.toolsGames.crowdSub,
                                 emoji = "shield"
                             )
                             Spacer(Modifier.height(10.dp))
                             ExpressiveGradientButton(
-                                text = "混雑時モードを起動",
+                                text = strings.extra.careCrowdModeBtn,
                                 icon = Icons.Default.Shield,
                                 gradientColors = listOf(Color(0xFFDC2626), Color(0xFF9333EA)),
                                 onClick = { onOpenModal(ModalFeature.CrowdGuardian) },
@@ -193,8 +198,8 @@ fun CareAndSafetyScreen(
                     second = { cardMod ->
                         LiquidGlassCard(cornerRadius = 28.dp, modifier = cardMod.animateItem()) {
                             ExpressiveSectionHeader(
-                                title = "熱中症＆水分補給ウェーブ",
-                                subtitle = "目標 ${state.prefs.hydrationTargetMl} ml",
+                                title = strings.care.hydrationCardTitle,
+                                subtitle = strings.extra.careTargetMlFmt.format(state.prefs.hydrationTargetMl),
                                 emoji = "water"
                             ) {
                                 AnimatedCounterText(
@@ -213,9 +218,9 @@ fun CareAndSafetyScreen(
                             )
                             Spacer(Modifier.height(10.dp))
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                ExpressiveTonalButton(text = "+150ml", icon = Icons.Default.WaterDrop, onClick = { viewModel.addHydration(150) })
+                                ExpressiveTonalButton(text = strings.care.drink150Btn, icon = Icons.Default.WaterDrop, onClick = { viewModel.addHydration(150) })
                                 ExpressiveTonalButton(text = "+350ml", icon = Icons.Default.WaterDrop, onClick = { viewModel.addHydration(350) })
-                                ExpressiveTonalButton(text = "リセット", tint = tokens.warningColor, onClick = { viewModel.resetHydration() })
+                                ExpressiveTonalButton(text = strings.extra.careResetBtn, tint = tokens.warningColor, onClick = { viewModel.resetHydration() })
                             }
                         }
                     }
@@ -226,8 +231,8 @@ fun CareAndSafetyScreen(
             item {
                 LiquidGlassCard(cornerRadius = 28.dp) {
                     ExpressiveSectionHeader(
-                        title = "温泉トラッカー＆のぼせ防止タイマー",
-                        subtitle = "お風呂の種類の追加・削除、+1/-1カウント調整に対応",
+                        title = strings.care.onsenTitle,
+                        subtitle = strings.care.onsenSubtitle,
                         emoji = "travel_onsen"
                     )
                     Spacer(Modifier.height(8.dp))
@@ -246,14 +251,14 @@ fun CareAndSafetyScreen(
                             )
                             Spacer(Modifier.width(10.dp))
                             Text(
-                                text = "残り ${"%02d:%02d".format(mins, secs)}",
+                                text = strings.extra.careTimerRemainFmt.format("%02d:%02d".format(mins, secs)),
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ExpressiveGradientButton(
-                                text = if (bathTimerRunning) "一時停止" else "15分開始",
+                                text = if (bathTimerRunning) strings.extra.careTimerPauseBtn else strings.extra.careTimer15StartBtn,
                                 icon = Icons.Default.Timer,
                                 onClick = {
                                     viewModel.triggerHaptic(HapticPattern.TICK)
@@ -261,7 +266,7 @@ fun CareAndSafetyScreen(
                                 }
                             )
                             ExpressiveTonalButton(
-                                text = "15分リセット",
+                                text = strings.extra.careTimer15ResetBtn,
                                 onClick = {
                                     bathTimerRunning = false
                                     bathSecondsLeft = 15 * 60
@@ -271,13 +276,14 @@ fun CareAndSafetyScreen(
                     }
 
                     Spacer(Modifier.height(12.dp))
-                    Text("登録済みのお風呂タイプ (${bathTypes.size}種):", style = MaterialTheme.typography.labelLarge)
+                    Text(strings.extra.careRegisteredBathsFmt.format(bathTypes.size), style = MaterialTheme.typography.labelLarge)
                     Spacer(Modifier.height(6.dp))
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         bathTypes.forEach { bType ->
+                            val bLabel = strings.localizeBathType(bType)
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
                                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
@@ -286,7 +292,7 @@ fun CareAndSafetyScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)
                                 ) {
-                                    Text(bType, style = MaterialTheme.typography.labelLarge)
+                                    Text(bLabel, style = MaterialTheme.typography.labelLarge)
                                     if (bathTypes.size > 1) {
                                         IconButton(
                                             onClick = { viewModel.deleteBathType(bType) },
@@ -294,7 +300,7 @@ fun CareAndSafetyScreen(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.Close,
-                                                contentDescription = "${bType}を削除",
+                                                contentDescription = "${strings.care.deleteBathDesc} $bLabel",
                                                 modifier = Modifier.size(16.dp),
                                                 tint = tokens.dangerColor
                                             )
@@ -312,20 +318,20 @@ fun CareAndSafetyScreen(
                         OutlinedTextField(
                             value = newBathTypeName,
                             onValueChange = { newBathTypeName = it },
-                            label = { Text("お風呂の種類を追加 (例: 貸切風呂・足湯・サウナ)") },
+                            label = { Text(strings.care.bathTypeHint) },
                             singleLine = true,
                             shape = RoundedCornerShape(18.dp),
                             modifier = Modifier.weight(1f).testTag("bath_type_input")
                         )
                         ExpressiveTonalButton(
-                            text = "種類追加",
+                            text = strings.collab.addBtn,
                             icon = Icons.Default.Add,
                             onClick = {
                                 if (newBathTypeName.isNotBlank()) {
                                     viewModel.addBathType(newBathTypeName)
                                     newBathTypeName = ""
                                 } else {
-                                    viewModel.showToast("お風呂の種類名を入力してください")
+                                    viewModel.showToast(strings.services.toastEnterBathType)
                                 }
                             },
                             modifier = Modifier.testTag("add_bath_type_button")
@@ -335,7 +341,7 @@ fun CareAndSafetyScreen(
                     Spacer(Modifier.height(12.dp))
                     if (state.members.isEmpty()) {
                         Text(
-                            text = "下の「参加メンバー管理」でメンバーを追加すると入浴回数を記録できます。",
+                            text = strings.extra.careEmptyMembers,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -359,7 +365,7 @@ fun CareAndSafetyScreen(
                                     CustomGlyphIcon(glyph = member.avatar, size = 20.dp)
                                     Text(member.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                 }
-                                ExpressiveBadgeChip("合計 ${total}回", selected = true)
+                                ExpressiveBadgeChip(strings.extra.careBathTotalFmt.format(total), selected = true)
                             }
                             Spacer(Modifier.height(8.dp))
                             FlowRow(
@@ -377,7 +383,7 @@ fun CareAndSafetyScreen(
                                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                         ) {
-                                            Text("$bType: $count", style = MaterialTheme.typography.labelLarge)
+                                            Text("${strings.localizeBathType(bType)}: $count", style = MaterialTheme.typography.labelLarge)
                                             ExpressiveBadgeChip(
                                                 text = "-1",
                                                 color = tokens.dangerColor,
@@ -404,8 +410,8 @@ fun CareAndSafetyScreen(
             item {
                 LiquidGlassCard(cornerRadius = 28.dp) {
                     ExpressiveSectionHeader(
-                        title = "子ども健康パスポート＆救急ホットライン",
-                        subtitle = "体重・平熱・常備薬メモ＆ワンタップ電話発信",
+                        title = strings.care.allergyPassportTitle,
+                        subtitle = strings.care.allergyPassportSub,
                         emoji = "medical"
                     )
                     Spacer(Modifier.height(10.dp))
@@ -414,31 +420,31 @@ fun CareAndSafetyScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         ExpressiveTonalButton(
-                            text = "小児救急 #8000",
+                            text = strings.extra.careNurse8000Btn,
                             icon = Icons.Default.Call,
                             tint = tokens.warningColor,
                             onClick = {
                                 runCatching {
                                     context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:#8000")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                                }.onFailure {
-                                    viewModel.showToast("電話アプリを起動できませんでした")
+                                }.onFailure { err ->
+                                    viewModel.showToast(strings.extra.careDialErrorFmt.format(err.localizedMessage ?: "#8000"))
                                 }
                             }
                         )
                         ExpressiveTonalButton(
-                            text = "緊急通報 119",
+                            text = strings.extra.careCall119Btn,
                             icon = Icons.Default.LocalHospital,
                             tint = tokens.dangerColor,
                             onClick = {
                                 runCatching {
                                     context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:119")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                                }.onFailure {
-                                    viewModel.showToast("電話アプリを起動できませんでした")
+                                }.onFailure { err ->
+                                    viewModel.showToast(strings.extra.careDialErrorFmt.format(err.localizedMessage ?: "119"))
                                 }
                             }
                         )
                         ExpressiveTonalButton(
-                            text = "授乳室/薬局検索",
+                            text = strings.extra.carePharmacySearchBtn,
                             onClick = {
                                 viewModel.searchNearbyPois("care")
                                 onOpenModal(ModalFeature.InteractiveMap)
@@ -448,7 +454,7 @@ fun CareAndSafetyScreen(
                     Spacer(Modifier.height(10.dp))
                     if (state.prefs.childPassports.isEmpty()) {
                         Text(
-                            text = "お子様の健康パスポートはまだ登録されていません。必要に応じてメンバー追加後に記録できます。",
+                            text = strings.extra.careEmptyMembers,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -462,8 +468,8 @@ fun CareAndSafetyScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text("${p.memberName} (${p.ageLabel} / ${p.weightKg}kg)", style = MaterialTheme.typography.titleMedium)
-                                    Text("平熱 ${p.normalTempC}℃ | 最新 ${"%.1f".format(p.latestTempC)}℃", style = MaterialTheme.typography.bodySmall)
-                                    Text("薬: ${p.regularMedications} / アレルギー: ${p.allergiesNote}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("${strings.extra.careTempFmt.format(p.normalTempC)} | ${strings.extra.careTempFmt.format(p.latestTempC)}", style = MaterialTheme.typography.bodySmall)
+                                    Text(strings.extra.careMedsAllergyFmt.format("${p.regularMedications} / ${p.allergiesNote.ifBlank { strings.extra.careNoAllergy }}"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     ExpressiveBadgeChip("-0.2°", onClick = { viewModel.updateChildTemp(p.memberName, p.latestTempC - 0.2f) })
@@ -476,47 +482,48 @@ fun CareAndSafetyScreen(
             }
 
             // 5. Pediatric Triage Guide Cards
+            val triageGuides = CatalogTranslationsC.localizedTriageGuides(strings.language)
             if (isWide) {
-                items(TravelCatalogs.triageGuides.chunked(2), key = { it.first().id }) { pair ->
+                items(triageGuides.chunked(2), key = { it.first().id }) { pair ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         pair.forEach { guide ->
-                            TriageGuideCard(guide = guide, tokens = tokens, modifier = Modifier.weight(1f))
+                            TriageGuideCard(guide = guide, strings = strings, tokens = tokens, modifier = Modifier.weight(1f))
                         }
                         if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
             } else {
-                items(TravelCatalogs.triageGuides, key = { it.id }) { guide ->
-                    TriageGuideCard(guide = guide, tokens = tokens, modifier = Modifier.fillMaxWidth().animateItem())
+                items(triageGuides, key = { it.id }) { guide ->
+                    TriageGuideCard(guide = guide, strings = strings, tokens = tokens, modifier = Modifier.fillMaxWidth().animateItem())
                 }
             }
 
             // 6. Family Members Manager
             item {
                 LiquidGlassCard(cornerRadius = 28.dp) {
-                    ExpressiveSectionHeader(title = "参加メンバー管理", emoji = "avatar_family")
+                    ExpressiveSectionHeader(title = strings.care.addMemberTitle, emoji = "avatar_family")
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(
                             value = newMemberName,
                             onValueChange = { newMemberName = it },
-                            label = { Text("メンバー名") },
+                            label = { Text(strings.care.memberNameHint) },
                             singleLine = true,
                             shape = RoundedCornerShape(18.dp),
                             modifier = Modifier.weight(1f)
                         )
                         ExpressiveGradientButton(
-                            text = "追加",
+                            text = strings.collab.addBtn,
                             icon = Icons.Default.Add,
                             onClick = {
                                 if (newMemberName.isNotBlank()) {
                                     viewModel.addMember(newMemberName, newMemberRole, "avatar_member", "#6366F1")
                                     newMemberName = ""
                                 } else {
-                                    viewModel.showToast("メンバー名を入力してください")
+                                    viewModel.showToast(strings.care.toastEnterMemberName)
                                 }
                             }
                         )
@@ -524,13 +531,13 @@ fun CareAndSafetyScreen(
                     Spacer(Modifier.height(8.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("パパ", "ママ", "子ども", "祖父母", "友人").forEach { r ->
-                            ExpressiveBadgeChip(r, selected = newMemberRole == r, onClick = { newMemberRole = r })
+                            ExpressiveBadgeChip(strings.localizeRole(r), selected = newMemberRole == r, onClick = { newMemberRole = r })
                         }
                     }
                     Spacer(Modifier.height(8.dp))
                     if (state.members.isEmpty()) {
                         Text(
-                            text = "メンバーがまだいません。上の入力欄から参加メンバーを追加してください。",
+                            text = strings.extra.careEmptyMembers,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -543,10 +550,10 @@ fun CareAndSafetyScreen(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 CustomGlyphIcon(glyph = m.avatar, size = 20.dp)
-                                Text("${m.name} (${m.role})", style = MaterialTheme.typography.bodyLarge)
+                                Text("${m.name} (${strings.localizeRole(m.role)})", style = MaterialTheme.typography.bodyLarge)
                             }
                             IconButton(onClick = { viewModel.deleteMember(m) }, modifier = Modifier.size(48.dp)) {
-                                Icon(Icons.Default.Delete, contentDescription = "メンバー削除", tint = tokens.dangerColor)
+                                Icon(Icons.Default.Delete, contentDescription = strings.care.deleteMemberDesc, tint = tokens.dangerColor)
                             }
                         }
                     }
@@ -559,6 +566,7 @@ fun CareAndSafetyScreen(
 @Composable
 private fun TriageGuideCard(
     guide: com.example.data.catalog.PediatricTriageGuide,
+    strings: AppStrings,
     tokens: com.example.core.designsystem.LiquidGlassTokens,
     modifier: Modifier
 ) {
@@ -578,10 +586,10 @@ private fun TriageGuideCard(
             }
         }
         Spacer(Modifier.height(8.dp))
-        Text("確認ポイント:", style = MaterialTheme.typography.labelLarge)
+        Text(strings.extra.careTriageCheckHeading, style = MaterialTheme.typography.labelLarge)
         guide.checkPoints.forEach { cp -> Text("• $cp", style = MaterialTheme.typography.bodySmall) }
         Spacer(Modifier.height(6.dp))
-        Text("今すぐの対処:", style = MaterialTheme.typography.labelLarge)
+        Text(strings.extra.careTriageActionHeading, style = MaterialTheme.typography.labelLarge)
         guide.immediateActions.forEach { act ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 CustomGlyphIcon(glyph = "check_green", size = 14.dp)

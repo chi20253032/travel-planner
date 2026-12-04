@@ -14,6 +14,9 @@ import androidx.core.content.ContextCompat
 import com.example.BuildConfig
 import com.example.core.foundation.AppDiagnosticsLog
 import com.example.core.foundation.DiagnosticCategory
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.AppLocalization
+import com.example.core.i18n.V61Translations
 import com.example.shizuku.IShizukuUpdaterService
 import com.example.shizuku.ShizukuUpdaterUserService
 import kotlinx.coroutines.CancellationException
@@ -43,10 +46,10 @@ sealed interface ShizukuConnectionState {
 
 data class ShizukuDiagnosticsSnapshot(
     val serviceUid: Int = -1,
-    val selinuxMode: String = "未計測",
+    val selinuxMode: String = "-",
     val batteryWhitelisted: Boolean = false,
-    val installerPackage: String = "未計測",
-    val dexCompileStatus: String = "未計測",
+    val installerPackage: String = "-",
+    val dexCompileStatus: String = "-",
     val standbyBucket: String = "unknown",
     val grantedPermissionsCount: Int = 0,
     val totalPermissionsCount: Int = 6,
@@ -92,28 +95,31 @@ object ShizukuManager {
     private var initialized = false
     @Volatile
     private var appContextRef: Context? = null
+    @Volatile
+    private var activeLanguage: AppLanguage = AppLanguage.SYSTEM
 
     private val binderReceivedListener = Shizuku.OnBinderReceivedListener {
-        appContextRef?.let { refreshStatus(it) }
+        appContextRef?.let { refreshStatus(it, activeLanguage) }
     }
 
     private val binderDeadListener = Shizuku.OnBinderDeadListener {
-        appContextRef?.let { refreshStatus(it) }
+        appContextRef?.let { refreshStatus(it, activeLanguage) }
     }
 
     private val permissionResultListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
         if (requestCode == REQUEST_CODE_PERMISSION) {
             AppDiagnosticsLog.info(
                 DiagnosticCategory.SYSTEM,
-                "Shizuku権限リクエスト結果: ${if (grantResult == PackageManager.PERMISSION_GRANTED) "許可" else "拒否"}"
+                "Shizuku permission result: ${if (grantResult == PackageManager.PERMISSION_GRANTED) "GRANTED" else "DENIED"}"
             )
-            appContextRef?.let { refreshStatus(it) }
+            appContextRef?.let { refreshStatus(it, activeLanguage) }
         }
     }
 
-    fun initialize(context: Context) {
+    fun initialize(context: Context, language: AppLanguage = activeLanguage) {
         val appCtx = context.applicationContext
         appContextRef = appCtx
+        activeLanguage = language
         if (!initialized) {
             initialized = true
             runCatching {
@@ -122,7 +128,7 @@ object ShizukuManager {
                 Shizuku.addRequestPermissionResultListener(permissionResultListener)
             }
         }
-        refreshStatus(appCtx)
+        refreshStatus(appCtx, language)
     }
 
     fun isConnected(): Boolean = _state.value is ShizukuConnectionState.Connected
@@ -150,7 +156,12 @@ object ShizukuManager {
         }.getOrDefault(false)
     }
 
-    fun refreshStatus(context: Context): ShizukuConnectionState {
+    fun refreshStatus(
+        context: Context,
+        language: AppLanguage = activeLanguage
+    ): ShizukuConnectionState {
+        activeLanguage = language
+        val strings = AppLocalization.stringsFor(language)
         val appCtx = context.applicationContext
         appContextRef = appCtx
         val next: ShizukuConnectionState = runCatching {
@@ -159,7 +170,7 @@ object ShizukuManager {
             if (!binderAlive) {
                 if (installed) ShizukuConnectionState.NotRunning else ShizukuConnectionState.NotInstalled
             } else if (Shizuku.isPreV11()) {
-                ShizukuConnectionState.Unsupported("Shizuku v11未満には非対応です。最新版へ更新してください。")
+                ShizukuConnectionState.Unsupported(strings.extra.shizukuUnsupportedOldApi)
             } else {
                 val version = runCatching { Shizuku.getVersion() }.getOrDefault(11)
                 val granted = Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
@@ -168,8 +179,8 @@ object ShizukuManager {
                 } else {
                     val uid = runCatching { Shizuku.getUid() }.getOrDefault(2000)
                     val label = when (uid) {
-                        0 -> "Root権限 (UID 0)"
-                        2000 -> "ADB / ワイヤレスデバッグ (UID 2000)"
+                        0 -> "Root (UID 0)"
+                        2000 -> "ADB / Wireless (UID 2000)"
                         else -> "UID $uid"
                     }
                     ShizukuConnectionState.Connected(
@@ -180,7 +191,7 @@ object ShizukuManager {
                 }
             }
         }.getOrElse { err ->
-            ShizukuConnectionState.Unsupported(err.localizedMessage ?: "Shizuku状態を確認できません")
+            ShizukuConnectionState.Unsupported(err.localizedMessage ?: strings.uiKit.shizukuStatusUnsupported)
         }
         _state.value = next
         if (next !is ShizukuConnectionState.Connected) {
@@ -199,30 +210,34 @@ object ShizukuManager {
         return next
     }
 
-    fun requestPermissionOrGuide(context: Context): String {
-        val current = refreshStatus(context)
+    fun requestPermissionOrGuide(
+        context: Context,
+        language: AppLanguage = AppLanguage.JA
+    ): String {
+        val strings = AppLocalization.stringsFor(language)
+        val current = refreshStatus(context, language)
         return when (current) {
-            is ShizukuConnectionState.Connected -> "Shizukuと連携済みです (${current.privilegeLabel})"
+            is ShizukuConnectionState.Connected -> "${strings.shizukuConnectedBadge} (${current.privilegeLabel})"
             is ShizukuConnectionState.PermissionRequired -> {
                 runCatching {
                     if (Shizuku.shouldShowRequestPermissionRationale()) {
                         openShizukuApp(context)
-                        "Shizukuアプリ内の「許可済みアプリ」から本アプリを許可してください"
+                        strings.services.shizukuPermFailGuide
                     } else {
                         Shizuku.requestPermission(REQUEST_CODE_PERMISSION)
-                        "Shizukuの権限許可ダイアログを表示しました"
+                        strings.shizukuBtnGrantPerm
                     }
                 }.getOrElse { err ->
-                    "Shizuku権限要求に失敗: ${err.localizedMessage ?: "不明なエラー"}"
+                    "${strings.services.toastShizukuPermFail}: ${err.localizedMessage ?: "-"}"
                 }
             }
             is ShizukuConnectionState.NotRunning -> {
                 openShizukuApp(context)
-                "Shizukuを起動してください（ワイヤレスデバッグ等で開始後に再確認）"
+                strings.services.shizukuNotRunningGuide
             }
             is ShizukuConnectionState.NotInstalled -> {
                 openShizukuDownloadPage(context)
-                "Shizukuが未導入です。公式ダウンロードページを開きました"
+                strings.extra.shizukuPkgNotFound
             }
             is ShizukuConnectionState.Unsupported -> current.reason
         }
@@ -252,14 +267,16 @@ object ShizukuManager {
      */
     private suspend fun <T> withUserService(
         context: Context,
+        language: AppLanguage = AppLanguage.JA,
         timeoutMs: Long = 15_000L,
         block: (IShizukuUpdaterService, ShizukuConnectionState.Connected) -> T
     ): Result<T> = withContext(Dispatchers.IO) {
+        val strings = AppLocalization.stringsFor(language)
         userServiceMutex.withLock {
-            val current = refreshStatus(context)
+            val current = refreshStatus(context, language)
             if (current !is ShizukuConnectionState.Connected) {
                 return@withLock Result.failure(
-                    IllegalStateException("Shizukuが未連携のため特権コマンドを実行できません")
+                    IllegalStateException(strings.services.toastUpdateRequiresShizuku)
                 )
             }
 
@@ -280,7 +297,7 @@ object ShizukuManager {
                         connectedService.complete(iface)
                     } else {
                         connectedService.completeExceptionally(
-                            IllegalStateException("Shizuku UserServiceのBinder取得に失敗しました")
+                            IllegalStateException(strings.services.shizukuNotRunningGuide)
                         )
                     }
                 }
@@ -288,7 +305,7 @@ object ShizukuManager {
                 override fun onServiceDisconnected(name: ComponentName?) {
                     if (!connectedService.isCompleted) {
                         connectedService.completeExceptionally(
-                            IllegalStateException("Shizuku UserServiceが切断されました")
+                            IllegalStateException(strings.services.toastUpdateAbortedShizuku)
                         )
                     }
                 }
@@ -301,8 +318,8 @@ object ShizukuManager {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val msg = e.localizedMessage ?: "Shizuku特権サービスの呼び出しに失敗しました"
-                AppDiagnosticsLog.error(DiagnosticCategory.SYSTEM, "Shizuku実行エラー: $msg")
+                val msg = e.localizedMessage ?: strings.services.toastShizukuDiagErrorFmt.format("Binder")
+                AppDiagnosticsLog.error(DiagnosticCategory.SYSTEM, "Shizuku execution error: $msg")
                 Result.failure(IllegalStateException(msg, e))
             } finally {
                 runCatching { Shizuku.unbindUserService(args, connection, true) }
@@ -313,16 +330,18 @@ object ShizukuManager {
     suspend fun installApkPrivileged(
         context: Context,
         apkFile: File,
-        expectedPackageName: String = context.packageName
+        expectedPackageName: String = context.packageName,
+        language: AppLanguage = AppLanguage.JA
     ): Result<String> {
+        val strings = AppLocalization.stringsFor(language)
         if (!apkFile.exists() || apkFile.length() <= 1024L) {
-            return Result.failure(IllegalArgumentException("ダウンロード済みAPKファイルが無効です"))
+            return Result.failure(IllegalArgumentException(strings.extra.apkEmptyBodyErr))
         }
-        return withUserService(context) { service, current ->
+        return withUserService(context, language) { service, current ->
             val uid = runCatching { service.serviceUid }.getOrDefault(current.uid)
             AppDiagnosticsLog.info(
                 DiagnosticCategory.SYSTEM,
-                "Shizuku UserService接続完了 (UID=$uid) -> APKインストール開始 (${apkFile.length() / 1024}KB)"
+                "Shizuku UserService connected (UID=$uid) -> APK install (${apkFile.length() / 1024}KB)"
             )
             ParcelFileDescriptor.open(apkFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
                 service.installApkFromFd(pfd, apkFile.length(), expectedPackageName)
@@ -334,7 +353,7 @@ object ShizukuManager {
                     AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, clean)
                     Result.success(clean)
                 } else {
-                    val translated = translateInstallFailure(raw.removePrefix("ERR:"))
+                    val translated = translateInstallFailure(raw.removePrefix("ERR:"), language)
                     AppDiagnosticsLog.error(DiagnosticCategory.SYSTEM, translated)
                     Result.failure(IllegalStateException(translated))
                 }
@@ -343,7 +362,11 @@ object ShizukuManager {
         )
     }
 
-    suspend fun grantAllAppPermissionsViaShizuku(context: Context): Result<String> {
+    suspend fun grantAllAppPermissionsViaShizuku(
+        context: Context,
+        language: AppLanguage = AppLanguage.JA
+    ): Result<String> {
+        val strings = AppLocalization.stringsFor(language)
         _isToolBusy.value = true
         return try {
             val missing = MANAGED_RUNTIME_PERMISSIONS.filter { perm ->
@@ -351,15 +374,23 @@ object ShizukuManager {
             }
             if (missing.isEmpty()) {
                 refreshLocalDiagnosticsOverlay(context)
-                return Result.success("すべての主要権限 (${MANAGED_RUNTIME_PERMISSIONS.size}件) はすでに許可済みです")
+                return Result.success(
+                    strings.services.shizukuGrantedFmt.format(
+                        MANAGED_RUNTIME_PERMISSIONS.size,
+                        MANAGED_RUNTIME_PERMISSIONS.size
+                    )
+                )
             }
-            withUserService(context) { service, _ ->
+            withUserService(context, language) { service, _ ->
                 service.grantAppPermissions(context.packageName, missing.toTypedArray())
             }.fold(
                 onSuccess = { raw ->
                     refreshLocalDiagnosticsOverlay(context)
                     if (raw.startsWith("OK:")) {
-                        val clean = raw.removePrefix("OK:")
+                        val clean = strings.services.shizukuGrantedFmt.format(
+                            countGrantedManagedPermissions(context),
+                            MANAGED_RUNTIME_PERMISSIONS.size
+                        )
                         AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, clean)
                         Result.success(clean)
                     } else {
@@ -377,17 +408,23 @@ object ShizukuManager {
 
     suspend fun setBatteryOptimizationWhitelistViaShizuku(
         context: Context,
-        allowWhitelist: Boolean
+        allowWhitelist: Boolean,
+        language: AppLanguage = AppLanguage.JA
     ): Result<String> {
+        val strings = AppLocalization.stringsFor(language)
         _isToolBusy.value = true
         return try {
-            withUserService(context) { service, _ ->
+            withUserService(context, language) { service, _ ->
                 service.setBatteryWhitelist(context.packageName, allowWhitelist)
             }.fold(
                 onSuccess = { raw ->
                     refreshLocalDiagnosticsOverlay(context)
                     if (raw.startsWith("OK:")) {
-                        val clean = raw.removePrefix("OK:")
+                        val clean = if (allowWhitelist) {
+                            strings.services.shizukuBatteryAdded
+                        } else {
+                            strings.services.shizukuBatteryRemoved
+                        }
                         AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, clean)
                         Result.success(clean)
                     } else {
@@ -403,15 +440,19 @@ object ShizukuManager {
         }
     }
 
-    suspend fun optimizeAppDexProfileViaShizuku(context: Context): Result<String> {
+    suspend fun optimizeAppDexProfileViaShizuku(
+        context: Context,
+        language: AppLanguage = AppLanguage.JA
+    ): Result<String> {
+        val strings = AppLocalization.stringsFor(language)
         _isToolBusy.value = true
         return try {
-            withUserService(context, timeoutMs = 20_000L) { service, _ ->
+            withUserService(context, language = language, timeoutMs = 20_000L) { service, _ ->
                 service.compileSpeedProfile(context.packageName)
             }.fold(
                 onSuccess = { raw ->
                     if (raw.startsWith("OK:")) {
-                        val clean = raw.removePrefix("OK:")
+                        val clean = strings.services.shizukuDexDone
                         AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, clean)
                         Result.success(clean)
                     } else {
@@ -427,10 +468,14 @@ object ShizukuManager {
         }
     }
 
-    suspend fun fetchPrivilegedDiagnostics(context: Context): Result<ShizukuDiagnosticsSnapshot> {
+    suspend fun fetchPrivilegedDiagnostics(
+        context: Context,
+        language: AppLanguage = AppLanguage.JA
+    ): Result<ShizukuDiagnosticsSnapshot> {
+        val strings = AppLocalization.stringsFor(language)
         _isToolBusy.value = true
         return try {
-            withUserService(context) { service, _ ->
+            withUserService(context, language) { service, _ ->
                 service.getPrivilegedDiagnostics(context.packageName)
             }.fold(
                 onSuccess = { raw ->
@@ -444,11 +489,15 @@ object ShizukuManager {
                         _diagnostics.value = parsed
                         AppDiagnosticsLog.info(
                             DiagnosticCategory.SYSTEM,
-                            "Shizuku実機診断完了 (UID=${parsed.serviceUid}, 省電力除外=${parsed.batteryWhitelisted}, DEX=${parsed.dexCompileStatus})"
+                            "Shizuku diagnostics updated (UID=${parsed.serviceUid}, dozeExempt=${parsed.batteryWhitelisted}, DEX=${parsed.dexCompileStatus})"
                         )
                         Result.success(parsed)
                     } else {
-                        Result.failure(IllegalStateException(raw.removePrefix("ERR:").ifBlank { "診断結果の解析に失敗しました" }))
+                        Result.failure(
+                            IllegalStateException(
+                                raw.removePrefix("ERR:").ifBlank { strings.services.toastShizukuDiagErrorFmt.format("Parse") }
+                            )
+                        )
                     }
                 },
                 onFailure = { Result.failure(it) }
@@ -458,15 +507,19 @@ object ShizukuManager {
         }
     }
 
-    suspend fun setStandbyBucketActiveViaShizuku(context: Context): Result<String> {
+    suspend fun setStandbyBucketActiveViaShizuku(
+        context: Context,
+        language: AppLanguage = AppLanguage.JA
+    ): Result<String> {
+        val strings = AppLocalization.stringsFor(language)
         _isToolBusy.value = true
         return try {
-            withUserService(context) { service, _ ->
+            withUserService(context, language) { service, _ ->
                 service.setAppStandbyBucketActive(context.packageName)
             }.fold(
                 onSuccess = { raw ->
                     if (raw.startsWith("OK:")) {
-                        val clean = raw.removePrefix("OK:")
+                        val clean = strings.services.shizukuBucketDone
                         AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, clean)
                         _diagnostics.value = _diagnostics.value?.copy(
                             standbyBucket = "10 (active)",
@@ -486,15 +539,19 @@ object ShizukuManager {
         }
     }
 
-    suspend fun trimSystemCachesViaShizuku(context: Context): Result<String> {
+    suspend fun trimSystemCachesViaShizuku(
+        context: Context,
+        language: AppLanguage = AppLanguage.JA
+    ): Result<String> {
+        val strings = AppLocalization.stringsFor(language)
         _isToolBusy.value = true
         return try {
-            withUserService(context, timeoutMs = 25_000L) { service, _ ->
+            withUserService(context, language = language, timeoutMs = 25_000L) { service, _ ->
                 service.trimSystemCachesForUpdate()
             }.fold(
                 onSuccess = { raw ->
                     if (raw.startsWith("OK:")) {
-                        val clean = raw.removePrefix("OK:")
+                        val clean = strings.services.shizukuCacheDone
                         AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, clean)
                         Result.success(clean)
                     } else {
@@ -503,8 +560,56 @@ object ShizukuManager {
                         Result.failure(IllegalStateException(err))
                     }
                 },
-                onFailure = { Result.failure(it) }
-            )
+            onFailure = { Result.failure(it) }
+        )
+        } finally {
+            _isToolBusy.value = false
+        }
+    }
+
+    suspend fun optimizeAllViaShizuku(
+        context: Context,
+        language: AppLanguage = activeLanguage
+    ): Result<String> {
+        _isToolBusy.value = true
+        return try {
+            withUserService(context, language = language, timeoutMs = 28_000L) { service, _ ->
+                val pkg = context.packageName
+                val missing = MANAGED_RUNTIME_PERMISSIONS.filter { perm ->
+                    ContextCompat.checkSelfPermission(context, perm) != PackageManager.PERMISSION_GRANTED
+                }
+                if (missing.isNotEmpty()) {
+                    runCatching { service.grantAppPermissions(pkg, missing.toTypedArray()) }
+                }
+                val batteryRaw = runCatching { service.setBatteryWhitelist(pkg, true) }.getOrDefault("")
+                val bucketRaw = runCatching { service.setAppStandbyBucketActive(pkg) }.getOrDefault("")
+                val dexRaw = runCatching { service.compileSpeedProfile(pkg) }.getOrDefault("")
+                val diagRaw = runCatching { service.getPrivilegedDiagnostics(pkg) }.getOrDefault("")
+
+                val parsed = parseDiagnosticsPayload(
+                    raw = diagRaw,
+                    grantedCount = countGrantedManagedPermissions(context),
+                    totalCount = MANAGED_RUNTIME_PERMISSIONS.size,
+                    localBatteryWhitelist = isIgnoringBatteryOptimizations(context)
+                )
+                if (parsed != null) {
+                    _diagnostics.value = parsed
+                }
+                val grantedNow = countGrantedManagedPermissions(context)
+                val totalNow = MANAGED_RUNTIME_PERMISSIONS.size
+                val batteryOk = batteryRaw.startsWith("OK:") || isIgnoringBatteryOptimizations(context)
+                val bucketOk = bucketRaw.startsWith("OK:")
+                val dexOk = dexRaw.startsWith("OK:")
+                val summary = V61Translations.shizukuTuneUpSummaryFmt(language).format(
+                    grantedNow,
+                    totalNow,
+                    if (batteryOk) "ON" else "-",
+                    if (bucketOk) "ACTIVE" else "-",
+                    if (dexOk) "OK" else "-"
+                )
+                AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, summary)
+                summary
+            }
         } finally {
             _isToolBusy.value = false
         }
@@ -547,10 +652,10 @@ object ShizukuManager {
             .toMap()
         return ShizukuDiagnosticsSnapshot(
             serviceUid = map["uid"]?.toIntOrNull() ?: -1,
-            selinuxMode = map["selinux"].orEmpty().ifBlank { "不明" },
+            selinuxMode = map["selinux"].orEmpty().ifBlank { "unknown" },
             batteryWhitelisted = map["battery_whitelisted"]?.toBooleanStrictOrNull() ?: localBatteryWhitelist,
-            installerPackage = map["installer"].orEmpty().ifBlank { "未記録" },
-            dexCompileStatus = map["dex_status"].orEmpty().ifBlank { "不明" },
+            installerPackage = map["installer"].orEmpty().ifBlank { "unknown" },
+            dexCompileStatus = map["dex_status"].orEmpty().ifBlank { "unknown" },
             standbyBucket = map["standby_bucket"].orEmpty().ifBlank { "unknown" },
             grantedPermissionsCount = grantedCount,
             totalPermissionsCount = totalCount,
@@ -558,22 +663,44 @@ object ShizukuManager {
         )
     }
 
-    internal fun translateInstallFailure(rawOutput: String): String {
+    internal fun translateInstallFailure(
+        rawOutput: String,
+        language: AppLanguage = AppLanguage.JA
+    ): String {
         val normalized = rawOutput.trim()
+        val eff = AppLanguage.resolveEffective(language)
+        if (eff == AppLanguage.JA) {
+            return when {
+                normalized.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE", ignoreCase = true) ->
+                    "署名が一致しないため上書きできません（デバッグ版から公式リリース版へ切り替える場合は一度アンインストールが必要です）"
+                normalized.contains("INSTALL_FAILED_VERSION_DOWNGRADE", ignoreCase = true) ->
+                    "現在のバージョンより古いAPKのためダウングレードインストールはブロックされました"
+                normalized.contains("INSTALL_FAILED_INSUFFICIENT_STORAGE", ignoreCase = true) ->
+                    "端末の空き容量が不足しています。ストレージを確保してから再試行してください"
+                normalized.contains("INSTALL_FAILED_USER_RESTRICTED", ignoreCase = true) ->
+                    "端末の制限ポリシーまたは開発者オプション（USB経由インストール制限）により拒否されました"
+                normalized.contains("INSTALL_PARSE_FAILED_NO_CERTIFICATES", ignoreCase = true) ->
+                    "APKに有効な署名が含まれていません（破損または未署名ファイル）"
+                normalized.contains("INSTALL_FAILED_OLDER_SDK", ignoreCase = true) ->
+                    "お使いのAndroidバージョンはこのリリースのminSdkを満たしていません"
+                else -> normalized.ifBlank { "Shizuku経由インストールに失敗しました" }
+            }
+        }
+        val strings = AppLocalization.stringsFor(eff)
         return when {
             normalized.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE", ignoreCase = true) ->
-                "署名が一致しないため上書きできません（デバッグ版から公式リリース版へ切り替える場合は一度アンインストールが必要です）"
+                strings.services.shizukuInstallFailFmt.format("Signature mismatch (INSTALL_FAILED_UPDATE_INCOMPATIBLE)")
             normalized.contains("INSTALL_FAILED_VERSION_DOWNGRADE", ignoreCase = true) ->
-                "現在のバージョンより古いAPKのためダウングレードインストールはブロックされました"
+                strings.services.shizukuInstallFailFmt.format("Version downgrade blocked (INSTALL_FAILED_VERSION_DOWNGRADE)")
             normalized.contains("INSTALL_FAILED_INSUFFICIENT_STORAGE", ignoreCase = true) ->
-                "端末の空き容量が不足しています。ストレージを確保してから再試行してください"
+                strings.services.shizukuInstallFailFmt.format("Insufficient storage (INSTALL_FAILED_INSUFFICIENT_STORAGE)")
             normalized.contains("INSTALL_FAILED_USER_RESTRICTED", ignoreCase = true) ->
-                "端末の制限ポリシーまたは開発者オプション（USB経由インストール制限）により拒否されました"
+                strings.services.shizukuInstallFailFmt.format("Install restricted by device policy (INSTALL_FAILED_USER_RESTRICTED)")
             normalized.contains("INSTALL_PARSE_FAILED_NO_CERTIFICATES", ignoreCase = true) ->
-                "APKに有効な署名が含まれていません（破損または未署名ファイル）"
+                strings.services.shizukuInstallFailFmt.format("Unsigned or corrupt APK (INSTALL_PARSE_FAILED_NO_CERTIFICATES)")
             normalized.contains("INSTALL_FAILED_OLDER_SDK", ignoreCase = true) ->
-                "お使いのAndroidバージョンはこのリリースのminSdkを満たしていません"
-            else -> normalized.ifBlank { "Shizuku経由インストールに失敗しました" }
+                strings.services.shizukuInstallFailFmt.format("Android version below minSdk (INSTALL_FAILED_OLDER_SDK)")
+            else -> normalized.ifBlank { strings.services.shizukuInstallFailFmt.format("Shizuku") }
         }
     }
 }

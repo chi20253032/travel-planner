@@ -21,13 +21,26 @@ import com.example.domain.GlobalSearchEngine
 import com.example.domain.TripAnalyticsEngine
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.AppLocalization
+import com.example.core.i18n.CatalogTranslations
+import com.example.core.i18n.CatalogTranslationsB
+import com.example.core.i18n.CatalogTranslationsC
+import com.example.core.i18n.V61Translations
+import com.example.data.catalog.TravelCatalogs
 import com.example.data.models.AiAgentMemory
+import com.example.data.repository.TravelRepository
 import com.example.service.AppUpdateManager
 import com.example.service.AppVersionComparator
 import com.example.service.GeminiService
 import com.example.service.LiveUpdatesManager
 import com.example.service.ShioriHtmlGenerator
 import com.example.service.ShizukuManager
+import com.example.service.shiori.ShioriBookletTemplate
+import com.example.service.shiori.ShioriPaperSize
+import com.example.service.shiori.ShioriPrintBookletEngine
+import com.example.service.shiori.ShioriPrintOptions
+import com.example.service.shiori.ShioriTripSnapshot
+import com.example.service.web.ShioriWebI18n
+import com.example.service.web.ShioriWebJsI18n
 import com.example.core.uikit.KeepAndroidOpenCampaign
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -163,16 +176,18 @@ class CoreFoundationUnitTest {
             query = "",
             plans = plans, timeline = timeline, checklist = checklist, foodPlans = food,
             wishPlaces = wishes, members = members, stickyNotes = stickies,
-            expenses = expenses, savedShioris = shioris
+            expenses = expenses, savedShioris = shioris,
+            language = AppLanguage.JA
         )
         assertEquals(8, defaultHits.size)
-        assertTrue(defaultHits.all { it.category == "クイック操作" })
+        assertTrue(defaultHits.all { it.category == AppLocalization.stringsFor(AppLanguage.JA).extra.searchTypeAction })
 
         val cmdHits = GlobalSearchEngine.search(
             query = "印刷",
             plans = plans, timeline = timeline, checklist = checklist, foodPlans = food,
             wishPlaces = wishes, members = members, stickyNotes = stickies,
-            expenses = expenses, savedShioris = shioris
+            expenses = expenses, savedShioris = shioris,
+            language = AppLanguage.JA
         )
         assertTrue(cmdHits.any { it.action is GlobalSearchAction.OpenModalKey })
         assertTrue(cmdHits.any { it.id == "shiori_s1" })
@@ -181,7 +196,8 @@ class CoreFoundationUnitTest {
             query = "21世紀",
             plans = plans, timeline = timeline, checklist = checklist, foodPlans = food,
             wishPlaces = wishes, members = members, stickyNotes = stickies,
-            expenses = expenses, savedShioris = shioris
+            expenses = expenses, savedShioris = shioris,
+            language = AppLanguage.JA
         )
         assertTrue(wishHits.any { it.id == "wish_1" })
     }
@@ -266,7 +282,8 @@ class CoreFoundationUnitTest {
             sectionOrderList = listOf("timeline", "checklist", "food"),
             webServerDataRevision = 5,
             budget = TravelBudget(travelId = 2, transportCost = 15000L, accommodationCost = 35000L, foodCost = 12000L),
-            prefsState = AppPreferencesState(themeId = ExpressiveThemeId.SUNSET_RESORT)
+            prefsState = AppPreferencesState(themeId = ExpressiveThemeId.SUNSET_RESORT, appLanguageCode = "ja"),
+            languageOverride = AppLanguage.JA
         )
 
         assertFalse("Web SPA v5 must have zero raw Unicode emojis", containsUnicodeEmoji(html))
@@ -360,21 +377,21 @@ class CoreFoundationUnitTest {
         assertTrue(formattedReport.contains("DEX Status: speed-profile"))
 
         assertTrue(
-            ShizukuManager.translateInstallFailure("Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE]")
+            ShizukuManager.translateInstallFailure("Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE]", AppLanguage.JA)
                 .contains("署名")
         )
         assertTrue(
-            ShizukuManager.translateInstallFailure("Failure [INSTALL_FAILED_VERSION_DOWNGRADE]")
+            ShizukuManager.translateInstallFailure("Failure [INSTALL_FAILED_VERSION_DOWNGRADE]", AppLanguage.JA)
                 .contains("ダウングレード")
         )
         assertTrue(
-            ShizukuManager.translateInstallFailure("Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]")
+            ShizukuManager.translateInstallFailure("Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]", AppLanguage.JA)
                 .contains("空き容量")
         )
 
-        assertEquals("14.8 MB", AppUpdateManager.formatApkSizeLabel((14.8 * 1024 * 1024).toLong()))
-        assertEquals("512 KB", AppUpdateManager.formatApkSizeLabel(512L * 1024L))
-        assertEquals("サイズ不明", AppUpdateManager.formatApkSizeLabel(0L))
+        assertEquals("14.8 MB", AppUpdateManager.formatApkSizeLabel((14.8 * 1024 * 1024).toLong(), AppLanguage.JA))
+        assertEquals("512 KB", AppUpdateManager.formatApkSizeLabel(512L * 1024L, AppLanguage.JA))
+        assertEquals("サイズ不明", AppUpdateManager.formatApkSizeLabel(0L, AppLanguage.JA))
 
         assertEquals("https://keepandroidopen.org", KeepAndroidOpenCampaign.OFFICIAL_URL)
         val shareJa = KeepAndroidOpenCampaign.buildShareMessage(AppLanguage.JA)
@@ -454,5 +471,243 @@ class CoreFoundationUnitTest {
         assertTrue(koInstr.contains("Korean"))
         assertTrue(enInstr.contains("No peanuts"))
         assertTrue(enInstr.contains("ADD_EXPENSE"))
+    }
+
+    @Test
+    fun allNineLanguagesLocalizeWebHtmlPrintBookletCatalogsSearchAndAnalyticsWithoutJapaneseLeaks() {
+        val kanaRegex = Regex("[ぁ-んァ-ヶ]")
+        val explicitLanguages = AppLanguage.entries.filter { it != AppLanguage.SYSTEM }
+        assertEquals(9, explicitLanguages.size)
+
+        val neutralPlan = TravelPlan(
+            id = 42,
+            title = "Kyoto Family Trip",
+            destinations = "Kyoto",
+            year = "2026",
+            days = "2D1N",
+            transport = "Rail",
+            accommodation = "Kyoto Inn",
+            reservationStatus = "予約済み",
+            memo = "Bring umbrella",
+            startDateString = "2026-08-15",
+            homeLocation = "Tokyo"
+        )
+        val neutralMembers = listOf(Member(code = "m1", name = "Alex", role = "パパ", avatar = "avatar_fox"))
+        val neutralTimeline = listOf(
+            TimelineItem(id = 1, travelId = 42, day = 1, time = "10:00", activity = "Arrival", note = "Central gate"),
+            TimelineItem(id = 2, travelId = 42, day = 1, time = "10:00", activity = "Ticket pickup", note = "Counter")
+        )
+        val neutralChecklist = listOf(ChecklistItem(id = 1, travelId = 42, name = "Jacket", isChecked = true))
+        val neutralBudget = TravelBudget(travelId = 42, transportCost = 10000L, accommodationCost = 25000L, foodCost = 8000L)
+        val snapshot = ShioriTripSnapshot(
+            plan = neutralPlan,
+            timeline = neutralTimeline,
+            checklist = neutralChecklist,
+            foodPlans = listOf(FoodPlan(id = 1, travelId = 42, day = 1, mealType = "昼食", restaurantName = "Noodle House")),
+            wishPlaces = listOf(WishPlace(id = 1, travelId = 42, category = "観光", name = "Central Park", note = "Shaded")),
+            members = neutralMembers,
+            budget = neutralBudget,
+            expenses = listOf(ExpenseRecord(id = 1, travelId = 42, title = "Tickets", amount = 5000L, paidByMember = "Alex")),
+            settlement = TravelRepository.calculateSettlement(
+                listOf(ExpenseRecord(id = 1, travelId = 42, title = "Tickets", amount = 5000L, paidByMember = "Alex")),
+                neutralMembers
+            )
+        )
+
+        val seenPrintTitles = mutableSetOf<String>()
+        val seenWebTabs = mutableSetOf<String>()
+
+        explicitLanguages.forEach { lang ->
+            val strings = AppLocalization.stringsFor(lang)
+            val web = ShioriWebI18n.forLanguage(lang)
+            seenWebTabs.add(web.heroScoreTitle)
+
+            val jsI18nRaw = ShioriWebJsI18n.buildJsI18nJson(lang, strings, web)
+            assertTrue("JS i18n missing langTag for $lang", jsI18nRaw.contains("\"langTag\":"))
+            assertTrue("JS i18n missing quizData for $lang", jsI18nRaw.contains("\"quizData\":"))
+            assertTrue("JS i18n missing cmds for $lang", jsI18nRaw.contains("\"cmds\":"))
+            assertFalse("JS i18n contains Unicode emoji for $lang", containsUnicodeEmoji(jsI18nRaw))
+
+            val bookletHtml = ShioriPrintBookletEngine.generateHtml(
+                snapshot = snapshot,
+                options = ShioriPrintOptions(
+                    template = ShioriBookletTemplate.MAGAZINE_A4,
+                    paperSize = ShioriPaperSize.A4_PORTRAIT
+                ),
+                language = lang
+            )
+            assertTrue("Booklet missing DOCTYPE for $lang", bookletHtml.contains("<!DOCTYPE html>"))
+            assertFalse("Booklet contains Unicode emoji for $lang", containsUnicodeEmoji(bookletHtml))
+            seenPrintTitles.add(strings.extra.printTocTimeline)
+
+            val webHtml = ShioriHtmlGenerator.generate(
+                plan = neutralPlan,
+                timeline = neutralTimeline,
+                checklist = neutralChecklist,
+                members = neutralMembers,
+                templateId = 0,
+                customColor = "#4F46E5",
+                customTitle = "Travel Booklet",
+                stickersList = listOf("travel_train"),
+                sectionOrderList = listOf("timeline", "checklist", "food"),
+                webServerDataRevision = 1,
+                budget = neutralBudget,
+                prefsState = AppPreferencesState(appLanguageCode = lang.code),
+                languageOverride = lang
+            )
+            assertFalse("Web HTML contains Unicode emoji for $lang", containsUnicodeEmoji(webHtml))
+
+            val blueprints = CatalogTranslationsB.localizedTripBlueprints(lang)
+            val cars = CatalogTranslationsB.localizedShinkansenCars(lang)
+            val attractions = CatalogTranslationsC.localizedAttractions(lang)
+            val gourmets = CatalogTranslationsC.localizedRegionalGourmets(lang)
+            val triage = CatalogTranslationsC.localizedTriageGuides(lang)
+            val bingo = CatalogTranslationsC.localizedBingoItems(TravelCatalogs.cleanBingoItems, lang)
+            val extensions = CatalogTranslationsC.localizedExtensionModules(lang)
+            assertEquals(TravelCatalogs.tripBlueprints.size, blueprints.size)
+            assertEquals(TravelCatalogs.shinkansenCars.size, cars.size)
+            assertEquals(TravelCatalogs.attractions.size, attractions.size)
+            assertEquals(TravelCatalogs.regionalGourmets.size, gourmets.size)
+            assertEquals(TravelCatalogs.triageGuides.size, triage.size)
+            assertEquals(TravelCatalogs.cleanBingoItems.size, bingo.size)
+            assertEquals(TravelCatalogs.extensionModules.size, extensions.size)
+
+            val searchHits = GlobalSearchEngine.search(
+                query = "",
+                plans = listOf(neutralPlan),
+                timeline = neutralTimeline,
+                checklist = neutralChecklist,
+                foodPlans = snapshot.foodPlans,
+                wishPlaces = snapshot.wishPlaces,
+                members = neutralMembers,
+                stickyNotes = emptyList(),
+                expenses = snapshot.expenses,
+                savedShioris = emptyList(),
+                language = lang
+            )
+            assertEquals(8, searchHits.size)
+
+            val analytics = TripAnalyticsEngine.analyze(
+                activePlan = neutralPlan,
+                timeline = neutralTimeline,
+                checklist = neutralChecklist,
+                foodPlans = snapshot.foodPlans,
+                budget = neutralBudget,
+                expenses = snapshot.expenses,
+                members = neutralMembers,
+                savedShioriCount = 0,
+                language = lang
+            )
+            assertTrue("Expected localized alerts for $lang", analytics.alerts.isNotEmpty())
+
+            if (lang != AppLanguage.JA) {
+                assertFalse("Japanese kana leaked in JS i18n for $lang", kanaRegex.containsMatchIn(jsI18nRaw))
+                assertFalse("Japanese kana leaked in booklet HTML for $lang", kanaRegex.containsMatchIn(bookletHtml))
+                val visibleWebText = webHtml
+                    .replace(Regex("<script[\\s\\S]*?</script>"), " ")
+                    .replace(Regex("<style[\\s\\S]*?</style>"), " ")
+                    .replace(Regex("<[^>]+>"), " ")
+                val webLeak = kanaRegex.find(visibleWebText)
+                val leakContext = webLeak?.let {
+                    val start = maxOf(0, it.range.first - 40)
+                    val end = minOf(visibleWebText.length, it.range.last + 41)
+                    visibleWebText.substring(start, end)
+                }
+                assertEquals("Japanese kana leaked in visible Web SPA text for $lang: [$leakContext]", null, webLeak)
+                assertFalse(
+                    "Japanese kana leaked in localized blueprint title/desc for $lang",
+                    blueprints.any { kanaRegex.containsMatchIn(it.title) || kanaRegex.containsMatchIn(it.description) }
+                )
+                assertFalse(
+                    "Japanese kana leaked in localized car notes for $lang",
+                    cars.any { kanaRegex.containsMatchIn(it.highlightNote) || kanaRegex.containsMatchIn(it.carType) }
+                )
+                assertFalse(
+                    "Japanese kana leaked in localized attraction tips for $lang",
+                    attractions.any { kanaRegex.containsMatchIn(it.name) || kanaRegex.containsMatchIn(it.tip) }
+                )
+                assertFalse(
+                    "Japanese kana leaked in localized triage guides for $lang",
+                    triage.any { kanaRegex.containsMatchIn(it.symptomTitle) || kanaRegex.containsMatchIn(it.urgencyLevel) }
+                )
+                assertFalse(
+                    "Japanese kana leaked in search hits for $lang",
+                    searchHits.any { kanaRegex.containsMatchIn(it.title) || kanaRegex.containsMatchIn(it.subtitle) }
+                )
+                assertFalse(
+                    "Japanese kana leaked in analytics alerts for $lang",
+                    analytics.alerts.any { kanaRegex.containsMatchIn(it.title) || kanaRegex.containsMatchIn(it.detail) }
+                )
+                assertFalse(
+                    "Japanese kana leaked in Shizuku failure translation for $lang",
+                    kanaRegex.containsMatchIn(ShizukuManager.translateInstallFailure("INSTALL_FAILED_UPDATE_INCOMPATIBLE", lang))
+                )
+            }
+        }
+
+        assertTrue("Expected distinct booklet labels across languages", seenPrintTitles.size >= 7)
+        assertTrue("Expected distinct web tab labels across languages", seenWebTabs.size >= 7)
+    }
+
+    @Test
+    fun v61MultilingualSplitSettlementAndTranslationsWorkAcrossAllNineLanguages() {
+        val members = listOf(
+            Member(code = "m1", name = "Alice", role = "Parent"),
+            Member(code = "m2", name = "Bob", role = "Parent"),
+            Member(code = "m3", name = "Charlie", role = "Child")
+        )
+        val expenses = listOf(
+            ExpenseRecord(id = 1, travelId = 1, title = "Hotel", amount = 9000L, paidByMember = "Alice", splitForMembers = "All"),
+            ExpenseRecord(id = 2, travelId = 1, title = "Dinner", amount = 3000L, paidByMember = "Bob", splitForMembers = "Everyone"),
+            ExpenseRecord(id = 3, travelId = 1, title = "Tickets", amount = 3000L, paidByMember = "Alice", splitForMembers = "Todos")
+        )
+        val settlement = TravelRepository.calculateSettlement(expenses, members)
+        assertEquals(15000L, settlement.totalExpense)
+        assertEquals(12000L, settlement.memberPaidMap["Alice"])
+        assertEquals(3000L, settlement.memberPaidMap["Bob"])
+        assertEquals(0L, settlement.memberPaidMap["Charlie"])
+        assertEquals(7000L, settlement.memberBalanceMap["Alice"])
+        assertEquals(-2000L, settlement.memberBalanceMap["Bob"])
+        assertEquals(-5000L, settlement.memberBalanceMap["Charlie"])
+        assertEquals(7000L, settlement.payments.sumOf { it.amount })
+
+        val kanaRegex = Regex("[ぁ-んァ-ヶ]")
+        val explicitLanguages = AppLanguage.entries.filter { it != AppLanguage.SYSTEM }
+        assertEquals(9, explicitLanguages.size)
+        explicitLanguages.forEach { lang ->
+            val samples = listOf(
+                V61Translations.shizukuFullTuneUpBtn(lang),
+                V61Translations.shizukuTuneUpNeeded(lang),
+                V61Translations.shizukuTuneUpSummaryFmt(lang),
+                V61Translations.apkInsufficientStorageFmt(lang),
+                V61Translations.progressStripTitle(lang),
+                V61Translations.progressStripPackingFmt(lang),
+                V61Translations.progressStripAiFixBtn(lang),
+                V61Translations.aiQuickFixPrompt(lang, "Kyoto", 80, "Alert"),
+                V61Translations.aiErrorBubbleFmt(lang),
+                V61Translations.windowsCompanionBadge(lang)
+            )
+            samples.forEach { text ->
+                assertTrue("V61 translation blank for $lang", text.isNotBlank())
+                if (lang != AppLanguage.JA) {
+                    assertFalse("Japanese kana leaked in V61Translations for $lang: $text", kanaRegex.containsMatchIn(text))
+                }
+            }
+        }
+
+        assertEquals("朝食", V61Translations.normalizeFoodMealType("Breakfast"))
+        assertEquals("夕食", V61Translations.normalizeFoodMealType("Dîner"))
+        assertEquals("おやつ", V61Translations.normalizeFoodMealType("Snack"))
+        assertEquals("昼食", V61Translations.normalizeFoodMealType("Lunch"))
+
+        assertEquals("グルメ", V61Translations.normalizeWishCategory("Gourmet Food"))
+        assertEquals("温泉", V61Translations.normalizeWishCategory("Hot Spring Spa"))
+        assertEquals("体験", V61Translations.normalizeWishCategory("Activity"))
+        assertEquals("観光", V61Translations.normalizeWishCategory("Sightseeing"))
+
+        assertEquals("飲食", V61Translations.normalizeExpenseCategory("Dining"))
+        assertEquals("交通", V61Translations.normalizeExpenseCategory("Transport"))
+        assertEquals("宿泊", V61Translations.normalizeExpenseCategory("Hotel Lodging"))
+        assertEquals("お土産", V61Translations.normalizeExpenseCategory("Souvenir Gift"))
     }
 }

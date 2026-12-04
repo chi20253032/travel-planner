@@ -1,0 +1,384 @@
+package com.example.core.i18n
+
+import com.example.core.foundation.DiagnosticCategory
+import java.util.Locale
+
+fun AppStrings.bcp47Locale(): Locale {
+    val eff = AppLanguage.resolveEffective(language)
+    val tag = eff.bcp47Tag.ifBlank { Locale.getDefault().toLanguageTag() }
+    return Locale.forLanguageTag(tag)
+}
+
+fun AppStrings.localizeChecklistPreset(raw: String): String = when (raw.trim()) {
+    "基本セット" -> itinerary.presetBasic
+    "乳幼児" -> itinerary.presetInfant
+    "温泉" -> itinerary.presetOnsen
+    "花火・夏" -> itinerary.presetSummer
+    else -> raw
+}
+
+fun AppStrings.localizeInviteStatus(raw: String): String {
+    val eff = AppLanguage.resolveEffective(language)
+    if (eff == AppLanguage.JA) return raw
+    return when (raw.trim()) {
+        "招待中" -> services.defaultInvitePending
+        "参加確定" -> services.defaultInviteJoined
+        else -> raw
+    }
+}
+
+fun AppStrings.localizeInvitePermission(raw: String): String {
+    val eff = AppLanguage.resolveEffective(language)
+    if (eff == AppLanguage.JA) return raw
+    return when (raw.trim()) {
+        "編集可", "編集可能" -> when (eff) {
+            AppLanguage.EN -> "Can Edit"; AppLanguage.ZH_CN -> "可编辑"; AppLanguage.ZH_TW -> "可編輯"; AppLanguage.KO -> "편집 가능"
+            AppLanguage.ES -> "Puede editar"; AppLanguage.FR -> "Modification"; AppLanguage.DE -> "Bearbeitbar"; else -> "Pode editar"
+        }
+        "閲覧のみ" -> when (eff) {
+            AppLanguage.EN -> "View Only"; AppLanguage.ZH_CN -> "仅查看"; AppLanguage.ZH_TW -> "僅檢視"; AppLanguage.KO -> "보기 전용"
+            AppLanguage.ES -> "Solo lectura"; AppLanguage.FR -> "Lecture seule"; AppLanguage.DE -> "Nur Lesen"; else -> "Somente leitura"
+        }
+        "管理者" -> when (eff) {
+            AppLanguage.EN -> "Admin"; AppLanguage.ZH_CN -> "管理员"; AppLanguage.ZH_TW -> "管理員"; AppLanguage.KO -> "관리자"
+            AppLanguage.ES -> "Admin"; AppLanguage.FR -> "Admin"; AppLanguage.DE -> "Admin"; else -> "Admin"
+        }
+        else -> raw
+    }
+}
+
+fun AppStrings.localizeDiagnosticCategory(category: DiagnosticCategory): String {
+    val eff = AppLanguage.resolveEffective(language)
+    if (eff == AppLanguage.JA) return category.label
+    return when (category) {
+        DiagnosticCategory.SYNC -> collab.subTabShare
+        DiagnosticCategory.API -> "API"
+        DiagnosticCategory.AI -> "AI"
+        DiagnosticCategory.SHIORI -> when (eff) {
+            AppLanguage.EN -> "Booklet"; AppLanguage.ZH_CN -> "手册"; AppLanguage.ZH_TW -> "手冊"; AppLanguage.KO -> "가이드북"
+            AppLanguage.ES -> "Folleto"; AppLanguage.FR -> "Carnet"; AppLanguage.DE -> "Heft"; else -> "Livreto"
+        }
+        DiagnosticCategory.SYSTEM -> when (eff) {
+            AppLanguage.EN -> "System"; AppLanguage.ZH_CN -> "系统"; AppLanguage.ZH_TW -> "系統"; AppLanguage.KO -> "시스템"
+            AppLanguage.ES -> "Sistema"; AppLanguage.FR -> "Système"; AppLanguage.DE -> "System"; else -> "Sistema"
+        }
+    }
+}
+
+fun AppStrings.localizeAiProposalType(type: String): String {
+    return when (type.trim().uppercase()) {
+        "ADD_TIMELINE" -> searchTypeTimelineSafe()
+        "ADD_CHECKLIST" -> extra.searchTypeChecklist
+        "ADD_FOOD" -> extra.searchTypeFood
+        "ADD_WISH" -> extra.searchTypeWish
+        "ADD_EXPENSE" -> extra.searchTypeExpense
+        "SAVE_MEMORY" -> aiMemoryTitle
+        else -> type
+    }
+}
+
+private fun AppStrings.searchTypeTimelineSafe(): String = extra.searchTypeTimeline
+
+fun AppStrings.localizeCrowdSpotCategory(raw: String): String {
+    val eff = AppLanguage.resolveEffective(language)
+    if (eff == AppLanguage.JA) return raw
+    return when (raw.trim()) {
+        "救護・医療" -> when (eff) {
+            AppLanguage.EN -> "First Aid"; AppLanguage.ZH_CN -> "医疗救助"; AppLanguage.ZH_TW -> "醫療救護"; AppLanguage.KO -> "구호·의료"
+            AppLanguage.ES -> "Primeros auxilios"; AppLanguage.FR -> "Secours"; AppLanguage.DE -> "Erste Hilfe"; else -> "Primeiros socorros"
+        }
+        "交番・案内" -> when (eff) {
+            AppLanguage.EN -> "Info / Police"; AppLanguage.ZH_CN -> "警务与咨询"; AppLanguage.ZH_TW -> "警務與諮詢"; AppLanguage.KO -> "안내·파출소"
+            AppLanguage.ES -> "Policía / Info"; AppLanguage.FR -> "Police / Info"; AppLanguage.DE -> "Polizei / Info"; else -> "Polícia / Info"
+        }
+        "授乳・休憩" -> when (eff) {
+            AppLanguage.EN -> "Nursing / Rest"; AppLanguage.ZH_CN -> "母婴室与休息"; AppLanguage.ZH_TW -> "哺乳室與休息"; AppLanguage.KO -> "수유실·휴식"
+            AppLanguage.ES -> "Lactancia / Descanso"; AppLanguage.FR -> "Allaitement / Repos"; AppLanguage.DE -> "Stillraum / Pause"; else -> "Fraldário / Pausa"
+        }
+        "迷子集合", "集合地点" -> when (eff) {
+            AppLanguage.EN -> "Meetup Point"; AppLanguage.ZH_CN -> "走失集合点"; AppLanguage.ZH_TW -> "走失會合點"; AppLanguage.KO -> "미아 집결지"
+            AppLanguage.ES -> "Punto encuentro"; AppLanguage.FR -> "Point rencontre"; AppLanguage.DE -> "Treffpunkt"; else -> "Ponto encontro"
+        }
+        "カスタム" -> extra.modalCrowdCustomCategoryLabel
+        else -> raw
+    }
+}
+
+fun AppStrings.localizeOsmCategory(raw: String): String {
+    val eff = AppLanguage.resolveEffective(language)
+    if (eff == AppLanguage.JA) {
+        return when (raw.trim().lowercase()) {
+            "restaurant" -> "レストラン"
+            "cafe" -> "カフェ"
+            "fast_food" -> "ファストフード"
+            "toilets" -> "トイレ"
+            "pharmacy" -> "薬局"
+            "clinic" -> "クリニック"
+            "hospital" -> "病院"
+            "attraction" -> "観光名所"
+            "museum" -> "博物館・美術館"
+            "viewpoint" -> "展望スポット"
+            "theme_park" -> "テーマパーク"
+            "hotel" -> "ホテル・宿"
+            else -> raw
+        }
+    }
+    return when (raw.trim().lowercase()) {
+        "restaurant" -> when (eff) {
+            AppLanguage.EN -> "Restaurant"; AppLanguage.ZH_CN -> "餐厅"; AppLanguage.ZH_TW -> "餐廳"; AppLanguage.KO -> "레스토랑"
+            AppLanguage.ES -> "Restaurante"; AppLanguage.FR -> "Restaurant"; AppLanguage.DE -> "Restaurant"; else -> "Restaurante"
+        }
+        "cafe" -> when (eff) {
+            AppLanguage.EN -> "Cafe"; AppLanguage.ZH_CN -> "咖啡馆"; AppLanguage.ZH_TW -> "咖啡廳"; AppLanguage.KO -> "카페"
+            AppLanguage.ES -> "Cafetería"; AppLanguage.FR -> "Café"; AppLanguage.DE -> "Café"; else -> "Café"
+        }
+        "fast_food" -> when (eff) {
+            AppLanguage.EN -> "Fast Food"; AppLanguage.ZH_CN -> "快餐"; AppLanguage.ZH_TW -> "速食"; AppLanguage.KO -> "패스트푸드"
+            AppLanguage.ES -> "Comida rápida"; AppLanguage.FR -> "Restauration rapide"; AppLanguage.DE -> "Schnellrestaurant"; else -> "Lanchonete"
+        }
+        "toilets" -> when (eff) {
+            AppLanguage.EN -> "Restroom"; AppLanguage.ZH_CN -> "洗手间"; AppLanguage.ZH_TW -> "洗手間"; AppLanguage.KO -> "화장실"
+            AppLanguage.ES -> "Baños"; AppLanguage.FR -> "Toilettes"; AppLanguage.DE -> "WC"; else -> "Banheiros"
+        }
+        "pharmacy" -> when (eff) {
+            AppLanguage.EN -> "Pharmacy"; AppLanguage.ZH_CN -> "药房"; AppLanguage.ZH_TW -> "藥局"; AppLanguage.KO -> "약국"
+            AppLanguage.ES -> "Farmacia"; AppLanguage.FR -> "Pharmacie"; AppLanguage.DE -> "Apotheke"; else -> "Farmácia"
+        }
+        "clinic", "hospital" -> when (eff) {
+            AppLanguage.EN -> "Medical"; AppLanguage.ZH_CN -> "医疗机构"; AppLanguage.ZH_TW -> "醫療診所"; AppLanguage.KO -> "병원·의원"
+            AppLanguage.ES -> "Clínica"; AppLanguage.FR -> "Clinique"; AppLanguage.DE -> "Klinik"; else -> "Clínica"
+        }
+        "attraction", "スポット" -> when (eff) {
+            AppLanguage.EN -> "Attraction"; AppLanguage.ZH_CN -> "景点"; AppLanguage.ZH_TW -> "景點"; AppLanguage.KO -> "명소"
+            AppLanguage.ES -> "Atracción"; AppLanguage.FR -> "Attraction"; AppLanguage.DE -> "Sehenswürdigkeit"; else -> "Atração"
+        }
+        "museum" -> when (eff) {
+            AppLanguage.EN -> "Museum"; AppLanguage.ZH_CN -> "博物馆"; AppLanguage.ZH_TW -> "博物館"; AppLanguage.KO -> "박물관"
+            AppLanguage.ES -> "Museo"; AppLanguage.FR -> "Musée"; AppLanguage.DE -> "Museum"; else -> "Museu"
+        }
+        "viewpoint" -> when (eff) {
+            AppLanguage.EN -> "Viewpoint"; AppLanguage.ZH_CN -> "观景台"; AppLanguage.ZH_TW -> "觀景台"; AppLanguage.KO -> "전망대"
+            AppLanguage.ES -> "Mirador"; AppLanguage.FR -> "Belvédère"; AppLanguage.DE -> "Aussichtspunkt"; else -> "Mirante"
+        }
+        "theme_park" -> when (eff) {
+            AppLanguage.EN -> "Theme Park"; AppLanguage.ZH_CN -> "主题乐园"; AppLanguage.ZH_TW -> "主題樂園"; AppLanguage.KO -> "테마파크"
+            AppLanguage.ES -> "Parque temático"; AppLanguage.FR -> "Parc d'attractions"; AppLanguage.DE -> "Freizeitpark"; else -> "Parque temático"
+        }
+        "hotel" -> when (eff) {
+            AppLanguage.EN -> "Hotel"; AppLanguage.ZH_CN -> "酒店"; AppLanguage.ZH_TW -> "飯店"; AppLanguage.KO -> "호텔"
+            AppLanguage.ES -> "Hotel"; AppLanguage.FR -> "Hôtel"; AppLanguage.DE -> "Hotel"; else -> "Hotel"
+        }
+        else -> raw
+    }
+}
+
+fun AppStrings.localizedArcadeThemes(): List<String> = listOf(
+    toolsGames.gameTabDice,
+    toolsGames.gameTabQuiz,
+    toolsGames.gameTabBedwars,
+    extra.modalGamesTabSlidePuzzle,
+    extra.modalGamesTabSugoroku,
+    extra.modalGamesTabMaze
+)
+
+object V61Translations {
+    private fun pick(
+        lang: AppLanguage,
+        ja: String,
+        en: String,
+        zhCn: String,
+        zhTw: String,
+        ko: String,
+        es: String,
+        fr: String,
+        de: String,
+        pt: String
+    ): String = when (AppLanguage.resolveEffective(lang)) {
+        AppLanguage.JA -> ja
+        AppLanguage.EN -> en
+        AppLanguage.ZH_CN -> zhCn
+        AppLanguage.ZH_TW -> zhTw
+        AppLanguage.KO -> ko
+        AppLanguage.ES -> es
+        AppLanguage.FR -> fr
+        AppLanguage.DE -> de
+        AppLanguage.PT -> pt
+        AppLanguage.SYSTEM -> en
+    }
+
+    fun shizukuFullTuneUpBtn(lang: AppLanguage): String = pick(
+        lang,
+        ja = "1タップ完全最適化 (権限+Doze+Active+ART)",
+        en = "1-Tap Full Tune-Up (Perms+Doze+Active+ART)",
+        zhCn = "一键全套优化 (权限+省电白名单+Active+ART)",
+        zhTw = "一鍵全套最佳化 (權限+省電白名單+Active+ART)",
+        ko = "원탭 전체 최적화 (권한+Doze+Active+ART)",
+        es = "Optimización 1 toque (Permisos+Doze+Active+ART)",
+        fr = "Optimisation 1 clic (Droits+Doze+Active+ART)",
+        de = "1-Klick-Volloptimierung (Rechte+Doze+Active+ART)",
+        pt = "Otimização 1 toque (Permissões+Doze+Active+ART)"
+    )
+
+    fun shizukuTuneUpNeeded(lang: AppLanguage): String = pick(
+        lang,
+        ja = "1タップ完全最適化を実行するにはShizuku接続が必要です",
+        en = "Shizuku connection is required to run 1-Tap Full Tune-Up",
+        zhCn = "需要连接 Shizuku 才能运行一键全套优化",
+        zhTw = "需要連線 Shizuku 才能執行一鍵全套最佳化",
+        ko = "원탭 전체 최적화를 실행하려면 Shizuku 연결이 필요합니다",
+        es = "Se requiere conexión Shizuku para la optimización en 1 toque",
+        fr = "Connexion Shizuku requise pour l'optimisation en 1 clic",
+        de = "Shizuku-Verbindung für 1-Klick-Volloptimierung erforderlich",
+        pt = "Conexão Shizuku necessária para otimização em 1 toque"
+    )
+
+    fun shizukuTuneUpSummaryFmt(lang: AppLanguage): String = pick(
+        lang,
+        ja = "完全最適化完了: 権限 %d/%d ｜ Doze=%s ｜ Bucket=%s ｜ ART=%s",
+        en = "Full Tune-Up done: Perms %d/%d | Doze=%s | Bucket=%s | ART=%s",
+        zhCn = "全套优化完成: 权限 %d/%d | Doze=%s | Bucket=%s | ART=%s",
+        zhTw = "全套最佳化完成: 權限 %d/%d | Doze=%s | Bucket=%s | ART=%s",
+        ko = "전체 최적화 완료: 권한 %d/%d | Doze=%s | Bucket=%s | ART=%s",
+        es = "Optimización completa: Permisos %d/%d | Doze=%s | Bucket=%s | ART=%s",
+        fr = "Optimisation terminée : Droits %d/%d | Doze=%s | Bucket=%s | ART=%s",
+        de = "Volloptimierung fertig: Rechte %d/%d | Doze=%s | Bucket=%s | ART=%s",
+        pt = "Otimização concluída: Permissões %d/%d | Doze=%s | Bucket=%s | ART=%s"
+    )
+
+    fun apkInsufficientStorageFmt(lang: AppLanguage): String = pick(
+        lang,
+        ja = "端末の空き容量が不足しています（必要: 約%dMB / 空き: %dMB）",
+        en = "Not enough free storage (required: ~%d MB / free: %d MB)",
+        zhCn = "设备可用存储空间不足（需要: 约%d MB / 可用: %d MB）",
+        zhTw = "裝置可用儲存空間不足（需要: 約%d MB / 可用: %d MB）",
+        ko = "기기 저장 공간이 부족합니다 (필요: 약 %dMB / 여유: %dMB)",
+        es = "Espacio insuficiente (necesario: ~%d MB / libre: %d MB)",
+        fr = "Espace libre insuffisant (requis : ~%d Mo / libre : %d Mo)",
+        de = "Zu wenig Speicherplatz (benötigt: ~%d MB / frei: %d MB)",
+        pt = "Espaço livre insuficiente (necessário: ~%d MB / livre: %d MB)"
+    )
+
+    fun progressStripTitle(lang: AppLanguage): String = pick(
+        lang,
+        ja = "v6.1 旅行準備パルス",
+        en = "v6.1 Trip Readiness Pulse",
+        zhCn = "v6.1 出行准备脉冲",
+        zhTw = "v6.1 行程準備脈衝",
+        ko = "v6.1 여행 준비 펄스",
+        es = "Pulso de preparación v6.1",
+        fr = "Préparation voyage v6.1",
+        de = "v6.1 Reisebereitschaft",
+        pt = "Pulso de preparo v6.1"
+    )
+
+    fun progressStripPackingFmt(lang: AppLanguage): String = pick(
+        lang,
+        ja = "パッキング %d/%d (%d%%) ｜ 未解消アラート %d件",
+        en = "Packing %d/%d (%d%%) | Alerts: %d",
+        zhCn = "行李清单 %d/%d (%d%%) | 提示: %d",
+        zhTw = "行李清單 %d/%d (%d%%) | 提醒: %d",
+        ko = "짐 챙기기 %d/%d (%d%%) | 알림: %d",
+        es = "Equipaje %d/%d (%d%%) | Alertas: %d",
+        fr = "Bagages %d/%d (%d%%) | Alertes : %d",
+        de = "Packliste %d/%d (%d%%) | Hinweise: %d",
+        pt = "Bagagem %d/%d (%d%%) | Alertas: %d"
+    )
+
+    fun progressStripAiFixBtn(lang: AppLanguage): String = pick(
+        lang,
+        ja = "AI自動改善",
+        en = "AI Quick Fix",
+        zhCn = "AI 一键优化",
+        zhTw = "AI 一鍵最佳化",
+        ko = "AI 자동 개선",
+        es = "Mejora IA",
+        fr = "Optimiser IA",
+        de = "KI-Optimierung",
+        pt = "Otimizar IA"
+    )
+
+    fun aiQuickFixPrompt(lang: AppLanguage, tripTitle: String, score: Int, alertsSummary: String): String = pick(
+        lang,
+        ja = "旅行「$tripTitle」（準備度 $score/100）を改善するため、不足している予定・持ち物・注意点を具体的に提案し、必要に応じて <db_actions> も出力してください。現在のアラート: $alertsSummary",
+        en = "Improve trip \"$tripTitle\" (readiness $score/100). Suggest concrete missing schedule items, packing essentials, and budget tips, including <db_actions> where helpful. Current alerts: $alertsSummary",
+        zhCn = "请优化行程“$tripTitle”（准备度 $score/100），补充缺失的日程、必带物品与预算建议，并在合适时输出 <db_actions>。当前提示：$alertsSummary",
+        zhTw = "請最佳化行程「$tripTitle」（準備度 $score/100），補充缺少的行程、必帶物品與預算建議，並在合適時輸出 <db_actions>。目前提醒：$alertsSummary",
+        ko = "여행 \"$tripTitle\"(준비도 $score/100)을 개선할 수 있도록 부족한 일정·준비물·예산 팁을 제안하고 필요하면 <db_actions>를 포함해 주세요. 현재 알림: $alertsSummary",
+        es = "Mejora el viaje \"$tripTitle\" (preparación $score/100). Sugiere actividades, equipaje y consejos de presupuesto, incluyendo <db_actions> si ayuda. Alertas: $alertsSummary",
+        fr = "Améliore le voyage \"$tripTitle\" (préparation $score/100). Propose étapes, bagages et conseils budget avec <db_actions> si utile. Alertes : $alertsSummary",
+        de = "Verbessere die Reise \"$tripTitle\" (Bereitschaft $score/100). Schlage fehlende Punkte, Packliste und Budgettipps inkl. <db_actions> vor. Hinweise: $alertsSummary",
+        pt = "Melhore a viagem \"$tripTitle\" (prontidão $score/100). Sugira itens de roteiro, bagagem e orçamento com <db_actions> quando útil. Alertas: $alertsSummary"
+    )
+
+    fun aiErrorBubbleFmt(lang: AppLanguage): String = pick(
+        lang,
+        ja = "AI応答の取得中に問題が発生しました（%s）。通信状況や設定を確認してもう一度お試しください。",
+        en = "Could not complete AI response (%s). Please check connectivity/settings and try again.",
+        zhCn = "获取 AI 回复时出错（%s）。请检查网络或设置后重试。",
+        zhTw = "取得 AI 回覆時發生錯誤（%s）。請檢查網路或設定後重試。",
+        ko = "AI 응답을 가져오는 중 오류가 발생했습니다 (%s). 네트워크 또는 설정을 확인한 후 다시 시도해 주세요.",
+        es = "No se pudo completar la respuesta de IA (%s). Revisa tu conexión e inténtalo de nuevo.",
+        fr = "Impossible d'obtenir la réponse IA (%s). Vérifiez la connexion et réessayez.",
+        de = "KI-Antwort fehlgeschlagen (%s). Bitte Verbindung/Einstellungen prüfen und erneut versuchen.",
+        pt = "Não foi possível obter a resposta da IA (%s). Verifique a conexão e tente novamente."
+    )
+
+    fun windowsCompanionBadge(lang: AppLanguage): String = pick(
+        lang,
+        ja = "Windowsデスクトップ版 LAN同期対応 (/api/desktop-snapshot)",
+        en = "Windows Desktop LAN Sync Ready (/api/desktop-snapshot)",
+        zhCn = "支持 Windows 桌面版局域网同步 (/api/desktop-snapshot)",
+        zhTw = "支援 Windows 桌面版區網同步 (/api/desktop-snapshot)",
+        ko = "Windows 데스크톱 LAN 동기화 지원 (/api/desktop-snapshot)",
+        es = "Sincronización LAN Windows lista (/api/desktop-snapshot)",
+        fr = "Synchro LAN Windows prête (/api/desktop-snapshot)",
+        de = "Windows-Desktop LAN-Sync bereit (/api/desktop-snapshot)",
+        pt = "Sincronização LAN Windows pronta (/api/desktop-snapshot)"
+    )
+
+    fun normalizeFoodMealType(raw: String): String {
+        val t = raw.trim().lowercase()
+        return when {
+            t.isBlank() -> "昼食"
+            t.contains("朝") || t.contains("breakfast") || t.contains("早") || t.contains("아침") ||
+                t.contains("desayuno") || t.contains("petit") || t.contains("frühstück") || t.contains("café da") -> "朝食"
+            t.contains("夕") || t.contains("夜") || t.contains("dinner") || t.contains("晚") || t.contains("저녁") ||
+                t.contains("cena") || t.contains("dîner") || t.contains("abend") || t.contains("jantar") -> "夕食"
+            t.contains("おやつ") || t.contains("間食") || t.contains("snack") || t.contains("cafe") || t.contains("茶") ||
+                t.contains("点心") || t.contains("간식") || t.contains("merienda") || t.contains("goûter") || t.contains("lanche") -> "おやつ"
+            else -> "昼食"
+        }
+    }
+
+    fun normalizeWishCategory(raw: String): String {
+        val t = raw.trim().lowercase()
+        return when {
+            t.isBlank() -> "観光"
+            t.contains("グルメ") || t.contains("食") || t.contains("food") || t.contains("dining") || t.contains("gourmet") ||
+                t.contains("餐") || t.contains("美食") || t.contains("맛집") || t.contains("comida") || t.contains("essen") -> "グルメ"
+            t.contains("温泉") || t.contains("湯") || t.contains("onsen") || t.contains("spa") || t.contains("hot spring") ||
+                t.contains("溫") || t.contains("온천") || t.contains("termas") -> "温泉"
+            t.contains("体験") || t.contains("activity") || t.contains("experience") || t.contains("体验") || t.contains("體驗") ||
+                t.contains("체험") || t.contains("actividad") || t.contains("activité") || t.contains("erlebnis") || t.contains("atividade") -> "体験"
+            else -> "観光"
+        }
+    }
+
+    fun normalizeExpenseCategory(raw: String): String {
+        val t = raw.trim().lowercase()
+        return when {
+            t.isBlank() -> "その他"
+            t.contains("飲食") || t.contains("食") || t.contains("food") || t.contains("dining") || t.contains("meal") ||
+                t.contains("餐") || t.contains("식비") || t.contains("comida") || t.contains("repas") || t.contains("essen") -> "飲食"
+            t.contains("交通") || t.contains("transport") || t.contains("train") || t.contains("taxi") || t.contains("rail") ||
+                t.contains("교통") || t.contains("transporte") || t.contains("verkehr") -> "交通"
+            t.contains("宿泊") || t.contains("ホテル") || t.contains("宿") || t.contains("lodging") || t.contains("hotel") ||
+                t.contains("accomm") || t.contains("住") || t.contains("숙박") || t.contains("alojamiento") || t.contains("hébergement") ||
+                t.contains("unterkunft") || t.contains("hospedagem") -> "宿泊"
+            t.contains("土産") || t.contains("souvenir") || t.contains("gift") || t.contains("伴手") || t.contains("기념") ||
+                t.contains("recuerdo") || t.contains("andenken") || t.contains("lembrança") -> "お土産"
+            else -> "その他"
+        }
+    }
+}
+

@@ -11,7 +11,10 @@ import com.example.core.foundation.DiagnosticEntry
 import com.example.core.haptics.AppHapticsManager
 import com.example.core.haptics.HapticPattern
 import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.AppLocalization
+import com.example.core.i18n.AppStrings
 import com.example.core.i18n.LocaleSyncHelper
+import com.example.core.i18n.V61Translations
 import com.example.domain.GlobalSearchEngine
 import com.example.domain.GlobalSearchHit
 import com.example.domain.TripAnalyticsEngine
@@ -216,7 +219,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         listOf(
             AiChatBubble(
                 isUser = false,
-                text = "こんにちは！家族旅行専属コンシェルジュ「旅ナビ」です。\n行きたい場所や日程、ご家族の希望を教えていただければ、そのまま旅程・持ち物・食事プランへ反映できる提案を作成します！",
+                text = AppLocalization.stringsFor(AppLanguage.SYSTEM).services.greetingAiChat,
                 isLiveApi = GeminiService.hasValidApiKey()
             )
         )
@@ -240,7 +243,9 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     private val _activeFamilyGroup = MutableStateFlow<FamilyGroupDoc?>(null)
     private val _myFamilyGroups = MutableStateFlow<List<FamilyGroupDoc>>(emptyList())
     private val _familyChatMessages = MutableStateFlow<List<FamilyChatMessageDoc>>(emptyList())
-    private val _syncStatusLabel = MutableStateFlow("ローカル保存のみ")
+    private val _syncStatusLabel = MutableStateFlow(
+        AppLocalization.stringsFor(AppLanguage.SYSTEM).services.syncLocalOnly
+    )
     private val _isFamilySyncBusy = MutableStateFlow(false)
     private val _isCloudBackupBusy = MutableStateFlow(false)
     private val _pendingSyncConflicts = MutableStateFlow<List<SyncConflict>>(emptyList())
@@ -464,6 +469,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         val activePlan = core.plans.find { it.id == activeId } ?: core.plans.firstOrNull()
         val activeAccount = core.accounts.find { it.id == core.prefs.selectedAccountId } ?: core.accounts.firstOrNull()
         val settlement = TravelRepository.calculateSettlement(partB.expenses, core.members)
+        val lang = AppLanguage.fromCode(core.prefs.appLanguageCode)
         val health = TripAnalyticsEngine.analyze(
             activePlan = activePlan,
             timeline = partA.timeline,
@@ -472,7 +478,8 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             budget = partA.budget,
             expenses = partB.expenses,
             members = core.members,
-            savedShioriCount = core.prefs.savedShioriEditions.size
+            savedShioriCount = core.prefs.savedShioriEditions.size,
+            language = lang
         )
         TravelUiState(
             prefs = core.prefs,
@@ -531,6 +538,27 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val defaultId = repo.ensureSeededDefaults()
             val savedPrefs = settings.stateFlow.first()
+            val initLang = AppLanguage.fromCode(savedPrefs.appLanguageCode)
+            val initStrings = AppLocalization.stringsFor(initLang)
+            if (_aiMessages.value.size == 1 && !_aiMessages.value.first().isUser) {
+                _aiMessages.value = listOf(
+                    AiChatBubble(
+                        isUser = false,
+                        text = initStrings.services.greetingAiChat,
+                        isLiveApi = GeminiService.hasValidApiKey()
+                    )
+                )
+            }
+            if (!_googleAuthState.value.isSignedIn) {
+                _syncStatusLabel.value = if (familySyncRepo.isAvailable()) {
+                    initStrings.services.syncSignInHint
+                } else {
+                    initStrings.services.syncLocalOnly
+                }
+            }
+            ShizukuManager.initialize(appContext, initLang)
+            AppUpdateManager.syncLockState(appContext, initLang)
+
             val latestPlans = repo.allTravelPlans.first()
             val currentSelected = _selectedTravelId.value
             val resolvedId = when {
@@ -548,21 +576,24 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                 savedPrefs.shioriCustomTitle,
                 savedPrefs.shioriStickersCsv
             )
-            refreshLocation()
-            refreshWeather()
+            refreshLocation(initLang)
+            refreshWeather(initLang)
         }
-        ShizukuManager.initialize(appContext)
-        AppUpdateManager.syncLockState(appContext)
+        ShizukuManager.initialize(appContext, currentLanguage())
+        AppUpdateManager.syncLockState(appContext, currentLanguage())
         LiveUpdatesManager.refreshPromotedPermissionState(appContext)
         viewModelScope.launch {
             ShizukuManager.state.collect { state ->
-                AppUpdateManager.syncLockState(appContext)
+                val lang = currentLanguage()
+                AppUpdateManager.syncLockState(appContext, lang)
                 if (state is ShizukuConnectionState.Connected) {
+                    val savedPrefs = settings.stateFlow.first()
+                    val resolvedLang = AppLanguage.fromCode(savedPrefs.appLanguageCode)
                     if (ShizukuManager.diagnostics.value == null) {
-                        ShizukuManager.fetchPrivilegedDiagnostics(appContext)
+                        ShizukuManager.fetchPrivilegedDiagnostics(appContext, resolvedLang)
                     }
-                    if (settings.stateFlow.first().shizukuAutoCheckUpdates) {
-                        AppUpdateManager.maybeAutoCheckForUpdates(appContext)
+                    if (savedPrefs.shizukuAutoCheckUpdates) {
+                        AppUpdateManager.maybeAutoCheckForUpdates(appContext, resolvedLang)
                     }
                 }
             }
@@ -641,21 +672,23 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         if (user != null) {
             startMyGroupsObserver()
             val activeCode = uiState.value.prefs.activeFamilyGroupCode
+            val s = currentStrings()
             if (FirestoreFamilySyncRepository.isValidFamCode(activeCode)) {
                 ensureGroupObservers(activeCode)
             } else {
-                _syncStatusLabel.value = "Google認証済み（家族グループ未参加）"
+                _syncStatusLabel.value = s.services.syncSignedInNoGroup
             }
             viewModelScope.launch {
                 val acc = uiState.value.activeAccount ?: uiState.value.accounts.firstOrNull()
                 runCatching {
                     familySyncRepo.upsertUserProfile(
-                        displayName = user.displayName ?: acc?.username ?: "家族メンバー",
+                        displayName = user.displayName ?: acc?.username ?: s.services.defaultRoleFamily,
                         avatarEmoji = acc?.avatarEmoji ?: "avatar_fox",
                         activeFamilyGroupCode = activeCode,
                         familyRole = acc?.familyRole ?: "代表",
                         preferences = acc?.preferences ?: "",
-                        themeColorHex = acc?.themeColorHex ?: "#FF6F91"
+                        themeColorHex = acc?.themeColorHex ?: "#FF6F91",
+                        language = currentLanguage()
                     )
                 }
                 if (uiState.value.prefs.fullCloudAutoSaveEnabled) {
@@ -667,7 +700,8 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             myGroupsJob = null
             _myFamilyGroups.value = emptyList()
             stopGroupObservers()
-            _syncStatusLabel.value = if (familySyncRepo.isAvailable()) "未ログイン（Googleサインインで自動同期）" else "ローカル保存のみ"
+            val s = currentStrings()
+            _syncStatusLabel.value = if (familySyncRepo.isAvailable()) s.services.syncSignInHint else s.services.syncLocalOnly
         }
     }
 
@@ -695,21 +729,21 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         if (observedGroupCode == groupCode && activeGroupObserversJob?.isActive == true) return
         observedGroupCode = groupCode
         activeGroupObserversJob?.cancel()
-        _syncStatusLabel.value = "$groupCode 接続中..."
+        _syncStatusLabel.value = currentStrings().services.syncConnectingFmt.format(groupCode)
         activeGroupObserversJob = viewModelScope.launch {
             launch {
                 familySyncRepo.observeFamilyGroup(groupCode)
-                    .catch { _syncStatusLabel.value = "グループ読込エラー" }
+                    .catch { _syncStatusLabel.value = currentStrings().services.syncLoadGroupError }
                     .collect { group ->
                         _activeFamilyGroup.value = group
                         if (group != null) {
-                            _syncStatusLabel.value = "リアルタイム同期中 (${group.inviteCode})"
+                            _syncStatusLabel.value = currentStrings().services.syncRealtimeActiveFmt.format(group.inviteCode)
                         }
                     }
             }
             launch {
                 familySyncRepo.observeAllSharedTripStates(groupCode)
-                    .catch { _syncStatusLabel.value = "しおり同期エラー" }
+                    .catch { _syncStatusLabel.value = currentStrings().services.syncShioriError }
                     .collect { syncDocs ->
                         syncDocs.forEach { syncDoc ->
                             applyRemoteTripSnapshotIfNew(syncDoc)
@@ -881,7 +915,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         return NonConflictingMergeResult(mergedPayload = merged, hasLocalDeltaToPush = hasLocalDelta)
     }
 
-    internal fun setAuthStateForTest(uid: String, displayName: String = "テストユーザー") {
+    internal fun setAuthStateForTest(uid: String, displayName: String = "Test User") {
         testAuthOverride = if (uid.isBlank()) null else uid to displayName
         _googleAuthState.value = _googleAuthState.value.copy(
             isSignedIn = uid.isNotBlank(),
@@ -957,7 +991,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                 _dirtyPlanSyncIds.value = _dirtyPlanSyncIds.value - remoteSyncId
             }
             _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == remoteSyncId }
-            _syncStatusLabel.value = "リアルタイム同期済み (${syncDoc.groupCode})"
+            _syncStatusLabel.value = currentStrings().services.syncCompleteFmt.format(syncDoc.groupCode)
             return
         }
 
@@ -986,13 +1020,14 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                 _dirtyPlanSyncIds.value = _dirtyPlanSyncIds.value - remoteSyncId
             }
             _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == remoteSyncId }
-            _syncStatusLabel.value = "リアルタイム同期済み (${syncDoc.groupCode})"
+            _syncStatusLabel.value = currentStrings().services.syncCompleteFmt.format(syncDoc.groupCode)
             return
         }
 
         val currentOpenId = _selectedTravelId.value.takeIf { it > 0 } ?: uiState.value.activePlan?.id ?: -1
         val isCurrentlyOpen = matchPlan != null && matchPlan.id == currentOpenId
         val isLocallyDirty = isDirty || isPendingOrInFlight
+        val s = currentStrings()
 
         // Own Google account edits from another install/device or pre-push server state MUST NEVER trigger an external-person conflict toast.
         if (isSameUid) {
@@ -1011,7 +1046,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                 version = syncDoc.version,
                 rawJson = syncDoc.payloadJson,
                 switchSelectionIfNone = (currentOpenId <= 0),
-                statusMessage = "クラウド最新を反映 (${syncDoc.groupCode})",
+                statusMessage = s.services.syncCompleteFmt.format(syncDoc.groupCode),
                 groupCode = syncDoc.groupCode
             )
             return
@@ -1037,7 +1072,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                     version = syncDoc.version,
                     rawJson = syncDoc.payloadJson,
                     switchSelectionIfNone = (currentOpenId <= 0),
-                    statusMessage = "競合なし自動マージ (${syncDoc.groupCode} by ${syncDoc.updatedByName})",
+                    statusMessage = s.services.syncRealtimeActiveFmt.format(syncDoc.groupCode),
                     groupCode = syncDoc.groupCode,
                     preserveLocalDirty = autoMerged.hasLocalDeltaToPush
                 )
@@ -1062,7 +1097,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                 docId = syncDoc.id,
                 planSyncId = remoteSyncId,
                 planTitle = payload.plan.title,
-                updatedByName = syncDoc.updatedByName.ifBlank { "家族メンバー" },
+                updatedByName = syncDoc.updatedByName.ifBlank { s.services.defaultRoleFamily },
                 remoteVersion = syncDoc.version,
                 payload = payload,
                 isCurrentlyOpen = isCurrentlyOpen,
@@ -1071,7 +1106,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             _pendingSyncConflicts.value = _pendingSyncConflicts.value
                 .filterNot { it.planSyncId == remoteSyncId } + conflict
             AppHapticsManager.play(appContext, HapticPattern.WARNING)
-            showToast("${conflict.updatedByName}さんが「${conflict.planTitle}」を更新しました（編集中の箇所が競合）")
+            showToast(s.collab.conflictGuardSubFmt.format(conflict.updatedByName, conflict.planTitle))
             return
         }
 
@@ -1083,7 +1118,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             version = syncDoc.version,
             rawJson = syncDoc.payloadJson,
             switchSelectionIfNone = (currentOpenId <= 0),
-            statusMessage = "同期完了 (${syncDoc.groupCode} by ${syncDoc.updatedByName})",
+            statusMessage = s.services.syncCompleteFmt.format(syncDoc.groupCode),
             groupCode = syncDoc.groupCode
         )
     }
@@ -1167,6 +1202,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     fun resolveSyncConflictApplyRemote(conflict: SyncConflict) {
         if (conflict.signature.isNotBlank()) rememberAcknowledgedConflict(conflict.signature)
         viewModelScope.launch {
+            val s = currentStrings()
             val existingPlans = repo.allTravelPlans.first()
             val matchPlan = existingPlans.find { it.syncId == conflict.planSyncId }
                 ?: existingPlans.find {
@@ -1174,6 +1210,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                         it.startDateString == conflict.payload.plan.startDateString
                 }
             val rawJson = FirestoreFamilySyncRepository.encodeSyncPayload(conflict.payload)
+            val msg = s.services.toastConflictsApplyRemoteFmt.format(conflict.planTitle, conflict.updatedByName)
             applyPayloadToDatabase(
                 payload = conflict.payload,
                 existingMatch = matchPlan,
@@ -1181,18 +1218,19 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                 version = conflict.remoteVersion,
                 rawJson = rawJson,
                 switchSelectionIfNone = false,
-                statusMessage = "リモート版を反映しました (${conflict.planTitle})",
+                statusMessage = msg,
                 groupCode = _activeFamilyGroup.value?.inviteCode.orEmpty()
             )
             _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == conflict.planSyncId }
             AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
-            showToast("「${conflict.planTitle}」に${conflict.updatedByName}さんの変更を適用しました")
+            showToast(msg)
         }
     }
 
     fun resolveSyncConflictKeepLocal(conflict: SyncConflict) {
         if (conflict.signature.isNotBlank()) rememberAcknowledgedConflict(conflict.signature)
         viewModelScope.launch {
+            val s = currentStrings()
             _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == conflict.planSyncId }
             val matchPlan = repo.allTravelPlans.first().find { it.syncId == conflict.planSyncId }
             val group = _activeFamilyGroup.value
@@ -1200,21 +1238,24 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                 pushPlanByIdToCloudInternal(group, matchPlan.id, notifyOnSuccess = false)
             }
             AppHapticsManager.play(appContext, HapticPattern.CLICK)
-            showToast("端末の「${conflict.planTitle}」を保持し、クラウドへ上書き同期しました")
+            showToast(s.services.toastConflictsKeepLocalFmt.format(conflict.planTitle))
         }
     }
 
     fun resolveSyncConflictDuplicate(conflict: SyncConflict) {
         if (conflict.signature.isNotBlank()) rememberAcknowledgedConflict(conflict.signature)
         viewModelScope.launch {
+            val lang = currentLanguage()
+            val s = currentStrings(lang)
             val newSyncId = UUID.randomUUID().toString()
             val clonedPlan = conflict.payload.plan.copy(
                 id = 0,
                 syncId = newSyncId,
-                title = "${conflict.payload.plan.title} (共有コピー)"
+                title = "${conflict.payload.plan.title} ${sharedCopySuffix(lang)}"
             )
             val clonedPayload = conflict.payload.copy(plan = clonedPlan)
             val rawJson = FirestoreFamilySyncRepository.encodeSyncPayload(clonedPayload)
+            val msg = s.services.toastConflictsDuplicateFmt.format(clonedPlan.title)
             applyPayloadToDatabase(
                 payload = clonedPayload,
                 existingMatch = null,
@@ -1222,11 +1263,11 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                 version = 1,
                 rawJson = rawJson,
                 switchSelectionIfNone = false,
-                statusMessage = "別プランとして保存しました"
+                statusMessage = msg
             )
             _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == conflict.planSyncId }
             AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
-            showToast("「${clonedPlan.title}」として別プランに保存しました")
+            showToast(msg)
         }
     }
 
@@ -1283,13 +1324,14 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             settings.setFullCloudAutoSaveEnabled(enabled)
             if (enabled) scheduleFullCloudAutoBackup()
-            showToast(if (enabled) "全データクラウド自動保存を有効にしました" else "全データクラウド自動保存を一時停止しました")
+            val s = currentStrings()
+            showToast(if (enabled) s.services.toastCloudAutoSaveOn else s.services.toastCloudAutoSaveOff)
         }
     }
 
     fun backupAllToCloudNow() {
         if (!_googleAuthState.value.isSignedIn) {
-            showToast("クラウド保存にはGoogleサインインが必要です")
+            showToast(currentStrings().services.toastBackupNeedAuth)
             return
         }
         viewModelScope.launch {
@@ -1334,22 +1376,24 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                 val appVersion = runCatching {
                     appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName ?: "1.0"
                 }.getOrDefault("1.0")
+                val s = currentStrings()
                 familySyncRepo.saveFullUserBackup(
                     schemaVersion = bundle.schemaVersion,
                     payloadJson = json,
                     planCount = bundle.plans.size,
-                    appVersion = appVersion
+                    appVersion = appVersion,
+                    language = currentLanguage()
                 ).onSuccess {
                     lastUploadedFullBackupHash = stableHash
                     settings.setLastCloudBackupAt(System.currentTimeMillis())
                     if (notifyOnSuccess) {
                         AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
-                        showToast("全データ（${bundle.plans.size}件のプラン・設定）をクラウド保存しました")
+                        showToast(s.services.toastBackupSuccessFmt.format(bundle.plans.size))
                     }
                 }.onFailure { err ->
                     if (notifyOnSuccess) {
                         AppHapticsManager.play(appContext, HapticPattern.WARNING)
-                        showToast("クラウド保存エラー: ${err.localizedMessage}")
+                        showToast(s.services.toastBackupErrorFmt.format(err.localizedMessage ?: err.message ?: ""))
                     }
                 }
             } finally {
@@ -1359,8 +1403,9 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun restoreAllFromCloudNow() {
+        val s = currentStrings()
         if (!_googleAuthState.value.isSignedIn) {
-            showToast("クラウド復元にはGoogleサインインが必要です")
+            showToast(s.services.toastRestoreNeedAuth)
             return
         }
         viewModelScope.launch {
@@ -1369,17 +1414,17 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                 suppressAutoPush = true
                 suppressAutoBackup = true
                 try {
-                    val doc = familySyncRepo.fetchFullUserBackup().getOrElse { err ->
-                        showToast("復元読込エラー: ${err.localizedMessage}")
+                    val doc = familySyncRepo.fetchFullUserBackup(currentLanguage()).getOrElse { err ->
+                        showToast(s.services.toastRestoreReadErrorFmt.format(err.localizedMessage ?: err.message ?: ""))
                         return@withLock
                     }
                     if (doc == null) {
-                        showToast("クラウド上に保存済みバックアップが見つかりませんでした")
+                        showToast(s.services.toastBackupNotFound)
                         return@withLock
                     }
                     val bundle = runCatching { fullBackupAdapter.fromJson(doc.payloadJson) }.getOrNull()
                     if (bundle == null) {
-                        showToast("バックアップデータの形式が不正です")
+                        showToast(s.services.toastBackupInvalid)
                         return@withLock
                     }
 
@@ -1437,7 +1482,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                     settings.setLastCloudBackupAt(doc.updatedAt?.toDate()?.time ?: bundle.backedUpAt)
                     ShioriSyncBridge.notifyAppRevision()
                     AppHapticsManager.play(appContext, HapticPattern.CELEBRATE)
-                    showToast("クラウドから${bundle.plans.size}件の旅行プランと全データを復元しました")
+                    showToast(currentStrings().services.toastRestoreSuccessFmt.format(bundle.plans.size))
                 } finally {
                     suppressAutoPush = false
                     suppressAutoBackup = false
@@ -1512,14 +1557,16 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             rememberLocalSemanticDigest(syncKey, semantic)
             synchronized(pendingPushPlanIds) { inFlightPushSyncIds.add(syncKey) }
 
-            _syncStatusLabel.value = "クラウドへ同期中..."
+            val s = currentStrings()
+            _syncStatusLabel.value = s.services.syncInProgress
             var succeeded = false
             try {
                 familySyncRepo.pushSharedTripState(
                     group = group,
                     payload = taggedPayload,
                     updatedByName = resolveDefaultActorName(),
-                    nextVersion = nextVer
+                    nextVersion = nextVer,
+                    language = currentLanguage()
                 ).onSuccess { writtenVer ->
                     succeeded = true
                     recordKnownVersion(syncKey, writtenVer, group.inviteCode)
@@ -1537,15 +1584,15 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                         _dirtyPlanSyncIds.value = _dirtyPlanSyncIds.value - syncKey
                     }
                     _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == syncKey }
-                    _syncStatusLabel.value = "リアルタイム同期済み (${group.inviteCode})"
-                    if (notifyOnSuccess) showToast("家族グループ（${group.inviteCode}）へ同期しました！")
+                    _syncStatusLabel.value = s.services.syncCompleteFmt.format(group.inviteCode)
+                    if (notifyOnSuccess) showToast(s.services.toastSyncSuccessFmt.format(group.inviteCode))
                 }.onFailure { err ->
                     if (prevVer > 0) lastKnownVersionBySyncId[verKey] = prevVer else lastKnownVersionBySyncId.remove(verKey)
                     if (prevJson != null) lastSyncedPayloadBySyncId[syncKey] = prevJson else lastSyncedPayloadBySyncId.remove(syncKey)
                     if (prevHash != null) lastSyncedContentHashBySyncId[syncKey] = prevHash else lastSyncedContentHashBySyncId.remove(syncKey)
                     if (prevSemantic != null) lastSyncedSemanticBySyncId[syncKey] = prevSemantic else lastSyncedSemanticBySyncId.remove(syncKey)
-                    _syncStatusLabel.value = "同期エラー"
-                    if (notifyOnSuccess) showToast("同期失敗: ${err.localizedMessage}")
+                    _syncStatusLabel.value = s.services.syncErrorShort
+                    if (notifyOnSuccess) showToast(s.services.toastSyncFailFmt.format(err.localizedMessage ?: err.message ?: ""))
                 }
             } finally {
                 synchronized(pendingPushPlanIds) { inFlightPushSyncIds.remove(syncKey) }
@@ -1555,13 +1602,14 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun syncSelectedPlansNow(planIds: List<Int>) {
+        val s = currentStrings()
         val group = _activeFamilyGroup.value
         if (!_googleAuthState.value.isSignedIn || group == null) {
-            showToast("先にGoogleサインインして家族グループを作成・参加してください")
+            showToast(s.services.toastNeedAuthAndGroup)
             return
         }
         if (planIds.isEmpty()) {
-            showToast("共有するプランを1件以上選択してください")
+            showToast(s.services.toastSelectOnePlan)
             return
         }
         viewModelScope.launch {
@@ -1573,7 +1621,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             _isFamilySyncBusy.value = false
             if (count > 0) {
                 AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
-                showToast("${count}件のプランを家族グループ (${group.inviteCode}) へ同期しました！")
+                showToast(s.services.toastMultiSyncSuccessFmt.format(count, group.inviteCode))
             }
         }
     }
@@ -1595,18 +1643,19 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
 
     fun signInWithGoogle(activityContext: Context) {
         if (_googleAuthState.value.isBusy) return
+        val s = currentStrings()
         viewModelScope.launch {
             _googleAuthState.value = _googleAuthState.value.copy(isBusy = true)
             GoogleAuthAndCredHelper.signInInteractiveWithGoogle(activityContext)
                 .onSuccess { user ->
                     updateAuthSnapshot(user)
                     AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
-                    showToast("Googleサインイン完了: ${user.displayName ?: user.email ?: "ようこそ"}")
+                    showToast(s.services.toastSignInDoneFmt.format(user.displayName ?: user.email ?: s.services.defaultSelfAuthor))
                 }
                 .onFailure { err ->
                     _googleAuthState.value = _googleAuthState.value.copy(isBusy = false)
                     AppHapticsManager.play(appContext, HapticPattern.WARNING)
-                    showToast(err.localizedMessage ?: "Googleサインインに失敗しました")
+                    showToast(err.localizedMessage ?: s.services.toastSignInError)
                 }
         }
     }
@@ -1616,13 +1665,14 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             GoogleAuthAndCredHelper.signOut(appContext)
             settings.setActiveFamilyGroupCode("")
             updateAuthSnapshot(null)
-            showToast("Googleアカウントからサインアウトしました")
+            showToast(currentStrings().services.toastSignedOut)
         }
     }
 
     fun createFamilyGroup(groupName: String) {
+        val s = currentStrings()
         if (!_googleAuthState.value.isSignedIn) {
-            showToast("家族グループ作成にはGoogleサインインが必要です")
+            showToast(s.services.toastCreateGroupNeedAuth)
             return
         }
         viewModelScope.launch {
@@ -1633,10 +1683,11 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             val ownerAvatar = acc?.avatarEmoji ?: "avatar_fox"
 
             familySyncRepo.createFamilyGroup(
-                groupName = groupName.ifBlank { "ファミリーグループ" },
+                groupName = groupName.ifBlank { s.services.defaultGroupName },
                 ownerName = ownerName,
                 ownerRole = ownerRole,
-                ownerAvatar = ownerAvatar
+                ownerAvatar = ownerAvatar,
+                language = currentLanguage()
             ).onSuccess { created ->
                 settings.setActiveFamilyGroupCode(created.inviteCode)
                 ensureGroupObservers(created.inviteCode)
@@ -1651,22 +1702,23 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 ShioriSyncBridge.notifyAppRevision()
                 AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
-                showToast("家族グループを作成しました！コード: ${created.inviteCode}")
+                showToast(s.services.toastGroupCreatedFmt.format(created.inviteCode))
             }.onFailure { err ->
-                showToast("作成エラー: ${err.localizedMessage}")
+                showToast(s.services.toastCreateErrorFmt.format(err.localizedMessage ?: err.message ?: ""))
             }
             _isFamilySyncBusy.value = false
         }
     }
 
     fun joinFamilyGroupByCode(rawCode: String) {
+        val s = currentStrings()
         val normalized = FirestoreFamilySyncRepository.normalizeFamCode(rawCode)
         if (!FirestoreFamilySyncRepository.isValidFamCode(normalized)) {
-            showToast("FAM-XXXXXX（6桁英数字）のコードを入力してください")
+            showToast(s.services.toastInvalidFamCode)
             return
         }
         if (!_googleAuthState.value.isSignedIn) {
-            showToast("家族グループ「$normalized」に参加するにはGoogleサインインが必要です")
+            showToast(s.services.toastJoinNeedAuthFmt.format(normalized))
             return
         }
         viewModelScope.launch {
@@ -1676,7 +1728,8 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                 rawCode = normalized,
                 memberName = resolveDefaultActorName(),
                 memberRole = acc?.familyRole ?: "家族",
-                memberAvatar = acc?.avatarEmoji ?: "avatar_fox"
+                memberAvatar = acc?.avatarEmoji ?: "avatar_fox",
+                language = currentLanguage()
             ).onSuccess { group ->
                 lastKnownVersionBySyncId.clear()
                 lastSyncedPayloadBySyncId.clear()
@@ -1688,9 +1741,9 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                 _activeFamilyGroup.value = group
                 ShioriSyncBridge.notifyAppRevision()
                 AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
-                showToast("家族グループ「${group.name} (${group.inviteCode})」に参加しました！")
+                showToast(s.services.toastJoinedGroupFmt.format(group.name, group.inviteCode))
             }.onFailure { err ->
-                showToast(err.localizedMessage ?: "参加に失敗しました")
+                showToast(err.localizedMessage ?: s.services.toastJoinError)
             }
             _isFamilySyncBusy.value = false
         }
@@ -1707,23 +1760,28 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             settings.setActiveFamilyGroupCode(code)
             ensureGroupObservers(code)
             ShioriSyncBridge.notifyAppRevision()
-            showToast("家族グループ $code に切り替えました")
+            showToast(currentStrings().services.toastSwitchedGroupFmt.format(code))
         }
     }
 
     fun leaveActiveFamilyGroup() {
         viewModelScope.launch {
+            val s = currentStrings()
             stopGroupObservers()
             settings.setActiveFamilyGroupCode("")
-            _syncStatusLabel.value = if (_googleAuthState.value.isSignedIn) "Google認証済み（家族グループ未選択）" else "ローカル保存のみ"
-            showToast("リアルタイム家族グループ同期をオフにしました")
+            _syncStatusLabel.value = when {
+                _googleAuthState.value.isSignedIn -> s.services.syncSignedInNoGroup
+                familySyncRepo.isAvailable() -> s.services.syncSignInHint
+                else -> s.services.syncLocalOnly
+            }
+            showToast(s.services.toastStoppedGroupSync)
         }
     }
 
     fun syncNow() {
         val group = _activeFamilyGroup.value
         if (!_googleAuthState.value.isSignedIn || group == null) {
-            showToast("先にGoogleサインインして家族グループを作成・参加してください")
+            showToast(currentStrings().services.toastNeedAuthAndGroup)
             return
         }
         viewModelScope.launch {
@@ -1740,8 +1798,10 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         AppHapticsManager.play(appContext, HapticPattern.TICK)
         if (group != null && _googleAuthState.value.isSignedIn) {
             viewModelScope.launch {
-                familySyncRepo.sendFamilyChatMessage(group, sender, avatar, cleaned, isImportant)
-                    .onFailure { showToast("チャット送信エラー: ${it.localizedMessage}") }
+                familySyncRepo.sendFamilyChatMessage(group, sender, avatar, cleaned, isImportant, currentLanguage())
+                    .onFailure {
+                        showToast(currentStrings().services.toastChatSendErrorFmt.format(it.localizedMessage ?: it.message ?: ""))
+                    }
             }
         } else {
             sendChatMessage(sender, cleaned)
@@ -1757,7 +1817,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         if (googleName.isNotBlank()) return googleName
         val memberName = uiState.value.members.firstOrNull()?.name?.trim().orEmpty()
         if (memberName.isNotBlank()) return memberName
-        return "自分"
+        return currentStrings().services.defaultSelfAuthor
     }
 
     override fun onCleared() {
@@ -1842,8 +1902,29 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         if (applySystemLocale) {
             LocaleSyncHelper.applyAppLocale(appContext, language)
         }
+        val s = AppLocalization.stringsFor(language)
+        if (_aiMessages.value.size == 1 && !_aiMessages.value.first().isUser) {
+            _aiMessages.value = listOf(
+                AiChatBubble(
+                    isUser = false,
+                    text = s.services.greetingAiChat,
+                    isLiveApi = GeminiService.hasValidApiKey()
+                )
+            )
+        }
+        val activeGroup = _activeFamilyGroup.value
+        _syncStatusLabel.value = when {
+            activeGroup != null && _googleAuthState.value.isSignedIn -> s.services.syncRealtimeActiveFmt.format(activeGroup.inviteCode)
+            _googleAuthState.value.isSignedIn -> s.services.syncSignedInNoGroup
+            familySyncRepo.isAvailable() -> s.services.syncSignInHint
+            else -> s.services.syncLocalOnly
+        }
         AppHapticsManager.play(appContext, HapticPattern.TICK)
+        ShizukuManager.refreshStatus(appContext, language)
         ShioriSyncBridge.notifyAppRevision()
+        refreshLocation(language)
+        refreshWeather(language)
+        refreshLiveNotificationIfActive(languageOverride = language)
         scheduleFullCloudAutoBackup()
     }
     fun setShizukuAutoCheckUpdates(enabled: Boolean) = viewModelScope.launch {
@@ -1853,7 +1934,8 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
 
     fun completeOnboarding(name: String, familyRole: String, avatar: String, preferences: String) {
         viewModelScope.launch {
-            val cleanName = name.trim().ifBlank { "メンバー代表" }
+            val s = currentStrings()
+            val cleanName = name.trim().ifBlank { s.services.defaultRoleLeader }
             repo.dao.insertUserAccount(
                 UserAccount(
                     id = "main_user",
@@ -1873,14 +1955,15 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                         avatarEmoji = avatar.ifBlank { "avatar_fox" },
                         activeFamilyGroupCode = uiState.value.prefs.activeFamilyGroupCode,
                         familyRole = familyRole,
-                        preferences = preferences
+                        preferences = preferences,
+                        language = currentLanguage()
                     )
                 }
             }
             AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
             ShioriSyncBridge.notifyAppRevision()
             scheduleFullCloudAutoBackup()
-            showToast("ようこそ！家族旅行プランナーの準備が整いました")
+            showToast(s.services.toastWelcomeReady)
         }
     }
 
@@ -1897,13 +1980,14 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                         activeFamilyGroupCode = uiState.value.prefs.activeFamilyGroupCode,
                         familyRole = target.familyRole,
                         preferences = target.preferences,
-                        themeColorHex = target.themeColorHex
+                        themeColorHex = target.themeColorHex,
+                        language = currentLanguage()
                     )
                 }
             }
             ShioriSyncBridge.notifyAppRevision()
             scheduleFullCloudAutoBackup()
-            showToast("アカウント「${target.username}」に切り替えました")
+            showToast(currentStrings().services.toastAccountSwitchedFmt.format(target.username))
         }
     }
 
@@ -1917,9 +2001,10 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         pinCode: String,
         colorHex: String
     ) {
+        val s = currentStrings()
         val cleanName = username.trim()
         if (cleanName.isBlank()) {
-            showToast("表示名を入力してください")
+            showToast(s.services.toastEnterDisplayName)
             return
         }
         viewModelScope.launch {
@@ -1946,22 +2031,24 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                         activeFamilyGroupCode = uiState.value.prefs.activeFamilyGroupCode,
                         familyRole = account.familyRole,
                         preferences = account.preferences,
-                        themeColorHex = account.themeColorHex
+                        themeColorHex = account.themeColorHex,
+                        language = currentLanguage()
                     )
                 }
             }
             AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
             ShioriSyncBridge.notifyAppRevision()
             scheduleFullCloudAutoBackup()
-            showToast("アカウント「${account.username}」を保存しました")
+            showToast(s.services.toastAccountSavedFmt.format(account.username))
         }
     }
 
     fun deleteLocalAccount(accountId: String) {
         viewModelScope.launch {
+            val s = currentStrings()
             val all = repo.allUserAccounts.first()
             if (all.size <= 1) {
-                showToast("最後の1件のアカウントは削除できません")
+                showToast(s.services.toastCannotDeleteLastAccount)
                 return@launch
             }
             val target = all.find { it.id == accountId } ?: return@launch
@@ -1972,29 +2059,31 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             }
             ShioriSyncBridge.notifyAppRevision()
             scheduleFullCloudAutoBackup()
-            showToast("アカウント「${target.username}」を削除しました")
+            showToast(s.services.toastAccountDeletedFmt.format(target.username))
         }
     }
 
     // Location & Weather
-    fun refreshLocation() {
+    fun refreshLocation(language: AppLanguage = currentLanguage()) {
         viewModelScope.launch {
-            _userLocation.value = LocationService.getCurrentLocation(appContext)
+            _userLocation.value = LocationService.getCurrentLocation(appContext, language)
         }
     }
 
-    fun refreshWeather() {
+    fun refreshWeather(language: AppLanguage = currentLanguage()) {
         viewModelScope.launch {
+            val s = AppLocalization.stringsFor(language)
+            val fallbackCity = defaultCityQuery(language)
             val plan = uiState.value.activePlan
-            val homeName = plan?.homeLocation?.ifBlank { "東京" } ?: "東京"
-            val destName = plan?.destinations?.ifBlank { "東京" } ?: "東京"
+            val homeName = plan?.homeLocation?.ifBlank { fallbackCity } ?: fallbackCity
+            val destName = plan?.destinations?.ifBlank { fallbackCity } ?: fallbackCity
 
-            val hRes = WeatherService.fetchWeatherForLocation(appContext, homeName, 35.6812, 139.7671)
-            val dRes = WeatherService.fetchWeatherForLocation(appContext, destName, 35.6812, 139.7671)
+            val hRes = WeatherService.fetchWeatherForLocation(appContext, homeName, 35.6812, 139.7671, language)
+            val dRes = WeatherService.fetchWeatherForLocation(appContext, destName, 35.6812, 139.7671, language)
             hRes.onSuccess { _homeWeather.value = it }
             dRes.onSuccess { _destWeather.value = it }
             if (hRes.isFailure && dRes.isFailure) {
-                _weatherError.value = "気象情報オフライン（キャッシュなし）"
+                _weatherError.value = s.services.weatherOfflineError
             } else {
                 _weatherError.value = null
             }
@@ -2002,16 +2091,20 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun refreshCurrencyRates() {
+        val lang = currentLanguage()
+        val s = currentStrings(lang)
         viewModelScope.launch {
             _isLoadingApis.value = true
-            OfficialTravelApisService.fetchLiveCurrencyRates()
+            OfficialTravelApisService.fetchLiveCurrencyRates(lang)
                 .onSuccess { _currencyRates.value = it }
-                .onFailure { showToast("為替取得に失敗: ${it.localizedMessage}") }
+                .onFailure { showToast(s.services.toastCurrencyErrorFmt.format(it.localizedMessage ?: it.message ?: "")) }
             _isLoadingApis.value = false
         }
     }
 
     fun searchNearbyPois(category: String = "all") {
+        val lang = currentLanguage()
+        val s = currentStrings(lang)
         viewModelScope.launch {
             _isLoadingApis.value = true
             val loc = _userLocation.value
@@ -2019,16 +2112,16 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             val coords = if (loc.isLiveGps) {
                 loc.latitude to loc.longitude
             } else if (!dest.isNullOrBlank()) {
-                OfficialTravelApisService.geocodePlaceNominatim(dest).getOrNull() ?: (loc.latitude to loc.longitude)
+                OfficialTravelApisService.geocodePlaceNominatim(dest, lang).getOrNull() ?: (loc.latitude to loc.longitude)
             } else {
                 loc.latitude to loc.longitude
             }
-            OfficialTravelApisService.searchNearbyPoisOverpass(coords.first, coords.second, category)
+            OfficialTravelApisService.searchNearbyPoisOverpass(coords.first, coords.second, category, lang)
                 .onSuccess {
                     _nearbyPois.value = it
-                    showToast("${it.size}件の実スポットを周辺から取得しました")
+                    showToast(s.services.toastOsmFoundFmt.format(it.size))
                 }
-                .onFailure { showToast("周辺検索に失敗: ${it.localizedMessage}") }
+                .onFailure { showToast(s.services.toastOsmErrorFmt.format(it.localizedMessage ?: it.message ?: "")) }
             _isLoadingApis.value = false
         }
     }
@@ -2045,26 +2138,28 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         homeLocation: String,
         memo: String
     ) {
+        val lang = currentLanguage()
+        val s = currentStrings(lang)
         viewModelScope.launch {
             val newId = repo.dao.insertTravelPlan(
                 TravelPlan(
-                    title = title.ifBlank { "新しい家族旅行" },
-                    destinations = destination.ifBlank { "未定" },
+                    title = title.ifBlank { s.services.defaultPlanTitle },
+                    destinations = destination.ifBlank { s.services.defaultPlanDest },
                     year = startDate.take(4).ifBlank { java.time.LocalDate.now().year.toString() },
-                    days = days.ifBlank { "1泊2日" },
-                    transport = transport.ifBlank { "電車・車" },
-                    accommodation = accommodation.ifBlank { "未定" },
+                    days = days.ifBlank { s.services.defaultPlanDays },
+                    transport = transport.ifBlank { s.services.defaultPlanUnset },
+                    accommodation = accommodation.ifBlank { s.services.defaultPlanUnset },
                     reservationStatus = status,
                     memo = memo,
                     startDateString = startDate,
-                    homeLocation = homeLocation.ifBlank { "東京駅" }
+                    homeLocation = homeLocation.ifBlank { defaultStationName(lang) }
                 )
             ).toInt()
             repo.dao.insertBudget(TravelBudget(travelId = newId))
             selectPlan(newId)
             AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
             scheduleCloudSync(newId)
-            showToast("新しい旅行プランを作成しました")
+            showToast(s.services.toastPlanCreated)
         }
     }
 
@@ -2075,7 +2170,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             ShioriSyncBridge.notifyAppRevision()
             refreshWeather()
             scheduleCloudSync(plan.id)
-            showToast("旅行プランを更新しました")
+            showToast(currentStrings().services.toastPlanUpdated)
         }
     }
 
@@ -2092,13 +2187,15 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun createPlanFromBlueprint(bp: TripBlueprint) {
+        val lang = currentLanguage()
+        val s = currentStrings(lang)
         viewModelScope.launch {
-            val home = uiState.value.activePlan?.homeLocation ?: "東京駅"
-            val newId = repo.createPlanFromBlueprint(bp, home)
+            val home = uiState.value.activePlan?.homeLocation?.ifBlank { defaultStationName(lang) } ?: defaultStationName(lang)
+            val newId = repo.createPlanFromBlueprint(bp, home, lang)
             selectPlan(newId)
             AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
             scheduleCloudSync(newId)
-            showToast("「${bp.title}」を作成しました！")
+            showToast(s.services.toastBlueprintCreatedFmt.format(bp.title))
         }
     }
 
@@ -2112,7 +2209,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             ShioriSyncBridge.notifyAppRevision()
             AppHapticsManager.play(appContext, HapticPattern.HEAVY)
             scheduleFullCloudAutoBackup()
-            showToast("旅行プラン「${plan.title}」を削除しました")
+            showToast(currentStrings().services.toastPlanDeletedFmt.format(plan.title))
         }
     }
 
@@ -2122,12 +2219,13 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
 
     // Timeline with Editing + Undo/Redo & Rainy-Day Reroute
     fun addTimelineItem(day: Int, time: String, activity: String, note: String) {
+        val s = currentStrings()
         if (activity.isBlank()) {
-            showToast("予定タイトルを入力してください")
+            showToast(s.services.toastEnterActivityTitle)
             return
         }
         val travelId = resolveActiveTravelId() ?: run {
-            showToast("先に旅行プランを作成してください")
+            showToast(s.services.toastNeedPlanFirst)
             return
         }
         markPlanDirty(travelId)
@@ -2153,8 +2251,9 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun updateTimelineItem(updated: TimelineItem) {
+        val s = currentStrings()
         if (updated.activity.isBlank()) {
-            showToast("予定タイトルを入力してください")
+            showToast(s.services.toastEnterActivityTitle)
             return
         }
         val travelId = updated.travelId.takeIf { it > 0 } ?: resolveActiveTravelId() ?: return
@@ -2176,7 +2275,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             ShioriSyncBridge.notifyAppRevision()
             refreshLiveNotificationIfActive()
             scheduleCloudSync(travelId)
-            showToast("スケジュール「${normalized.activity}」を更新しました")
+            showToast(s.services.toastScheduleUpdatedFmt.format(normalized.activity))
         }
     }
 
@@ -2212,7 +2311,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                 ShioriSyncBridge.notifyAppRevision()
                 refreshLiveNotificationIfActive()
                 scheduleCloudSync(travelId)
-                showToast("タイムラインを元に戻しました")
+                showToast(currentStrings().services.toastTimelineUndo)
             }
         }
     }
@@ -2233,31 +2332,34 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                 ShioriSyncBridge.notifyAppRevision()
                 refreshLiveNotificationIfActive()
                 scheduleCloudSync(travelId)
-                showToast("タイムラインをやり直しました")
+                showToast(currentStrings().services.toastTimelineRedo)
             }
         }
     }
 
     fun applyRainyDayReroute() {
         val travelId = resolveActiveTravelId() ?: return
+        val s = currentStrings()
         markPlanDirty(travelId)
         viewModelScope.launch {
             var changed = 0
             timelineMutex.withLock {
                 val current = repo.getTimeline(travelId).first()
                 if (current.isEmpty()) {
-                    showToast("調整するタイムライン予定がありません")
+                    showToast(s.services.toastNoTimelineToReroute)
                     return@withLock
                 }
                 ShioriSyncBridge.pushUndoSnapshot(travelId, current)
+                val backupTag = s.itinerary.rainyRerouteBtn
+                val indoorNoteTag = s.extra.itRainyRerouteBtn
                 val updated = current.map { item ->
-                    val lower = item.activity + item.note
-                    val isOutdoor = listOf("公園", "海", "山", "ハイキング", "散策", "動物園", "屋外", "花火", "ビーチ").any { lower.contains(it) }
-                    if (isOutdoor && !item.activity.startsWith("[屋内代替]")) {
+                    val lower = (item.activity + " " + item.note).lowercase()
+                    val isOutdoor = OUTDOOR_KEYWORDS.any { lower.contains(it) }
+                    if (isOutdoor && !item.activity.startsWith("[")) {
                         changed++
                         item.copy(
-                            activity = "[屋内代替] ${item.activity} 周辺ミュージアム/水族館",
-                            note = "${item.note} [雨天リスク回避ルート適用]".trim()
+                            activity = "[$backupTag] ${item.activity}",
+                            note = "${item.note} [$indoorNoteTag]".trim()
                         )
                     } else {
                         item
@@ -2270,28 +2372,29 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             scheduleCloudSync(travelId)
             if (changed > 0) {
                 AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
-                AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, "雨天屋内ルート化を実行 (${changed}件変更)")
-                showToast("${changed}件の屋外予定を屋内安心ルートへ自動調整しました（Undo可能）")
+                AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, "Rainy reroute applied ($changed updated)")
+                showToast(s.services.toastRainyRerouteDoneFmt.format(changed))
             } else {
-                showToast("雨天ルート対象の屋外予定はありませんでした")
+                showToast(s.services.toastNoOutdoorSpots)
             }
         }
     }
 
     fun autoSortTimelineChronologically() {
         val travelId = resolveActiveTravelId() ?: return
+        val s = currentStrings()
         markPlanDirty(travelId)
         viewModelScope.launch {
             var didChange = false
             timelineMutex.withLock {
                 val current = repo.getTimeline(travelId).first()
                 if (current.size <= 1) {
-                    showToast("並べ替える予定が2件以上ありません")
+                    showToast(s.services.toastSortNeedTwo)
                     return@withLock
                 }
                 val sorted = TripAnalyticsEngine.sortTimelineChronologically(current)
                 if (current.map { it.id } == sorted.map { it.id }) {
-                    showToast("タイムラインはすでにDay・時刻順に整列しています")
+                    showToast(s.services.toastAlreadySorted)
                     return@withLock
                 }
                 ShioriSyncBridge.pushUndoSnapshot(travelId, current)
@@ -2304,14 +2407,15 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                 ShioriSyncBridge.notifyAppRevision()
                 refreshLiveNotificationIfActive()
                 scheduleCloudSync(travelId)
-                AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, "タイムラインをDay・時刻順に自動整列しました")
-                showToast("タイムラインをDay・時刻順に自動整列しました（Undo可能）")
+                AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, "Timeline sorted chronologically")
+                showToast(s.services.toastSortedChrono)
             }
         }
     }
 
     fun searchEverything(query: String): List<GlobalSearchHit> {
         val s = uiState.value
+        val lang = AppLanguage.fromCode(s.prefs.appLanguageCode)
         return GlobalSearchEngine.search(
             query = query,
             plans = s.plans,
@@ -2322,20 +2426,22 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             members = s.members,
             stickyNotes = s.stickyNotes,
             expenses = s.expenses,
-            savedShioris = s.prefs.savedShioriEditions
+            savedShioris = s.prefs.savedShioriEditions,
+            language = lang
         )
     }
 
     fun clearDiagnosticsLog() {
         AppDiagnosticsLog.clear()
-        showToast("システム診断ログをクリアしました")
+        showToast(currentStrings().services.toastDiagnosticsCleared)
     }
 
     fun toggleLiveNotification() {
+        val s = currentStrings()
         val next = !LiveUpdatesManager.isLiveUpdateActive.value
         if (next) {
             if (!AppNotificationHelper.hasNotificationPermission(appContext)) {
-                showToast("通知権限が未許可のためライブ通知を開始できません（端末設定から通知を許可してください）")
+                showToast(s.services.toastNotifPermRequired)
                 return
             }
             viewModelScope.launch {
@@ -2343,24 +2449,29 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                 if (posted && LiveUpdatesManager.isAndroid16LiveUpdatesSupported() &&
                     !LiveUpdatesManager.canPostPromotedLiveUpdates(appContext)
                 ) {
-                    showToast("Android 16 ライブアップデートを開始しました（ステータスバー常駐には昇格通知を許可してください）")
+                    showToast(s.services.toastLiveUpdatesPromotedHint)
                 }
             }
         } else {
             LiveUpdatesManager.cancelTripLiveUpdate(appContext)
-            showToast("ライブ進捗通知を停止しました")
+            showToast(s.services.toastLiveUpdatesStopped)
         }
     }
 
-    private suspend fun refreshLiveNotificationIfActive(forcePublish: Boolean = false): Boolean {
+    private suspend fun refreshLiveNotificationIfActive(
+        forcePublish: Boolean = false,
+        languageOverride: AppLanguage? = null
+    ): Boolean {
         if (!forcePublish && !LiveUpdatesManager.isLiveUpdateActive.value) return false
         val plan = uiState.value.activePlan ?: return false
+        val lang = languageOverride ?: currentLanguage()
+        val s = currentStrings(lang)
         val checklist = repo.getChecklist(plan.id).first()
         val timeline = repo.getTimeline(plan.id).first()
         val totalChecklist = checklist.size.coerceAtLeast(1)
         val pct = if (checklist.isEmpty()) 0 else (checklist.count { it.isChecked } * 100) / totalChecklist
         val firstEvent = timeline.firstOrNull()
-        val nextItem = firstEvent?.let { "${it.time} ${it.activity}".trim() } ?: "タイムライン追加待ち"
+        val nextItem = firstEvent?.let { "${it.time} ${it.activity}".trim() } ?: s.services.liveWaitingTimeline
         val chipText = firstEvent?.time?.trim()?.takeIf { it.isNotEmpty() && it.length <= 6 } ?: "${pct}%"
         val milestones = if (timeline.size >= 2) {
             val step = 100 / (timeline.size + 1)
@@ -2374,138 +2485,180 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             nextActivity = nextItem,
             progressPercent = pct,
             shortChipText = chipText,
-            milestonePositions = milestones
+            milestonePositions = milestones,
+            language = lang
         )
     }
 
     fun refreshShizukuStatus() {
-        ShizukuManager.refreshStatus(appContext)
-        AppUpdateManager.syncLockState(appContext)
+        val lang = currentLanguage()
+        ShizukuManager.refreshStatus(appContext, lang)
+        AppUpdateManager.syncLockState(appContext, lang)
         LiveUpdatesManager.refreshPromotedPermissionState(appContext)
     }
 
     fun requestShizukuPermission(context: Context) {
-        val msg = ShizukuManager.requestPermissionOrGuide(context)
+        val msg = ShizukuManager.requestPermissionOrGuide(context, currentLanguage())
         showToast(msg)
     }
 
     fun refreshShizukuDiagnostics() {
+        val lang = currentLanguage()
+        val s = currentStrings(lang)
         if (!ShizukuManager.isConnected()) {
-            showToast("Shizuku 連携後に実機診断を実行できます")
+            showToast(s.services.toastShizukuNeededDiag)
             return
         }
         viewModelScope.launch {
-            val result = ShizukuManager.fetchPrivilegedDiagnostics(appContext)
+            val result = ShizukuManager.fetchPrivilegedDiagnostics(appContext, lang)
             result.fold(
                 onSuccess = { snap ->
-                    showToast("Shizuku実機診断を更新しました (UID ${snap.serviceUid} / 権限 ${snap.grantedPermissionsCount}/${snap.totalPermissionsCount})")
+                    showToast(
+                        s.services.toastShizukuDiagUpdatedFmt.format(
+                            snap.serviceUid,
+                            snap.grantedPermissionsCount,
+                            snap.totalPermissionsCount
+                        )
+                    )
                 },
                 onFailure = { err ->
-                    showToast("Shizuku診断エラー: ${err.message ?: "不明なエラー"}")
+                    showToast(s.services.toastShizukuDiagErrorFmt.format(err.message ?: s.services.syncErrorShort))
                 }
             )
         }
     }
 
     fun grantAllPermissionsViaShizuku() {
+        val lang = currentLanguage()
+        val s = currentStrings(lang)
         if (!ShizukuManager.isConnected()) {
-            showToast("Shizuku が未連携のため一括権限付与を実行できません")
+            showToast(s.services.toastShizukuNeededPerm)
             return
         }
         viewModelScope.launch {
             AppHapticsManager.play(appContext, HapticPattern.TICK)
-            val result = ShizukuManager.grantAllAppPermissionsViaShizuku(appContext)
+            val result = ShizukuManager.grantAllAppPermissionsViaShizuku(appContext, lang)
             result.fold(
                 onSuccess = { msg ->
                     AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
-                    refreshLocation()
+                    refreshLocation(lang)
                     showToast(msg)
                 },
                 onFailure = { err ->
-                    showToast(err.message ?: "Shizuku権限付与に失敗しました")
+                    showToast(err.message ?: s.services.toastShizukuPermFail)
                 }
             )
         }
     }
 
     fun setBatteryOptimizationWhitelistViaShizuku(allowWhitelist: Boolean) {
+        val lang = currentLanguage()
+        val s = currentStrings(lang)
         if (!ShizukuManager.isConnected()) {
-            showToast("Shizuku が未連携のためバッテリー最適化を変更できません")
+            showToast(s.services.toastShizukuNeededBattery)
             return
         }
         viewModelScope.launch {
             AppHapticsManager.play(appContext, HapticPattern.TICK)
-            val result = ShizukuManager.setBatteryOptimizationWhitelistViaShizuku(appContext, allowWhitelist)
+            val result = ShizukuManager.setBatteryOptimizationWhitelistViaShizuku(appContext, allowWhitelist, lang)
             result.fold(
                 onSuccess = { msg ->
                     AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
-                    ShizukuManager.fetchPrivilegedDiagnostics(appContext)
+                    ShizukuManager.fetchPrivilegedDiagnostics(appContext, lang)
                     showToast(msg)
                 },
                 onFailure = { err ->
-                    showToast(err.message ?: "バッテリー最適化設定に失敗しました")
+                    showToast(err.message ?: s.services.toastShizukuBatteryFail)
                 }
             )
         }
     }
 
     fun optimizeAppDexViaShizuku() {
+        val lang = currentLanguage()
+        val s = currentStrings(lang)
         if (!ShizukuManager.isConnected()) {
-            showToast("Shizuku が未連携のためAOT最適化を実行できません")
+            showToast(s.services.toastShizukuNeededDex)
             return
         }
         viewModelScope.launch {
             AppHapticsManager.play(appContext, HapticPattern.TICK)
-            val result = ShizukuManager.optimizeAppDexProfileViaShizuku(appContext)
+            val result = ShizukuManager.optimizeAppDexProfileViaShizuku(appContext, lang)
             result.fold(
                 onSuccess = { msg ->
                     AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
-                    ShizukuManager.fetchPrivilegedDiagnostics(appContext)
+                    ShizukuManager.fetchPrivilegedDiagnostics(appContext, lang)
                     showToast(msg)
                 },
                 onFailure = { err ->
-                    showToast(err.message ?: "AOT最適化に失敗しました")
+                    showToast(err.message ?: s.services.toastShizukuDexFail)
                 }
             )
         }
     }
 
     fun setStandbyBucketActiveViaShizuku() {
+        val lang = currentLanguage()
+        val s = currentStrings(lang)
         if (!ShizukuManager.isConnected()) {
-            showToast("Shizuku が未連携のため待機バケットを変更できません")
+            showToast(s.services.toastShizukuNeededBucket)
             return
         }
         viewModelScope.launch {
             AppHapticsManager.play(appContext, HapticPattern.TICK)
-            val result = ShizukuManager.setStandbyBucketActiveViaShizuku(appContext)
+            val result = ShizukuManager.setStandbyBucketActiveViaShizuku(appContext, lang)
             result.fold(
                 onSuccess = { msg ->
                     AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
-                    ShizukuManager.fetchPrivilegedDiagnostics(appContext)
+                    ShizukuManager.fetchPrivilegedDiagnostics(appContext, lang)
                     showToast(msg)
                 },
                 onFailure = { err ->
-                    showToast(err.message ?: "待機バケット変更に失敗しました")
+                    showToast(err.message ?: s.services.toastShizukuBucketFail)
                 }
             )
         }
     }
 
     fun trimCachesViaShizuku() {
+        val lang = currentLanguage()
+        val s = currentStrings(lang)
         if (!ShizukuManager.isConnected()) {
-            showToast("Shizuku が未連携のためキャッシュ整理を実行できません")
+            showToast(s.services.toastShizukuNeededCache)
             return
         }
         viewModelScope.launch {
             AppHapticsManager.play(appContext, HapticPattern.TICK)
-            val result = ShizukuManager.trimSystemCachesViaShizuku(appContext)
+            val result = ShizukuManager.trimSystemCachesViaShizuku(appContext, lang)
             result.fold(
                 onSuccess = { msg ->
                     AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
                     showToast(msg)
                 },
                 onFailure = { err ->
-                    showToast(err.message ?: "システムキャッシュ整理に失敗しました")
+                    showToast(err.message ?: s.services.toastShizukuCacheFail)
+                }
+            )
+        }
+    }
+
+    fun runShizukuFullTuneUp() {
+        val lang = currentLanguage()
+        if (!ShizukuManager.isConnected()) {
+            showToast(V61Translations.shizukuTuneUpNeeded(lang))
+            return
+        }
+        viewModelScope.launch {
+            AppHapticsManager.play(appContext, HapticPattern.TICK)
+            val result = ShizukuManager.optimizeAllViaShizuku(appContext, lang)
+            result.fold(
+                onSuccess = { msg ->
+                    AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
+                    refreshLocation(lang)
+                    showToast(msg)
+                },
+                onFailure = { err ->
+                    showToast(err.message ?: currentStrings(lang).services.toastShizukuDiagErrorFmt.format("TuneUp"))
                 }
             )
         }
@@ -2517,17 +2670,19 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun checkForAppUpdate() {
+        val lang = currentLanguage()
+        val s = currentStrings(lang)
         if (!ShizukuManager.isConnected()) {
-            AppUpdateManager.syncLockState(appContext)
-            showToast("アプリ内アップデートは Shizuku 連携時のみ利用できます")
+            AppUpdateManager.syncLockState(appContext, lang)
+            showToast(s.services.toastUpdateRequiresShizuku)
             return
         }
         viewModelScope.launch {
-            val result = AppUpdateManager.checkForUpdates(appContext)
+            val result = AppUpdateManager.checkForUpdates(appContext, lang)
             when (result) {
-                is AppUpdateUiState.UpdateAvailable -> showToast("新バージョン ${result.release.tagName} が公開されています")
-                is AppUpdateUiState.UpToDate -> showToast("最新バージョン (${result.latestTag}) を使用中です")
-                is AppUpdateUiState.LockedRequiresShizuku -> showToast("アプリ内アップデートは Shizuku 連携時のみ利用できます")
+                is AppUpdateUiState.UpdateAvailable -> showToast(s.services.toastUpdateAvailableFmt.format(result.release.tagName))
+                is AppUpdateUiState.UpToDate -> showToast(s.services.toastUpToDateFmt.format(result.latestTag))
+                is AppUpdateUiState.LockedRequiresShizuku -> showToast(s.services.toastUpdateRequiresShizuku)
                 is AppUpdateUiState.Error -> showToast(result.message)
                 else -> Unit
             }
@@ -2535,9 +2690,11 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun installAppUpdateViaShizuku(release: GitHubReleaseInfo) {
+        val lang = currentLanguage()
+        val s = currentStrings(lang)
         if (!ShizukuManager.isConnected()) {
-            AppUpdateManager.syncLockState(appContext)
-            showToast("Shizuku が未連携のためアプリ内アップデートを実行できません")
+            AppUpdateManager.syncLockState(appContext, lang)
+            showToast(s.services.toastUpdateRequiresShizuku)
             return
         }
         val current = AppUpdateManager.updateState.value
@@ -2548,11 +2705,11 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         viewModelScope.launch {
-            val result = AppUpdateManager.downloadAndInstallViaShizuku(appContext, release)
+            val result = AppUpdateManager.downloadAndInstallViaShizuku(appContext, release, lang)
             when (result) {
-                is AppUpdateUiState.Installed -> showToast("${release.tagName} へのアップデートが完了しました！")
-                is AppUpdateUiState.Error -> showToast("更新エラー: ${result.message}")
-                is AppUpdateUiState.LockedRequiresShizuku -> showToast("Shizuku 連携が解除されたため中断しました")
+                is AppUpdateUiState.Installed -> showToast(s.services.toastUpdateInstalledFmt.format(release.tagName))
+                is AppUpdateUiState.Error -> showToast(s.services.toastUpdateErrorFmt.format(result.message))
+                is AppUpdateUiState.LockedRequiresShizuku -> showToast(s.services.toastUpdateAbortedShizuku)
                 else -> Unit
             }
         }
@@ -2560,8 +2717,9 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
 
     // Members, Dynamic Onsen, Checklist, Budget, Expenses, Food, Wish, Notes, Rooms, Chat, Photos, Stamps
     fun addMember(name: String, role: String, avatar: String, colorHex: String) {
+        val s = currentStrings()
         if (name.isBlank()) {
-            showToast("メンバー名を入力してください")
+            showToast(s.care.toastEnterMemberName)
             return
         }
         viewModelScope.launch {
@@ -2578,7 +2736,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
             ShioriSyncBridge.notifyAppRevision()
             scheduleFullCloudAutoBackup()
-            showToast("「${name.trim()}」をメンバーに追加しました")
+            showToast(s.services.toastMemberAddedFmt.format(name.trim()))
         }
     }
 
@@ -2616,14 +2774,15 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun addBathType(rawName: String) {
+        val s = currentStrings()
         val cleaned = rawName.trim()
         if (cleaned.isBlank()) {
-            showToast("お風呂の種類名を入力してください")
+            showToast(s.services.toastEnterBathType)
             return
         }
         val current = uiState.value.prefs.customBathTypes
         if (current.any { it.equals(cleaned, ignoreCase = true) }) {
-            showToast("「$cleaned」はすでに登録されています")
+            showToast(s.services.toastBathTypeExistsFmt.format(cleaned))
             return
         }
         viewModelScope.launch {
@@ -2631,14 +2790,15 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
             ShioriSyncBridge.notifyAppRevision()
             scheduleFullCloudAutoBackup()
-            showToast("お風呂の種類「$cleaned」を追加しました")
+            showToast(s.services.toastBathTypeAddedFmt.format(cleaned))
         }
     }
 
     fun deleteBathType(bathType: String) {
+        val s = currentStrings()
         val current = uiState.value.prefs.customBathTypes
         if (current.size <= 1) {
-            showToast("お風呂の種類は最低1つ必要です")
+            showToast(s.services.toastBathTypeMinOne)
             return
         }
         val remaining = current.filterNot { it == bathType }
@@ -2652,17 +2812,18 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             AppHapticsManager.play(appContext, HapticPattern.TICK)
             ShioriSyncBridge.notifyAppRevision()
             scheduleFullCloudAutoBackup()
-            showToast("お風呂の種類「$bathType」を削除しました")
+            showToast(s.services.toastBathTypeDeletedFmt.format(bathType))
         }
     }
 
     fun addChecklistItem(name: String) {
+        val s = currentStrings()
         if (name.isBlank()) {
-            showToast("持ち物名を入力してください")
+            showToast(s.itinerary.toastEnterItemName)
             return
         }
         val travelId = resolveActiveTravelId() ?: run {
-            showToast("先に旅行プランを作成してください")
+            showToast(s.services.toastNeedPlanFirst)
             return
         }
         markPlanDirty(travelId)
@@ -2697,16 +2858,17 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun generateSmartChecklistTemplate(preset: String) {
+        val s = currentStrings()
         val travelId = resolveActiveTravelId() ?: run {
-            showToast("先に旅行プランを作成してください")
+            showToast(s.services.toastNeedPlanFirst)
             return
         }
         markPlanDirty(travelId)
         val items = when (preset) {
-            "乳幼児" -> listOf("粉ミルク・哺乳瓶・お湯魔法瓶", "おむつ（予備＋5枚）", "離乳食・使い捨てエプロン", "ベビーカーレインカバー", "お気に入りおもちゃ")
-            "温泉" -> listOf("着替え用ビニール袋", "保湿クリーム（子ども用）", "ヘアゴム・防水ポーチ", "湯冷め防止羽織もの")
-            "花火・夏" -> listOf("モバイルバッテリー", "冷感タオル・携帯扇風機", "経口補水液・水筒", "レジャーシート", "虫よけ・光る腕輪")
-            else -> listOf("モバイルバッテリー", "常備薬・絆創膏", "折りたたみ傘", "保険証コピー・現金小銭")
+            "乳幼児" -> s.services.checklistInfant
+            "温泉" -> s.services.checklistOnsen
+            "花火・夏" -> s.services.checklistSummer
+            else -> s.services.checklistBasic
         }
         viewModelScope.launch {
             var added = 0
@@ -2717,7 +2879,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             ShioriSyncBridge.notifyAppRevision()
             refreshLiveNotificationIfActive()
             scheduleCloudSync(travelId)
-            showToast("${added}件の持ち物を追加しました")
+            showToast(s.services.toastPackingAddedFmt.format(added))
         }
     }
 
@@ -2730,17 +2892,18 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             AppHapticsManager.play(appContext, HapticPattern.TICK)
             ShioriSyncBridge.notifyAppRevision()
             scheduleCloudSync(travelId)
-            showToast("予算を更新しました")
+            showToast(currentStrings().services.toastBudgetUpdated)
         }
     }
 
     fun addExpense(title: String, amount: Long, paidBy: String, splitFor: String, category: String) {
+        val s = currentStrings()
         if (title.isBlank() || amount <= 0L) {
-            showToast("内容と1円以上の金額を入力してください")
+            showToast(s.wallet.toastEnterExpense)
             return
         }
         val travelId = resolveActiveTravelId() ?: run {
-            showToast("先に旅行プランを作成してください")
+            showToast(s.services.toastNeedPlanFirst)
             return
         }
         markPlanDirty(travelId)
@@ -2759,7 +2922,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
             ShioriSyncBridge.notifyAppRevision()
             scheduleCloudSync(travelId)
-            showToast("立替記録 ¥${"%,d".format(amount)} を保存しました")
+            showToast(s.services.toastExpenseSavedFmt.format(amount))
         }
     }
 
@@ -2773,12 +2936,13 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun addFoodPlan(day: Int, mealType: String, restaurant: String, time: String, reserved: Boolean, note: String, cost: Long) {
+        val s = currentStrings()
         if (restaurant.isBlank()) {
-            showToast("お店・メニュー名を入力してください")
+            showToast(s.food.toastEnterVenue)
             return
         }
         val travelId = resolveActiveTravelId() ?: run {
-            showToast("先に旅行プランを作成してください")
+            showToast(s.services.toastNeedPlanFirst)
             return
         }
         markPlanDirty(travelId)
@@ -2821,12 +2985,13 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun addWishPlace(name: String, category: String, area: String, priority: Int, note: String) {
+        val s = currentStrings()
         if (name.isBlank()) {
-            showToast("スポット名を入力してください")
+            showToast(s.wallet.toastEnterStampSpot)
             return
         }
         val travelId = resolveActiveTravelId() ?: run {
-            showToast("先に旅行プランを作成してください")
+            showToast(s.services.toastNeedPlanFirst)
             return
         }
         markPlanDirty(travelId)
@@ -2860,12 +3025,13 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun addStickyNote(author: String, content: String, colorHex: String, emoji: String) {
+        val s = currentStrings()
         if (content.isBlank()) {
-            showToast("付箋の内容を入力してください")
+            showToast(s.collab.toastEnterSticky)
             return
         }
         val travelId = resolveActiveTravelId() ?: run {
-            showToast("先に旅行プランを作成してください")
+            showToast(s.services.toastNeedPlanFirst)
             return
         }
         markPlanDirty(travelId)
@@ -2895,8 +3061,9 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun addRoomAllocation(roomNum: String, roomName: String, members: String, note: String) {
+        val s = currentStrings()
         if (roomNum.isBlank() || members.isBlank()) {
-            showToast("部屋番号と宿泊者を入力してください")
+            showToast(s.collab.toastEnterRoomMembers)
             return
         }
         val travelId = resolveActiveTravelId() ?: return
@@ -2935,8 +3102,10 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun addInvite(contact: String, role: String, permission: String) {
+        val lang = currentLanguage()
+        val s = currentStrings(lang)
         if (contact.isBlank()) {
-            showToast("招待先を入力してください")
+            showToast(s.collab.toastEnterInvite)
             return
         }
         val code = FirestoreFamilySyncRepository.generateFamCode()
@@ -2953,14 +3122,16 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
             ShioriSyncBridge.notifyAppRevision()
             scheduleFullCloudAutoBackup()
-            showToast("家族招待コード「$code」を発行しました")
+            showToast(inviteIssuedToast(code, lang))
         }
     }
 
     fun redeemInviteCode(rawCode: String) {
+        val lang = currentLanguage()
+        val s = currentStrings(lang)
         val normalized = FirestoreFamilySyncRepository.normalizeFamCode(rawCode)
         if (normalized.isBlank()) {
-            showToast("FAM-XXXXXX 形式の家族コードを入力してください")
+            showToast(s.collab.toastEnterFamCode)
             return
         }
         if (FirestoreFamilySyncRepository.isValidFamCode(normalized) && _googleAuthState.value.isSignedIn) {
@@ -2988,11 +3159,11 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                 AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
                 ShioriSyncBridge.notifyAppRevision()
                 scheduleFullCloudAutoBackup()
-                showToast("招待コード ${match.inviteCode} (${match.contactEmailOrPhone}) で参加確定しました！")
+                showToast(inviteLocalJoinedToast(match.inviteCode, match.contactEmailOrPhone, lang))
             } else if (FirestoreFamilySyncRepository.isValidFamCode(normalized)) {
-                showToast("クラウド家族グループ「$normalized」に参加するには、まずGoogleサインインを実行してください")
+                showToast(s.services.toastJoinNeedAuthFmt.format(normalized))
             } else {
-                showToast("${normalized} はこの端末で見つかりません。クラウド同期はFAM-XXXXXX形式（Googleサインイン後）をご利用ください")
+                showToast(s.services.toastInvalidFamCode)
             }
         }
     }
@@ -3004,12 +3175,13 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun addStamp(title: String, category: String, icon: String, byName: String, memo: String) {
+        val s = currentStrings()
         if (title.isBlank()) {
-            showToast("スポット名を入力してください")
+            showToast(s.wallet.toastEnterStampSpot)
             return
         }
         val travelId = resolveActiveTravelId() ?: run {
-            showToast("先に旅行プランを作成してください")
+            showToast(s.services.toastNeedPlanFirst)
             return
         }
         viewModelScope.launch {
@@ -3026,7 +3198,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             AppHapticsManager.play(appContext, HapticPattern.CELEBRATE)
             ShioriSyncBridge.notifyAppRevision()
             scheduleFullCloudAutoBackup()
-            showToast("記念スタンプ「$title」を押印しました！")
+            showToast(s.services.toastStampAddedFmt.format(title.trim()))
         }
     }
 
@@ -3053,6 +3225,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
 
     fun recordTaxiBooking(quote: TaxiProviderQuote, origin: String, destination: String, hasChildSeat: Boolean) {
         val travelId = resolveActiveTravelId() ?: return
+        val s = currentStrings()
         viewModelScope.launch {
             repo.dao.insertTaxiBooking(
                 TaxiBooking(
@@ -3064,7 +3237,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                     estimatedMinutes = quote.estimatedMinutes,
                     vehicleType = quote.vehicleType,
                     hasChildSeat = hasChildSeat,
-                    status = "配車アプリ起動済",
+                    status = s.services.defaultTaxCalledStatus,
                     deepLinkUrl = quote.deepLinkUrl,
                     webFallbackUrl = quote.webFallbackUrl
                 )
@@ -3078,13 +3251,15 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
 
     // Care, Hydration, Health Passport, Capsules, Bingo, Crowd Spots, Extensions
     fun addHydration(deltaMl: Int) {
+        val lang = currentLanguage()
         viewModelScope.launch {
             val next = (uiState.value.prefs.hydrationMl + deltaMl).coerceAtLeast(0)
             settings.setHydration(next)
             AppHapticsManager.play(appContext, HapticPattern.TICK)
             if (next >= uiState.value.prefs.hydrationTargetMl) {
                 AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
-                AppNotificationHelper.showCareAlert(appContext, "本日の水分補給目標を達成！", "熱中症対策バッチリです。")
+                val (alertTitle, alertBody) = hydrationGoalAlert(lang)
+                AppNotificationHelper.showCareAlert(appContext, alertTitle, alertBody, language = lang)
             }
             ShioriSyncBridge.notifyAppRevision()
             scheduleFullCloudAutoBackup()
@@ -3119,8 +3294,9 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun addTimeCapsule(title: String, openYear: Int, author: String, message: String) {
+        val s = currentStrings()
         if (title.isBlank() || message.isBlank()) {
-            showToast("タイトルとメッセージを入力してください")
+            showToast(s.wallet.toastEnterCapsule)
             return
         }
         viewModelScope.launch {
@@ -3130,14 +3306,14 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                 targetOpenYear = openYear.coerceIn(2025, 2100),
                 author = author.ifBlank { resolveDefaultActorName() },
                 message = message.trim(),
-                memorySummary = uiState.value.activePlan?.title ?: "旅の思い出",
+                memorySummary = uiState.value.activePlan?.title ?: s.services.defaultMilestoneTitle,
                 createdAt = java.time.LocalDate.now().toString()
             )
             settings.saveTimeCapsules(listOf(entry) + uiState.value.prefs.timeCapsules)
             AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
             ShioriSyncBridge.notifyAppRevision()
             scheduleFullCloudAutoBackup()
-            showToast("${entry.targetOpenYear}年開封のタイムカプセルを封印しました！")
+            showToast(s.services.toastCapsuleSealedFmt.format(entry.targetOpenYear))
         }
     }
 
@@ -3155,8 +3331,9 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun addCustomRendezvousSpot(name: String, lat: Double, lon: Double, note: String) {
+        val s = currentStrings()
         if (name.isBlank()) {
-            showToast("スポット名を入力してください")
+            showToast(s.wallet.toastEnterStampSpot)
             return
         }
         viewModelScope.launch {
@@ -3166,14 +3343,14 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                 category = "カスタム",
                 latitude = lat,
                 longitude = lon,
-                note = note.ifBlank { "現在地GPSから保存した家族集合スポット" },
+                note = note.ifBlank { s.services.defaultCustomSpotNote },
                 iconEmoji = "pin"
             )
             settings.saveCustomSpots(listOf(spot) + uiState.value.prefs.customRendezvousSpots)
             AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
             ShioriSyncBridge.notifyAppRevision()
             scheduleFullCloudAutoBackup()
-            showToast("集合スポット「$name」をオフライン保存しました")
+            showToast(s.services.toastSpotSavedFmt.format(name.trim()))
         }
     }
 
@@ -3190,7 +3367,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
 
     fun addCustomSticker(sticker: String) {
         if (sticker.isBlank()) {
-            showToast("ステッカーを入力してください")
+            showToast(currentStrings().collab.toastEnterSticker)
             return
         }
         viewModelScope.launch {
@@ -3207,7 +3384,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             ShioriSyncBridge.notifyAppRevision()
             AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
             scheduleFullCloudAutoBackup()
-            showToast("しおりデザインを更新しました")
+            showToast(currentStrings().services.toastShioriUpdated)
         }
     }
 
@@ -3227,7 +3404,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
 
     fun addAgentMemory(category: String, key: String, value: String) {
         if (key.isBlank() || value.isBlank()) {
-            showToast("項目と内容の両方を入力してください")
+            showToast(agentMemoryInputRequiredToast(currentLanguage()))
             return
         }
         viewModelScope.launch {
@@ -3244,25 +3421,45 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun clearAiChatHistory() {
+        val s = currentStrings()
         _pendingAiProposals.value = emptyList()
         _aiMessages.value = listOf(
             AiChatBubble(
                 isUser = false,
-                text = "こんにちは！家族旅行専属コンシェルジュ「旅ナビ」です。\n行きたい場所や日程、ご家族の希望を教えていただければ、そのまま旅程・持ち物・食事プランへ反映できる提案を作成します！",
+                text = s.services.greetingAiChat,
                 isLiveApi = GeminiService.hasValidApiKey()
             )
         )
-        showToast("AIチャット履歴をリセットしました")
+        showToast(s.services.toastAiReset)
+    }
+
+    fun requestAiReadinessOptimization() {
+        val state = uiState.value
+        val lang = AppLanguage.fromCode(state.prefs.appLanguageCode)
+        val tripTitle = state.activePlan?.title ?: currentStrings(lang).appTitle
+        val alertsText = state.healthReport.alerts
+            .take(3)
+            .joinToString("; ") { "${it.title}: ${it.detail}" }
+            .ifBlank { "None" }
+        val prompt = V61Translations.aiQuickFixPrompt(
+            lang = lang,
+            tripTitle = tripTitle,
+            score = state.healthReport.readinessScore,
+            alertsSummary = alertsText
+        )
+        sendAiPrompt(prompt)
     }
 
     fun sendAiPrompt(prompt: String, imageBase64: String? = null) {
+        val state = uiState.value
+        val lang = AppLanguage.fromCode(state.prefs.appLanguageCode)
+        val s = currentStrings(lang)
         if (_isAiThinking.value) {
-            showToast("AIが回答を生成中です。完了までお待ちください")
+            showToast(s.services.toastAiBusy)
             return
         }
-        val state = uiState.value
         if (state.prefs.aiKillSwitchActive) {
-            showToast("AIキルスイッチが有効なため停止中です。設定から解除してください。")
+            showToast(s.services.toastAiKillSwitch)
             return
         }
         if (prompt.isBlank() && imageBase64 == null) return
@@ -3271,9 +3468,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             .drop(1)
             .takeLast(10)
             .map { AiHistoryTurn(isUser = it.isUser, text = it.text) }
-        val resolvedLangTag = AppLanguage.resolveEffective(
-            AppLanguage.fromCode(state.prefs.appLanguageCode)
-        ).bcp47Tag.ifBlank { "ja" }
+        val resolvedLangTag = AppLanguage.resolveEffective(lang).bcp47Tag.ifBlank { "en" }
 
         val displayUser = if (imageBase64 != null) "[Photo] $prompt" else prompt
         val streamBubbleId = System.nanoTime()
@@ -3284,12 +3479,19 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             try {
                 val plan = state.activePlan
+                val budgetTotal = (state.budget?.let {
+                    it.transportCost + it.accommodationCost + it.foodCost + it.souvenirCost + it.otherCost
+                } ?: 0L)
+                val spentTotal = state.expenses.sumOf { it.amount }
+                val packedDone = state.checklist.count { it.isChecked }
+                val alertsText = state.healthReport.alerts.take(4).joinToString(" | ") { it.title }
                 val contextText = buildString {
                     if (plan != null) {
-                        appendLine("旅行名: ${plan.title}, 目的地: ${plan.destinations}, 日数: ${plan.days}, 交通: ${plan.transport}, 宿: ${plan.accommodation}")
+                        appendLine("Trip: ${plan.title}, Destination: ${plan.destinations}, Duration: ${plan.days}, Transport: ${plan.transport}, Lodging: ${plan.accommodation}, Start: ${plan.startDateString}")
                     }
-                    appendLine("参加メンバー: ${state.members.joinToString { "${it.name}(${it.role})" }}")
-                    appendLine("登録済みタイムライン件数: ${state.timeline.size}, 持ち物: ${state.checklist.size}, 支出: ${state.expenses.size}")
+                    appendLine("Members: ${state.members.joinToString { "${it.name}(${it.role})" }}")
+                    appendLine("Stats: timeline=${state.timeline.size}, packing=$packedDone/${state.checklist.size}, meals=${state.foodPlans.size}, budget=$budgetTotal, spent=$spentTotal")
+                    appendLine("Readiness: ${state.healthReport.readinessScore}/100 (Rank ${state.healthReport.readinessGrade}), Alerts=[$alertsText]")
                 }
 
                 val reply = GeminiService.chatWithTravelAgentStream(
@@ -3302,6 +3504,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                     imageBase64 = imageBase64,
                     chatHistory = historyBeforePrompt,
                     languageTag = resolvedLangTag,
+                    language = lang,
                     onPartialText = { partialText ->
                         val current = _aiMessages.value
                         val exists = current.any { it.id == streamBubbleId }
@@ -3334,6 +3537,25 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                     _pendingAiProposals.value = reply.proposals
                 }
                 AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                val errText = V61Translations.aiErrorBubbleFmt(lang).format(
+                    e.localizedMessage ?: s.services.syncErrorShort
+                )
+                val errBubble = AiChatBubble(
+                    id = streamBubbleId,
+                    isUser = false,
+                    text = errText,
+                    isLiveApi = false
+                )
+                val current = _aiMessages.value
+                _aiMessages.value = if (current.any { it.id == streamBubbleId }) {
+                    current.map { b -> if (b.id == streamBubbleId) errBubble else b }
+                } else {
+                    current + errBubble
+                }
+                AppDiagnosticsLog.error(DiagnosticCategory.AI, "AI prompt failed: ${e.message}")
             } finally {
                 _isAiThinking.value = false
             }
@@ -3362,7 +3584,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                 FoodPlan(
                     travelId = travelId,
                     day = p.day.coerceAtLeast(1),
-                    mealType = p.category.ifBlank { "昼食" },
+                    mealType = V61Translations.normalizeFoodMealType(p.category),
                     restaurantName = p.title,
                     note = p.note
                 )
@@ -3371,21 +3593,19 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                 WishPlace(
                     travelId = travelId,
                     name = p.title,
-                    category = p.category.ifBlank { "観光" },
+                    category = V61Translations.normalizeWishCategory(p.category),
                     note = p.note
                 )
             )
             "ADD_EXPENSE" -> {
-                val payer = uiState.value.members.firstOrNull()?.name
-                    ?: uiState.value.activeAccount?.username
-                    ?: "パパ"
+                val payer = resolveDefaultActorName()
                 repo.dao.insertExpense(
                     ExpenseRecord(
                         travelId = travelId,
                         title = if (p.note.isNotBlank()) "${p.title} (${p.note})" else p.title,
                         amount = p.amount.coerceAtLeast(0L),
                         paidByMember = payer,
-                        category = p.category.ifBlank { "旅行準備" }
+                        category = V61Translations.normalizeExpenseCategory(p.category)
                     )
                 )
                 true
@@ -3406,18 +3626,23 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
 
     fun applySingleAiProposal(proposal: AiActionProposal) {
         val travelId = uiState.value.activePlan?.id ?: return
+        val s = currentStrings()
         viewModelScope.launch {
             val added = applySingleProposalInternal(travelId, proposal)
             _pendingAiProposals.value = _pendingAiProposals.value.filterNot { it == proposal }
             AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
             ShioriSyncBridge.notifyAppRevision()
             scheduleCloudSync(travelId)
-            showToast(if (added) "「${proposal.title}」を反映しました" else "「${proposal.title}」はすでに登録済みです")
+            showToast(
+                if (added) s.services.toastAiAppliedSingleFmt.format(proposal.title)
+                else s.services.toastAiDuplicateSingleFmt.format(proposal.title)
+            )
         }
     }
 
     fun applyAiProposals(proposals: List<AiActionProposal>) {
         val travelId = uiState.value.activePlan?.id ?: return
+        val s = currentStrings()
         viewModelScope.launch {
             var count = 0
             proposals.forEach { p ->
@@ -3427,7 +3652,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
             ShioriSyncBridge.notifyAppRevision()
             scheduleCloudSync(travelId)
-            showToast("AIの提案を${count}件、しおりへ反映しました！")
+            showToast(s.services.toastAiAppliedMultiFmt.format(count))
         }
     }
 
@@ -3451,6 +3676,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
 
     fun importPortableBundles(bundles: List<ShioriPortableBundle>) {
         if (bundles.isEmpty()) return
+        val lang = currentLanguage()
         viewModelScope.launch {
             var lastNewId = -1
             bundles.forEach { bundle ->
@@ -3474,21 +3700,21 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
             ShioriSyncBridge.notifyAppRevision()
             scheduleFullCloudAutoBackup()
-            if (bundles.size == 1) {
-                showToast("「${bundles.first().plan.title}」をインポートしました！")
-            } else {
-                showToast("${bundles.size}件の旅行プランをまとめてインポートしました！")
-            }
+            showToast(portableImportDoneToast(bundles, lang))
         }
     }
 
     fun deduplicateCurrentTrip() {
         val travelId = uiState.value.activePlan?.id ?: return
+        val s = currentStrings()
         viewModelScope.launch {
             val removed = repo.deduplicate(travelId)
             ShioriSyncBridge.notifyAppRevision()
             scheduleCloudSync(travelId)
-            showToast(if (removed > 0) "${removed}件の重複データを整理しました" else "重複データはありませんでした")
+            showToast(
+                if (removed > 0) s.services.toastDeduplicateDoneFmt.format(removed)
+                else s.services.toastDeduplicateNone
+            )
         }
     }
 
@@ -3497,22 +3723,25 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     // =========================================================================
     fun buildActiveShioriSnapshot(): ShioriTripSnapshot {
         val state = uiState.value
+        val lang = AppLanguage.fromCode(state.prefs.appLanguageCode)
+        val s = AppLocalization.stringsFor(lang)
         val plan = state.activePlan ?: TravelPlan(
             id = 0,
-            title = "家族旅行のしおり",
-            destinations = "目的地未設定",
+            title = s.appTitle,
+            destinations = s.services.defaultPlanDest,
             year = java.time.LocalDate.now().year.toString(),
-            days = "1泊2日",
-            transport = "未設定",
-            accommodation = "未設定",
+            days = s.services.defaultPlanDays,
+            transport = s.services.defaultPlanUnset,
+            accommodation = s.services.defaultPlanUnset,
             reservationStatus = "計画中",
             memo = ""
         )
-        val spots = if (state.prefs.customRendezvousSpots.isNotEmpty()) {
+        val rawSpots = if (state.prefs.customRendezvousSpots.isNotEmpty()) {
             TravelCatalogs.defaultCrowdRendezvousSpots + state.prefs.customRendezvousSpots
         } else {
             TravelCatalogs.defaultCrowdRendezvousSpots
         }
+        val spots = com.example.core.i18n.CatalogTranslationsC.localizedRendezvousSpots(rawSpots, lang)
         return ShioriTripSnapshot(
             plan = plan,
             timeline = state.timeline,
@@ -3537,12 +3766,14 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         inkSaver: Boolean
     ): AiCodedShioriResult {
         val state = uiState.value
+        val lang = AppLanguage.fromCode(state.prefs.appLanguageCode)
+        val s = AppLocalization.stringsFor(lang)
         if (state.prefs.aiKillSwitchActive) {
             return AiCodedShioriResult(
                 html = "",
                 summary = "",
                 isLiveApi = false,
-                errorMessage = "AIキルスイッチが有効なため停止中です。設定から解除してください。"
+                errorMessage = s.services.toastAiKillSwitch
             )
         }
         if (_isGeneratingAiShiori.value) {
@@ -3550,21 +3781,22 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                 html = "",
                 summary = "",
                 isLiveApi = false,
-                errorMessage = "現在AIがしおりコードを作成中です。完了までお待ちください。"
+                errorMessage = s.services.toastAiBusy
             )
         }
         _isGeneratingAiShiori.value = true
         AppHapticsManager.play(appContext, HapticPattern.TICK)
         return try {
             val snapshot = buildActiveShioriSnapshot()
-            val tripContext = ShioriPrintBookletEngine.buildAiPromptDataContext(snapshot)
+            val tripContext = ShioriPrintBookletEngine.buildAiPromptDataContext(snapshot, lang)
             val result = GeminiService.generateCodedShioriHtml(
                 tripContext = tripContext,
                 stylePrompt = stylePrompt,
                 paperSizeLabel = paperSize.cssPageRule,
                 inkSaver = inkSaver,
                 modelName = GeminiService.DEFAULT_MODEL,
-                temperature = state.prefs.aiTemperature
+                temperature = state.prefs.aiTemperature,
+                language = lang
             )
             if (result.errorMessage == null && result.html.isNotBlank()) {
                 AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
@@ -3580,12 +3812,14 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         refinementPrompt: String
     ): AiCodedShioriResult {
         val state = uiState.value
+        val lang = AppLanguage.fromCode(state.prefs.appLanguageCode)
+        val s = AppLocalization.stringsFor(lang)
         if (state.prefs.aiKillSwitchActive) {
             return AiCodedShioriResult(
                 html = "",
                 summary = "",
                 isLiveApi = false,
-                errorMessage = "AIキルスイッチが有効なため停止中です。設定から解除してください。"
+                errorMessage = s.services.toastAiKillSwitch
             )
         }
         if (refinementPrompt.isBlank()) {
@@ -3593,7 +3827,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                 html = "",
                 summary = "",
                 isLiveApi = false,
-                errorMessage = "修正内容を入力してください。"
+                errorMessage = refinePromptRequiredToast(lang)
             )
         }
         if (_isGeneratingAiShiori.value) {
@@ -3601,20 +3835,21 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                 html = "",
                 summary = "",
                 isLiveApi = false,
-                errorMessage = "現在AIがコード生成中です。完了までお待ちください。"
+                errorMessage = s.services.toastAiBusy
             )
         }
         _isGeneratingAiShiori.value = true
         AppHapticsManager.play(appContext, HapticPattern.TICK)
         return try {
             val snapshot = buildActiveShioriSnapshot()
-            val tripContext = ShioriPrintBookletEngine.buildAiPromptDataContext(snapshot)
+            val tripContext = ShioriPrintBookletEngine.buildAiPromptDataContext(snapshot, lang)
             val result = GeminiService.refineCodedShioriHtml(
                 currentHtml = currentHtml,
                 refinementPrompt = refinementPrompt,
                 tripContext = tripContext,
                 modelName = GeminiService.DEFAULT_MODEL,
-                temperature = (state.prefs.aiTemperature * 0.85f).coerceIn(0.2f, 1.0f)
+                temperature = (state.prefs.aiTemperature * 0.85f).coerceIn(0.2f, 1.0f),
+                language = lang
             )
             if (result.errorMessage == null && result.html.isNotBlank()) {
                 AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
@@ -3631,9 +3866,11 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         stylePrompt: String,
         htmlContent: String
     ) {
-        val safeHtml = ShioriHtmlSanitizer.sanitize(htmlContent, title)
+        val lang = currentLanguage()
+        val s = currentStrings(lang)
+        val safeHtml = ShioriHtmlSanitizer.sanitize(htmlContent, title, language = lang)
         val planId = uiState.value.activePlan?.id ?: 0
-        val cleanTitle = title.trim().ifBlank { uiState.value.activePlan?.title ?: "旅のしおり" }.take(64)
+        val cleanTitle = title.trim().ifBlank { uiState.value.activePlan?.title ?: s.appTitle }.take(64)
         viewModelScope.launch {
             val now = System.currentTimeMillis()
             val edition = SavedShioriEdition(
@@ -3651,7 +3888,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
             ShioriSyncBridge.notifyAppRevision()
             scheduleFullCloudAutoBackup()
-            showToast("しおり「$cleanTitle」をライブラリへ保存しました")
+            showToast(s.services.toastShioriSavedFmt.format(cleanTitle))
         }
     }
 
@@ -3661,8 +3898,133 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             settings.saveShioriEditions(updated)
             ShioriSyncBridge.notifyAppRevision()
             scheduleFullCloudAutoBackup()
-            showToast("保存済みしおりを削除しました")
+            showToast(currentStrings().services.toastShioriDeleted)
         }
+    }
+
+    private fun currentLanguage(): AppLanguage =
+        AppLanguage.fromCode(uiState.value.prefs.appLanguageCode)
+
+    private fun currentStrings(lang: AppLanguage = currentLanguage()): AppStrings =
+        AppLocalization.stringsFor(lang)
+
+    private fun defaultCityQuery(lang: AppLanguage): String =
+        if (AppLanguage.resolveEffective(lang) == AppLanguage.JA) "東京" else "Tokyo"
+
+    private fun defaultStationName(lang: AppLanguage): String =
+        if (AppLanguage.resolveEffective(lang) == AppLanguage.JA) "東京駅" else "Tokyo Station"
+
+    private fun sharedCopySuffix(lang: AppLanguage): String = when (AppLanguage.resolveEffective(lang)) {
+        AppLanguage.JA -> "(共有コピー)"
+        AppLanguage.EN, AppLanguage.SYSTEM -> "(Shared Copy)"
+        AppLanguage.ZH_CN -> "(共享副本)"
+        AppLanguage.ZH_TW -> "(共享複本)"
+        AppLanguage.KO -> "(공유 사본)"
+        AppLanguage.ES -> "(Copia compartida)"
+        AppLanguage.FR -> "(Copie partagée)"
+        AppLanguage.DE -> "(Geteilte Kopie)"
+        AppLanguage.PT -> "(Cópia compartilhada)"
+    }
+
+    private fun hydrationGoalAlert(lang: AppLanguage): Pair<String, String> = when (AppLanguage.resolveEffective(lang)) {
+        AppLanguage.JA -> "本日の水分補給目標を達成！" to "熱中症対策バッチリです。"
+        AppLanguage.EN, AppLanguage.SYSTEM -> "Daily hydration goal reached!" to "Great job keeping everyone hydrated."
+        AppLanguage.ZH_CN -> "已达成今日饮水目标！" to "补水防暑做得非常棒。"
+        AppLanguage.ZH_TW -> "已達成今日飲水目標！" to "補水防暑做得非常棒。"
+        AppLanguage.KO -> "오늘의 수분 섭취 목표 달성!" to "수분 보충을 잘 지키고 있어요."
+        AppLanguage.ES -> "Objetivo diario de hidratación logrado" to "Buen trabajo cuidando la hidratación familiar."
+        AppLanguage.FR -> "Objectif d'hydratation quotidien atteint" to "Bravo pour cette bonne hydratation en famille."
+        AppLanguage.DE -> "Tagesziel für Flüssigkeitszufuhr erreicht" to "Gut gemacht bei der Familienhydratation."
+        AppLanguage.PT -> "Meta diária de hidratação atingida" to "Ótimo trabalho mantendo a família hidratada."
+    }
+
+    private fun inviteIssuedToast(code: String, lang: AppLanguage): String = when (AppLanguage.resolveEffective(lang)) {
+        AppLanguage.JA -> "家族招待コード「$code」を発行しました"
+        AppLanguage.EN, AppLanguage.SYSTEM -> "Issued family invite code \"$code\""
+        AppLanguage.ZH_CN -> "已生成家庭邀请码「$code」"
+        AppLanguage.ZH_TW -> "已產生家庭邀請碼「$code」"
+        AppLanguage.KO -> "가족 초대 코드 \"$code\"가 발급되었습니다"
+        AppLanguage.ES -> "Código de invitación «$code» emitido"
+        AppLanguage.FR -> "Code d'invitation « $code » généré"
+        AppLanguage.DE -> "Einladungscode „$code“ erstellt"
+        AppLanguage.PT -> "Código de convite \"$code\" gerado"
+    }
+
+    private fun inviteLocalJoinedToast(code: String, contact: String, lang: AppLanguage): String =
+        when (AppLanguage.resolveEffective(lang)) {
+            AppLanguage.JA -> "招待コード $code ($contact) で参加確定しました！"
+            AppLanguage.EN, AppLanguage.SYSTEM -> "Confirmed invite $code ($contact)!"
+            AppLanguage.ZH_CN -> "已通过邀请码 $code ($contact) 确认加入！"
+            AppLanguage.ZH_TW -> "已透過邀請碼 $code ($contact) 確認加入！"
+            AppLanguage.KO -> "초대 코드 $code ($contact) 참여가 확정되었습니다!"
+            AppLanguage.ES -> "Invitación $code ($contact) confirmada"
+            AppLanguage.FR -> "Invitation $code ($contact) confirmée"
+            AppLanguage.DE -> "Einladung $code ($contact) bestätigt"
+            AppLanguage.PT -> "Convite $code ($contact) confirmado"
+        }
+
+    private fun agentMemoryInputRequiredToast(lang: AppLanguage): String =
+        when (AppLanguage.resolveEffective(lang)) {
+            AppLanguage.JA -> "項目と内容の両方を入力してください"
+            AppLanguage.EN, AppLanguage.SYSTEM -> "Enter both key and value"
+            AppLanguage.ZH_CN -> "请同时输入项目名和内容"
+            AppLanguage.ZH_TW -> "請同時輸入項目名與內容"
+            AppLanguage.KO -> "항목과 내용을 모두 입력하세요"
+            AppLanguage.ES -> "Introduce tanto la clave como el valor"
+            AppLanguage.FR -> "Saisissez la clé et la valeur"
+            AppLanguage.DE -> "Bitte Schlüssel und Wert eingeben"
+            AppLanguage.PT -> "Informe a chave e o conteúdo"
+        }
+
+    private fun refinePromptRequiredToast(lang: AppLanguage): String =
+        when (AppLanguage.resolveEffective(lang)) {
+            AppLanguage.JA -> "修正内容を入力してください。"
+            AppLanguage.EN, AppLanguage.SYSTEM -> "Please enter refinement instructions."
+            AppLanguage.ZH_CN -> "请输入修改要求。"
+            AppLanguage.ZH_TW -> "請輸入修改需求。"
+            AppLanguage.KO -> "수정할 내용을 입력하세요."
+            AppLanguage.ES -> "Introduce las instrucciones de mejora."
+            AppLanguage.FR -> "Saisissez vos instructions d'amélioration."
+            AppLanguage.DE -> "Bitte Änderungswünsche eingeben."
+            AppLanguage.PT -> "Digite as instruções de ajuste."
+        }
+
+    private fun portableImportDoneToast(bundles: List<ShioriPortableBundle>, lang: AppLanguage): String =
+        if (bundles.size == 1) {
+            val title = bundles.first().plan.title
+            when (AppLanguage.resolveEffective(lang)) {
+                AppLanguage.JA -> "「$title」をインポートしました！"
+                AppLanguage.EN, AppLanguage.SYSTEM -> "Imported \"$title\"!"
+                AppLanguage.ZH_CN -> "已导入「$title」！"
+                AppLanguage.ZH_TW -> "已匯入「$title」！"
+                AppLanguage.KO -> "\"$title\" 일정을 가져왔습니다!"
+                AppLanguage.ES -> "¡«$title» importado!"
+                AppLanguage.FR -> "« $title » importé !"
+                AppLanguage.DE -> "„$title“ importiert!"
+                AppLanguage.PT -> "\"$title\" importado!"
+            }
+        } else {
+            val count = bundles.size
+            when (AppLanguage.resolveEffective(lang)) {
+                AppLanguage.JA -> "${count}件の旅行プランをまとめてインポートしました！"
+                AppLanguage.EN, AppLanguage.SYSTEM -> "Imported $count trip plans!"
+                AppLanguage.ZH_CN -> "已批量导入 $count 份旅行计划！"
+                AppLanguage.ZH_TW -> "已批次匯入 $count 份旅行計畫！"
+                AppLanguage.KO -> "${count}개의 여행 일정을 모두 가져왔습니다!"
+                AppLanguage.ES -> "¡$count planes de viaje importados!"
+                AppLanguage.FR -> "$count programmes de voyage importés !"
+                AppLanguage.DE -> "$count Reisepläne importiert!"
+                AppLanguage.PT -> "$count planos de viagem importados!"
+            }
+        }
+
+    private companion object {
+        private val OUTDOOR_KEYWORDS = listOf(
+            "公園", "海", "山", "ハイキング", "散策", "動物園", "屋外", "花火", "ビーチ",
+            "park", "beach", "sea", "mountain", "hike", "hiking", "outdoor", "zoo", "firework", "walk",
+            "plage", "parc", "parque", "strand", "garten", "jardim",
+            "공원", "해변", "산", "动物园", "海滩", "公园", "戶外", "海灘", "動物園"
+        )
     }
 }
 

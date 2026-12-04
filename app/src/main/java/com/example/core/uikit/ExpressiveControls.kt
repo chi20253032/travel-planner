@@ -759,6 +759,8 @@ fun TripHealthDiagnosticsCard(
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalLiquidGlassTokens.current
+    val strings = LocalAppStrings.current
+    val ui = strings.uiKit
     val scoreColor = when {
         report.readinessScore >= 80 -> tokens.successColor
         report.readinessScore >= 50 -> MaterialTheme.colorScheme.primary
@@ -803,9 +805,9 @@ fun TripHealthDiagnosticsCard(
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("旅のヘルス診断＆準備度", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(ui.diagTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         ExpressiveBadgeChip(
-                            text = if (report.alerts.isEmpty()) "オールクリア" else "確認 ${report.alerts.size}件",
+                            text = if (report.alerts.isEmpty()) ui.diagAllClear else ui.diagAlertCountFmt.format(report.alerts.size),
                             color = if (report.alerts.isEmpty()) tokens.successColor else tokens.warningColor,
                             selected = report.alerts.isNotEmpty()
                         )
@@ -819,7 +821,7 @@ fun TripHealthDiagnosticsCard(
                     )
                     report.nextEvent?.let { next ->
                         Text(
-                            text = "次の予定: Day${next.day} ${next.time} ${next.activity}",
+                            text = "${ui.diagNextPrefix} Day${next.day} ${next.time} ${next.activity}",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                             maxLines = 1,
@@ -836,28 +838,28 @@ fun TripHealthDiagnosticsCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             ExpressiveStatPill(
-                label = "行程",
-                value = "${report.timelineCount}件",
+                label = ui.diagTimelineLabel,
+                value = "${report.timelineCount}",
                 glyph = "calendar",
                 modifier = Modifier.weight(1f)
             )
             ExpressiveStatPill(
-                label = "持ち物",
+                label = ui.diagPackingLabel,
                 value = "${report.packingPercent}%",
                 accent = if (report.packingPercent == 100) tokens.successColor else MaterialTheme.colorScheme.secondary,
                 glyph = "backpack",
                 modifier = Modifier.weight(1f)
             )
             ExpressiveStatPill(
-                label = "メンバー",
-                value = "${report.memberCount}名",
+                label = ui.diagMembersLabel,
+                value = "${report.memberCount}",
                 accent = tokens.successColor,
                 glyph = "avatar_family",
                 modifier = Modifier.weight(1f)
             )
             ExpressiveStatPill(
-                label = "しおり",
-                value = "${report.savedShioriCount}冊",
+                label = ui.diagSavedShioriLabel,
+                value = "${report.savedShioriCount}",
                 accent = MaterialTheme.colorScheme.tertiary,
                 glyph = "book_open",
                 modifier = Modifier.weight(1f)
@@ -938,7 +940,7 @@ fun TripHealthDiagnosticsCard(
                 horizontalArrangement = Arrangement.End
             ) {
                 ExpressiveBadgeChip(
-                    text = "行程タイムラインを見る",
+                    text = ui.diagActionTimeline,
                     glyph = "calendar",
                     selected = true,
                     onClick = onOpenItinerary

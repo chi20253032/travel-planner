@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.AppStrings
+import com.example.core.i18n.CatalogTranslations
 import com.example.core.i18n.LocalAppStrings
 import com.example.service.ExternalBrowserHelper
 
@@ -45,22 +46,8 @@ object KeepAndroidOpenCampaign {
     const val OFFICIAL_URL = "https://keepandroidopen.org"
     const val HASHTAG = "#KeepAndroidOpen"
 
-    fun buildShareMessage(language: AppLanguage = AppLanguage.EN): String = when (language) {
-        AppLanguage.JA -> buildString {
-            appendLine("Androidの自由なアプリ導入（サイドロード・GitHub Releases・Obtainium・Shizuku連携等の独立配布）を守ろう。")
-            appendLine("端末の所有者が自分で選んだアプリを自由にインストールできるオープンなAndroidの未来を支持します。")
-            appendLine()
-            appendLine("詳細・賛同はこちら: $OFFICIAL_URL")
-            append("$HASHTAG #Android")
-        }
-        else -> buildString {
-            appendLine("Keep Android Open: protect open APK distribution, sideloading, GitHub Releases, Obtainium, and Shizuku tools.")
-            appendLine("Device owners should always be free to install software of their choice.")
-            appendLine()
-            appendLine("Learn more: $OFFICIAL_URL")
-            append("$HASHTAG #Android")
-        }
-    }
+    fun buildShareMessage(language: AppLanguage = AppLanguage.EN): String =
+        CatalogTranslations.localizedKeepAndroidOpenShareMessage(language)
 
     fun openCampaignSite(context: Context): Boolean =
         ExternalBrowserHelper.launchSystemBrowser(context, OFFICIAL_URL)
@@ -163,7 +150,7 @@ fun KeepAndroidOpenBanner(
                 onClick = {
                     val ok = KeepAndroidOpenCampaign.shareCampaign(context, strings)
                     if (!ok) {
-                        onShowToast("Share sheet unavailable")
+                        onShowToast(strings.uiKit.kaoShareUnavailableToast)
                     }
                 },
                 modifier = Modifier.testTag("kao_banner_share_button")
@@ -248,7 +235,7 @@ fun KeepAndroidOpenCard(
                 }
             }
             ExpressiveBadgeChip(
-                text = "OPEN APK",
+                text = strings.uiKit.kaoOpenApkBadge,
                 color = tokens.successColor,
                 selected = true
             )
@@ -290,7 +277,7 @@ fun KeepAndroidOpenCard(
                 icon = Icons.Default.Share,
                 onClick = {
                     if (!KeepAndroidOpenCampaign.shareCampaign(context, strings)) {
-                        onShowToast("Share sheet unavailable")
+                        onShowToast(strings.uiKit.kaoShareUnavailableToast)
                     }
                 },
                 modifier = Modifier.testTag("kao_card_share_button")

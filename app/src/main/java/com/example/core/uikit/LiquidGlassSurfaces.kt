@@ -74,13 +74,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.RoundedPolygon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import com.example.core.designsystem.CustomGlyphIcon
 import com.example.core.designsystem.CustomGlyphs
 import com.example.core.designsystem.LocalFlowGradientConfig
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.CatalogTranslations
 import com.example.core.i18n.LocalAppLanguage
 import com.example.core.i18n.LocalAppStrings
+import com.example.core.i18n.V61Translations
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -446,6 +450,7 @@ fun ExpressiveShapeMedallion(
     modifier: Modifier = Modifier
 ) {
     val shape: Shape = polygon.toShape()
+    val strings = LocalAppStrings.current
     Box(
         modifier = modifier
             .size(size)
@@ -456,7 +461,7 @@ fun ExpressiveShapeMedallion(
         CustomGlyphIcon(
             glyph = emoji,
             size = (size * 0.56f).coerceAtLeast(18.dp),
-            contentDescription = CustomGlyphs.resolve(emoji).label
+            contentDescription = CatalogTranslations.localizedGlyphLabel(emoji, strings.language)
         )
     }
 }
@@ -565,3 +570,87 @@ fun LanguageSelectorCard(
         }
     }
 }
+
+/**
+ * v6.1 Liquid Glass × M3E readiness & packing progress strip with 1-tap AI optimization trigger.
+ */
+@Composable
+fun ExpressiveTripProgressStrip(
+    readinessScore: Int,
+    readinessGrade: String,
+    packingDone: Int,
+    packingTotal: Int,
+    alertCount: Int,
+    onAiOptimizeClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tokens = LocalLiquidGlassTokens.current
+    val strings = LocalAppStrings.current
+    val safeScore = readinessScore.coerceIn(0, 100)
+    val safeTotal = packingTotal.coerceAtLeast(1)
+    val packingPct = ((packingDone * 100f) / safeTotal.toFloat()).toInt().coerceIn(0, 100)
+    val scoreColor = when {
+        safeScore >= 80 -> tokens.successColor
+        safeScore >= 50 -> MaterialTheme.colorScheme.primary
+        else -> tokens.warningColor
+    }
+
+    LiquidGlassCard(
+        cornerRadius = 26.dp,
+        strong = true,
+        glowAccent = alertCount > 0,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        modifier = modifier.testTag("trip_progress_strip_card")
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                ExpressiveCircularWavyProgress(
+                    progress = safeScore / 100f,
+                    size = 52.dp,
+                    color = scoreColor
+                )
+                Text(
+                    text = readinessGrade,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = scoreColor
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "${V61Translations.progressStripTitle(strings.language)} · $safeScore%",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = V61Translations.progressStripPackingFmt(strings.language)
+                        .format(packingDone, packingTotal, packingPct, alertCount),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                ExpressiveWaveProgressBar(
+                    progress = (safeScore / 100f).coerceIn(0f, 1f),
+                    height = 10.dp
+                )
+            }
+            ExpressiveGradientButton(
+                text = V61Translations.progressStripAiFixBtn(strings.language),
+                icon = Icons.Default.AutoAwesome,
+                onClick = onAiOptimizeClick,
+                modifier = Modifier.testTag("progress_strip_ai_fix_btn")
+            )
+        }
+    }
+}
+

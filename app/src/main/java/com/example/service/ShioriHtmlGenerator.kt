@@ -1,5 +1,8 @@
 package com.example.service
 
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.AppLocalization
+import com.example.core.i18n.bcp47Locale
 import com.example.data.models.AiAgentMemory
 import com.example.data.models.ChecklistItem
 import com.example.data.models.ExpenseRecord
@@ -21,6 +24,7 @@ import com.example.data.models.UserAccount
 import com.example.data.models.WishPlace
 import com.example.data.prefs.AppPreferencesState
 import com.example.service.web.ShioriWebCss
+import com.example.service.web.ShioriWebI18n
 import com.example.service.web.ShioriWebRenderState
 import com.example.service.web.ShioriWebScripts
 import com.example.service.web.ShioriWebSections
@@ -64,8 +68,14 @@ object ShioriHtmlGenerator {
         canUndoTimeline: Boolean = false,
         canRedoTimeline: Boolean = false,
         hasRealPlan: Boolean = true,
-        lastRevisionClientId: String = "init"
+        lastRevisionClientId: String = "init",
+        languageOverride: AppLanguage? = null
     ): String {
+        val language = languageOverride ?: AppLanguage.fromCode(prefsState.appLanguageCode)
+        val strings = AppLocalization.stringsFor(language)
+        val web = ShioriWebI18n.forLanguage(language)
+        val htmlLangTag = strings.bcp47Locale().toLanguageTag()
+
         val state = ShioriWebRenderState(
             plan = plan,
             timeline = timeline,
@@ -101,7 +111,10 @@ object ShioriHtmlGenerator {
             canUndoTimeline = canUndoTimeline,
             canRedoTimeline = canRedoTimeline,
             hasRealPlan = hasRealPlan,
-            lastRevisionClientId = lastRevisionClientId
+            lastRevisionClientId = lastRevisionClientId,
+            language = language,
+            strings = strings,
+            web = web
         )
 
         val htmlClass = buildList {
@@ -112,8 +125,8 @@ object ShioriHtmlGenerator {
 
         val css = ShioriWebCss.buildCss(prefsState, templateId, customColor)
         val topBar = ShioriWebSections.buildTopBar(state)
-        val navRail = ShioriWebSections.buildNavRail()
-        val bottomDock = ShioriWebSections.buildBottomDock()
+        val navRail = ShioriWebSections.buildNavRail(strings, web)
+        val bottomDock = ShioriWebSections.buildBottomDock(strings, web)
 
         val homeTab = ShioriWebSections.buildHomeTab(state)
         val itineraryTab = ShioriWebSections.buildItineraryTab(state)
@@ -124,11 +137,11 @@ object ShioriHtmlGenerator {
         val aiTab = ShioriWebTools.buildAiTab(state)
         val toolsTab = ShioriWebTools.buildToolsTab(state)
         val modals = ShioriWebTools.buildModals(state)
-        val script = ShioriWebScripts.buildScript(webServerDataRevision, lastRevisionClientId)
+        val script = ShioriWebScripts.buildScript(webServerDataRevision, lastRevisionClientId, language, strings, web)
 
         return """
         <!DOCTYPE html>
-        <html lang="ja"$classAttr>
+        <html lang="${esc(htmlLangTag)}"$classAttr>
         <head>
             <meta charset="UTF-8" />
             <meta name="viewport" content="width=device-width, initial-scale=1.0" />

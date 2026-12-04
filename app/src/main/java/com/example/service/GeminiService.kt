@@ -6,6 +6,9 @@ import android.util.Base64
 import android.util.Log
 import com.example.core.foundation.AppDiagnosticsLog
 import com.example.core.foundation.DiagnosticCategory
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.AppLocalization
+import com.example.core.i18n.bcp47Locale
 import com.example.data.models.AiAgentMemory
 import com.example.service.shiori.ShioriHtmlSanitizer
 import com.google.firebase.Firebase
@@ -101,7 +104,7 @@ object GeminiService {
     }
 
     val RECOMMENDED_MODELS: List<GeminiModelOption> = listOf(
-        GeminiModelOption(DEFAULT_MODEL, MODEL_DISPLAY_NAME, "固定・最上位推論＆マルチモーダル")
+        GeminiModelOption(DEFAULT_MODEL, MODEL_DISPLAY_NAME, "Multimodal")
     )
 
     val AI_SHIORI_STYLE_PRESETS: List<AiShioriStylePreset> = listOf(
@@ -263,13 +266,16 @@ object GeminiService {
         imageBase64: String? = null,
         chatHistory: List<AiHistoryTurn> = emptyList(),
         languageTag: String = "ja",
+        language: AppLanguage = AppLanguage.fromCode(languageTag),
         onPartialText: (String) -> Unit = {}
     ): GeminiReply = withContext(Dispatchers.IO) {
+        val strings = AppLocalization.stringsFor(language)
+        val effectiveTag = strings.language.bcp47Tag.ifBlank { languageTag }
         val systemInstruction = buildTravelAgentSystemInstruction(
             persona = persona,
             planContext = planContext,
             memories = memories,
-            languageTag = languageTag
+            languageTag = effectiveTag
         )
         val bitmap = decodeBoundedBitmap(imageBase64)
         val inputContent = content(role = "user") {
@@ -312,13 +318,13 @@ object GeminiService {
                     }
                 }
             }
-            val fullText = accumulated.toString().ifBlank { "No response received from Gemini." }
+            val fullText = accumulated.toString().ifBlank { strings.services.shioriEmptyErr }
             parseGeminiReply(fullText)
         } catch (e: TimeoutCancellationException) {
             Log.e(TAG, "Gemini streaming chat timed out", e)
             AppDiagnosticsLog.warn(DiagnosticCategory.AI, "AI chat timed out after ${AI_TIMEOUT_MS / 1000}s")
             GeminiReply(
-                displayText = "クラウドAIからの応答が60秒でタイムアウトしました。通信環境を確認してもう一度お試しください。",
+                displayText = strings.services.aiTimeoutErr,
                 proposals = emptyList(),
                 isLiveApi = false
             )
@@ -329,7 +335,7 @@ object GeminiService {
             val safeMsg = redactSecrets(e.localizedMessage ?: "Unknown error")
             AppDiagnosticsLog.error(DiagnosticCategory.AI, "AI chat failed: $safeMsg")
             GeminiReply(
-                displayText = "クラウドAI接続に失敗しました（オフラインまたはApp Check/APIエラー）:\n$safeMsg",
+                displayText = strings.services.aiFailErrFmt.format(safeMsg),
                 proposals = emptyList(),
                 isLiveApi = false
             )
@@ -348,7 +354,8 @@ object GeminiService {
         temperature: Float,
         planContext: String,
         memories: List<AiAgentMemory>,
-        imageBase64: String? = null
+        imageBase64: String? = null,
+        language: AppLanguage = AppLanguage.JA
     ): GeminiReply = chatWithTravelAgentStream(
         userMessage = userMessage,
         modelName = modelName,
@@ -356,7 +363,9 @@ object GeminiService {
         temperature = temperature,
         planContext = planContext,
         memories = memories,
-        imageBase64 = imageBase64
+        imageBase64 = imageBase64,
+        languageTag = AppLocalization.stringsFor(language).language.bcp47Tag.ifBlank { "ja" },
+        language = language
     )
 
     suspend fun generateCodedShioriHtml(
@@ -365,27 +374,33 @@ object GeminiService {
         paperSizeLabel: String = "A4 portrait",
         inkSaver: Boolean = false,
         modelName: String = DEFAULT_MODEL,
-        temperature: Float = 0.65f
+        temperature: Float = 0.65f,
+        language: AppLanguage = AppLanguage.JA
     ): AiCodedShioriResult = withContext(Dispatchers.IO) {
+        val strings = AppLocalization.stringsFor(language)
+        val htmlLang = strings.bcp47Locale().toLanguageTag()
+        val targetLangName = strings.language.nativeLabel
         val systemInstruction = """
-            あなたは日本の印刷デザイナー兼フロントエンド設計者です。画像生成は使わず、すべて純粋な HTML5 + 埋め込み <style> CSS3 + インライン <svg> コードだけで、そのまま印刷・PDF保存できる最高品質の「旅のしおり」を1ファイルでコーディングしてください。
+            You are an expert print publication designer and front-end HTML5/CSS3/SVG craftsman.
+            Without any external image generation, write a single self-contained, print-ready HTML5 + embedded <style> CSS3 + inline <svg> travel booklet file in $targetLangName.
 
-            【絶対厳守ルール】
-            1. 出力は <!DOCTYPE html><html lang="ja">...</html> の完全なHTMLコードのみ（余計な前置きや解説は不要）。
-            2. <script> タグ、インラインイベント属性 (onclick等)、<iframe>、外部URL (http/https画像や外部WebフォントやCDN) は一切禁止。完全オフライン自己完結コードにすること。
-            3. 生のUnicode絵文字は使わず、表紙アート・区切り装飾・アイコン・予算グラフはすべて美しいインライン <svg viewBox="..."> で描くこと。
-            4. 必ず @page { size: $paperSizeLabel; margin: 11mm; } と @media print { * { -webkit-print-color-adjust: exact; print-color-adjust: exact; } } と break-inside: avoid を記述し、印刷崩れを防ぐこと。
-            5. 省インクモード: ${if (inkSaver) "ON（背景の濃いベタ塗りを避け、白ベース＋細い罫線＋線画SVGのモノクロ印刷最適設計にする）" else "OFF（テーマカラーとグラデーション・SVGイラストを活かした美しい冊子デザインにする）"}
-            6. 提供された実データ（旅程・持ち物・食事・予算・メンバー・集合スポット・メモ・ビンゴ等）を漏れなく丁寧に組み込むこと。存在しない架空データで上書きしないこと。
+            [STRICT RULES]
+            1. Output ONLY complete HTML starting with <!DOCTYPE html><html lang="$htmlLang">...</html> (no commentary outside HTML).
+            2. Strictly forbid <script>, inline event attributes (onclick etc.), <iframe>, external URLs (no http/https images, web fonts, or CDNs). Fully offline self-contained code.
+            3. Never use raw Unicode emojis; render cover artwork, dividers, icons, and budget charts as crisp inline <svg viewBox="...">.
+            4. Include @page { size: $paperSizeLabel; margin: 11mm; }, @media print { * { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }, and break-inside: avoid so printing never splits cards awkwardly.
+            5. Ink-Saver Mode: ${if (inkSaver) "ON (use clean white background, crisp hairlines, high-contrast line-art SVGs suitable for B&W laser printers)" else "OFF (use rich booklet color palette, gradients, and layered inline SVG graphics)"}.
+            6. Incorporate all provided real trip records (timeline, packing, meals, budget, members, meetup points, notes, bingo) faithfully without inventing fake items.
+            7. All headings, labels, and captions MUST be written in $targetLangName.
         """.trimIndent()
 
         val userPrompt = """
-            以下の旅行データとデザイン要望に基づいて、印刷＆閲覧に最適な HTML/CSS/SVG の旅のしおりコードを書いてください。
+            Write the print-ready HTML/CSS/SVG travel booklet in $targetLangName using the trip data and design notes below.
 
-            【デザイン要望】
-            ${stylePrompt.ifBlank { "洗練された日本の旅行雑誌風レイアウト。表紙SVGイラスト、日程タイムライン、予算グラフ、持ち物チェックリスト、安全連絡欄をバランス良く配置。" }}
+            [DESIGN DIRECTION]
+            ${stylePrompt.ifBlank { "Editorial magazine layout with inline SVG cover graphic, daily timeline, budget bars, packing checklist, and emergency contacts." }}
 
-            【旅行データ】
+            [TRIP DATA]
             $tripContext
         """.trimIndent()
 
@@ -394,7 +409,8 @@ object GeminiService {
             userPrompt = userPrompt,
             modelName = modelName,
             temperature = temperature,
-            successSummary = "AIがHTML/CSS/SVGコードでオリジナルしおりを設計しました。"
+            successSummary = strings.services.shioriGeneratedOk,
+            language = language
         )
     }
 
@@ -403,29 +419,33 @@ object GeminiService {
         refinementPrompt: String,
         tripContext: String,
         modelName: String = DEFAULT_MODEL,
-        temperature: Float = 0.5f
+        temperature: Float = 0.5f,
+        language: AppLanguage = AppLanguage.JA
     ): AiCodedShioriResult = withContext(Dispatchers.IO) {
+        val strings = AppLocalization.stringsFor(language)
+        val htmlLang = strings.bcp47Locale().toLanguageTag()
+        val targetLangName = strings.language.nativeLabel
         val trimmedCurrent = currentHtml.take(26000)
 
         val systemInstruction = """
-            あなたは日本の印刷デザイナー兼HTML/CSS/SVGエンジニアです。
-            既存の旅のしおりHTMLコードを、ユーザーの修正指示に従ってアップグレード・リファインしてください。
+            You are an expert print designer and HTML/CSS/SVG engineer.
+            Upgrade and refine the existing travel booklet HTML code according to the user's instructions, keeping all copy in $targetLangName.
 
-            【絶対厳守ルール】
-            1. 出力は修正後の完全な <!DOCTYPE html><html lang="ja">...</html> コードのみ。
-            2. <script>、イベントハンドラ属性、<iframe>、外部URL参照、生のUnicode絵文字は一切禁止。
-            3. @page と @media print、break-inside: avoid を維持し、印刷品質をさらに高めること。
-            4. 既存の旅行データは維持しつつ、指示されたデザイン・レイアウト・SVG図解・色調・余白・構成を確実に改善すること。
+            [STRICT RULES]
+            1. Output ONLY complete revised <!DOCTYPE html><html lang="$htmlLang">...</html> code.
+            2. Strictly forbid <script>, inline JS event attributes, <iframe>, external URLs, and raw Unicode emojis.
+            3. Preserve @page, @media print, and break-inside: avoid rules for crisp printing.
+            4. Keep all real trip records intact while upgrading layout, typography, SVG graphics, colors, and spacing as requested.
         """.trimIndent()
 
         val userPrompt = """
-            【修正指示】
+            [REFINEMENT REQUEST]
             $refinementPrompt
 
-            【参照用旅行データ】
+            [TRIP DATA REFERENCE]
             ${tripContext.take(4000)}
 
-            【現在のHTML/CSS/SVGコード】
+            [CURRENT HTML/CSS/SVG CODE]
             $trimmedCurrent
         """.trimIndent()
 
@@ -434,7 +454,8 @@ object GeminiService {
             userPrompt = userPrompt,
             modelName = modelName,
             temperature = temperature,
-            successSummary = "AIがしおりのHTML/CSS/SVGコードをリファインしました。"
+            successSummary = strings.services.shioriRefinedOk,
+            language = language
         )
     }
 
@@ -443,8 +464,10 @@ object GeminiService {
         userPrompt: String,
         modelName: String,
         temperature: Float,
-        successSummary: String
+        successSummary: String,
+        language: AppLanguage = AppLanguage.JA
     ): AiCodedShioriResult {
+        val strings = AppLocalization.stringsFor(language)
         return try {
             val model = buildGenerativeModel(
                 modelName = modelName,
@@ -461,10 +484,10 @@ object GeminiService {
                     html = "",
                     summary = "",
                     isLiveApi = false,
-                    errorMessage = "AIからHTMLコードが返されませんでした。もう一度お試しください。"
+                    errorMessage = strings.services.shioriEmptyErr
                 )
             }
-            val sanitizedHtml = ShioriHtmlSanitizer.sanitize(fullText)
+            val sanitizedHtml = ShioriHtmlSanitizer.sanitize(fullText, language = language)
             AiCodedShioriResult(
                 html = sanitizedHtml,
                 summary = successSummary,
@@ -478,7 +501,7 @@ object GeminiService {
                 html = "",
                 summary = "",
                 isLiveApi = false,
-                errorMessage = "AIしおりコード生成が60秒でタイムアウトしました。通信環境を確認して再実行してください。"
+                errorMessage = strings.services.shioriTimeoutErr
             )
         } catch (e: CancellationException) {
             throw e
@@ -490,7 +513,7 @@ object GeminiService {
                 html = "",
                 summary = "",
                 isLiveApi = false,
-                errorMessage = "AIしおりコード生成に失敗しました: $safeMsg"
+                errorMessage = strings.services.shioriFailErrFmt.format(safeMsg)
             )
         }
     }

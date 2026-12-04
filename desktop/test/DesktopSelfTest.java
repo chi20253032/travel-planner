@@ -1,0 +1,198 @@
+package com.example.desktop;
+
+import com.example.desktop.DesktopI18n.Lang;
+import com.example.desktop.DesktopModels.*;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.*;
+import java.util.regex.Pattern;
+
+/**
+ * Pure JDK 21 automated self-test suite for Family Travel Planner Desktop Edition.
+ */
+public final class DesktopSelfTest {
+
+    private static final Pattern KANA = Pattern.compile("[ぁ-んァ-ヶ]");
+    private static final Pattern UNICODE_EMOJI = Pattern.compile("[\\x{1F300}-\\x{1FAFF}\\x{2600}-\\x{27BF}]");
+
+    public static void main(String[] args) throws Exception {
+        testJsonRoundTrip();
+        testShareCodeEncodeDecodeAndAndroidCompat();
+        testMultilingualSplitSettlement();
+        testTimelineSortingConflictAndHealth();
+        testAllNineLanguagesAndZeroKanaLeaks();
+        testBookletHtmlEscapingAndSafety();
+        testLanSnapshotAndGitHubReleaseParsers();
+        testDiskAtomicSaveAndLoad();
+        FamilyTravelDesktopApp.runHeadlessSmokeTest();
+        System.out.println("ALL_DESKTOP_SELF_TESTS_PASSED");
+    }
+
+    private static void assertTrue(boolean cond, String msg) {
+        if (!cond) throw new AssertionError("Assertion failed: " + msg);
+    }
+
+    private static void assertEquals(Object expected, Object actual, String msg) {
+        if (!Objects.equals(expected, actual)) {
+            throw new AssertionError(msg + " (expected=" + expected + ", actual=" + actual + ")");
+        }
+    }
+
+    private static void testJsonRoundTrip() {
+        Map<String, Object> sample = new LinkedHashMap<>();
+        sample.put("title", "伊豆\"温泉\" \n旅");
+        sample.put("count", 42L);
+        sample.put("ok", true);
+        sample.put("list", List.of("a", "b", 3L));
+        String encoded = MiniJson.stringify(sample, true);
+        Map<String, Object> decoded = MiniJson.parseObject(encoded);
+        assertEquals("伊豆\"温泉\" \n旅", MiniJson.str(decoded, "title", ""), "JSON Unicode/escape roundtrip");
+        assertEquals(42L, MiniJson.longVal(decoded, "count", 0L), "JSON number roundtrip");
+        assertTrue(MiniJson.boolVal(decoded, "ok", false), "JSON boolean roundtrip");
+    }
+
+    private static void testShareCodeEncodeDecodeAndAndroidCompat() {
+        AppState state = TripEngine.createDefaultAppState(Lang.JA);
+        TripBundle original = state.trips.get(0);
+        String single = TripEngine.encodeToShareString(original);
+        assertTrue(single.startsWith("SHIORI3:"), "Expected SHIORI3 prefix");
+        List<TripBundle> singleDec = TripEngine.decodeAnyFromShareString(single);
+        assertEquals(1, singleDec.size(), "Single bundle count");
+        assertEquals(original.plan.title, singleDec.get(0).plan.title, "Single bundle title");
+        assertEquals(original.budget.accommodationCost, singleDec.get(0).budget.accommodationCost, "Budget roundtrip");
+
+        TripBundle second = original.deepCopy();
+        second.plan.id = 2;
+        second.plan.title = "Kyoto Autumn";
+        String multi = TripEngine.encodeMultiToShareString(List.of(original, second));
+        assertTrue(multi.startsWith("SHIORI_MULTI3:"), "Expected SHIORI_MULTI3 prefix");
+        List<TripBundle> multiDec = TripEngine.decodeAnyFromShareString(multi);
+        assertEquals(2, multiDec.size(), "Multi bundle count");
+        assertEquals("Kyoto Autumn", multiDec.get(1).plan.title, "Multi bundle 2 title");
+    }
+
+    private static void testMultilingualSplitSettlement() {
+        Member m1 = new Member(); m1.name = "Alice";
+        Member m2 = new Member(); m2.name = "Bob";
+        Member m3 = new Member(); m3.name = "Charlie";
+
+        ExpenseRecord e1 = new ExpenseRecord(); e1.amount = 9000L; e1.paidByMember = "Alice"; e1.splitForMembers = "All";
+        ExpenseRecord e2 = new ExpenseRecord(); e2.amount = 3000L; e2.paidByMember = "Bob"; e2.splitForMembers = "全員";
+        ExpenseRecord e3 = new ExpenseRecord(); e3.amount = 3000L; e3.paidByMember = "Alice"; e3.splitForMembers = "Todos";
+
+        SettlementSummary summary = TripEngine.calculateSettlement(List.of(e1, e2, e3), List.of(m1, m2, m3));
+        assertEquals(15000L, summary.totalExpense, "Total expense");
+        assertEquals(7000L, summary.memberBalanceMap.get("Alice"), "Alice net");
+        assertEquals(-2000L, summary.memberBalanceMap.get("Bob"), "Bob net");
+        assertEquals(-5000L, summary.memberBalanceMap.get("Charlie"), "Charlie net");
+        long transferred = summary.payments.stream().mapToLong(p -> p.amount).sum();
+        assertEquals(7000L, transferred, "Balanced payment sum");
+    }
+
+    private static void testTimelineSortingConflictAndHealth() {
+        TripBundle b = new TripBundle();
+        b.plan.title = "Test Trip";
+        TimelineItem t1 = new TimelineItem(); t1.day = 1; t1.time = "14:00"; t1.activity = "B";
+        TimelineItem t2 = new TimelineItem(); t2.day = 1; t2.time = "10:00"; t2.activity = "A";
+        TimelineItem t3 = new TimelineItem(); t3.day = 1; t3.time = "10:05"; t3.activity = "Overlap";
+        b.timeline.addAll(List.of(t1, t2, t3));
+
+        assertTrue(!TripEngine.isTimelineSorted(b.timeline), "Should detect unsorted timeline");
+        assertEquals(1, TripEngine.countTimelineConflicts(b.timeline), "Should detect 5-min gap conflict");
+
+        HealthReport h = TripEngine.analyzeHealth(b, new DesktopI18n(Lang.EN));
+        assertTrue(h.score < 90, "Unsorted + conflicting timeline should lower score");
+
+        b.timeline = TripEngine.sortTimelineChronologically(b.timeline);
+        assertEquals("A", b.timeline.get(0).activity, "Sorted first");
+        assertEquals("B", b.timeline.get(2).activity, "Sorted last");
+    }
+
+    private static void testAllNineLanguagesAndZeroKanaLeaks() {
+        List<Lang> langs = DesktopI18n.explicitLanguages();
+        assertEquals(9, langs.size(), "Expected 9 explicit languages");
+        Set<String> titles = new HashSet<>();
+        for (Lang l : langs) {
+            DesktopI18n i = new DesktopI18n(l);
+            List<String> fields = List.of(
+                    i.appTitle(), i.desktopEditionBadge(), i.tabDashboard(), i.tabTimeline(),
+                    i.tabChecklist(), i.tabBudget(), i.tabMembers(), i.tabPrint(), i.tabSync(),
+                    i.btnNewTrip(), i.btnPullAndroid(), i.btnPushAndroid(), i.readinessPulseTitle(),
+                    i.alertTimelineOverlap(), i.readinessPerfect()
+            );
+            for (String s : fields) {
+                assertTrue(s != null && !s.isBlank(), "Blank localization for " + l);
+                if (l != Lang.JA) {
+                    assertTrue(!KANA.matcher(s).find(), "Japanese kana leaked in " + l + ": " + s);
+                }
+            }
+            titles.add(i.tabTimeline());
+        }
+        assertTrue(titles.size() >= 7, "Expected localized distinct timeline labels across languages");
+    }
+
+    private static void testBookletHtmlEscapingAndSafety() {
+        TripBundle b = TripEngine.createDefaultAppState(Lang.EN).trips.get(0);
+        b.plan.title = "Trip <script>alert(1)</script> & Co";
+        String html = ShioriHtmlExporter.generateBookletHtml(b, List.of(), new DesktopI18n(Lang.EN), "#4F46E5", false);
+        assertTrue(html.startsWith("<!DOCTYPE html>"), "DOCTYPE check");
+        assertTrue(!html.contains("<script>"), "XSS script tag must be escaped");
+        assertTrue(html.contains("&lt;script&gt;"), "Escaped entity expected");
+        assertTrue(!UNICODE_EMOJI.matcher(html).find(), "Zero Unicode emojis in HTML");
+    }
+
+    private static void testLanSnapshotAndGitHubReleaseParsers() {
+        String snapJson = """
+                {
+                  "ok": true,
+                  "versionName": "6.1.0",
+                  "versionCode": 9,
+                  "activeTravelId": 7,
+                  "members": [{"code":"m1","name":"Dad","role":"Parent","colorHex":"#4F46E5"}],
+                  "plans": [{"id":7,"title":"Okinawa Trip","destinations":"Naha","days":"3D2N"}],
+                  "active": {
+                    "health": {"score": 94, "grade": "S", "summary": "Ready", "packingPercent": 100, "isOverBudget": false},
+                    "expenses": [{"id":1,"title":"Flight","amount":50000,"paidByMember":"Dad","splitForMembers":"All"}]
+                  }
+                }
+                """;
+        DesktopSnapshot snap = LanSyncClient.parseDesktopSnapshot(snapJson);
+        assertEquals("6.1.0", snap.versionName, "Snapshot version");
+        assertEquals(7, snap.activeTravelId, "Snapshot active id");
+        assertEquals("Okinawa Trip", snap.bundles.get(0).plan.title, "Snapshot plan title");
+        assertEquals(94, snap.activeHealth.score, "Snapshot health score");
+        assertEquals(50000L, snap.bundles.get(0).expenses.get(0).amount, "Snapshot expense enrichment");
+
+        String releaseJson = """
+                {
+                  "tag_name": "v6.1.0",
+                  "html_url": "https://github.com/chi20253032/travel-planner/releases/tag/v6.1.0",
+                  "assets": [
+                    {"name":"travel-planner.apk","browser_download_url":"https://example/app.apk","size":12000},
+                    {"name":"FamilyTravelPlanner-Setup.exe","browser_download_url":"https://example/setup.exe","size":45000}
+                  ]
+                }
+                """;
+        GitHubReleaseInfo rel = LanSyncClient.parseGitHubReleaseJson(releaseJson);
+        assertEquals("6.1.0", rel.versionName, "GitHub release version");
+        assertEquals("FamilyTravelPlanner-Setup.exe", rel.winInstallerName, "Windows installer asset parsed");
+        assertEquals("travel-planner.apk", rel.androidApkName, "Android APK asset parsed");
+        assertTrue(TripEngine.compareSemVer("v6.2.0", "6.1.0") > 0, "SemVer compare");
+    }
+
+    private static void testDiskAtomicSaveAndLoad() throws Exception {
+        Path tmp = Files.createTempFile("ftp_desktop_state_", ".json");
+        try {
+            AppState s = TripEngine.createDefaultAppState(Lang.FR);
+            s.darkMode = true;
+            TripEngine.saveAppState(tmp, s);
+            AppState loaded = TripEngine.loadAppState(tmp, Lang.EN);
+            assertEquals("fr", loaded.languageCode, "Saved language preserved");
+            assertTrue(loaded.darkMode, "Saved darkMode preserved");
+            assertEquals(1, loaded.trips.size(), "Saved trip count");
+        } finally {
+            Files.deleteIfExists(tmp);
+        }
+    }
+}

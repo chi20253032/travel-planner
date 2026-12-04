@@ -332,13 +332,13 @@ fun DynamicLiquidTopIsland(
                         onClick = onOpenMap,
                         modifier = Modifier.size(48.dp).testTag("top_map_button")
                     ) {
-                        Icon(Icons.Default.Map, contentDescription = "Map", tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Default.Map, contentDescription = strings.toolsGames.mapTitle, tint = MaterialTheme.colorScheme.primary)
                     }
                     IconButton(
                         onClick = onOpenGuardian,
                         modifier = Modifier.size(48.dp).testTag("top_guardian_button")
                     ) {
-                        Icon(Icons.Default.Shield, contentDescription = "SOS Guardian", tint = tokens.dangerColor)
+                        Icon(Icons.Default.Shield, contentDescription = strings.toolsGames.crowdSosTitle, tint = tokens.dangerColor)
                     }
                     IconButton(
                         onClick = onOpenSettings,
@@ -350,7 +350,7 @@ fun DynamicLiquidTopIsland(
                         onClick = onOpenCatalog,
                         modifier = Modifier.size(48.dp).testTag("top_catalog_button")
                     ) {
-                        Icon(Icons.Default.Apps, contentDescription = "All Features")
+                        Icon(Icons.Default.Apps, contentDescription = strings.modals.catalogTitle)
                     }
                 }
             }
@@ -399,7 +399,7 @@ fun DynamicLiquidTopIsland(
                         }
                         if (conflictCount > 0) {
                             ExpressiveBadgeChip(
-                                text = "Conflict $conflictCount",
+                                text = "${strings.modals.conflictResolveBtn} ($conflictCount)",
                                 color = tokens.warningColor,
                                 glyph = "warn_amber",
                                 selected = true,

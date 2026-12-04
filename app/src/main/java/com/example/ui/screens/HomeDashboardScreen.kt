@@ -85,12 +85,20 @@ import com.example.core.designsystem.ExpressiveSectionHeader
 import com.example.core.designsystem.ExpressiveSegmentedGroup
 import com.example.core.designsystem.ExpressiveStatPill
 import com.example.core.designsystem.ExpressiveTonalButton
+import com.example.core.designsystem.ExpressiveTripProgressStrip
 import com.example.core.designsystem.ExpressiveWaveProgressBar
 import com.example.core.designsystem.LiquidGlassCard
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.designsystem.TripHealthDiagnosticsCard
 import com.example.data.catalog.TravelCatalogs
 import androidx.compose.ui.platform.LocalContext
+import com.example.core.i18n.AppStrings
+import com.example.core.i18n.CatalogTranslationsB
+import com.example.core.i18n.LocalAppStrings
+import com.example.core.i18n.localizeOsmCategory
+import com.example.core.i18n.localizeReservationStatus
+import com.example.core.i18n.localizeWishCategory
+import com.example.core.i18n.weatherForCode
 import com.example.service.LiveUpdatesManager
 import com.example.ui.features.KeepAndroidOpenBanner
 import com.example.ui.navigation.MainTab
@@ -119,6 +127,7 @@ fun HomeDashboardScreen(
     val activeFamilyGroup by viewModel.activeFamilyGroup.collectAsStateWithLifecycle()
     val syncStatusLabel by viewModel.syncStatusLabel.collectAsStateWithLifecycle()
     val tokens = LocalLiquidGlassTokens.current
+    val strings = LocalAppStrings.current
     val context = LocalContext.current
 
     var newWishName by remember { mutableStateOf("") }
@@ -168,11 +177,11 @@ fun HomeDashboardScreen(
                             ) {
                                 CustomGlyphIcon(glyph = "sync", size = 22.dp)
                                 Column {
-                                    Text("家族リアルタイム同期中: ${grp.name}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                    Text("コード ${grp.inviteCode} | $syncStatusLabel", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                    Text(strings.extra.homeFamSyncTitleFmt.format(grp.name), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                    Text(strings.extra.homeFamCodeSubFmt.format(grp.inviteCode, syncStatusLabel), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                                 }
                             }
-                            ExpressiveBadgeChip("共有管理", glyph = "globe", selected = true)
+                            ExpressiveBadgeChip(strings.extra.homeShareManageBtn, glyph = "globe", selected = true)
                         }
                     }
                 }
@@ -194,7 +203,7 @@ fun HomeDashboardScreen(
                     ) {
                         Image(
                             painter = painterResource(id = R.drawable.img_travel_banner),
-                            contentDescription = "旅行ヒーローバナー",
+                            contentDescription = strings.appTitle,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
                         )
@@ -217,14 +226,14 @@ fun HomeDashboardScreen(
                         ) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 val (countdownLabel, countdownGlyph) = when {
-                                    daysUntil == null -> "日程調整中" to "calendar"
-                                    daysUntil > 0 -> "出発まであと ${daysUntil}日" to "capsule"
-                                    daysUntil == 0L -> "本日出発!" to "sparkles"
-                                    else -> "思い出アーカイブ" to "camera"
+                                    daysUntil == null -> strings.extra.homeDaysAdjusting to "calendar"
+                                    daysUntil > 0 -> strings.daysLeftTemplate.format(daysUntil.toInt()) to "capsule"
+                                    daysUntil == 0L -> strings.departingToday to "sparkles"
+                                    else -> strings.memoriesBadge to "camera"
                                 }
                                 ExpressiveBadgeChip(countdownLabel, glyph = countdownGlyph, color = Color.White, selected = false)
                                 activePlan?.let {
-                                    ExpressiveBadgeChip(it.reservationStatus, glyph = "check_green", color = Color(0xFF34D399))
+                                    ExpressiveBadgeChip(strings.localizeReservationStatus(it.reservationStatus), glyph = "check_green", color = Color(0xFF34D399))
                                 }
                                 state.activeAccount?.let { acc ->
                                     ExpressiveBadgeChip(
@@ -237,14 +246,14 @@ fun HomeDashboardScreen(
                             }
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                text = activePlan?.title ?: "最初の家族旅行を作成しよう",
+                                text = activePlan?.title ?: strings.extra.homeEmptyPlanTitle,
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = Color.White,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${activePlan?.destinations?.ifBlank { "未設定" } ?: "未設定"}  |  ${activePlan?.transport?.ifBlank { "-" } ?: "-"}",
+                                text = "${activePlan?.destinations?.ifBlank { strings.services.defaultPlanUnset } ?: strings.services.defaultPlanUnset}  |  ${activePlan?.transport?.ifBlank { "-" } ?: "-"}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color.White.copy(alpha = 0.88f)
                             )
@@ -271,13 +280,16 @@ fun HomeDashboardScreen(
                             }
                         } else {
                             Text(
-                                text = "サンプルデータなしのクリーン状態です。「新規プラン」または「ブループリント」、または FAM-XXXXXX コードで家族の旅行に参加できます。",
+                                text = strings.extra.homeEmptyPlanHint,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
 
                         var blueprintMenuOpen by remember { mutableStateOf(false) }
+                        val localizedBlueprints = remember(strings.language) {
+                            CatalogTranslationsB.localizedTripBlueprints(strings.language)
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -292,7 +304,7 @@ fun HomeDashboardScreen(
                                         ) {
                                             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                             Spacer(Modifier.width(6.dp))
-                                            Text("新規プラン", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(strings.extra.homeNewPlanBtn, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                     },
                                     trailingButton = {
@@ -302,7 +314,7 @@ fun HomeDashboardScreen(
                                         ) {
                                             Icon(
                                                 Icons.Default.ExpandMore,
-                                                contentDescription = "テンプレートから作成",
+                                                contentDescription = strings.extra.homeFromTemplateBtn,
                                                 modifier = Modifier.graphicsLayer {
                                                     rotationZ = if (blueprintMenuOpen) 180f else 0f
                                                 }
@@ -314,7 +326,7 @@ fun HomeDashboardScreen(
                                     expanded = blueprintMenuOpen,
                                     onDismissRequest = { blueprintMenuOpen = false }
                                 ) {
-                                    TravelCatalogs.tripBlueprints.forEach { bp ->
+                                    localizedBlueprints.forEach { bp ->
                                         DropdownMenuItem(
                                             leadingIcon = { CustomGlyphIcon(glyph = bp.emoji, size = 18.dp) },
                                             text = { Text(bp.title) },
@@ -327,7 +339,7 @@ fun HomeDashboardScreen(
                                 }
                             }
                             ExpressiveTonalButton(
-                                text = if (activePlan != null) "編集" else "FAM参加",
+                                text = if (activePlan != null) strings.extra.homeEditBtn else strings.extra.homeJoinFamBtn,
                                 icon = if (activePlan != null) Icons.Default.Edit else Icons.Default.Sync,
                                 onClick = {
                                     if (activePlan != null) {
@@ -346,11 +358,29 @@ fun HomeDashboardScreen(
             // 1.25 Universal Spotlight Search & Command Trigger
             item(key = "home_quick_search_bar") {
                 ExpressiveQuickSearchBar(
-                    placeholder = "旅程・持ち物・食事・印刷・混雑時モードを一括検索...",
-                    badgeText = "スマート検索",
+                    placeholder = strings.searchPlaceholder,
+                    badgeText = strings.searchBadge,
                     onClick = { onOpenModal(ModalFeature.CommandPalette) },
                     modifier = Modifier.animateItem()
                 )
+            }
+
+            // 1.35 v6.1 Expressive Trip Readiness & AI Quick-Fix Pulse Strip
+            if (activePlan != null) {
+                item(key = "home_v61_progress_strip") {
+                    ExpressiveTripProgressStrip(
+                        readinessScore = state.healthReport.readinessScore,
+                        readinessGrade = state.healthReport.readinessGrade,
+                        packingDone = checklistDone,
+                        packingTotal = state.checklist.size,
+                        alertCount = state.healthReport.alerts.size,
+                        onAiOptimizeClick = {
+                            viewModel.requestAiReadinessOptimization()
+                            onNavigateTab(MainTab.AI_CONCIERGE)
+                        },
+                        modifier = Modifier.animateItem()
+                    )
+                }
             }
 
             // 1.5 Flagship Shiori Print & AI-Coded Booklet Studio + Trip Health Diagnostics (Adaptive Bento)
@@ -367,12 +397,12 @@ fun HomeDashboardScreen(
                             modifier = cardMod.animateItem()
                         ) {
                             ExpressiveSectionHeader(
-                                title = "しおり印刷・AIコード製本スタジオ",
-                                subtitle = "6種の印刷テンプレート＋GeminiがHTML/CSS/SVGコードで自動設計",
+                                title = strings.extra.homeShioriStudioTitle,
+                                subtitle = strings.collab.shioriStudioCardSub,
                                 emoji = "printer"
                             ) {
                                 ExpressiveBadgeChip(
-                                    text = "保存 ${state.prefs.savedShioriEditions.size}冊",
+                                    text = strings.extra.homeShioriSavedFmt.format(state.prefs.savedShioriEditions.size),
                                     glyph = "book_open",
                                     selected = state.prefs.savedShioriEditions.isNotEmpty()
                                 )
@@ -383,13 +413,13 @@ fun HomeDashboardScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 ExpressiveGradientButton(
-                                    text = "印刷 / PDF製本",
+                                    text = strings.extra.homeShioriPrintBtn,
                                     icon = Icons.Default.Print,
                                     onClick = { onOpenModal(ModalFeature.ShioriStudio(initialAiMode = false)) },
                                     modifier = Modifier.weight(1f).testTag("home_open_shiori_studio_btn")
                                 )
                                 ExpressiveTonalButton(
-                                    text = "AIコードで作成",
+                                    text = strings.extra.homeShioriAiCodeBtn,
                                     icon = Icons.Default.Code,
                                     tint = MaterialTheme.colorScheme.secondary,
                                     onClick = { onOpenModal(ModalFeature.ShioriStudio(initialAiMode = true)) },
@@ -441,17 +471,13 @@ fun HomeDashboardScreen(
                                 Spacer(Modifier.width(12.dp))
                                 Column {
                                     Text(
-                                        text = if (LiveUpdatesManager.isAndroid16LiveUpdatesSupported()) {
-                                            "持ち物＆Android 16 ライブ進捗"
-                                        } else {
-                                            "持ち物＆ライブ進捗バー"
-                                        },
+                                        text = strings.home.liveProgressTitle,
                                         style = MaterialTheme.typography.titleMedium
                                     )
                                     Text(
-                                        "準備完了: $checklistDone / ${state.checklist.size} 件" +
-                                            if (liveNotif && livePromoted) " · Live Updates 昇格中"
-                                            else if (liveNotif) " · 通知バー表示中"
+                                        strings.itinerary.packingCompletedFmt.format(checklistDone, state.checklist.size) +
+                                            if (liveNotif && livePromoted) " · ${strings.home.liveProgressOn}"
+                                            else if (liveNotif) " · ${strings.home.liveProgressActiveSub}"
                                             else "",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = if (liveNotif && livePromoted) tokens.successColor else MaterialTheme.colorScheme.onSurfaceVariant
@@ -469,7 +495,7 @@ fun HomeDashboardScreen(
                         if (liveNotif && LiveUpdatesManager.isAndroid16LiveUpdatesSupported() && !livePromoted) {
                             Spacer(Modifier.height(8.dp))
                             ExpressiveBadgeChip(
-                                text = "Android 16 昇格ライブ表示を許可する",
+                                text = strings.shizukuAndroid16PermOff,
                                 glyph = "bolt",
                                 color = tokens.warningColor,
                                 onClick = { LiveUpdatesManager.openPromotedNotificationSettings(context) },
@@ -482,12 +508,16 @@ fun HomeDashboardScreen(
                 val weatherCard: @Composable (Modifier) -> Unit = { cardMod ->
                     LiquidGlassCard(cornerRadius = 28.dp, modifier = cardMod) {
                         ExpressiveSectionHeader(
-                            title = "リアルタイム気象",
-                            subtitle = "自宅周辺と旅先の気温・降水確率",
+                            title = strings.home.weatherTitle,
+                            subtitle = if (destWeather != null) {
+                                strings.home.weatherUpdatedFmt.format(strings.weatherForCode(destWeather!!.weatherCode))
+                            } else {
+                                strings.extra.homeWeatherOfflineCacheHint
+                            },
                             emoji = "weather_partly_cloudy"
                         ) {
                             IconButton(onClick = { viewModel.refreshWeather() }, modifier = Modifier.size(48.dp)) {
-                                Icon(Icons.Default.Refresh, contentDescription = "天気を更新")
+                                Icon(Icons.Default.Refresh, contentDescription = strings.home.weatherRefreshBtn)
                             }
                         }
                         Spacer(Modifier.height(8.dp))
@@ -496,19 +526,35 @@ fun HomeDashboardScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             WeatherMiniTile(
-                                label = "自宅: ${homeWeather?.locationName ?: (activePlan?.homeLocation?.ifBlank { "現在地" } ?: "現在地")}",
+                                label = "${strings.home.weatherHomePrefix} ${homeWeather?.locationName ?: (activePlan?.homeLocation?.ifBlank { strings.extra.modalMapCenterBtn } ?: strings.extra.modalMapCenterBtn)}",
                                 glyph = homeWeather?.emoji ?: "weather_cloud",
                                 temp = homeWeather?.let { "${"%.1f".format(it.temperatureCelsius)}°C" } ?: "--°C",
-                                detail = homeWeather?.let { "${it.description} / 降水${it.precipitationProbPercent}%${if (it.isFromCache) " (キャッシュ)" else ""}" }
-                                    ?: "取得中またはオフライン",
+                                detail = homeWeather?.let { w ->
+                                    val desc = strings.weatherForCode(w.weatherCode)
+                                    val metrics = strings.home.weatherPrecipFmt.format(
+                                        w.precipitationProbPercent,
+                                        "${w.maxTempCelsius.toInt()}°",
+                                        "${w.minTempCelsius.toInt()}°"
+                                    )
+                                    val full = "$desc · $metrics"
+                                    if (w.isFromCache) strings.extra.weatherCacheNoteFmt.format(full) else full
+                                } ?: strings.extra.homeWeatherOfflineCacheHint,
                                 modifier = Modifier.weight(1f)
                             )
                             WeatherMiniTile(
-                                label = "旅先: ${destWeather?.locationName ?: (activePlan?.destinations?.ifBlank { "未設定" } ?: "未設定")}",
+                                label = "${strings.home.weatherDestPrefix} ${destWeather?.locationName ?: (activePlan?.destinations?.ifBlank { strings.services.defaultPlanUnset } ?: strings.services.defaultPlanUnset)}",
                                 glyph = destWeather?.emoji ?: "weather_partly_cloudy",
                                 temp = destWeather?.let { "${"%.1f".format(it.temperatureCelsius)}°C" } ?: "--°C",
-                                detail = destWeather?.let { "${it.description} / 降水${it.precipitationProbPercent}%${if (it.isFromCache) " (キャッシュ)" else ""}" }
-                                    ?: "取得中またはオフライン",
+                                detail = destWeather?.let { w ->
+                                    val desc = strings.weatherForCode(w.weatherCode)
+                                    val metrics = strings.home.weatherPrecipFmt.format(
+                                        w.precipitationProbPercent,
+                                        "${w.maxTempCelsius.toInt()}°",
+                                        "${w.minTempCelsius.toInt()}°"
+                                    )
+                                    val full = "$desc · $metrics"
+                                    if (w.isFromCache) strings.extra.weatherCacheNoteFmt.format(full) else full
+                                } ?: strings.extra.homeWeatherOfflineCacheHint,
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -536,8 +582,8 @@ fun HomeDashboardScreen(
             item(key = "home_tools_card") {
                 LiquidGlassCard(cornerRadius = 30.dp, modifier = Modifier.animateItem()) {
                     ExpressiveSectionHeader(
-                        title = "統合リアルタイム・ツール",
-                        subtitle = "実センサー・GPS・公開API・Android Auto対応",
+                        title = strings.extra.homeIntegratedToolsTitle,
+                        subtitle = strings.home.quickActionsSubtitle,
                         emoji = "bolt"
                     )
                     Spacer(Modifier.height(10.dp))
@@ -552,7 +598,7 @@ fun HomeDashboardScreen(
                                 FloatingToolbarDefaults.VibrantFloatingActionButton(
                                     onClick = { onOpenModal(ModalFeature.InteractiveMap) }
                                 ) {
-                                    Icon(Icons.Default.Map, contentDescription = "地図＆ルートを開く")
+                                    Icon(Icons.Default.Map, contentDescription = strings.home.tileMapTitle)
                                 }
                             }
                         ) {
@@ -560,25 +606,25 @@ fun HomeDashboardScreen(
                                 onClick = { onOpenModal(ModalFeature.ShioriStudio(initialAiMode = false)) },
                                 modifier = Modifier.size(48.dp)
                             ) {
-                                Icon(Icons.Default.Print, contentDescription = "しおり印刷・製本")
+                                Icon(Icons.Default.Print, contentDescription = strings.home.tilePrintShioriTitle)
                             }
                             IconButton(
                                 onClick = { onOpenModal(ModalFeature.TaxiDispatch) },
                                 modifier = Modifier.size(48.dp)
                             ) {
-                                Icon(Icons.Default.LocalTaxi, contentDescription = "タクシー配車")
+                                Icon(Icons.Default.LocalTaxi, contentDescription = strings.home.tileTaxiTitle)
                             }
                             IconButton(
                                 onClick = { onOpenModal(ModalFeature.CrowdGuardian) },
                                 modifier = Modifier.size(48.dp).testTag("home_open_guardian_btn")
                             ) {
-                                Icon(Icons.Default.Shield, contentDescription = "混雑時モード")
+                                Icon(Icons.Default.Shield, contentDescription = strings.home.tileCrowdTitle)
                             }
                             IconButton(
                                 onClick = { onNavigateTab(MainTab.AI_CONCIERGE) },
                                 modifier = Modifier.size(48.dp)
                             ) {
-                                Icon(Icons.Default.AutoAwesome, contentDescription = "AIコンシェルジュ")
+                                Icon(Icons.Default.AutoAwesome, contentDescription = strings.tabAiConcierge)
                             }
                         }
                     }
@@ -589,44 +635,44 @@ fun HomeDashboardScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         ExpressiveTonalButton(
-                            text = "地図＆ルート",
+                            text = strings.home.tileMapTitle,
                             icon = Icons.Default.Map,
                             onClick = { onOpenModal(ModalFeature.InteractiveMap) },
                             modifier = Modifier.testTag("home_open_map_btn")
                         )
                         ExpressiveTonalButton(
-                            text = "タクシー配車",
+                            text = strings.home.tileTaxiTitle,
                             icon = Icons.Default.LocalTaxi,
                             onClick = { onOpenModal(ModalFeature.TaxiDispatch) }
                         )
                         ExpressiveTonalButton(
-                            text = "混雑時モード",
+                            text = strings.home.tileCrowdTitle,
                             icon = Icons.Default.Shield,
                             tint = tokens.dangerColor,
                             onClick = { onOpenModal(ModalFeature.CrowdGuardian) }
                         )
                         ExpressiveTonalButton(
-                            text = "GPS車載HUD",
+                            text = strings.home.tileHudTitle,
                             icon = Icons.Default.DirectionsCar,
                             onClick = { onOpenModal(ModalFeature.DriverHud) }
                         )
                         ExpressiveTonalButton(
-                            text = "360°VRパノラマ",
+                            text = strings.home.tileVrTitle,
                             icon = Icons.Default.ViewInAr,
                             onClick = { onOpenModal(ModalFeature.VrPanorama) }
                         )
                         ExpressiveTonalButton(
-                            text = "Wikipedia音声ガイド",
+                            text = strings.home.tileWikiTitle,
                             icon = Icons.Default.Headphones,
                             onClick = { onOpenModal(ModalFeature.WikipediaAudioGuide) }
                         )
                         ExpressiveTonalButton(
-                            text = "実機診断＆星空",
+                            text = strings.home.tileAstroTitle,
                             icon = Icons.Default.Public,
                             onClick = { onOpenModal(ModalFeature.TelemetryAstronomy) }
                         )
                         ExpressiveTonalButton(
-                            text = "ミニゲーム",
+                            text = strings.home.tileGamesTitle,
                             icon = Icons.Default.SportsEsports,
                             onClick = { onOpenModal(ModalFeature.MiniGamesHub) }
                         )
@@ -636,10 +682,13 @@ fun HomeDashboardScreen(
 
             // 5. Blueprint Trip Templates
             item(key = "home_blueprints_card") {
+                val blueprints = remember(strings.language) {
+                    CatalogTranslationsB.localizedTripBlueprints(strings.language)
+                }
                 LiquidGlassCard(cornerRadius = 28.dp, modifier = Modifier.animateItem()) {
                     ExpressiveSectionHeader(
-                        title = "ワンタップ旅行ブループリント",
-                        subtitle = "全行程・持ち物・食事・予算つきで即作成",
+                        title = strings.extra.homeBlueprintsTitle,
+                        subtitle = strings.itinerary.blueprintsTitle,
                         emoji = "map"
                     )
                     Spacer(Modifier.height(10.dp))
@@ -647,7 +696,7 @@ fun HomeDashboardScreen(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        TravelCatalogs.tripBlueprints.forEach { bp ->
+                        blueprints.forEach { bp ->
                             LiquidGlassCard(
                                 modifier = Modifier.width(236.dp),
                                 cornerRadius = 24.dp,
@@ -663,7 +712,7 @@ fun HomeDashboardScreen(
                                 Spacer(Modifier.height(4.dp))
                                 Text(bp.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3)
                                 Spacer(Modifier.height(8.dp))
-                                ExpressiveBadgeChip("この型で作る", selected = true)
+                                ExpressiveBadgeChip(strings.extra.homeApplyBlueprintBtn, selected = true)
                             }
                         }
                     }
@@ -674,22 +723,22 @@ fun HomeDashboardScreen(
             item(key = "home_live_api_card") {
                 LiquidGlassCard(cornerRadius = 28.dp, modifier = Modifier.animateItem()) {
                     ExpressiveSectionHeader(
-                        title = "周辺リアルスポット & 為替レート",
+                        title = strings.extra.homeOsmAndFxTitle,
                         subtitle = "OpenStreetMap Overpass / Frankfurter API",
                         emoji = "globe"
                     )
                     Spacer(Modifier.height(10.dp))
                     if (isLoadingApis) {
-                        ExpressiveLoadingPulse("公開APIから実データを取得中...")
+                        ExpressiveLoadingPulse(strings.home.weatherSyncing)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         ExpressiveTonalButton(
-                            text = "周辺スポット取得",
+                            text = strings.itinerary.osmNearbyBtn,
                             icon = Icons.Default.Sync,
                             onClick = { viewModel.searchNearbyPois("all") }
                         )
                         ExpressiveTonalButton(
-                            text = "為替レート更新",
+                            text = strings.home.weatherRefreshBtn,
                             icon = Icons.Default.Refresh,
                             onClick = { viewModel.refreshCurrencyRates() }
                         )
@@ -701,7 +750,7 @@ fun HomeDashboardScreen(
                         OutlinedTextField(
                             value = jpyInput,
                             onValueChange = { jpyInput = it.filter { ch -> ch.isDigit() }.take(12) },
-                            label = { Text("日本円 (JPY) 換算テスト") },
+                            label = { Text(strings.food.jpyAmountHint) },
                             singleLine = true,
                             shape = RoundedCornerShape(20.dp),
                             modifier = Modifier.fillMaxWidth()
@@ -726,14 +775,14 @@ fun HomeDashboardScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("${poi.name} (${poi.category})", style = MaterialTheme.typography.titleSmall)
+                                    Text("${poi.name} (${strings.localizeOsmCategory(poi.category)})", style = MaterialTheme.typography.titleSmall)
                                     Text(poi.addressOrNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 ExpressiveBadgeChip(
-                                    text = "+行きたい",
+                                    text = "+ ${strings.extra.homeAddPoiBtn}",
                                     onClick = {
                                         viewModel.addWishPlace(poi.name, "観光", activePlan?.destinations ?: "", 3, poi.addressOrNote)
-                                        viewModel.showToast("「${poi.name}」を行きたい場所に追加しました")
+                                        viewModel.showToast(strings.services.toastSpotSavedFmt.format(poi.name))
                                     }
                                 )
                             }
@@ -746,8 +795,8 @@ fun HomeDashboardScreen(
             item(key = "home_wish_header") {
                 LiquidGlassCard(cornerRadius = 28.dp, modifier = Modifier.animateItem()) {
                     ExpressiveSectionHeader(
-                        title = "行きたい場所ウィッシュリスト",
-                        subtitle = "家族みんなで行きたいスポットをストック",
+                        title = strings.home.wishTitle,
+                        subtitle = strings.home.wishSubtitle,
                         emoji = "pin"
                     )
                     Spacer(Modifier.height(8.dp))
@@ -755,19 +804,19 @@ fun HomeDashboardScreen(
                         OutlinedTextField(
                             value = newWishName,
                             onValueChange = { newWishName = it },
-                            label = { Text("スポット名を追加") },
+                            label = { Text(strings.extra.homeAddSpotTitleHint) },
                             singleLine = true,
                             shape = RoundedCornerShape(20.dp),
                             modifier = Modifier.weight(1f)
                         )
                         ExpressiveGradientButton(
-                            text = "追加",
+                            text = strings.extra.homeAddPoiBtn,
                             onClick = {
                                 if (newWishName.isNotBlank()) {
                                     viewModel.addWishPlace(newWishName, newWishCat, activePlan?.destinations ?: "", 3, "")
                                     newWishName = ""
                                 } else {
-                                    viewModel.showToast("スポット名を入力してください")
+                                    viewModel.showToast(strings.home.wishNameHint)
                                 }
                             }
                         )
@@ -775,7 +824,7 @@ fun HomeDashboardScreen(
                     Spacer(Modifier.height(8.dp))
                     val wishCategories = listOf("観光", "グルメ", "温泉", "体験")
                     ExpressiveSegmentedGroup(
-                        options = wishCategories,
+                        options = wishCategories.map { strings.localizeWishCategory(it) },
                         selectedIndex = wishCategories.indexOf(newWishCat).coerceAtLeast(0),
                         onSelect = { idx -> newWishCat = wishCategories[idx] },
                         scrollable = false
@@ -795,6 +844,7 @@ fun HomeDashboardScreen(
                                     pair.forEach { wish ->
                                         WishPlaceCard(
                                             wish = wish,
+                                            strings = strings,
                                             successColor = tokens.successColor,
                                             dangerColor = tokens.dangerColor,
                                             modifier = Modifier.weight(1f),
@@ -811,6 +861,7 @@ fun HomeDashboardScreen(
                             state.wishPlaces.forEach { wish ->
                                 WishPlaceCard(
                                     wish = wish,
+                                    strings = strings,
                                     successColor = tokens.successColor,
                                     dangerColor = tokens.dangerColor,
                                     modifier = Modifier.fillMaxWidth(),
@@ -837,6 +888,7 @@ fun HomeDashboardScreen(
 @Composable
 private fun WishPlaceCard(
     wish: com.example.data.models.WishPlace,
+    strings: AppStrings,
     successColor: Color,
     dangerColor: Color,
     modifier: Modifier,
@@ -857,19 +909,19 @@ private fun WishPlaceCard(
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                 Icon(
                     Icons.Default.CheckCircle,
-                    contentDescription = "訪問済み切替",
+                    contentDescription = strings.home.wishToggleDesc,
                     tint = if (wish.isVisited) successColor else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
                 )
                 Spacer(Modifier.width(10.dp))
                 Column {
-                    Text("${wish.name} [${wish.category}]", style = MaterialTheme.typography.titleSmall)
+                    Text("${wish.name} [${strings.localizeWishCategory(wish.category)}]", style = MaterialTheme.typography.titleSmall)
                     if (wish.note.isNotBlank()) {
                         Text(wish.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
             IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Default.Delete, contentDescription = "削除", tint = dangerColor)
+                Icon(Icons.Default.Delete, contentDescription = strings.home.deleteDesc, tint = dangerColor)
             }
         }
     }

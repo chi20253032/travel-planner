@@ -72,6 +72,10 @@ import com.example.core.designsystem.ExpressiveSegmentedGroup
 import com.example.core.designsystem.ExpressiveWaveProgressBar
 import com.example.core.designsystem.LiquidGlassCard
 import com.example.core.designsystem.LocalLiquidGlassTokens
+import com.example.core.i18n.CatalogTranslations
+import com.example.core.i18n.CatalogTranslationsC
+import com.example.core.i18n.LocalAppStrings
+import com.example.core.i18n.localizeExpenseCategory
 import com.example.data.models.ExpenseRecord
 import com.example.data.models.TravelBudget
 import com.example.ui.viewmodel.TravelViewModel
@@ -85,6 +89,7 @@ fun WalletAndMemoriesScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val tokens = LocalLiquidGlassTokens.current
+    val strings = LocalAppStrings.current
     val context = LocalContext.current
 
     var subTab by remember { mutableIntStateOf(0) } // 0=Budget&Settlement, 1=Photos, 2=Stamps&Bingo, 3=TimeCapsule
@@ -96,7 +101,7 @@ fun WalletAndMemoriesScreen(
         mutableStateOf(
             state.members.firstOrNull()?.name
                 ?: state.accounts.firstOrNull()?.username
-                ?: "自分"
+                ?: strings.services.defaultSelfAuthor
         )
     }
     var expCategory by remember { mutableStateOf("飲食") }
@@ -131,14 +136,19 @@ fun WalletAndMemoriesScreen(
             }
             viewModel.addPhotoUri(uri.toString())
         }
-        if (uris.isNotEmpty()) viewModel.showToast("${uris.size}枚の写真を追加しました！")
+        if (uris.isNotEmpty()) viewModel.showToast(strings.wallet.toastPhotosAddedFmt.format(uris.size))
     }
 
     Column(modifier = modifier.fillMaxSize()) {
         Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp)) {
             LiquidGlassCard(cornerRadius = 28.dp) {
                 ExpressiveSegmentedGroup(
-                    options = listOf("予算・割り勘", "写真", "スタンプ・ビンゴ", "カプセル"),
+                    options = listOf(
+                        strings.wallet.subTabBudget,
+                        strings.wallet.subTabPhotos,
+                        strings.wallet.subTabStamps,
+                        strings.wallet.subTabCapsule
+                    ),
                     selectedIndex = subTab,
                     onSelect = { subTab = it }
                 )
@@ -167,11 +177,11 @@ fun WalletAndMemoriesScreen(
 
                             LiquidGlassCard(cornerRadius = 28.dp, strong = true, glowAccent = state.healthReport.isOverBudget) {
                                 ExpressiveSectionHeader(
-                                    title = "旅の予算 vs 実支出サマリー",
+                                    title = strings.wallet.budgetSummaryTitle,
                                     subtitle = if (state.healthReport.isOverBudget) {
-                                        "予算超過中！ ¥${"%,d".format(actualTotal - plannedTotal)} オーバー"
+                                        strings.wallet.budgetOverFmt.format(actualTotal - plannedTotal)
                                     } else {
-                                        "残り予算目安 ¥${"%,d".format((plannedTotal - actualTotal).coerceAtLeast(0L))}"
+                                        strings.wallet.budgetRemainingFmt.format((plannedTotal - actualTotal).coerceAtLeast(0L))
                                     },
                                     emoji = "wallet"
                                 ) {
@@ -188,7 +198,7 @@ fun WalletAndMemoriesScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("予定予算", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(strings.wallet.plannedBudgetLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         AnimatedCounterText(
                                             targetValue = plannedTotal.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
                                             prefix = "¥",
@@ -198,7 +208,7 @@ fun WalletAndMemoriesScreen(
                                         )
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("実支出合計", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(strings.wallet.actualSpentLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         AnimatedCounterText(
                                             targetValue = actualTotal.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
                                             prefix = "¥",
@@ -208,14 +218,14 @@ fun WalletAndMemoriesScreen(
                                         )
                                     }
                                     if (state.healthReport.isOverBudget) {
-                                        ExpressiveBadgeChip("予算超過", glyph = "warn_amber", color = tokens.dangerColor, selected = true)
+                                        ExpressiveBadgeChip(strings.wallet.overBudgetBadge, glyph = "warn_amber", color = tokens.dangerColor, selected = true)
                                     }
                                 }
                                 Spacer(Modifier.height(8.dp))
                                 ExpressiveWaveProgressBar(progress = ratio)
                                 if (state.healthReport.budgetSegments.isNotEmpty()) {
                                     Spacer(Modifier.height(12.dp))
-                                    Text("カテゴリ別予算バランス", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(strings.wallet.budgetBalanceLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Spacer(Modifier.height(6.dp))
                                     BudgetBreakdownBar(segments = state.healthReport.budgetSegments)
                                 }
@@ -224,7 +234,7 @@ fun WalletAndMemoriesScreen(
                                     OutlinedTextField(
                                         value = transCost,
                                         onValueChange = { transCost = it.filter { c -> c.isDigit() } },
-                                        label = { Text("交通費") },
+                                        label = { Text(strings.wallet.transportLabel) },
                                         singleLine = true,
                                         shape = RoundedCornerShape(16.dp),
                                         modifier = Modifier.weight(1f)
@@ -232,7 +242,7 @@ fun WalletAndMemoriesScreen(
                                     OutlinedTextField(
                                         value = accomCost,
                                         onValueChange = { accomCost = it.filter { c -> c.isDigit() } },
-                                        label = { Text("宿泊費") },
+                                        label = { Text(strings.wallet.lodgingLabel) },
                                         singleLine = true,
                                         shape = RoundedCornerShape(16.dp),
                                         modifier = Modifier.weight(1f)
@@ -243,7 +253,7 @@ fun WalletAndMemoriesScreen(
                                     OutlinedTextField(
                                         value = foodCost,
                                         onValueChange = { foodCost = it.filter { c -> c.isDigit() } },
-                                        label = { Text("食費") },
+                                        label = { Text(strings.wallet.foodLabel) },
                                         singleLine = true,
                                         shape = RoundedCornerShape(16.dp),
                                         modifier = Modifier.weight(1f)
@@ -251,7 +261,7 @@ fun WalletAndMemoriesScreen(
                                     OutlinedTextField(
                                         value = souvCost,
                                         onValueChange = { souvCost = it.filter { c -> c.isDigit() } },
-                                        label = { Text("お土産") },
+                                        label = { Text(strings.wallet.souvenirLabel) },
                                         singleLine = true,
                                         shape = RoundedCornerShape(16.dp),
                                         modifier = Modifier.weight(1f)
@@ -259,7 +269,7 @@ fun WalletAndMemoriesScreen(
                                 }
                                 Spacer(Modifier.height(10.dp))
                                 ExpressiveGradientButton(
-                                    text = "予算を更新",
+                                    text = strings.wallet.updateBudgetBtn,
                                     onClick = {
                                         viewModel.updateBudget(
                                             budget.copy(
@@ -279,8 +289,8 @@ fun WalletAndMemoriesScreen(
                         item {
                             LiquidGlassCard(cornerRadius = 28.dp) {
                                 ExpressiveSectionHeader(
-                                    title = "立替記録＆最小送金 割り勘精算",
-                                    subtitle = "誰が誰にいくら渡せば完璧に精算できるか自動計算",
+                                    title = strings.wallet.splitBillTitle,
+                                    subtitle = strings.wallet.splitBillSub,
                                     emoji = "coin"
                                 )
                                 Spacer(Modifier.height(8.dp))
@@ -288,7 +298,7 @@ fun WalletAndMemoriesScreen(
                                     OutlinedTextField(
                                         value = expTitle,
                                         onValueChange = { expTitle = it },
-                                        label = { Text("内容 (例: 昼食代)") },
+                                        label = { Text(strings.wallet.expenseTitleHint) },
                                         singleLine = true,
                                         shape = RoundedCornerShape(18.dp),
                                         modifier = Modifier.weight(1.3f).testTag("expense_title_input")
@@ -296,14 +306,14 @@ fun WalletAndMemoriesScreen(
                                     OutlinedTextField(
                                         value = expAmount,
                                         onValueChange = { expAmount = it.filter { c -> c.isDigit() } },
-                                        label = { Text("金額(円)") },
+                                        label = { Text(strings.wallet.expenseAmountHint) },
                                         singleLine = true,
                                         shape = RoundedCornerShape(18.dp),
                                         modifier = Modifier.weight(1f).testTag("expense_amount_input")
                                     )
                                 }
                                 Spacer(Modifier.height(8.dp))
-                                Text("立て替えた人:", style = MaterialTheme.typography.labelMedium)
+                                Text(strings.wallet.paidByLabel, style = MaterialTheme.typography.labelMedium)
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     state.members.forEach { m ->
                                         ExpressiveBadgeChip(
@@ -317,12 +327,16 @@ fun WalletAndMemoriesScreen(
                                 Spacer(Modifier.height(6.dp))
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     listOf("飲食", "交通", "宿泊", "観光", "お土産").forEach { cat ->
-                                        ExpressiveBadgeChip(cat, selected = expCategory == cat, onClick = { expCategory = cat })
+                                        ExpressiveBadgeChip(
+                                            text = strings.localizeExpenseCategory(cat),
+                                            selected = expCategory == cat,
+                                            onClick = { expCategory = cat }
+                                        )
                                     }
                                 }
                                 Spacer(Modifier.height(10.dp))
                                 ExpressiveGradientButton(
-                                    text = "立替を記録する",
+                                    text = strings.wallet.recordExpenseBtn,
                                     icon = Icons.Default.Add,
                                     onClick = {
                                         val amt = expAmount.toLongOrNull() ?: 0L
@@ -331,7 +345,7 @@ fun WalletAndMemoriesScreen(
                                             expTitle = ""
                                             expAmount = ""
                                         } else {
-                                            viewModel.showToast("内容と1円以上の金額を入力してください")
+                                            viewModel.showToast(strings.wallet.toastEnterExpense)
                                         }
                                     },
                                     modifier = Modifier.fillMaxWidth().testTag("add_expense_button")
@@ -341,11 +355,11 @@ fun WalletAndMemoriesScreen(
                                     Spacer(Modifier.height(12.dp))
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         CustomGlyphIcon(glyph = "sparkles", size = 18.dp)
-                                        Text("おすすめ精算ルート:", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                        Text(strings.wallet.settlementRouteLabel, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                     }
                                     state.settlementSummary.payments.forEach { p ->
                                         ExpressiveBadgeChip(
-                                            text = "${p.fromMember} → ${p.toMember} : ¥${"%,d".format(p.amount)}",
+                                            text = strings.extra.walletSettlementArrowFmt.format(p.fromMember, p.toMember, "%,d".format(p.amount)),
                                             color = tokens.successColor,
                                             selected = true,
                                             modifier = Modifier.padding(top = 6.dp)
@@ -359,8 +373,8 @@ fun WalletAndMemoriesScreen(
                             item(key = "exp_empty") {
                                 ExpressiveEmptyState(
                                     glyph = "coin",
-                                    title = "立替記録はまだありません",
-                                    subtitle = "上のフォームから支出を追加すると自動で最小送金精算ルートを計算します"
+                                    title = strings.wallet.emptyExpenseTitle,
+                                    subtitle = strings.wallet.emptyExpenseSub
                                 )
                             }
                         } else if (isWide) {
@@ -387,13 +401,13 @@ fun WalletAndMemoriesScreen(
                         item {
                             LiquidGlassCard(cornerRadius = 28.dp) {
                                 ExpressiveSectionHeader(
-                                    title = "旅の写真フォトアルバム",
-                                    subtitle = "権限不要のAndroid公式フォトピッカーで安全に追加",
+                                    title = strings.wallet.photoAlbumTitle,
+                                    subtitle = strings.wallet.photoAlbumSub,
                                     emoji = "camera"
                                 )
                                 Spacer(Modifier.height(10.dp))
                                 ExpressiveGradientButton(
-                                    text = "写真を選ぶ（権限不要ピッカー）",
+                                    text = strings.wallet.pickPhotosBtn,
                                     icon = Icons.Default.AddPhotoAlternate,
                                     onClick = {
                                         photoPicker.launch(
@@ -409,8 +423,8 @@ fun WalletAndMemoriesScreen(
                             item(key = "photos_empty") {
                                 ExpressiveEmptyState(
                                     glyph = "camera",
-                                    title = "まだ旅の写真がありません",
-                                    subtitle = "権限不要のフォトピッカーから家族の思い出アルバムを作成できます"
+                                    title = strings.wallet.emptyPhotosTitle,
+                                    subtitle = strings.wallet.emptyPhotosSub
                                 )
                             }
                         }
@@ -433,7 +447,7 @@ fun WalletAndMemoriesScreen(
                                         Box(modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp))) {
                                             AsyncImage(
                                                 model = photo.photoUri,
-                                                contentDescription = "旅の写真",
+                                                contentDescription = strings.wallet.tripPhotoDesc,
                                                 contentScale = ContentScale.Crop,
                                                 modifier = Modifier.fillMaxSize()
                                             )
@@ -441,7 +455,7 @@ fun WalletAndMemoriesScreen(
                                                 onClick = { viewModel.deletePhoto(photo) },
                                                 modifier = Modifier.align(Alignment.TopEnd).size(48.dp)
                                             ) {
-                                                Icon(Icons.Default.Delete, contentDescription = "写真削除", tint = Color.White)
+                                                Icon(Icons.Default.Delete, contentDescription = strings.wallet.deletePhotoDesc, tint = Color.White)
                                             }
                                         }
                                     }
@@ -459,7 +473,9 @@ fun WalletAndMemoriesScreen(
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         item {
-                            val items = state.prefs.bingoItems
+                            val items = remember(state.prefs.bingoItems, strings.language) {
+                                CatalogTranslationsC.localizedBingoItems(state.prefs.bingoItems, strings.language)
+                            }
                             val completedSet = items.filter { it.isCompleted }.map { it.index }.toSet()
                             val lines = listOf(
                                 listOf(0, 1, 2), listOf(3, 4, 5), listOf(6, 7, 8),
@@ -470,8 +486,8 @@ fun WalletAndMemoriesScreen(
 
                             LiquidGlassCard(cornerRadius = 28.dp, strong = true) {
                                 ExpressiveSectionHeader(
-                                    title = "家族トラベル 3×3 ビンゴ",
-                                    subtitle = "現在 $bingoCount ビンゴ達成！タップでクリア記録",
+                                    title = strings.wallet.bingoTitle,
+                                    subtitle = strings.wallet.bingoSubtitleFmt.format(bingoCount),
                                     emoji = "bingo"
                                 )
                                 Spacer(Modifier.height(10.dp))
@@ -512,26 +528,26 @@ fun WalletAndMemoriesScreen(
 
                         item {
                             LiquidGlassCard(cornerRadius = 28.dp) {
-                                ExpressiveSectionHeader(title = "旅の記念デジタルスタンプ帳", emoji = "stamp")
+                                ExpressiveSectionHeader(title = strings.wallet.stampBookTitle, emoji = "stamp")
                                 Spacer(Modifier.height(8.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                     OutlinedTextField(
                                         value = stampTitle,
                                         onValueChange = { stampTitle = it },
-                                        label = { Text("駅・スポット名") },
+                                        label = { Text(strings.wallet.stampSpotHint) },
                                         singleLine = true,
                                         shape = RoundedCornerShape(18.dp),
                                         modifier = Modifier.weight(1f).testTag("stamp_title_input")
                                     )
                                     ExpressiveGradientButton(
-                                        text = "押印",
+                                        text = strings.wallet.stampActionBtn,
                                         icon = Icons.Default.Verified,
                                         onClick = {
                                             if (stampTitle.isNotBlank()) {
-                                                viewModel.addStamp(stampTitle, "観光地", stampIcon, paidBy, "思い出の記録")
+                                                viewModel.addStamp(stampTitle, "観光", stampIcon, paidBy, "")
                                                 stampTitle = ""
                                             } else {
-                                                viewModel.showToast("駅・スポット名を入力してください")
+                                                viewModel.showToast(strings.wallet.toastEnterStampSpot)
                                             }
                                         },
                                         modifier = Modifier.testTag("stamp_add_button")
@@ -543,9 +559,8 @@ fun WalletAndMemoriesScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     CustomGlyphs.stampIconKeys.forEach { ic ->
-                                        val info = CustomGlyphs.resolve(ic)
                                         ExpressiveBadgeChip(
-                                            text = info.label,
+                                            text = CatalogTranslations.localizedGlyphLabel(ic, strings.language),
                                             glyph = ic,
                                             selected = stampIcon == ic,
                                             onClick = { stampIcon = ic }
@@ -571,11 +586,11 @@ fun WalletAndMemoriesScreen(
                                         Spacer(Modifier.width(10.dp))
                                         Column {
                                             Text(st.title, style = MaterialTheme.typography.titleMedium, color = tokens.dangerColor)
-                                            Text("押印: ${st.stampedByName}", style = MaterialTheme.typography.bodySmall)
+                                            Text(strings.wallet.stampedByFmt.format(st.stampedByName), style = MaterialTheme.typography.bodySmall)
                                         }
                                     }
                                     IconButton(onClick = { viewModel.deleteStamp(st) }, modifier = Modifier.size(48.dp)) {
-                                        Icon(Icons.Default.Delete, contentDescription = "スタンプ削除")
+                                        Icon(Icons.Default.Delete, contentDescription = strings.wallet.deleteStampDesc)
                                     }
                                 }
                             }
@@ -590,8 +605,8 @@ fun WalletAndMemoriesScreen(
                         item {
                             LiquidGlassCard(cornerRadius = 28.dp) {
                                 ExpressiveSectionHeader(
-                                    title = "未来への旅タイムカプセル",
-                                    subtitle = "数年後に家族みんなで読み返すメッセージを保存",
+                                    title = strings.wallet.capsuleTitle,
+                                    subtitle = strings.wallet.capsuleSub,
                                     emoji = "capsule"
                                 )
                                 Spacer(Modifier.height(8.dp))
@@ -599,7 +614,7 @@ fun WalletAndMemoriesScreen(
                                     OutlinedTextField(
                                         value = capTitle,
                                         onValueChange = { capTitle = it },
-                                        label = { Text("タイトル") },
+                                        label = { Text(strings.wallet.capsuleTitleHint) },
                                         singleLine = true,
                                         shape = RoundedCornerShape(18.dp),
                                         modifier = Modifier.weight(1.4f)
@@ -607,7 +622,7 @@ fun WalletAndMemoriesScreen(
                                     OutlinedTextField(
                                         value = capYear,
                                         onValueChange = { capYear = it.filter { c -> c.isDigit() }.take(4) },
-                                        label = { Text("開封年") },
+                                        label = { Text(strings.wallet.capsuleYearHint) },
                                         singleLine = true,
                                         shape = RoundedCornerShape(18.dp),
                                         modifier = Modifier.weight(0.7f)
@@ -617,20 +632,20 @@ fun WalletAndMemoriesScreen(
                                 OutlinedTextField(
                                     value = capMessage,
                                     onValueChange = { capMessage = it },
-                                    label = { Text("未来の家族へのメッセージ") },
+                                    label = { Text(strings.wallet.capsuleMessageHint) },
                                     shape = RoundedCornerShape(18.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 Spacer(Modifier.height(10.dp))
                                 ExpressiveGradientButton(
-                                    text = "タイムカプセルを封印",
+                                    text = strings.wallet.capsuleSealBtn,
                                     onClick = {
                                         if (capTitle.isNotBlank() && capMessage.isNotBlank()) {
                                             viewModel.addTimeCapsule(capTitle, capYear.toIntOrNull() ?: 2028, paidBy, capMessage)
                                             capTitle = ""
                                             capMessage = ""
                                         } else {
-                                            viewModel.showToast("タイトルとメッセージを入力してください")
+                                            viewModel.showToast(strings.wallet.toastEnterCapsule)
                                         }
                                     },
                                     modifier = Modifier.fillMaxWidth()
@@ -652,7 +667,7 @@ fun WalletAndMemoriesScreen(
                                         CustomGlyphIcon(glyph = "capsule", size = 20.dp)
                                         Text(cap.title, style = MaterialTheme.typography.titleMedium)
                                     }
-                                    ExpressiveBadgeChip("${cap.targetOpenYear}年 開封予定", selected = true)
+                                    ExpressiveBadgeChip(strings.wallet.capsuleOpenYearFmt.format(cap.targetOpenYear), selected = true)
                                 }
                                 Spacer(Modifier.height(4.dp))
                                 Text(cap.message, style = MaterialTheme.typography.bodyMedium)
@@ -673,6 +688,7 @@ private fun ExpenseItemCard(
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalLiquidGlassTokens.current
+    val strings = LocalAppStrings.current
     LiquidGlassCard(
         cornerRadius = 22.dp,
         contentPadding = PaddingValues(14.dp),
@@ -684,11 +700,11 @@ private fun ExpenseItemCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("${exp.title} (${exp.category})", style = MaterialTheme.typography.titleSmall)
-                Text("支払: ${exp.paidByMember} ｜ ¥${"%,d".format(exp.amount)}", style = MaterialTheme.typography.bodySmall)
+                Text("${exp.title} (${strings.localizeExpenseCategory(exp.category)})", style = MaterialTheme.typography.titleSmall)
+                Text(strings.wallet.paidByFmt.format(exp.paidByMember, exp.amount), style = MaterialTheme.typography.bodySmall)
             }
             IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Default.Delete, contentDescription = "支出削除", tint = tokens.dangerColor)
+                Icon(Icons.Default.Delete, contentDescription = strings.wallet.deleteExpenseDesc, tint = tokens.dangerColor)
             }
         }
     }

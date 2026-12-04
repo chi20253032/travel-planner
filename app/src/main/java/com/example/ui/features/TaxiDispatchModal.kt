@@ -17,6 +17,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,6 +33,7 @@ import com.example.core.designsystem.ExpressiveDialogShell
 import com.example.core.designsystem.ExpressiveGradientButton
 import com.example.core.designsystem.LiquidGlassCard
 import com.example.core.designsystem.LocalLiquidGlassTokens
+import com.example.core.i18n.LocalAppStrings
 import com.example.service.TaxiDispatchService
 import com.example.ui.viewmodel.TravelViewModel
 
@@ -43,26 +45,32 @@ fun TaxiDispatchModal(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val userLoc by viewModel.userLocation.collectAsStateWithLifecycle()
     val tokens = LocalLiquidGlassTokens.current
+    val strings = LocalAppStrings.current
     val context = LocalContext.current
 
-    var origin by remember { mutableStateOf(userLoc.addressName.ifBlank { "現在地" }) }
-    var destination by remember { mutableStateOf(state.activePlan?.destinations ?: "ホテル・目的地") }
+    var origin by remember { mutableStateOf(userLoc.addressName.ifBlank { strings.extra.modalMapCenterBtn }) }
+    var destination by remember { mutableStateOf(state.activePlan?.destinations ?: strings.services.defaultPlanDest) }
+    LaunchedEffect(strings.language) {
+        if (origin.isBlank()) origin = strings.extra.modalMapCenterBtn
+        if (destination.isBlank()) destination = strings.services.defaultPlanDest
+    }
     var distanceText by remember { mutableStateOf("4.5") }
     var hasChildSeat by remember { mutableStateOf(true) }
 
-    val quotes = remember(origin, destination, distanceText, hasChildSeat) {
+    val quotes = remember(origin, destination, distanceText, hasChildSeat, strings.language) {
         TaxiDispatchService.buildQuotes(
             context = context,
             origin = origin,
             destination = destination,
             distanceKm = distanceText.toDoubleOrNull() ?: 4.5,
-            hasChildSeat = hasChildSeat
+            hasChildSeat = hasChildSeat,
+            language = strings.language
         )
     }
 
     ExpressiveDialogShell(
-        title = "タクシー配車＆料金比較ハブ",
-        subtitle = "GO / Uber / DiDi / Waymo 実アプリ＆公式Web連携",
+        title = strings.toolsGames.taxiTitle,
+        subtitle = strings.toolsGames.taxiSub,
         emoji = "travel_taxi",
         onDismiss = onDismiss
     ) {
@@ -76,7 +84,7 @@ fun TaxiDispatchModal(
                 OutlinedTextField(
                     value = origin,
                     onValueChange = { origin = it },
-                    label = { Text("乗車地") },
+                    label = { Text(strings.toolsGames.taxiPickupHint) },
                     singleLine = true,
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier.weight(1f)
@@ -84,7 +92,7 @@ fun TaxiDispatchModal(
                 OutlinedTextField(
                     value = destination,
                     onValueChange = { destination = it },
-                    label = { Text("降車地") },
+                    label = { Text(strings.toolsGames.taxiDestHint) },
                     singleLine = true,
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier.weight(1f)
@@ -109,7 +117,7 @@ fun TaxiDispatchModal(
                             }
                         }.take(7)
                     },
-                    label = { Text("想定距離 (km)") },
+                    label = { Text("${strings.toolsGames.hudDistanceLabel} (km)") },
                     singleLine = true,
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier.weight(1f)
@@ -120,7 +128,7 @@ fun TaxiDispatchModal(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     CustomGlyphIcon(glyph = "baby", size = 18.dp)
-                    Text("チャイルドシート", style = MaterialTheme.typography.labelMedium)
+                    Text(strings.extra.modalTaxiChildSeatToggle, style = MaterialTheme.typography.labelMedium)
                     Switch(checked = hasChildSeat, onCheckedChange = { hasChildSeat = it })
                 }
             }
@@ -136,22 +144,26 @@ fun TaxiDispatchModal(
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(quote.displayName, style = MaterialTheme.typography.titleMedium)
                                 ExpressiveBadgeChip(
-                                    text = if (quote.isAppInstalled) "アプリ導入済" else "Web起動",
+                                    text = if (quote.isAppInstalled) "APP" else "WEB",
                                     color = if (quote.isAppInstalled) tokens.successColor else MaterialTheme.colorScheme.primary
                                 )
                             }
                             Text(quote.vehicleType, style = MaterialTheme.typography.bodySmall)
-                            Text("目安 ${quote.estimatedMinutes}分 ｜ ${quote.areaNote}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                "${strings.extra.modalTaxiQuoteEtaFmt.format(quote.estimatedMinutes)} | ${strings.toolsGames.taxiAreaNoteFmt.format(quote.areaNote)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                         Text(
-                            "約 ¥${"%,d".format(quote.estimatedFareJpy)}",
+                            strings.extra.modalTaxiQuoteFareFmt.format(quote.estimatedFareJpy),
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
                     Spacer(Modifier.height(8.dp))
                     ExpressiveGradientButton(
-                        text = "${quote.providerId} で配車する",
+                        text = "${quote.providerId} · ${strings.toolsGames.taxiLaunchBtn}",
                         icon = Icons.Default.LocalTaxi,
                         onClick = { viewModel.recordTaxiBooking(quote, origin, destination, hasChildSeat) },
                         modifier = Modifier.fillMaxWidth()
@@ -160,12 +172,21 @@ fun TaxiDispatchModal(
             }
 
             if (state.taxiBookings.isNotEmpty()) {
-                Text("配車履歴", style = MaterialTheme.typography.titleSmall)
+                Text(strings.toolsGames.taxiHistoryTitle, style = MaterialTheme.typography.titleSmall)
                 state.taxiBookings.take(4).forEach { b ->
                     LiquidGlassCard(cornerRadius = 18.dp) {
-                        Text("${b.provider}: ${b.origin} → ${b.destination} (約¥${"%,d".format(b.estimatedFareJpy)})", style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            strings.extra.modalTaxiHistoryRowFmt.format(b.provider, b.origin, b.destination, b.estimatedFareJpy),
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
                 }
+            } else {
+                Text(
+                    strings.extra.modalTaxiNoHistory,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }

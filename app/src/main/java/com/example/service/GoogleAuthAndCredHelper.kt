@@ -10,6 +10,8 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.AppLocalization
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -35,17 +37,21 @@ object GoogleAuthAndCredHelper {
      * Interactive Google Sign-In using Jetpack Credential Manager with GetSignInWithGoogleOption
      * in its own single-option GetCredentialRequest (Android API 36 responsive sheet compliant).
      */
-    suspend fun signInInteractiveWithGoogle(activityContext: Context): Result<FirebaseUser> {
+    suspend fun signInInteractiveWithGoogle(
+        activityContext: Context,
+        language: AppLanguage = AppLanguage.JA
+    ): Result<FirebaseUser> {
+        val extra = AppLocalization.stringsFor(language).extra
         if (!isFirebaseAvailable(activityContext)) {
-            return Result.failure(IllegalStateException("Firebaseが初期化されていません"))
+            return Result.failure(IllegalStateException(extra.authErrNotInit))
         }
         val webClientId = runCatching {
             activityContext.getString(R.string.default_web_client_id)
         }.getOrElse {
-            return Result.failure(IllegalStateException("default_web_client_id が設定されていません"))
+            return Result.failure(IllegalStateException(extra.authErrNoClientId))
         }
         if (webClientId.isBlank()) {
-            return Result.failure(IllegalStateException("Google Sign-In の Web Client ID が空です"))
+            return Result.failure(IllegalStateException(extra.authErrNoClientId))
         }
 
         val credentialManager = CredentialManager.create(activityContext)
@@ -65,22 +71,22 @@ object GoogleAuthAndCredHelper {
                 val firebaseCred = GoogleAuthProvider.getCredential(googleIdCred.idToken, null)
                 val authResult = FirebaseAuth.getInstance().signInWithCredential(firebaseCred).await()
                 val user = authResult.user
-                    ?: return Result.failure(IllegalStateException("Google認証ユーザー情報の取得に失敗しました"))
+                    ?: return Result.failure(IllegalStateException(extra.authErrNoAccount))
                 Result.success(user)
             } else {
-                Result.failure(IllegalStateException("予期しない認証資格情報タイプです: ${cred.type}"))
+                Result.failure(IllegalStateException(extra.authErrFailedFmt.format(cred.type)))
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: GetCredentialCancellationException) {
             Log.w(TAG, "Google Sign-In cancelled or dismissed: ${e.message}", e)
-            Result.failure(IllegalStateException("Googleサインインがキャンセルされました。もう一度お試しください。"))
+            Result.failure(IllegalStateException(extra.authErrCancelled))
         } catch (e: NoCredentialException) {
             Log.w(TAG, "No Google credential available on device: ${e.message}", e)
-            Result.failure(IllegalStateException("端末に利用可能なGoogleアカウントが見つかりません。端末設定でGoogleアカウントを追加してください。"))
+            Result.failure(IllegalStateException(extra.authErrNoAccount))
         } catch (e: GetCredentialException) {
             Log.e(TAG, "Credential Manager error: ${e.message}", e)
-            Result.failure(IllegalStateException("Googleサインインエラー: ${e.localizedMessage ?: "認証に失敗しました"}"))
+            Result.failure(IllegalStateException(extra.authErrFailedFmt.format(e.localizedMessage ?: "CredentialError")))
         } catch (e: Exception) {
             Log.e(TAG, "Unexpected Firebase Google Sign-In failure", e)
             Result.failure(e)

@@ -68,7 +68,10 @@ import com.example.core.designsystem.ExpressiveTonalButton
 import com.example.core.designsystem.LiquidGlassCard
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.designsystem.TimelineSpineNode
-import com.example.data.catalog.TravelCatalogs
+import com.example.core.i18n.AppStrings
+import com.example.core.i18n.CatalogTranslationsB
+import com.example.core.i18n.CatalogTranslationsC
+import com.example.core.i18n.LocalAppStrings
 import com.example.data.models.TimelineItem
 import com.example.ui.navigation.ModalFeature
 import com.example.ui.viewmodel.TravelViewModel
@@ -84,6 +87,7 @@ fun ItineraryScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val tokens = LocalLiquidGlassTokens.current
+    val strings = LocalAppStrings.current
 
     var subTab by remember { mutableIntStateOf(0) } // 0=Timeline, 1=Shinkansen, 2=AttractionHeight
     var dayFilter by remember { mutableIntStateOf(0) } // 0=All
@@ -109,7 +113,7 @@ fun ItineraryScreen(
         mutableStateOf(
             state.members.firstOrNull()?.name
                 ?: state.accounts.firstOrNull()?.username
-                ?: "自分"
+                ?: strings.services.defaultSelfAuthor
         )
     }
 
@@ -137,31 +141,35 @@ fun ItineraryScreen(
             Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp)) {
                 LiquidGlassCard(cornerRadius = 28.dp) {
                     ExpressiveSegmentedGroup(
-                        options = listOf("タイムライン", "新幹線ファミリー席", "身長＆ライド判定"),
+                        options = listOf(
+                            strings.extra.itSubTimeline,
+                            strings.extra.itSubShinkansen,
+                            strings.extra.itSubAttractions
+                        ),
                         selectedIndex = subTab,
                         onSelect = { subTab = it }
                     )
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                         ExpressiveTonalButton(
-                            text = "時刻順に自動整列",
+                            text = strings.extra.itSortChronoBtn,
                             icon = Icons.AutoMirrored.Filled.Sort,
                             tint = if (!state.healthReport.isChronologicallySorted) tokens.warningColor else MaterialTheme.colorScheme.primary,
                             onClick = { viewModel.autoSortTimelineChronologically() },
                             modifier = Modifier.testTag("timeline_autosort_button")
                         )
                         ExpressiveTonalButton(
-                            text = "地図ルート",
+                            text = strings.extra.itMapRouteBtn,
                             icon = Icons.Default.Map,
                             onClick = { onOpenModal(ModalFeature.InteractiveMap) }
                         )
                         ExpressiveTonalButton(
-                            text = "タクシー配車",
+                            text = strings.extra.itTaxiBtn,
                             icon = Icons.Default.LocalTaxi,
                             onClick = { onOpenModal(ModalFeature.TaxiDispatch) }
                         )
                         ExpressiveTonalButton(
-                            text = "車載GPS HUD",
+                            text = strings.extra.itHudBtn,
                             icon = Icons.Default.DirectionsCar,
                             onClick = { onOpenModal(ModalFeature.DriverHud) }
                         )
@@ -184,12 +192,12 @@ fun ItineraryScreen(
                         item {
                             LiquidGlassCard(cornerRadius = 28.dp) {
                                 ExpressiveSectionHeader(
-                                    title = "タイムラインを追加",
-                                    subtitle = "タップで編集・Undo/Redo対応・重複チェック",
+                                    title = strings.itinerary.addScheduleTitle,
+                                    subtitle = "${strings.itinerary.scheduleEditDesc} · ${strings.itinerary.undoBtn}/${strings.itinerary.redoBtn}",
                                     emoji = "calendar"
                                 ) {
                                     ExpressiveTonalButton(
-                                        text = "雨天屋内ルート化",
+                                        text = strings.extra.itRainyRerouteBtn,
                                         icon = Icons.Default.Umbrella,
                                         tint = tokens.warningColor,
                                         onClick = { viewModel.applyRainyDayReroute() }
@@ -200,7 +208,7 @@ fun ItineraryScreen(
                                     OutlinedTextField(
                                         value = inputDay,
                                         onValueChange = { inputDay = it.filter { c -> c.isDigit() }.take(2) },
-                                        label = { Text("Day") },
+                                        label = { Text(strings.itinerary.dayInputHint) },
                                         singleLine = true,
                                         shape = RoundedCornerShape(18.dp),
                                         modifier = Modifier.width(80.dp)
@@ -208,7 +216,7 @@ fun ItineraryScreen(
                                     OutlinedTextField(
                                         value = inputTime,
                                         onValueChange = { inputTime = it },
-                                        label = { Text("時刻") },
+                                        label = { Text(strings.itinerary.scheduleTimeLabel) },
                                         singleLine = true,
                                         shape = RoundedCornerShape(18.dp),
                                         modifier = Modifier.width(110.dp)
@@ -216,7 +224,7 @@ fun ItineraryScreen(
                                     OutlinedTextField(
                                         value = inputActivity,
                                         onValueChange = { inputActivity = it },
-                                        label = { Text("予定タイトル") },
+                                        label = { Text(strings.itinerary.scheduleTitleLabel) },
                                         singleLine = true,
                                         shape = RoundedCornerShape(18.dp),
                                         modifier = Modifier.weight(1f).testTag("timeline_activity_input")
@@ -227,17 +235,17 @@ fun ItineraryScreen(
                                     OutlinedTextField(
                                         value = inputNote,
                                         onValueChange = { inputNote = it },
-                                        label = { Text("メモ・持ち物・子連れ注意点") },
+                                        label = { Text(strings.itinerary.noteInputHint) },
                                         singleLine = true,
                                         shape = RoundedCornerShape(18.dp),
                                         modifier = Modifier.weight(1f)
                                     )
                                     ExpressiveGradientButton(
-                                        text = "追加",
+                                        text = strings.itinerary.addBtn,
                                         icon = Icons.Default.Add,
                                         onClick = {
                                             if (inputActivity.isBlank()) {
-                                                viewModel.showToast("予定タイトルを入力してください")
+                                                viewModel.showToast(strings.itinerary.toastEnterScheduleTitle)
                                             } else {
                                                 viewModel.addTimelineItem(
                                                     day = (inputDay.toIntOrNull() ?: 1).coerceIn(1, 99),
@@ -257,7 +265,7 @@ fun ItineraryScreen(
                                 OutlinedTextField(
                                     value = searchQuery,
                                     onValueChange = { searchQuery = it },
-                                    label = { Text("予定を検索...") },
+                                    label = { Text(strings.extra.itSearchPlaceholder) },
                                     singleLine = true,
                                     shape = RoundedCornerShape(20.dp),
                                     modifier = Modifier.fillMaxWidth()
@@ -272,14 +280,14 @@ fun ItineraryScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     ExpressiveBadgeChip(
-                                        text = "すべて (${state.timeline.size})",
+                                        text = strings.extra.itFilterAllFmt.format(state.timeline.size),
                                         selected = dayFilter == 0,
                                         onClick = { dayFilter = 0 }
                                     )
                                     dynamicDays.forEach { d ->
                                         val count = state.timeline.count { it.day == d }
                                         ExpressiveBadgeChip(
-                                            text = "Day $d ($count)",
+                                            text = "${strings.extra.itDayPickerFmt.format(d)} ($count)",
                                             selected = dayFilter == d,
                                             onClick = { dayFilter = d }
                                         )
@@ -298,17 +306,18 @@ fun ItineraryScreen(
                                 ) {
                                     ExpressiveSectionHeader(
                                         title = if (state.healthReport.overlapIssues.isNotEmpty()) {
-                                            "行程スマート診断: 重複・タイト移動 ${state.healthReport.overlapIssues.size}件"
+                                            strings.extra.itConflictTitleFmt.format(state.healthReport.overlapIssues.size)
                                         } else {
-                                            "行程の並び順を時刻順に整列できます"
+                                            strings.extra.itSortChronoBtn
                                         },
                                         subtitle = state.healthReport.overlapIssues.firstOrNull()?.let {
-                                            "Day${it.day}: ${it.firstLabel} ⇄ ${it.secondLabel} (${if (it.isExactCollision) "同時刻重複" else "間隔${it.gapMinutes}分"})"
-                                        } ?: "Day・時刻順にきれいに整理します（Undo対応）",
+                                            val gapText = if (it.isExactCollision) strings.extra.itConflictExact else strings.extra.itConflictTightFmt.format(it.gapMinutes)
+                                            "${strings.extra.itDayPickerFmt.format(it.day)}: ${it.firstLabel} ⇄ ${it.secondLabel} ($gapText)"
+                                        } ?: strings.extra.itSortChronoBtn,
                                         emoji = "warn_amber"
                                     ) {
                                         ExpressiveBadgeChip(
-                                            text = "時刻順整列",
+                                            text = strings.extra.itSortNowBtn,
                                             glyph = "calendar",
                                             color = tokens.warningColor,
                                             selected = true,
@@ -323,8 +332,8 @@ fun ItineraryScreen(
                             item(key = "tl_empty") {
                                 ExpressiveEmptyState(
                                     glyph = "calendar",
-                                    title = "予定がまだありません",
-                                    subtitle = "上のフォームから予定を追加するか、ホームの「ブループリント」から自動作成できます。",
+                                    title = strings.itinerary.emptyTimelineTitle,
+                                    subtitle = strings.itinerary.emptyTimelineSub,
                                     modifier = Modifier.animateItem()
                                 )
                             }
@@ -341,6 +350,7 @@ fun ItineraryScreen(
                                     pair.forEach { item ->
                                         TimelineItemCard(
                                             item = item,
+                                            strings = strings,
                                             dangerColor = tokens.dangerColor,
                                             hasConflict = conflictIds.contains(item.id),
                                             modifier = Modifier.weight(1f),
@@ -366,6 +376,7 @@ fun ItineraryScreen(
                                     )
                                     TimelineItemCard(
                                         item = item,
+                                        strings = strings,
                                         dangerColor = tokens.dangerColor,
                                         hasConflict = conflictIds.contains(item.id),
                                         modifier = Modifier.weight(1f),
@@ -383,10 +394,13 @@ fun ItineraryScreen(
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         item {
+                            val shinkansenCars = remember(strings.language) {
+                                CatalogTranslationsB.localizedShinkansenCars(strings.language)
+                            }
                             LiquidGlassCard(cornerRadius = 28.dp) {
                                 ExpressiveSectionHeader(
-                                    title = "新幹線 号車・ファミリー座席プランナー",
-                                    subtitle = "11号車多目的室・大型おむつトイレ・特大荷物席をチェック",
+                                    title = strings.itinerary.shinkansenTitle,
+                                    subtitle = strings.itinerary.shinkansenSubtitleFmt.format(state.activePlan?.transport ?: "Shinkansen"),
                                     emoji = "travel_shinkansen"
                                 )
                                 Spacer(Modifier.height(10.dp))
@@ -394,9 +408,9 @@ fun ItineraryScreen(
                                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    TravelCatalogs.shinkansenCars.forEach { car ->
+                                    shinkansenCars.forEach { car ->
                                         ExpressiveBadgeChip(
-                                            text = "${car.carNumber}号車",
+                                            text = strings.extra.itShinkansenCarFmt.format(car.carNumber),
                                             glyph = if (car.hasMultiPurposeRoom) "star" else null,
                                             selected = selectedCar == car.carNumber,
                                             onClick = { selectedCar = car.carNumber }
@@ -404,22 +418,22 @@ fun ItineraryScreen(
                                     }
                                 }
                                 Spacer(Modifier.height(10.dp))
-                                val carInfo = TravelCatalogs.shinkansenCars.find { it.carNumber == selectedCar }
+                                val carInfo = shinkansenCars.find { it.carNumber == selectedCar }
                                 carInfo?.let { c ->
                                     LiquidGlassCard(cornerRadius = 22.dp, strong = true) {
-                                        Text("${c.carNumber}号車 (${c.carType})", style = MaterialTheme.typography.titleMedium)
+                                        Text("${strings.extra.itShinkansenCarFmt.format(c.carNumber)} (${c.carType})", style = MaterialTheme.typography.titleMedium)
                                         Text(c.highlightNote, style = MaterialTheme.typography.bodyMedium)
                                         Spacer(Modifier.height(6.dp))
                                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            if (c.hasMultiPurposeRoom) ExpressiveBadgeChip("多目的室あり", glyph = "baby", color = tokens.successColor)
-                                            if (c.hasWheelchairStrollerSpace) ExpressiveBadgeChip("ベビーカー特大席", glyph = "travel_train", color = MaterialTheme.colorScheme.primary)
-                                            if (c.hasDiaperChangingToilet) ExpressiveBadgeChip("おむつ交換台トイレ", glyph = "baby")
-                                            if (c.hasPowerOutletAllSeats) ExpressiveBadgeChip("全席コンセント", glyph = "bolt")
+                                            if (c.hasMultiPurposeRoom) ExpressiveBadgeChip(strings.extra.itShinkansenMultipurpose, glyph = "baby", color = tokens.successColor)
+                                            if (c.hasWheelchairStrollerSpace) ExpressiveBadgeChip(strings.extra.itShinkansenStroller, glyph = "travel_train", color = MaterialTheme.colorScheme.primary)
+                                            if (c.hasDiaperChangingToilet) ExpressiveBadgeChip(strings.extra.itShinkansenChangingTable, glyph = "baby")
+                                            if (c.hasPowerOutletAllSeats) ExpressiveBadgeChip(strings.extra.itShinkansenOutlets, glyph = "bolt")
                                         }
                                     }
                                 }
                                 Spacer(Modifier.height(12.dp))
-                                Text("配置するメンバーを選択して下の座席をタップ:", style = MaterialTheme.typography.labelLarge)
+                                Text(strings.extra.itSelectMemberSeatHint, style = MaterialTheme.typography.labelLarge)
                                 Spacer(Modifier.height(6.dp))
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     state.members.forEach { m ->
@@ -439,10 +453,10 @@ fun ItineraryScreen(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text("${row}番", style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(34.dp))
+                                        Text(strings.extra.itSeatRowFmt.format(row), style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(34.dp))
                                         cols.forEach { col ->
                                             if (col == "|") {
-                                                Text("通路", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 4.dp))
+                                                Text(strings.extra.itAisleLabel, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 4.dp))
                                             } else {
                                                 val key = "${selectedCar}_$row$col"
                                                 val occupant = seatAssignments[key]
@@ -481,15 +495,16 @@ fun ItineraryScreen(
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
+                        val attractions = CatalogTranslationsC.localizedAttractions(strings.language)
                         item {
                             LiquidGlassCard(cornerRadius = 28.dp) {
                                 ExpressiveSectionHeader(
-                                    title = "お子様身長＆乗れるライド判定",
-                                    subtitle = "実寸スライダーで単独OK / 同伴OK / チャイルドスイッチを即判定",
+                                    title = strings.extra.itSubAttractions,
+                                    subtitle = strings.extra.itRiderSwitchOk,
                                     emoji = "travel_park"
                                 )
                                 Spacer(Modifier.height(8.dp))
-                                Text("お子様の身長: ${childHeightCm.roundToInt()} cm", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                                Text(strings.extra.itChildHeightFmt.format(childHeightCm.roundToInt()), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
                                 Slider(
                                     value = childHeightCm,
                                     onValueChange = { childHeightCm = it },
@@ -497,12 +512,12 @@ fun ItineraryScreen(
                                 )
                             }
                         }
-                        items(TravelCatalogs.attractions, key = { it.id }) { att ->
+                        items(attractions, key = { it.id }) { att ->
                             val h = childHeightCm.roundToInt()
                             val (statusLabel, statusGlyph) = when {
-                                h >= att.minHeightSoloCm -> "おひとりで乗車OK (${att.minHeightSoloCm}cm〜)" to "check_green"
-                                h >= att.minHeightWithAdultCm -> "保護者同伴で乗車OK (${att.minHeightWithAdultCm}cm〜)" to "avatar_family"
-                                else -> "身長不足 (あと${att.minHeightWithAdultCm - h}cm)" to "warn_amber"
+                                h >= att.minHeightSoloCm -> strings.extra.itRideSoloOkFmt.format(att.minHeightSoloCm) to "check_green"
+                                h >= att.minHeightWithAdultCm -> strings.extra.itRideCompanionOkFmt.format(att.minHeightWithAdultCm) to "avatar_family"
+                                else -> strings.extra.itRideTooShortFmt.format(att.minHeightWithAdultCm - h) to "warn_amber"
                             }
                             val statusColor = when {
                                 h >= att.minHeightSoloCm -> tokens.successColor
@@ -514,12 +529,12 @@ fun ItineraryScreen(
                                 Spacer(Modifier.height(6.dp))
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     ExpressiveBadgeChip(statusLabel, glyph = statusGlyph, color = statusColor, selected = true)
-                                    ExpressiveBadgeChip("目安待ち ${att.currentWaitMinutes}分")
-                                    if (att.supportsBabySwitch) ExpressiveBadgeChip("交代利用OK", glyph = "sync")
-                                    if (att.supportsStrollerInLine) ExpressiveBadgeChip("ベビーカー列OK", glyph = "baby")
+                                    ExpressiveBadgeChip(strings.extra.itWaitTimeFmt.format(att.currentWaitMinutes))
+                                    if (att.supportsBabySwitch) ExpressiveBadgeChip(strings.extra.itRiderSwitchOk, glyph = "sync")
+                                    if (att.supportsStrollerInLine) ExpressiveBadgeChip(strings.extra.itStrollerQueueOk, glyph = "baby")
                                 }
                                 Spacer(Modifier.height(6.dp))
-                                Text("狙い目: ${att.bestTimeSlot}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                Text(strings.extra.itBestTimeFmt.format(att.bestTimeSlot), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                                 Text(att.tip, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
@@ -537,21 +552,21 @@ fun ItineraryScreen(
 
         AlertDialog(
             onDismissRequest = { editingItem = null },
-            title = { Text("スケジュールを編集") },
+            title = { Text(strings.itinerary.editScheduleDialogTitle) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = editDay,
                             onValueChange = { editDay = it.filter { c -> c.isDigit() }.take(2) },
-                            label = { Text("Day") },
+                            label = { Text(strings.itinerary.scheduleDayLabel) },
                             singleLine = true,
                             modifier = Modifier.width(80.dp)
                         )
                         OutlinedTextField(
                             value = editTime,
                             onValueChange = { editTime = it },
-                            label = { Text("時刻") },
+                            label = { Text(strings.itinerary.scheduleTimeLabel) },
                             singleLine = true,
                             modifier = Modifier.weight(1f)
                         )
@@ -559,14 +574,14 @@ fun ItineraryScreen(
                     OutlinedTextField(
                         value = editActivity,
                         onValueChange = { editActivity = it },
-                        label = { Text("予定タイトル") },
+                        label = { Text(strings.itinerary.scheduleTitleLabel) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("edit_timeline_activity_input")
                     )
                     OutlinedTextField(
                         value = editNote,
                         onValueChange = { editNote = it },
-                        label = { Text("メモ・集合場所") },
+                        label = { Text(strings.itinerary.scheduleNoteLabel) },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -586,12 +601,12 @@ fun ItineraryScreen(
                     },
                     modifier = Modifier.testTag("edit_timeline_save_button")
                 ) {
-                    Text("保存する")
+                    Text(strings.save)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { editingItem = null }) {
-                    Text("キャンセル")
+                    Text(strings.cancel)
                 }
             }
         )
@@ -601,6 +616,7 @@ fun ItineraryScreen(
 @Composable
 private fun TimelineItemCard(
     item: TimelineItem,
+    strings: AppStrings,
     dangerColor: Color,
     hasConflict: Boolean = false,
     modifier: Modifier,
@@ -622,9 +638,9 @@ private fun TimelineItemCard(
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        ExpressiveBadgeChip("Day${item.day} ${item.time}", selected = true)
+                        ExpressiveBadgeChip("${strings.extra.itDayPickerFmt.format(item.day)} ${item.time}", selected = true)
                         if (hasConflict) {
-                            ExpressiveBadgeChip("時刻注意", glyph = "warn_amber", color = dangerColor, selected = true)
+                            ExpressiveBadgeChip(strings.extra.itTimeWarnBadge, glyph = "warn_amber", color = dangerColor, selected = true)
                         }
                     }
                     Text(item.activity, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -638,13 +654,13 @@ private fun TimelineItemCard(
                     onClick = onEdit,
                     modifier = Modifier.size(48.dp).testTag("timeline_edit_${item.id}")
                 ) {
-                    Icon(Icons.Default.Edit, contentDescription = "予定を編集", tint = MaterialTheme.colorScheme.primary)
+                    Icon(Icons.Default.Edit, contentDescription = strings.itinerary.scheduleEditDesc, tint = MaterialTheme.colorScheme.primary)
                 }
                 IconButton(
                     onClick = onDelete,
                     modifier = Modifier.size(48.dp).testTag("timeline_delete_${item.id}")
                 ) {
-                    Icon(Icons.Default.Delete, contentDescription = "予定を削除", tint = dangerColor)
+                    Icon(Icons.Default.Delete, contentDescription = strings.itinerary.scheduleDeleteDesc, tint = dangerColor)
                 }
             }
         }

@@ -1,6 +1,10 @@
 package com.example.service
 
 import android.util.Base64
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.AppLocalization
+import com.example.core.i18n.localizeMealType
+import com.example.core.i18n.localizeReservationStatus
 import com.example.data.models.ChecklistItem
 import com.example.data.models.FoodPlan
 import com.example.data.models.TimelineItem
@@ -67,30 +71,38 @@ object CloudShareCodeManager {
         return "$MULTI_PREFIX$b64"
     }
 
-    fun decodeFromShareString(input: String): Result<ShioriPortableBundle> = runCatching {
+    fun decodeFromShareString(
+        input: String,
+        language: AppLanguage = AppLanguage.JA
+    ): Result<ShioriPortableBundle> = runCatching {
+        val strings = AppLocalization.stringsFor(language)
         val trimmed = input.trim()
-        require(trimmed.startsWith(PREFIX)) { "共有コードは「$PREFIX」で始まる必要があります。" }
+        require(trimmed.startsWith(PREFIX)) { strings.extra.shareErrInvalidPrefixFmt.format(PREFIX) }
         val b64 = trimmed.removePrefix(PREFIX)
         val compressed = Base64.decode(b64, Base64.DEFAULT)
         val json = GZIPInputStream(ByteArrayInputStream(compressed)).bufferedReader(Charsets.UTF_8).use { it.readText() }
-        bundleAdapter.fromJson(json) ?: error("共有データの解析に失敗しました。")
+        bundleAdapter.fromJson(json) ?: error(strings.extra.shareErrDecodeFail)
     }
 
-    fun decodeAnyFromShareString(input: String): Result<List<ShioriPortableBundle>> = runCatching {
+    fun decodeAnyFromShareString(
+        input: String,
+        language: AppLanguage = AppLanguage.JA
+    ): Result<List<ShioriPortableBundle>> = runCatching {
+        val strings = AppLocalization.stringsFor(language)
         val trimmed = input.trim()
         when {
             trimmed.startsWith(MULTI_PREFIX) -> {
                 val b64 = trimmed.removePrefix(MULTI_PREFIX)
                 val compressed = Base64.decode(b64, Base64.DEFAULT)
                 val json = GZIPInputStream(ByteArrayInputStream(compressed)).bufferedReader(Charsets.UTF_8).use { it.readText() }
-                val multi = multiBundleAdapter.fromJson(json) ?: error("複数プラン共有データの解析に失敗しました。")
-                require(multi.plans.isNotEmpty()) { "共有データ内に旅行プランが含まれていません。" }
+                val multi = multiBundleAdapter.fromJson(json) ?: error(strings.extra.shareErrDecodeFail)
+                require(multi.plans.isNotEmpty()) { strings.extra.shareErrEmptyPlans }
                 multi.plans
             }
             trimmed.startsWith(PREFIX) -> {
-                listOf(decodeFromShareString(trimmed).getOrThrow())
+                listOf(decodeFromShareString(trimmed, language).getOrThrow())
             }
-            else -> error("共有コードは「$PREFIX」または「$MULTI_PREFIX」で始まる必要があります。")
+            else -> error(strings.extra.shareErrInvalidPrefixFmt.format("$PREFIX / $MULTI_PREFIX"))
         }
     }
 
@@ -100,51 +112,71 @@ object CloudShareCodeManager {
         if (bundles.size == 1) exportToJson(bundles.first())
         else multiBundleAdapter.indent("  ").toJson(ShioriMultiPortableBundle(plans = bundles))
 
-    fun importFromJson(json: String): Result<ShioriPortableBundle> = runCatching {
-        bundleAdapter.fromJson(json) ?: error("JSON形式が正しくありません。")
+    fun importFromJson(
+        json: String,
+        language: AppLanguage = AppLanguage.JA
+    ): Result<ShioriPortableBundle> = runCatching {
+        val strings = AppLocalization.stringsFor(language)
+        bundleAdapter.fromJson(json) ?: error(strings.extra.shareErrBadJson)
     }
 
-    fun importAnyFromJson(json: String): Result<List<ShioriPortableBundle>> = runCatching {
+    fun importAnyFromJson(
+        json: String,
+        language: AppLanguage = AppLanguage.JA
+    ): Result<List<ShioriPortableBundle>> = runCatching {
+        val strings = AppLocalization.stringsFor(language)
         val trimmed = json.trim()
         val multi = runCatching { multiBundleAdapter.fromJson(trimmed) }.getOrNull()
         if (multi != null && multi.plans.isNotEmpty()) {
             multi.plans
         } else {
-            val single = bundleAdapter.fromJson(trimmed) ?: error("JSON形式が正しくありません。")
+            val single = bundleAdapter.fromJson(trimmed) ?: error(strings.extra.shareErrBadJson)
             listOf(single)
         }
     }
 
-    fun exportToMarkdown(bundle: ShioriPortableBundle): String = buildString {
+    fun exportToMarkdown(
+        bundle: ShioriPortableBundle,
+        language: AppLanguage = AppLanguage.JA
+    ): String = buildString {
+        val strings = AppLocalization.stringsFor(language)
         appendLine("# ${bundle.plan.title}")
-        appendLine("- 目的地: ${bundle.plan.destinations}")
-        appendLine("- 日程: ${bundle.plan.startDateString.ifBlank { bundle.plan.year }} (${bundle.plan.days})")
-        appendLine("- 交通: ${bundle.plan.transport}")
-        appendLine("- 宿泊: ${bundle.plan.accommodation} (${bundle.plan.reservationStatus})")
-        if (bundle.plan.memo.isNotBlank()) appendLine("- メモ: ${bundle.plan.memo}")
+        appendLine("- ${strings.extra.shareMdDest}: ${bundle.plan.destinations}")
+        appendLine("- ${strings.extra.shareMdDates}: ${bundle.plan.startDateString.ifBlank { bundle.plan.year }} (${bundle.plan.days})")
+        appendLine("- ${strings.extra.shareMdTransport}: ${bundle.plan.transport}")
+        appendLine("- ${strings.extra.shareMdLodging}: ${bundle.plan.accommodation} (${strings.localizeReservationStatus(bundle.plan.reservationStatus)})")
+        if (bundle.plan.memo.isNotBlank()) appendLine("- ${strings.extra.shareMdMemo}: ${bundle.plan.memo}")
         appendLine()
-        appendLine("## タイムライン")
+        appendLine("## ${strings.extra.shareMdTimeline}")
         bundle.timeline.groupBy { it.day }.entries.sortedBy { it.key }.forEach { (day, items) ->
             appendLine("### Day $day")
             items.forEach { appendLine("- **${it.time}** ${it.activity} ${if (it.note.isNotBlank()) "(${it.note})" else ""}") }
         }
         appendLine()
-        appendLine("## 持ち物リスト")
+        appendLine("## ${strings.extra.shareMdChecklist}")
         bundle.checklist.forEach { appendLine("- [${if (it.isChecked) "x" else " "}] ${it.name}") }
         if (bundle.foodPlans.isNotEmpty()) {
             appendLine()
-            appendLine("## 食事プラン")
-            bundle.foodPlans.forEach { appendLine("- Day${it.day} ${it.mealType}: ${it.restaurantName}") }
+            appendLine("## ${strings.extra.shareMdFood}")
+            bundle.foodPlans.forEach { appendLine("- Day${it.day} ${strings.localizeMealType(it.mealType)}: ${it.restaurantName}") }
         }
     }
 
-    fun exportMultiToMarkdown(bundles: List<ShioriPortableBundle>): String =
-        bundles.joinToString("\n\n---\n\n") { exportToMarkdown(it) }
+    fun exportMultiToMarkdown(
+        bundles: List<ShioriPortableBundle>,
+        language: AppLanguage = AppLanguage.JA
+    ): String = bundles.joinToString("\n\n---\n\n") { exportToMarkdown(it, language) }
 
-    suspend fun uploadToCloudRelay(bundle: ShioriPortableBundle): Result<String> =
-        uploadMultiToCloudRelay(listOf(bundle))
+    suspend fun uploadToCloudRelay(
+        bundle: ShioriPortableBundle,
+        language: AppLanguage = AppLanguage.JA
+    ): Result<String> = uploadMultiToCloudRelay(listOf(bundle), language)
 
-    suspend fun uploadMultiToCloudRelay(bundles: List<ShioriPortableBundle>): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun uploadMultiToCloudRelay(
+        bundles: List<ShioriPortableBundle>,
+        language: AppLanguage = AppLanguage.JA
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val strings = AppLocalization.stringsFor(language)
         runCatching {
             val payload = encodeMultiToShareString(bundles)
             val req = Request.Builder()
@@ -153,22 +185,29 @@ object CloudShareCodeManager {
                 .header("User-Agent", "FamilyTravelPlanner/3.0")
                 .build()
             client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) error("クラウドアップロードに失敗しました (HTTP ${resp.code})")
+                if (!resp.isSuccessful) error(strings.extra.shareErrUploadFmt.format(resp.code))
                 val url = resp.body?.string()?.trim().orEmpty()
-                require(url.startsWith("http")) { "予期しない応答: $url" }
+                require(url.startsWith("http")) { "Unexpected response: $url" }
                 url
             }
         }
     }
 
-    suspend fun downloadFromCloudRelay(urlOrCode: String): Result<ShioriPortableBundle> = withContext(Dispatchers.IO) {
-        downloadAnyFromCloudRelay(urlOrCode).map { it.first() }
+    suspend fun downloadFromCloudRelay(
+        urlOrCode: String,
+        language: AppLanguage = AppLanguage.JA
+    ): Result<ShioriPortableBundle> = withContext(Dispatchers.IO) {
+        downloadAnyFromCloudRelay(urlOrCode, language).map { it.first() }
     }
 
-    suspend fun downloadAnyFromCloudRelay(urlOrCode: String): Result<List<ShioriPortableBundle>> = withContext(Dispatchers.IO) {
+    suspend fun downloadAnyFromCloudRelay(
+        urlOrCode: String,
+        language: AppLanguage = AppLanguage.JA
+    ): Result<List<ShioriPortableBundle>> = withContext(Dispatchers.IO) {
+        val strings = AppLocalization.stringsFor(language)
         val trimmed = urlOrCode.trim()
         if (trimmed.startsWith(PREFIX) || trimmed.startsWith(MULTI_PREFIX)) {
-            return@withContext decodeAnyFromShareString(trimmed)
+            return@withContext decodeAnyFromShareString(trimmed, language)
         }
         runCatching {
             val targetUrl = if (trimmed.startsWith("http")) trimmed else "https://paste.rs/$trimmed"
@@ -177,9 +216,9 @@ object CloudShareCodeManager {
                 .header("User-Agent", "FamilyTravelPlanner/3.0")
                 .build()
             client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) error("クラウド取得に失敗しました (HTTP ${resp.code})")
+                if (!resp.isSuccessful) error(strings.extra.shareErrDownloadFmt.format(resp.code))
                 val body = resp.body?.string().orEmpty()
-                decodeAnyFromShareString(body).getOrThrow()
+                decodeAnyFromShareString(body, language).getOrThrow()
             }
         }
     }

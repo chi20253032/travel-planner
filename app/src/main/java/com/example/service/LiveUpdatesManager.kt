@@ -17,6 +17,9 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.example.core.foundation.AppDiagnosticsLog
 import com.example.core.foundation.DiagnosticCategory
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.AppLocalization
+import com.example.core.i18n.ServiceStrings
 import com.example.receiver.LiveUpdateDismissReceiver
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,7 +30,8 @@ object AppNotificationHelper {
     const val CHANNEL_CARE_ALERT = "family_care_alert"
     const val LIVE_NOTIFICATION_ID = 2001
 
-    fun ensureChannels(context: Context) {
+    fun ensureChannels(context: Context, language: AppLanguage = AppLanguage.JA) {
+        val s = AppLocalization.stringsFor(language).services
         runCatching {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
             // Android 16 Live Updates require channel importance != IMPORTANCE_MIN.
@@ -35,20 +39,20 @@ object AppNotificationHelper {
             // promoted ongoing status chips without buzzing on every progress refresh.
             val live = NotificationChannel(
                 CHANNEL_TRIP_LIVE,
-                "旅行ライブアップデート (Android 16対応)",
+                s.liveChannelName,
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "進行中の旅程・次の予定をステータスバーと通知シェード最上部に表示します"
+                description = s.liveChannelDesc
                 setSound(null, null)
                 enableVibration(false)
                 setShowBadge(false)
             }
             val care = NotificationChannel(
                 CHANNEL_CARE_ALERT,
-                "熱中症・水分補給＆安全アラート",
+                s.alertChannelName,
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "お子様の水分補給リマインダーや集合通知を表示します"
+                description = s.alertChannelDesc
             }
             nm.createNotificationChannel(live)
             nm.createNotificationChannel(care)
@@ -60,9 +64,14 @@ object AppNotificationHelper {
             PackageManager.PERMISSION_GRANTED
     }
 
-    fun showCareAlert(context: Context, title: String, body: String) {
+    fun showCareAlert(
+        context: Context,
+        title: String,
+        body: String,
+        language: AppLanguage = AppLanguage.JA
+    ) {
         if (!hasNotificationPermission(context)) return
-        ensureChannels(context)
+        ensureChannels(context, language)
         runCatching {
             val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
             val pendingIntent = launchIntent?.let {
@@ -143,16 +152,18 @@ object LiveUpdatesManager {
         nextActivity: String,
         progressPercent: Int,
         shortChipText: String = "",
-        milestonePositions: List<Int> = emptyList()
+        milestonePositions: List<Int> = emptyList(),
+        language: AppLanguage = AppLanguage.JA
     ): Boolean {
         if (!AppNotificationHelper.hasNotificationPermission(context)) {
             _isLiveUpdateActive.value = false
             return false
         }
-        AppNotificationHelper.ensureChannels(context)
+        val s = AppLocalization.stringsFor(language).services
+        AppNotificationHelper.ensureChannels(context, language)
         val clamped = progressPercent.coerceIn(0, 100)
-        val safeTitle = tripTitle.ifBlank { "家族旅行プラン" }
-        val safeNext = nextActivity.ifBlank { "タイムライン追加待ち" }
+        val safeTitle = tripTitle.ifBlank { s.defaultPlanTitle }
+        val safeNext = nextActivity.ifBlank { s.liveWaitingTimeline }
         val chipText = buildShortChipText(clamped, shortChipText)
 
         return runCatching {
@@ -173,6 +184,7 @@ object LiveUpdatesManager {
             val notification: Notification = if (Build.VERSION.SDK_INT >= 36) {
                 buildAndroid16LiveUpdateNotification(
                     context = context,
+                    services = s,
                     title = safeTitle,
                     nextActivity = safeNext,
                     progress = clamped,
@@ -185,6 +197,7 @@ object LiveUpdatesManager {
             } else {
                 buildCompatOngoingNotification(
                     context = context,
+                    services = s,
                     title = safeTitle,
                     nextActivity = safeNext,
                     progress = clamped,
@@ -207,7 +220,7 @@ object LiveUpdatesManager {
             }
             AppDiagnosticsLog.info(
                 DiagnosticCategory.SYSTEM,
-                "LiveUpdate通知を更新 (API ${Build.VERSION.SDK_INT}, 進捗 ${clamped}%, 昇格=${_isPromotedEligible.value})"
+                "LiveUpdate updated (API ${Build.VERSION.SDK_INT}, progress=${clamped}%, promoted=${_isPromotedEligible.value})"
             )
             true
         }.getOrDefault(false)
@@ -216,6 +229,7 @@ object LiveUpdatesManager {
     @RequiresApi(36)
     private fun buildAndroid16LiveUpdateNotification(
         context: Context,
+        services: ServiceStrings,
         title: String,
         nextActivity: String,
         progress: Int,
@@ -257,15 +271,15 @@ object LiveUpdatesManager {
 
         val unpinAction = Notification.Action.Builder(
             Icon.createWithResource(context, android.R.drawable.ic_menu_close_clear_cancel),
-            "固定解除",
+            services.liveActionUnpin,
             unpinIntent
         ).build()
 
         val builder = Notification.Builder(context, AppNotificationHelper.CHANNEL_TRIP_LIVE)
             .setSmallIcon(android.R.drawable.ic_menu_directions)
-            .setSubText("旅ナビ Live")
+            .setSubText(services.liveTitlePrefix)
             .setContentTitle(title)
-            .setContentText("次: $nextActivity")
+            .setContentText(services.liveNextPrefixFmt.format(nextActivity))
             .setStyle(progressStyle)
             .setOngoing(true)
             .setRequestPromotedOngoing(true)
@@ -284,6 +298,7 @@ object LiveUpdatesManager {
 
     private fun buildCompatOngoingNotification(
         context: Context,
+        services: ServiceStrings,
         title: String,
         nextActivity: String,
         progress: Int,
@@ -293,15 +308,15 @@ object LiveUpdatesManager {
     ): Notification {
         val builder = NotificationCompat.Builder(context, AppNotificationHelper.CHANNEL_TRIP_LIVE)
             .setSmallIcon(android.R.drawable.ic_menu_directions)
-            .setSubText("旅ナビ")
+            .setSubText(services.liveTitlePrefix)
             .setContentTitle("$title ($progress%)")
-            .setContentText("次の予定: $nextActivity")
+            .setContentText(services.liveNextPrefixFmt.format(nextActivity))
             .setProgress(100, progress, false)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
             .setDeleteIntent(dismissIntent)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "固定解除", unpinIntent)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, services.liveActionUnpin, unpinIntent)
 
         if (contentIntent != null) {
             builder.setContentIntent(contentIntent)
@@ -320,7 +335,7 @@ object LiveUpdatesManager {
 
     fun onUserDismissedLiveUpdate(context: Context) {
         cancelTripLiveUpdate(context)
-        AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, "ユーザー操作によりLiveUpdate通知を解除しました")
+        AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, "LiveUpdate notification dismissed by user")
     }
 
     internal fun buildShortChipText(progress: Int, preferredShortText: String): String {

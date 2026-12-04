@@ -59,7 +59,13 @@ import com.example.core.designsystem.ExpressiveTonalButton
 import com.example.core.designsystem.ExpressiveWaveProgressBar
 import com.example.core.designsystem.LiquidGlassCard
 import com.example.core.designsystem.LocalLiquidGlassTokens
-import com.example.data.catalog.TravelCatalogs
+import com.example.core.i18n.AppStrings
+import com.example.core.i18n.CatalogTranslationsC
+import com.example.core.i18n.LocalAppStrings
+import com.example.core.i18n.localizeAllergen
+import com.example.core.i18n.localizeChecklistPreset
+import com.example.core.i18n.localizeMealType
+import com.example.core.i18n.localizeRegion
 import com.example.data.models.ChecklistItem
 import com.example.data.models.FoodPlan
 import com.example.ui.navigation.ModalFeature
@@ -76,6 +82,7 @@ fun FoodAndShoppingScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val nearbyPois by viewModel.nearbyPois.collectAsStateWithLifecycle()
     val tokens = LocalLiquidGlassTokens.current
+    val strings = LocalAppStrings.current
 
     var subTab by remember { mutableIntStateOf(0) } // 0=Meals & Delivery, 1=Ekiben & Souvenirs, 2=Smart Packing
     var restaurantInput by remember { mutableStateOf("") }
@@ -88,12 +95,19 @@ fun FoodAndShoppingScreen(
 
     var newCheckItem by remember { mutableStateOf("") }
     var packingFilter by remember { mutableIntStateOf(0) } // 0=All, 1=Unchecked, 2=Checked
+    val localizedGourmets = remember(strings.language) {
+        CatalogTranslationsC.localizedRegionalGourmets(strings.language)
+    }
 
     Column(modifier = modifier.fillMaxSize()) {
         Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp)) {
             LiquidGlassCard(cornerRadius = 28.dp) {
                 ExpressiveSegmentedGroup(
-                    options = listOf("お食事・デリバリー", "駅弁・SA・銘菓図鑑", "スマート持ち物"),
+                    options = listOf(
+                        strings.extra.foodSubMeals,
+                        strings.extra.foodSubGourmet,
+                        strings.extra.foodSubPacking
+                    ),
                     selectedIndex = subTab,
                     onSelect = { subTab = it }
                 )
@@ -118,13 +132,13 @@ fun FoodAndShoppingScreen(
                         item {
                             LiquidGlassCard(cornerRadius = 28.dp) {
                                 ExpressiveSectionHeader(
-                                    title = "お食事＆アレルゲン安全ガード",
-                                    subtitle = "7大アレルゲン選択で安全な食事計画・周辺グルメ検索",
+                                    title = strings.food.mealPlanTitle,
+                                    subtitle = strings.food.mealAllergyHint,
                                     emoji = "food_bento"
                                 ) {
                                     val reservedCount = state.foodPlans.count { it.isReserved }
                                     ExpressiveBadgeChip(
-                                        text = "予約済 $reservedCount/${state.foodPlans.size}",
+                                        text = strings.extra.foodReservedRatioFmt.format(reservedCount, state.foodPlans.size),
                                         color = if (state.foodPlans.isNotEmpty() && reservedCount == state.foodPlans.size) tokens.successColor else MaterialTheme.colorScheme.primary,
                                         selected = state.foodPlans.isNotEmpty()
                                     )
@@ -134,7 +148,7 @@ fun FoodAndShoppingScreen(
                                     sevenAllergens.forEach { al ->
                                         val isPicked = selectedAllergens.contains(al)
                                         ExpressiveBadgeChip(
-                                            text = al,
+                                            text = strings.localizeAllergen(al),
                                             glyph = if (isPicked) "warn_amber" else null,
                                             color = tokens.warningColor,
                                             selected = isPicked,
@@ -150,28 +164,29 @@ fun FoodAndShoppingScreen(
                                     OutlinedTextField(
                                         value = restaurantInput,
                                         onValueChange = { restaurantInput = it },
-                                        label = { Text("お店・メニュー名") },
+                                        label = { Text(strings.food.mealVenueHint) },
                                         singleLine = true,
                                         shape = RoundedCornerShape(18.dp),
                                         modifier = Modifier.weight(1f).testTag("food_restaurant_input")
                                     )
                                     ExpressiveGradientButton(
-                                        text = "追加",
+                                        text = strings.itinerary.addBtn,
                                         icon = Icons.Default.Add,
                                         onClick = {
                                             if (restaurantInput.isNotBlank()) {
+                                                val localizedAl = selectedAllergens.joinToString(", ") { strings.localizeAllergen(it) }
                                                 val noteWithAllergen = buildString {
                                                     if (foodNote.isNotBlank()) append(foodNote)
                                                     if (selectedAllergens.isNotEmpty()) {
                                                         if (isNotEmpty()) append(" / ")
-                                                        append("注意アレルゲン: ${selectedAllergens.joinToString(",")}")
+                                                        append(strings.food.mealAllergyPrefixFmt.format(localizedAl))
                                                     }
                                                 }
                                                 viewModel.addFoodPlan(1, mealType, restaurantInput, "12:00", false, noteWithAllergen, 0L)
                                                 restaurantInput = ""
                                                 foodNote = ""
                                             } else {
-                                                viewModel.showToast("お店・メニュー名を入力してください")
+                                                viewModel.showToast(strings.food.toastEnterVenue)
                                             }
                                         },
                                         modifier = Modifier.testTag("food_add_button")
@@ -180,7 +195,7 @@ fun FoodAndShoppingScreen(
                                 Spacer(Modifier.height(8.dp))
                                 val mealTypes = listOf("朝食", "昼食", "夕食", "おやつ")
                                 ExpressiveSegmentedGroup(
-                                    options = mealTypes,
+                                    options = mealTypes.map { strings.localizeMealType(it) },
                                     selectedIndex = mealTypes.indexOf(mealType).coerceAtLeast(0),
                                     onSelect = { mealType = mealTypes[it] },
                                     scrollable = false
@@ -189,7 +204,7 @@ fun FoodAndShoppingScreen(
                                 OutlinedTextField(
                                     value = foodNote,
                                     onValueChange = { foodNote = it },
-                                    label = { Text("キッズ席・離乳食・備考") },
+                                    label = { Text(strings.food.mealMenuHint) },
                                     singleLine = true,
                                     shape = RoundedCornerShape(18.dp),
                                     modifier = Modifier.fillMaxWidth()
@@ -201,31 +216,31 @@ fun FoodAndShoppingScreen(
                         item {
                             LiquidGlassCard(cornerRadius = 28.dp) {
                                 ExpressiveSectionHeader(
-                                    title = "実サービス・グルメ検索＆デリバリー起動",
-                                    subtitle = "本物のUber Eats・出前館・食べログ・周辺OSM検索へ接続",
+                                    title = strings.extra.foodDeliveryHubTitle,
+                                    subtitle = strings.extra.foodDeliverySub,
                                     emoji = "travel_car"
                                 )
                                 Spacer(Modifier.height(8.dp))
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     ExpressiveTonalButton(
-                                        text = "周辺飲食店を取得",
+                                        text = strings.extra.foodFetchNearbyBtn,
                                         icon = Icons.Default.Search,
                                         onClick = { viewModel.searchNearbyPois("food") }
                                     )
                                     ExpressiveTonalButton(
-                                        text = "Uber Eats を開く",
+                                        text = strings.extra.foodOpenUberBtn,
                                         icon = Icons.Default.OpenInBrowser,
                                         onClick = { onOpenModal(ModalFeature.InAppBrowser("Uber Eats", "https://www.ubereats.com/jp")) }
                                     )
                                     ExpressiveTonalButton(
-                                        text = "出前館を開く",
+                                        text = strings.extra.foodOpenDemaekanBtn,
                                         icon = Icons.Default.OpenInBrowser,
-                                        onClick = { onOpenModal(ModalFeature.InAppBrowser("出前館", "https://demae-can.com/")) }
+                                        onClick = { onOpenModal(ModalFeature.InAppBrowser("Demae-can", "https://demae-can.com/")) }
                                     )
                                     ExpressiveTonalButton(
-                                        text = "食べログ検索",
+                                        text = strings.extra.foodSearchTabelogBtn,
                                         icon = Icons.Default.Restaurant,
-                                        onClick = { onOpenModal(ModalFeature.InAppBrowser("食べログ", "https://tabelog.com/")) }
+                                        onClick = { onOpenModal(ModalFeature.InAppBrowser("Tabelog", "https://tabelog.com/")) }
                                     )
                                 }
 
@@ -241,9 +256,9 @@ fun FoodAndShoppingScreen(
                                                 Text(poi.name, style = MaterialTheme.typography.titleSmall)
                                                 Text(poi.addressOrNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
-                                            ExpressiveBadgeChip("予定に追加", glyph = "pin", onClick = {
+                                            ExpressiveBadgeChip(strings.extra.foodAddToScheduleShort, glyph = "pin", onClick = {
                                                 viewModel.addFoodPlan(1, mealType, poi.name, "12:30", false, poi.addressOrNote, 0L)
-                                                viewModel.showToast("「${poi.name}」を食事プランに追加しました")
+                                                viewModel.showToast(strings.services.toastSpotSavedFmt.format(poi.name))
                                             })
                                         }
                                     }
@@ -255,8 +270,8 @@ fun FoodAndShoppingScreen(
                             item(key = "food_empty") {
                                 ExpressiveEmptyState(
                                     glyph = "food_bento",
-                                    title = "お食事プランはまだありません",
-                                    subtitle = "上の入力欄や「駅弁・SA・銘菓図鑑」からタップで追加できます"
+                                    title = strings.food.emptyMealsTitle,
+                                    subtitle = strings.food.emptyMealsSub
                                 )
                             }
                         } else if (isWide) {
@@ -265,6 +280,7 @@ fun FoodAndShoppingScreen(
                                     pair.forEach { food ->
                                         FoodPlanItemCard(
                                             food = food,
+                                            strings = strings,
                                             onToggle = { viewModel.toggleFoodReserved(food) },
                                             onDelete = { viewModel.deleteFoodPlan(food) },
                                             modifier = Modifier.weight(1f)
@@ -277,6 +293,7 @@ fun FoodAndShoppingScreen(
                             items(state.foodPlans, key = { "food_${it.id}" }) { food ->
                                 FoodPlanItemCard(
                                     food = food,
+                                    strings = strings,
                                     onToggle = { viewModel.toggleFoodReserved(food) },
                                     onDelete = { viewModel.deleteFoodPlan(food) },
                                     modifier = Modifier.animateItem()
@@ -293,20 +310,20 @@ fun FoodAndShoppingScreen(
                         item {
                             LiquidGlassCard(cornerRadius = 28.dp) {
                                 ExpressiveSectionHeader(
-                                    title = "ご当地駅弁・SAグルメ・お土産図鑑",
-                                    subtitle = "アレルゲン＆子どもウケ度つき。タップで食事リストへ保存",
+                                    title = strings.food.localGourmetTitle,
+                                    subtitle = strings.food.localGourmetSub,
                                     emoji = "food_bento"
                                 )
                                 Spacer(Modifier.height(8.dp))
                                 Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     listOf("すべて", "関東・箱根", "関西・京都", "北海道・東北").forEach { reg ->
-                                        ExpressiveBadgeChip(reg, selected = regionFilter == reg, onClick = { regionFilter = reg })
+                                        ExpressiveBadgeChip(strings.localizeRegion(reg), selected = regionFilter == reg, onClick = { regionFilter = reg })
                                     }
                                 }
                             }
                         }
 
-                        val filtered = TravelCatalogs.regionalGourmets.filter {
+                        val filtered = localizedGourmets.filter {
                             (regionFilter == "すべて" || it.region == regionFilter) &&
                                 selectedAllergens.none { al -> it.allergens.contains(al) }
                         }
@@ -317,9 +334,10 @@ fun FoodAndShoppingScreen(
                                     pair.forEach { item ->
                                         RegionalGourmetCard(
                                             item = item,
+                                            strings = strings,
                                             onAdd = {
                                                 viewModel.addFoodPlan(1, "昼食", item.name, "", false, item.stationOrSpot, item.priceYen.toLong())
-                                                viewModel.showToast("「${item.name}」を追加しました")
+                                                viewModel.showToast(strings.services.toastSpotSavedFmt.format(item.name))
                                             },
                                             modifier = Modifier.weight(1f)
                                         )
@@ -331,9 +349,10 @@ fun FoodAndShoppingScreen(
                             items(filtered, key = { it.id }) { item ->
                                 RegionalGourmetCard(
                                     item = item,
+                                    strings = strings,
                                     onAdd = {
                                         viewModel.addFoodPlan(1, "昼食", item.name, "", false, item.stationOrSpot, item.priceYen.toLong())
-                                        viewModel.showToast("「${item.name}」を追加しました")
+                                        viewModel.showToast(strings.services.toastSpotSavedFmt.format(item.name))
                                     },
                                     modifier = Modifier.animateItem()
                                 )
@@ -352,8 +371,8 @@ fun FoodAndShoppingScreen(
                             val pct = if (state.checklist.isNotEmpty()) (done * 100 / state.checklist.size) else 0
                             LiquidGlassCard(cornerRadius = 28.dp, strong = true) {
                                 ExpressiveSectionHeader(
-                                    title = "スマート持ち物チェックリスト",
-                                    subtitle = "完了 $done / ${state.checklist.size} アイテム",
+                                    title = strings.itinerary.packingTitle,
+                                    subtitle = strings.itinerary.packingCompletedFmt.format(done, state.checklist.size),
                                     emoji = "backpack"
                                 ) {
                                     AnimatedCounterText(
@@ -367,41 +386,41 @@ fun FoodAndShoppingScreen(
                                 ExpressiveWaveProgressBar(progress = done.toFloat() / total)
                                 Spacer(Modifier.height(10.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    ExpressiveBadgeChip("すべて (${state.checklist.size})", selected = packingFilter == 0, onClick = { packingFilter = 0 })
-                                    ExpressiveBadgeChip("未チェック (${state.checklist.size - done})", color = tokens.warningColor, selected = packingFilter == 1, onClick = { packingFilter = 1 })
-                                    ExpressiveBadgeChip("完了済 ($done)", color = tokens.successColor, selected = packingFilter == 2, onClick = { packingFilter = 2 })
+                                    ExpressiveBadgeChip(strings.extra.foodFilterAllFmt.format(state.checklist.size), selected = packingFilter == 0, onClick = { packingFilter = 0 })
+                                    ExpressiveBadgeChip(strings.extra.foodFilterUncheckedFmt.format(state.checklist.size - done), color = tokens.warningColor, selected = packingFilter == 1, onClick = { packingFilter = 1 })
+                                    ExpressiveBadgeChip(strings.extra.foodFilterCheckedFmt.format(done), color = tokens.successColor, selected = packingFilter == 2, onClick = { packingFilter = 2 })
                                 }
                                 Spacer(Modifier.height(10.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                     OutlinedTextField(
                                         value = newCheckItem,
                                         onValueChange = { newCheckItem = it },
-                                        label = { Text("持ち物を追加") },
+                                        label = { Text(strings.itinerary.packingNameHint) },
                                         singleLine = true,
                                         shape = RoundedCornerShape(18.dp),
                                         modifier = Modifier.weight(1f).testTag("checklist_input")
                                     )
                                     ExpressiveGradientButton(
-                                        text = "追加",
+                                        text = strings.itinerary.addBtn,
                                         icon = Icons.Default.Add,
                                         onClick = {
                                             if (newCheckItem.isNotBlank()) {
                                                 viewModel.addChecklistItem(newCheckItem)
                                                 newCheckItem = ""
                                             } else {
-                                                viewModel.showToast("持ち物名を入力してください")
+                                                viewModel.showToast(strings.itinerary.toastEnterItemName)
                                             }
                                         },
                                         modifier = Modifier.testTag("checklist_add_button")
                                     )
                                 }
                                 Spacer(Modifier.height(10.dp))
-                                Text("状況別ワンタップ補充:", style = MaterialTheme.typography.labelLarge)
+                                Text(strings.extra.foodPresetQuickLabel, style = MaterialTheme.typography.labelLarge)
                                 Spacer(Modifier.height(6.dp))
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     listOf("乳幼児", "温泉", "花火・夏", "基本セット").forEach { preset ->
                                         ExpressiveTonalButton(
-                                            text = "+ $preset",
+                                            text = "+ ${strings.localizeChecklistPreset(preset)}",
                                             onClick = { viewModel.generateSmartChecklistTemplate(preset) }
                                         )
                                     }
@@ -421,8 +440,8 @@ fun FoodAndShoppingScreen(
                             item(key = "chk_empty") {
                                 ExpressiveEmptyState(
                                     glyph = "backpack",
-                                    title = if (state.checklist.isEmpty()) "持ち物リストは空です" else "このフィルターに該当する項目はありません",
-                                    subtitle = if (state.checklist.isEmpty()) "上のワンタップ補充ボタンで一括作成できます" else "すべての持ち物がパッキング完了です！"
+                                    title = strings.itinerary.emptyPackingTitle,
+                                    subtitle = strings.itinerary.emptyPackingSub
                                 )
                             }
                         } else if (isWide) {
@@ -431,6 +450,7 @@ fun FoodAndShoppingScreen(
                                     pair.forEach { item ->
                                         ChecklistItemCard(
                                             item = item,
+                                            strings = strings,
                                             onToggle = { viewModel.toggleChecklistItem(item) },
                                             onDelete = { viewModel.deleteChecklistItem(item) },
                                             modifier = Modifier.weight(1f)
@@ -443,6 +463,7 @@ fun FoodAndShoppingScreen(
                             items(displayedChecklist, key = { "chk_${it.id}" }) { item ->
                                 ChecklistItemCard(
                                     item = item,
+                                    strings = strings,
                                     onToggle = { viewModel.toggleChecklistItem(item) },
                                     onDelete = { viewModel.deleteChecklistItem(item) },
                                     modifier = Modifier.animateItem()
@@ -459,6 +480,7 @@ fun FoodAndShoppingScreen(
 @Composable
 private fun FoodPlanItemCard(
     food: FoodPlan,
+    strings: AppStrings,
     onToggle: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
@@ -477,9 +499,9 @@ private fun FoodPlanItemCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ExpressiveBadgeChip("Day${food.day} ${food.mealType}", selected = true)
+                    ExpressiveBadgeChip("${strings.extra.itDayPickerFmt.format(food.day)} ${strings.localizeMealType(food.mealType)}", selected = true)
                     ExpressiveBadgeChip(
-                        if (food.isReserved) "予約済" else "未予約",
+                        if (food.isReserved) strings.extra.foodReservedChip else strings.extra.foodUnreservedChip,
                         color = if (food.isReserved) tokens.successColor else tokens.warningColor
                     )
                 }
@@ -490,7 +512,7 @@ private fun FoodPlanItemCard(
                 }
             }
             IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Default.Delete, contentDescription = "削除", tint = tokens.dangerColor)
+                Icon(Icons.Default.Delete, contentDescription = strings.food.deleteMealDesc, tint = tokens.dangerColor)
             }
         }
     }
@@ -499,6 +521,7 @@ private fun FoodPlanItemCard(
 @Composable
 private fun RegionalGourmetCard(
     item: com.example.data.catalog.RegionalSouvenirGourmet,
+    strings: AppStrings,
     onAdd: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -509,14 +532,14 @@ private fun RegionalGourmetCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ExpressiveBadgeChip("${item.category} | ${item.region}", glyph = "food_bento", selected = true)
+            ExpressiveBadgeChip("${item.category} | ${strings.localizeRegion(item.region)}", glyph = "food_bento", selected = true)
             Text("¥${"%,d".format(item.priceYen)}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
         }
         Spacer(Modifier.height(6.dp))
         Text(item.name, style = MaterialTheme.typography.titleMedium)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             CustomGlyphIcon(glyph = "pin", size = 14.dp)
-            Text("${item.stationOrSpot} ｜ 賞味期限目安 ${item.shelfLifeDays}日", style = MaterialTheme.typography.bodySmall)
+            Text("${item.stationOrSpot} ｜ ${strings.extra.foodShelfLifeDaysFmt.format(item.shelfLifeDays)}", style = MaterialTheme.typography.bodySmall)
         }
         Spacer(Modifier.height(4.dp))
         Text(item.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -526,8 +549,9 @@ private fun RegionalGourmetCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("アレルゲン: ${item.allergens.joinToString(", ")}", style = MaterialTheme.typography.labelSmall, color = tokens.warningColor)
-            ExpressiveTonalButton(text = "プランに追加", onClick = onAdd)
+            val localizedAllergens = item.allergens.joinToString(", ") { strings.localizeAllergen(it) }
+            Text(strings.extra.foodAllergenFmt.format(localizedAllergens), style = MaterialTheme.typography.labelSmall, color = tokens.warningColor)
+            ExpressiveTonalButton(text = strings.extra.foodAddToPlanBtn, onClick = onAdd)
         }
     }
 }
@@ -535,6 +559,7 @@ private fun RegionalGourmetCard(
 @Composable
 private fun ChecklistItemCard(
     item: ChecklistItem,
+    strings: AppStrings,
     onToggle: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
@@ -554,7 +579,7 @@ private fun ChecklistItemCard(
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                 Icon(
                     imageVector = if (item.isChecked) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
-                    contentDescription = "チェック切替",
+                    contentDescription = strings.extra.foodToggleCheckDesc,
                     tint = if (item.isChecked) tokens.successColor else MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.width(10.dp))
@@ -566,7 +591,7 @@ private fun ChecklistItemCard(
                 )
             }
             IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Default.Delete, contentDescription = "削除", tint = tokens.dangerColor)
+                Icon(Icons.Default.Delete, contentDescription = strings.home.deleteDesc, tint = tokens.dangerColor)
             }
         }
     }

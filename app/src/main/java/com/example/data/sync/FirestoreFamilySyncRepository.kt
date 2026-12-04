@@ -3,6 +3,8 @@ package com.example.data.sync
 import android.content.Context
 import android.util.Log
 import com.example.R
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.AppLocalization
 import com.example.data.models.ChecklistItem
 import com.example.data.models.ExpenseRecord
 import com.example.data.models.FoodPlan
@@ -237,8 +239,14 @@ class FirestoreFamilySyncRepository private constructor(
             runCatching { syncPayloadAdapter.fromJson(json) }.getOrNull()
     }
 
-    private fun requireUserId(): String =
-        auth?.currentUser?.uid ?: error("Firebase Googleサインインが必要です。")
+    private fun localizedError(language: AppLanguage, ja: String, en: String): String =
+        if (AppLanguage.resolveEffective(language) == AppLanguage.JA) ja else en
+
+    private fun requireUserId(language: AppLanguage = AppLanguage.JA): String =
+        auth?.currentUser?.uid ?: error(
+            if (AppLanguage.resolveEffective(language) == AppLanguage.JA) "Firebase Googleサインインが必要です。"
+            else AppLocalization.stringsFor(language).services.toastCreateGroupNeedAuth
+        )
 
     fun isAvailable(): Boolean = db != null && auth != null
 
@@ -250,18 +258,20 @@ class FirestoreFamilySyncRepository private constructor(
         activeFamilyGroupCode: String,
         familyRole: String = "家族",
         preferences: String = "",
-        themeColorHex: String = "#FF6F91"
+        themeColorHex: String = "#FF6F91",
+        language: AppLanguage = AppLanguage.JA
     ) {
         val firestore = db ?: return
-        val uid = requireUserId()
+        val uid = requireUserId(language)
         val docRef = firestore.collection("users").document(uid)
         val safeCode = activeFamilyGroupCode.takeIf { isValidFamCode(it) }.orEmpty()
+        val fallbackMember = AppLocalization.stringsFor(language).services.defaultRoleFamily
         try {
             val existing = docRef.get().await()
             if (existing.exists()) {
                 docRef.update(
                     mapOf(
-                        "displayName" to displayName.trim().ifBlank { "家族メンバー" }.take(50),
+                        "displayName" to displayName.trim().ifBlank { fallbackMember }.take(50),
                         "avatarEmoji" to avatarEmoji.ifBlank { "avatar_fox" }.take(32),
                         "activeFamilyGroupCode" to safeCode,
                         "familyRole" to familyRole.ifBlank { "家族" }.take(40),
@@ -274,7 +284,7 @@ class FirestoreFamilySyncRepository private constructor(
                 docRef.set(
                     mapOf(
                         "userId" to uid,
-                        "displayName" to displayName.trim().ifBlank { "家族メンバー" }.take(50),
+                        "displayName" to displayName.trim().ifBlank { fallbackMember }.take(50),
                         "avatarEmoji" to avatarEmoji.ifBlank { "avatar_fox" }.take(32),
                         "activeFamilyGroupCode" to safeCode,
                         "familyRole" to familyRole.ifBlank { "家族" }.take(40),
@@ -326,16 +336,21 @@ class FirestoreFamilySyncRepository private constructor(
         schemaVersion: Int,
         payloadJson: String,
         planCount: Int,
-        appVersion: String
+        appVersion: String,
+        language: AppLanguage = AppLanguage.JA
     ): Result<Unit> {
-        val firestore = db ?: return Result.failure(IllegalStateException("Firestoreが利用できません"))
+        val firestore = db ?: return Result.failure(
+            IllegalStateException(localizedError(language, "Firestoreが利用できません", "Cloud Firestore is unavailable"))
+        )
         val uid = try {
-            requireUserId()
+            requireUserId(language)
         } catch (e: Exception) {
             return Result.failure(e)
         }
         if (payloadJson.length > 890_000) {
-            return Result.failure(IllegalStateException("バックアップサイズが上限を超えています"))
+            return Result.failure(
+                IllegalStateException(localizedError(language, "バックアップサイズが上限を超えています", "Backup size exceeds limit"))
+            )
         }
         val docRef = firestore.collection("users")
             .document(uid)
@@ -375,10 +390,12 @@ class FirestoreFamilySyncRepository private constructor(
         }
     }
 
-    suspend fun fetchFullUserBackup(): Result<UserFullBackupDoc?> {
-        val firestore = db ?: return Result.failure(IllegalStateException("Firestoreが利用できません"))
+    suspend fun fetchFullUserBackup(language: AppLanguage = AppLanguage.JA): Result<UserFullBackupDoc?> {
+        val firestore = db ?: return Result.failure(
+            IllegalStateException(localizedError(language, "Firestoreが利用できません", "Cloud Firestore is unavailable"))
+        )
         val uid = try {
-            requireUserId()
+            requireUserId(language)
         } catch (e: Exception) {
             return Result.failure(e)
         }
@@ -524,11 +541,15 @@ class FirestoreFamilySyncRepository private constructor(
         groupName: String,
         ownerName: String,
         ownerRole: String,
-        ownerAvatar: String
+        ownerAvatar: String,
+        language: AppLanguage = AppLanguage.JA
     ): Result<FamilyGroupDoc> {
-        val firestore = db ?: return Result.failure(IllegalStateException("Firestoreが利用できません"))
+        val strings = AppLocalization.stringsFor(language)
+        val firestore = db ?: return Result.failure(
+            IllegalStateException(localizedError(language, "Firestoreが利用できません", "Cloud Firestore is unavailable"))
+        )
         val uid = try {
-            requireUserId()
+            requireUserId(language)
         } catch (e: Exception) {
             return Result.failure(e)
         }
@@ -537,7 +558,7 @@ class FirestoreFamilySyncRepository private constructor(
         val initialMembers = listOf(
             FamilyGroupMemberMeta(
                 uid = uid,
-                name = ownerName.trim().ifBlank { "ファミリー代表" },
+                name = ownerName.trim().ifBlank { strings.services.defaultSelfAuthor },
                 role = ownerRole.ifBlank { "代表" },
                 avatar = ownerAvatar.ifBlank { "avatar_fox" }
             )
@@ -545,7 +566,7 @@ class FirestoreFamilySyncRepository private constructor(
         val membersJson = encodeMembersMeta(initialMembers)
         val payload = mapOf(
             "inviteCode" to code,
-            "name" to groupName.trim().ifBlank { "マイファミリー" }.take(60),
+            "name" to groupName.trim().ifBlank { strings.services.defaultGroupName }.take(60),
             "ownerId" to uid,
             "memberUids" to listOf(uid),
             "membersJson" to membersJson,
@@ -555,7 +576,7 @@ class FirestoreFamilySyncRepository private constructor(
         )
         return try {
             docRef.set(payload).await()
-            upsertUserProfile(ownerName, ownerAvatar, code, ownerRole)
+            upsertUserProfile(ownerName, ownerAvatar, code, ownerRole, language = language)
             Result.success(
                 FamilyGroupDoc(
                     id = code,
@@ -579,33 +600,41 @@ class FirestoreFamilySyncRepository private constructor(
         rawCode: String,
         memberName: String,
         memberRole: String,
-        memberAvatar: String
+        memberAvatar: String,
+        language: AppLanguage = AppLanguage.JA
     ): Result<FamilyGroupDoc> {
-        val firestore = db ?: return Result.failure(IllegalStateException("Firestoreが利用できません"))
+        val strings = AppLocalization.stringsFor(language)
+        val firestore = db ?: return Result.failure(
+            IllegalStateException(localizedError(language, "Firestoreが利用できません", "Cloud Firestore is unavailable"))
+        )
         val uid = try {
-            requireUserId()
+            requireUserId(language)
         } catch (e: Exception) {
             return Result.failure(e)
         }
         val code = normalizeFamCode(rawCode)
         if (!isValidFamCode(code)) {
-            return Result.failure(IllegalArgumentException("家族グループコードは「FAM-XXXXXX」(6桁英数字)の形式で入力してください"))
+            return Result.failure(IllegalArgumentException(strings.services.toastInvalidFamCode))
         }
         val docRef = firestore.collection("familyGroups").document(code)
         return try {
             val snap = docRef.get().await()
             if (!snap.exists()) {
-                return Result.failure(IllegalStateException("家族グループ「$code」が見つかりませんでした"))
+                return Result.failure(
+                    IllegalStateException(localizedError(language, "家族グループ「$code」が見つかりませんでした", "Family group $code not found"))
+                )
             }
             val group = snap.toObject(FamilyGroupDoc::class.java)
-                ?: return Result.failure(IllegalStateException("家族グループ情報の読み込みに失敗しました"))
+                ?: return Result.failure(
+                    IllegalStateException(localizedError(language, "家族グループ情報の読み込みに失敗しました", "Failed to load family group"))
+                )
 
             if (uid !in group.memberUids) {
                 val updatedUids = (group.memberUids + uid).distinct()
                 val existingMeta = parseMembersMeta(group.membersJson).filter { it.uid != uid }
                 val updatedMeta = existingMeta + FamilyGroupMemberMeta(
                     uid = uid,
-                    name = memberName.trim().ifBlank { "家族メンバー" },
+                    name = memberName.trim().ifBlank { strings.services.defaultRoleFamily },
                     role = memberRole.ifBlank { "家族" },
                     avatar = memberAvatar.ifBlank { "avatar_fox" }
                 )
@@ -618,10 +647,10 @@ class FirestoreFamilySyncRepository private constructor(
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 ).await()
-                upsertUserProfile(memberName, memberAvatar, code, memberRole)
+                upsertUserProfile(memberName, memberAvatar, code, memberRole, language = language)
                 Result.success(group.copy(memberUids = updatedUids, membersJson = updatedJson, updatedByUid = uid))
             } else {
-                upsertUserProfile(memberName, memberAvatar, code, memberRole)
+                upsertUserProfile(memberName, memberAvatar, code, memberRole, language = language)
                 Result.success(group)
             }
         } catch (e: CancellationException) {
@@ -644,16 +673,20 @@ class FirestoreFamilySyncRepository private constructor(
         payload: FamilySyncTripPayload,
         updatedByName: String,
         nextVersion: Int,
-        explicitDocId: String? = null
+        explicitDocId: String? = null,
+        language: AppLanguage = AppLanguage.JA
     ): Result<Int> {
-        val firestore = db ?: return Result.failure(IllegalStateException("Firestoreが利用できません"))
+        val strings = AppLocalization.stringsFor(language)
+        val firestore = db ?: return Result.failure(
+            IllegalStateException(localizedError(language, "Firestoreが利用できません", "Cloud Firestore is unavailable"))
+        )
         val uid = try {
-            requireUserId()
+            requireUserId(language)
         } catch (e: Exception) {
             return Result.failure(e)
         }
         if (!isValidFamCode(group.inviteCode)) {
-            return Result.failure(IllegalArgumentException("無効な家族グループコード"))
+            return Result.failure(IllegalArgumentException(strings.services.toastInvalidFamCode))
         }
         val targetDocId = explicitDocId?.takeIf { it.matches(Regex("^[a-zA-Z0-9_\\-]{1,128}$")) }
             ?: sanitizeSyncDocId(payload.plan.syncId)
@@ -664,12 +697,14 @@ class FirestoreFamilySyncRepository private constructor(
 
         val json = encodeSyncPayload(payload)
         if (json.length > 480_000) {
-            return Result.failure(IllegalStateException("同期データサイズが上限を超えています"))
+            return Result.failure(
+                IllegalStateException(localizedError(language, "同期データサイズが上限を超えています", "Sync payload exceeds limit"))
+            )
         }
 
         return try {
-            val safeTitle = payload.plan.title.take(120).ifBlank { "家族の旅" }
-            val safeActor = updatedByName.ifBlank { "家族" }.take(50)
+            val safeTitle = payload.plan.title.take(120).ifBlank { strings.services.defaultPlanTitle }
+            val safeActor = updatedByName.ifBlank { strings.services.defaultRoleFamily }.take(50)
             val safeVersion = firestore.runTransaction { transaction ->
                 val existing = transaction.get(docRef)
                 val existingVer = if (existing.exists()) (existing.getLong("version") ?: 0L).toInt() else 0
@@ -719,11 +754,15 @@ class FirestoreFamilySyncRepository private constructor(
         senderName: String,
         senderAvatar: String,
         text: String,
-        isImportant: Boolean = false
+        isImportant: Boolean = false,
+        language: AppLanguage = AppLanguage.JA
     ): Result<Unit> {
-        val firestore = db ?: return Result.failure(IllegalStateException("Firestoreが利用できません"))
+        val strings = AppLocalization.stringsFor(language)
+        val firestore = db ?: return Result.failure(
+            IllegalStateException(localizedError(language, "Firestoreが利用できません", "Cloud Firestore is unavailable"))
+        )
         val uid = try {
-            requireUserId()
+            requireUserId(language)
         } catch (e: Exception) {
             return Result.failure(e)
         }
@@ -741,7 +780,7 @@ class FirestoreFamilySyncRepository private constructor(
                     "groupCode" to group.inviteCode,
                     "memberUids" to group.memberUids,
                     "senderUid" to uid,
-                    "senderName" to senderName.ifBlank { "家族" }.take(50),
+                    "senderName" to senderName.ifBlank { strings.services.defaultRoleFamily }.take(50),
                     "senderAvatar" to senderAvatar.ifBlank { "chat" }.take(32),
                     "text" to cleaned,
                     "isImportant" to isImportant,

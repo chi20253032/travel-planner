@@ -69,7 +69,12 @@ import com.example.core.designsystem.ExpressiveLoadingPulse
 import com.example.core.designsystem.ExpressiveTonalButton
 import com.example.core.designsystem.LiquidGlassCard
 import com.example.core.designsystem.LocalLiquidGlassTokens
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.CatalogTranslations
 import com.example.core.i18n.LocalAppStrings
+import com.example.core.i18n.bcp47Locale
+import com.example.core.i18n.localizeReservationStatus
+import com.example.core.i18n.localizeRole
 import com.example.core.uikit.LanguageSelectorCard
 import com.example.data.prefs.ExpressiveThemeId
 import com.example.service.ExternalBrowserHelper
@@ -88,17 +93,47 @@ fun TripEditorModal(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val tokens = LocalLiquidGlassTokens.current
+    val strings = LocalAppStrings.current
     val existing = if (isEditExisting) state.activePlan else null
+    val effectiveLang = AppLanguage.resolveEffective(strings.language)
+    val defaultHomeStation = when (effectiveLang) {
+        AppLanguage.JA -> "東京駅"
+        AppLanguage.EN -> "Tokyo Station"
+        AppLanguage.ZH_CN -> "东京站"
+        AppLanguage.ZH_TW -> "東京車站"
+        AppLanguage.KO -> "도쿄역"
+        AppLanguage.ES -> "Estación de Tokio"
+        AppLanguage.FR -> "Gare de Tokyo"
+        AppLanguage.DE -> "Bahnhof Tokio"
+        AppLanguage.PT -> "Estação de Tóquio"
+        else -> "Tokyo Station"
+    }
+    val defaultTransportMode = when (effectiveLang) {
+        AppLanguage.JA -> "新幹線・車"
+        AppLanguage.EN -> "Rail & Car"
+        AppLanguage.ZH_CN -> "高铁·自驾"
+        AppLanguage.ZH_TW -> "高鐵·自駕"
+        AppLanguage.KO -> "열차·자동차"
+        AppLanguage.ES -> "Tren y Coche"
+        AppLanguage.FR -> "Train & Voiture"
+        AppLanguage.DE -> "Bahn & Auto"
+        AppLanguage.PT -> "Trem e Carro"
+        else -> "Rail & Car"
+    }
 
     val formKey = existing?.id ?: if (isEditExisting) -1 else 0
     var title by remember(formKey) { mutableStateOf(existing?.title ?: "") }
     var destination by remember(formKey) { mutableStateOf(existing?.destinations ?: "") }
-    var days by remember(formKey) { mutableStateOf(existing?.days ?: "1泊2日") }
-    var transport by remember(formKey) { mutableStateOf(existing?.transport ?: "新幹線・車") }
+    var days by remember(formKey) { mutableStateOf(existing?.days ?: strings.services.defaultPlanDays) }
+    var transport by remember(formKey) {
+        mutableStateOf(existing?.transport ?: defaultTransportMode)
+    }
     var accommodation by remember(formKey) { mutableStateOf(existing?.accommodation ?: "") }
     var status by remember(formKey) { mutableStateOf(existing?.reservationStatus ?: "計画中") }
     var startDate by remember(formKey) { mutableStateOf(existing?.startDateString ?: java.time.LocalDate.now().plusDays(14).toString()) }
-    var homeLocation by remember(formKey) { mutableStateOf(existing?.homeLocation ?: "東京駅") }
+    var homeLocation by remember(formKey) {
+        mutableStateOf(existing?.homeLocation ?: defaultHomeStation)
+    }
     var memo by remember(formKey) { mutableStateOf(existing?.memo ?: "") }
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
@@ -106,9 +141,9 @@ fun TripEditorModal(
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
             icon = { CustomGlyphIcon(glyph = "warn_amber", size = 28.dp) },
-            title = { Text("この旅行プランを削除しますか？") },
+            title = { Text(strings.home.deletePlanDialogTitle) },
             text = {
-                Text("「${existing.title}」と、それに紐づくタイムライン・持ち物・予算・メモが削除されます。この操作は取り消せません。")
+                Text(strings.home.deletePlanDialogBodyFmt.format(existing.title))
             },
             confirmButton = {
                 TextButton(
@@ -120,7 +155,7 @@ fun TripEditorModal(
                     colors = ButtonDefaults.textButtonColors(contentColor = tokens.dangerColor),
                     modifier = Modifier.testTag("confirm_delete_trip_button")
                 ) {
-                    Text("削除を実行")
+                    Text(strings.home.deleteConfirmBtn)
                 }
             },
             dismissButton = {
@@ -128,15 +163,15 @@ fun TripEditorModal(
                     onClick = { showDeleteConfirm = false },
                     modifier = Modifier.testTag("cancel_delete_trip_button")
                 ) {
-                    Text("キャンセル")
+                    Text(strings.cancel)
                 }
             }
         )
     }
 
     ExpressiveDialogShell(
-        title = if (isEditExisting) "旅行プランを編集" else "新しい家族旅行を作成",
-        subtitle = "ローカルDB & 家族グループへ自動反映",
+        title = if (isEditExisting) strings.modals.tripEditTitle else strings.modals.tripNewTitle,
+        subtitle = strings.modals.tripSub,
         emoji = "travel_plane",
         onDismiss = onDismiss
     ) {
@@ -146,26 +181,30 @@ fun TripEditorModal(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("旅行タイトル") }, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = destination, onValueChange = { destination = it }, label = { Text("目的地") }, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text(strings.modals.tripTitleHint) }, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = destination, onValueChange = { destination = it }, label = { Text(strings.modals.tripDestHint) }, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = days, onValueChange = { days = it }, label = { Text("日程 (例: 1泊2日)") }, shape = RoundedCornerShape(18.dp), modifier = Modifier.weight(1f))
-                OutlinedTextField(value = startDate, onValueChange = { startDate = it }, label = { Text("出発日 (yyyy-MM-dd)") }, shape = RoundedCornerShape(18.dp), modifier = Modifier.weight(1f))
+                OutlinedTextField(value = days, onValueChange = { days = it }, label = { Text(strings.modals.tripDaysHint) }, shape = RoundedCornerShape(18.dp), modifier = Modifier.weight(1f))
+                OutlinedTextField(value = startDate, onValueChange = { startDate = it }, label = { Text(strings.modals.tripStartHint) }, shape = RoundedCornerShape(18.dp), modifier = Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = transport, onValueChange = { transport = it }, label = { Text("移動手段") }, shape = RoundedCornerShape(18.dp), modifier = Modifier.weight(1f))
-                OutlinedTextField(value = homeLocation, onValueChange = { homeLocation = it }, label = { Text("自宅最寄(天気用)") }, shape = RoundedCornerShape(18.dp), modifier = Modifier.weight(1f))
+                OutlinedTextField(value = transport, onValueChange = { transport = it }, label = { Text(strings.modals.tripTransportHint) }, shape = RoundedCornerShape(18.dp), modifier = Modifier.weight(1f))
+                OutlinedTextField(value = homeLocation, onValueChange = { homeLocation = it }, label = { Text(strings.modals.tripHomeHint) }, shape = RoundedCornerShape(18.dp), modifier = Modifier.weight(1f))
             }
-            OutlinedTextField(value = accommodation, onValueChange = { accommodation = it }, label = { Text("宿泊先") }, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = accommodation, onValueChange = { accommodation = it }, label = { Text(strings.modals.tripLodgingHint) }, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("予約済み", "検討中", "計画中").forEach { st ->
-                    ExpressiveBadgeChip(st, selected = status == st, onClick = { status = st })
+                    ExpressiveBadgeChip(
+                        text = strings.localizeReservationStatus(st),
+                        selected = status == st,
+                        onClick = { status = st }
+                    )
                 }
             }
-            OutlinedTextField(value = memo, onValueChange = { memo = it }, label = { Text("メモ") }, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = memo, onValueChange = { memo = it }, label = { Text(strings.itinerary.noteInputHint) }, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth())
 
             ExpressiveGradientButton(
-                text = if (isEditExisting) "変更を保存" else "プランを作成",
+                text = strings.modals.tripSaveBtn,
                 icon = Icons.Default.Check,
                 onClick = {
                     if (existing != null) {
@@ -192,7 +231,7 @@ fun TripEditorModal(
 
             if (existing != null) {
                 ExpressiveTonalButton(
-                    text = "このプランを削除",
+                    text = strings.home.deletePlanBtn,
                     icon = Icons.Default.Delete,
                     tint = tokens.dangerColor,
                     onClick = { showDeleteConfirm = true },
@@ -229,11 +268,12 @@ fun ThemeSettingsModal(
     var accPrefs by remember { mutableStateOf("") }
     var accPin by remember { mutableStateOf("") }
 
-    val lastBackupText = remember(prefs.lastCloudBackupAt) {
+    val locale = strings.bcp47Locale()
+    val lastBackupText = remember(prefs.lastCloudBackupAt, strings.language) {
         if (prefs.lastCloudBackupAt > 0L) {
-            SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.JAPAN).format(Date(prefs.lastCloudBackupAt))
+            SimpleDateFormat("yyyy/MM/dd HH:mm", locale).format(Date(prefs.lastCloudBackupAt))
         } else {
-            "未保存"
+            strings.collab.neverBackedUp
         }
     }
 
@@ -259,7 +299,7 @@ fun ThemeSettingsModal(
             LiquidGlassCard(cornerRadius = 24.dp, strong = true) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CustomGlyphIcon(glyph = "globe", size = 20.dp)
-                    Text("ブラウザ・リンク動作設定", style = MaterialTheme.typography.titleMedium)
+                    Text(strings.modals.settingsBrowserTitle, style = MaterialTheme.typography.titleMedium)
                 }
                 Spacer(Modifier.height(6.dp))
                 Row(
@@ -268,8 +308,8 @@ fun ThemeSettingsModal(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("アプリ内ブラウザを無効化", style = MaterialTheme.typography.titleSmall)
-                        Text("WebViewを使わず直接リンクを外部へ委譲", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(strings.modals.settingsExternalBrowserLabel, style = MaterialTheme.typography.titleSmall)
+                        Text(strings.modals.settingsExternalBrowserSub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(
                         checked = prefs.disableInAppBrowser,
@@ -284,8 +324,8 @@ fun ThemeSettingsModal(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("標準ブラウザを使用する", style = MaterialTheme.typography.titleSmall)
-                        Text("ChromeなどOS設定の標準ブラウザで快適に開く", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(strings.openExternalBrowser, style = MaterialTheme.typography.titleSmall)
+                        Text(strings.modals.browserOpenExternalBtn, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(
                         checked = prefs.useDefaultExternalBrowser,
@@ -299,7 +339,7 @@ fun ThemeSettingsModal(
             LiquidGlassCard(cornerRadius = 24.dp, strong = true) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CustomGlyphIcon(glyph = "sparkles", size = 20.dp)
-                    Text("流れるグラデーション・表示・振動", style = MaterialTheme.typography.titleMedium)
+                    Text(strings.modals.settingsThemeSectionTitle, style = MaterialTheme.typography.titleMedium)
                 }
                 Spacer(Modifier.height(6.dp))
                 Row(
@@ -307,7 +347,7 @@ fun ThemeSettingsModal(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("触覚バイブレーション (Haptics)", style = MaterialTheme.typography.titleSmall)
+                    Text(strings.modals.settingsHapticsLabel, style = MaterialTheme.typography.titleSmall)
                     Switch(
                         checked = prefs.hapticsEnabled,
                         onCheckedChange = { viewModel.setHapticsEnabled(it) },
@@ -319,7 +359,7 @@ fun ThemeSettingsModal(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("シームレス流れるグラデーション有効", style = MaterialTheme.typography.titleSmall)
+                    Text(strings.modals.settingsFlowBgLabel, style = MaterialTheme.typography.titleSmall)
                     Switch(
                         checked = prefs.flowingGradientsEnabled,
                         onCheckedChange = { viewModel.setFlowingGradients(it, prefs.gradientFlowSpeed) },
@@ -327,7 +367,7 @@ fun ThemeSettingsModal(
                     )
                 }
                 if (prefs.flowingGradientsEnabled) {
-                    Text("グラデーション流動スピード: ${"%.1f".format(prefs.gradientFlowSpeed)}x", style = MaterialTheme.typography.bodySmall)
+                    Text(strings.modals.settingsGradientSpeedFmt.format(prefs.gradientFlowSpeed), style = MaterialTheme.typography.bodySmall)
                     Slider(
                         value = prefs.gradientFlowSpeed,
                         onValueChange = { viewModel.setFlowingGradients(true, it) },
@@ -335,14 +375,14 @@ fun ThemeSettingsModal(
                     )
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("ダークガラスモード", style = MaterialTheme.typography.titleSmall)
+                    Text(strings.darkGlassLabel, style = MaterialTheme.typography.titleSmall)
                     Switch(checked = prefs.isDarkMode, onCheckedChange = { viewModel.setDarkMode(it) })
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("OLED ピュアブラック (省電力)", style = MaterialTheme.typography.titleSmall)
+                    Text(strings.modals.settingsOledLabel, style = MaterialTheme.typography.titleSmall)
                     Switch(checked = prefs.oledBlack, onCheckedChange = { viewModel.setOledBlack(it) })
                 }
-                Text("文字サイズ倍率: ${"%.2f".format(prefs.fontScale)}x", style = MaterialTheme.typography.titleSmall)
+                Text(strings.modals.settingsFontScaleFmt.format(prefs.fontScale), style = MaterialTheme.typography.titleSmall)
                 Slider(
                     value = prefs.fontScale,
                     onValueChange = { viewModel.setFontScale(it) },
@@ -359,10 +399,10 @@ fun ThemeSettingsModal(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CustomGlyphIcon(glyph = "avatar_family", size = 22.dp)
-                        Text("家族アカウント＆Google連携", style = MaterialTheme.typography.titleMedium)
+                        Text(strings.modals.settingsAccountTitle, style = MaterialTheme.typography.titleMedium)
                     }
                     ExpressiveTonalButton(
-                        text = if (showAccountEditor) "閉じる" else "新規追加",
+                        text = if (showAccountEditor) strings.close else strings.collab.manageAddBtn,
                         icon = Icons.Default.Add,
                         onClick = {
                             if (showAccountEditor) {
@@ -407,7 +447,7 @@ fun ThemeSettingsModal(
                             Column {
                                 Text(acc.username, style = MaterialTheme.typography.titleSmall)
                                 Text(
-                                    "${acc.familyRole}${if (acc.preferences.isNotBlank()) " ｜ ${acc.preferences}" else ""}",
+                                    "${strings.localizeRole(acc.familyRole)}${if (acc.preferences.isNotBlank()) " ｜ ${acc.preferences}" else ""}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -415,7 +455,7 @@ fun ThemeSettingsModal(
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (isActive) {
-                                ExpressiveBadgeChip("使用中", color = tokens.successColor, selected = true)
+                                ExpressiveBadgeChip(strings.home.liveProgressOn, color = tokens.successColor, selected = true)
                             }
                             IconButton(
                                 onClick = {
@@ -429,14 +469,14 @@ fun ThemeSettingsModal(
                                 },
                                 modifier = Modifier.size(48.dp)
                             ) {
-                                Icon(Icons.Default.Edit, contentDescription = "アカウント編集")
+                                Icon(Icons.Default.Edit, contentDescription = strings.home.editPlanDesc)
                             }
                             if (state.accounts.size > 1) {
                                 IconButton(
                                     onClick = { viewModel.deleteLocalAccount(acc.id) },
                                     modifier = Modifier.size(48.dp)
                                 ) {
-                                    Icon(Icons.Default.Delete, contentDescription = "アカウント削除", tint = tokens.dangerColor)
+                                    Icon(Icons.Default.Delete, contentDescription = strings.modals.settingsDeleteDesc, tint = tokens.dangerColor)
                                 }
                             }
                         }
@@ -448,7 +488,7 @@ fun ThemeSettingsModal(
                     OutlinedTextField(
                         value = accName,
                         onValueChange = { accName = it },
-                        label = { Text("アカウント表示名") },
+                        label = { Text(strings.modals.settingsNewNameHint) },
                         singleLine = true,
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth().testTag("account_name_input")
@@ -456,7 +496,7 @@ fun ThemeSettingsModal(
                     Spacer(Modifier.height(6.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("パパ", "ママ", "子ども", "祖父母", "家族").forEach { r ->
-                            ExpressiveBadgeChip(r, selected = accRole == r, onClick = { accRole = r })
+                            ExpressiveBadgeChip(strings.localizeRole(r), selected = accRole == r, onClick = { accRole = r })
                         }
                     }
                     Spacer(Modifier.height(6.dp))
@@ -483,7 +523,7 @@ fun ThemeSettingsModal(
                         OutlinedTextField(
                             value = accPrefs,
                             onValueChange = { accPrefs = it },
-                            label = { Text("好み・メモ") },
+                            label = { Text(strings.modals.settingsBioHint) },
                             singleLine = true,
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.weight(1.4f)
@@ -491,7 +531,7 @@ fun ThemeSettingsModal(
                         OutlinedTextField(
                             value = accPin,
                             onValueChange = { accPin = it.take(8) },
-                            label = { Text("PIN(任意)") },
+                            label = { Text("PIN") },
                             singleLine = true,
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.weight(0.7f)
@@ -499,7 +539,7 @@ fun ThemeSettingsModal(
                     }
                     Spacer(Modifier.height(8.dp))
                     ExpressiveGradientButton(
-                        text = if (editingAccId != null) "アカウントを更新" else "アカウントを追加",
+                        text = if (editingAccId != null) strings.save else strings.modals.settingsAddAccountBtn,
                         icon = Icons.Default.Check,
                         onClick = {
                             viewModel.addOrUpdateAccount(
@@ -521,34 +561,34 @@ fun ThemeSettingsModal(
                 Spacer(Modifier.height(10.dp))
                 if (googleAuth.isSignedIn) {
                     Text(
-                        text = "Google認証済: ${googleAuth.displayName.ifBlank { googleAuth.email }}",
+                        text = "${strings.collab.badgeSignedIn}: ${googleAuth.displayName.ifBlank { googleAuth.email }}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = tokens.successColor
                     )
                     val code = activeGroup?.inviteCode ?: prefs.activeFamilyGroupCode
                     if (code.isNotBlank()) {
                         Spacer(Modifier.height(4.dp))
-                        ExpressiveBadgeChip("家族コード: $code", selected = true, onClick = {
-                            ClipboardUtils.copyText(context, "FAMコード", code)
-                            viewModel.showToast("家族コード「$code」をコピーしました")
+                        ExpressiveBadgeChip(strings.collab.famCodeLabelFmt.format(code), selected = true, onClick = {
+                            ClipboardUtils.copyText(context, "FAM", code)
+                            viewModel.showToast(strings.collab.toastCopiedCodeFmt.format(code))
                         })
                     }
                     Spacer(Modifier.height(8.dp))
                     ExpressiveTonalButton(
-                        text = "Googleサインアウト",
+                        text = strings.collab.signOutDesc,
                         tint = tokens.dangerColor,
                         onClick = { viewModel.signOutFromGoogle() },
                         modifier = Modifier.fillMaxWidth()
                     )
                 } else {
                     Text(
-                        text = "Googleでサインインすると、FAMコード家族同期および全データのクラウド自動バックアップが有効になります。",
+                        text = strings.collab.famGroupSub,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(8.dp))
                     ExpressiveGradientButton(
-                        text = if (googleAuth.isBusy) "認証中..." else "Googleでサインイン",
+                        text = if (googleAuth.isBusy) strings.collab.cloudBusy else strings.modals.settingsSignInBtn,
                         icon = Icons.Default.AccountCircle,
                         enabled = !googleAuth.isBusy,
                         onClick = { viewModel.signInWithGoogle(context) },
@@ -561,7 +601,7 @@ fun ThemeSettingsModal(
             LiquidGlassCard(cornerRadius = 24.dp, strong = true) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CustomGlyphIcon(glyph = "weather_cloud", size = 20.dp)
-                    Text("全データ クラウド自動保存", style = MaterialTheme.typography.titleMedium)
+                    Text(strings.collab.fullBackupTitle, style = MaterialTheme.typography.titleMedium)
                 }
                 Spacer(Modifier.height(6.dp))
                 Row(
@@ -570,8 +610,8 @@ fun ThemeSettingsModal(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("全データの自動バックアップ", style = MaterialTheme.typography.titleSmall)
-                        Text("最終バックアップ: $lastBackupText", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(strings.collab.autoSaveToggleLabel, style = MaterialTheme.typography.titleSmall)
+                        Text(strings.collab.lastBackupFmt.format(lastBackupText), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(
                         checked = prefs.fullCloudAutoSaveEnabled,
@@ -580,19 +620,19 @@ fun ThemeSettingsModal(
                     )
                 }
                 if (isCloudBackupBusy) {
-                    ExpressiveLoadingPulse("クラウドバックアップ処理中...")
+                    ExpressiveLoadingPulse(strings.collab.cloudCommunicating)
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ExpressiveGradientButton(
-                        text = "今すぐ全保存",
+                        text = strings.collab.backupNowBtn,
                         icon = Icons.Default.Backup,
                         enabled = !isCloudBackupBusy,
                         onClick = { viewModel.backupAllToCloudNow() },
                         modifier = Modifier.weight(1f)
                     )
                     ExpressiveTonalButton(
-                        text = "クラウドから復元",
+                        text = strings.collab.restoreNowBtn,
                         icon = Icons.Default.CloudDownload,
                         onClick = { viewModel.restoreAllFromCloudNow() },
                         modifier = Modifier.weight(1f)
@@ -614,15 +654,15 @@ fun ThemeSettingsModal(
                     ) {
                         Icon(Icons.Default.DirectionsCar, contentDescription = "Android Auto", tint = MaterialTheme.colorScheme.primary)
                         Column {
-                            Text("Android Auto 正式対応済", style = MaterialTheme.typography.titleSmall)
+                            Text(strings.extra.carScreenTitle, style = MaterialTheme.typography.titleSmall)
                             Text(
-                                "Car App Library (TravelCarAppService) により車載ディスプレイで旅程・合流地点・ナビ連携を表示します。",
+                                strings.extra.carDriveHudSub,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
-                    ExpressiveBadgeChip("対応", glyph = "check_green", color = tokens.successColor, selected = true)
+                    ExpressiveBadgeChip(strings.extra.collabExtensionActive, glyph = "check_green", color = tokens.successColor, selected = true)
                 }
             }
 
@@ -635,7 +675,7 @@ fun ThemeSettingsModal(
             // 6. Color Theme Selection
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CustomGlyphIcon(glyph = "palette", size = 20.dp)
-                Text("カラーテーマ", style = MaterialTheme.typography.titleMedium)
+                Text(strings.onboardingThemeTitle, style = MaterialTheme.typography.titleMedium)
             }
             ExpressiveThemeId.entries.forEach { id ->
                 val selected = id == prefs.themeId
@@ -651,10 +691,10 @@ fun ThemeSettingsModal(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(id.displayName, style = MaterialTheme.typography.titleMedium)
-                            Text(id.tagline, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(CatalogTranslations.localizedThemeName(id, strings.language), style = MaterialTheme.typography.titleMedium)
+                            Text(CatalogTranslations.localizedThemeTagline(id, strings.language), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        if (selected) ExpressiveBadgeChip("適用中", selected = true)
+                        if (selected) ExpressiveBadgeChip(strings.home.liveProgressOn, selected = true)
                     }
                 }
             }
@@ -663,13 +703,13 @@ fun ThemeSettingsModal(
             OutlinedTextField(
                 value = shioriTitle,
                 onValueChange = { shioriTitle = it },
-                label = { Text("LAN Webしおり カスタムタイトル") },
+                label = { Text(strings.extra.modalShioriTitlePlaceholder) },
                 singleLine = true,
                 shape = RoundedCornerShape(18.dp),
                 modifier = Modifier.fillMaxWidth()
             )
             ExpressiveGradientButton(
-                text = "しおり設定を反映",
+                text = strings.save,
                 onClick = {
                     viewModel.updateShioriConfig(prefs.shioriTemplateId, prefs.shioriThemeColor, shioriTitle, prefs.shioriStickersCsv)
                 },
@@ -686,43 +726,44 @@ fun FeatureCatalogModal(
     onOpenModal: (ModalFeature) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     var filter by remember { mutableStateOf("") }
     val currentNavigateTab by rememberUpdatedState(onNavigateTab)
     val currentOpenModal by rememberUpdatedState(onOpenModal)
 
     data class QuickEntry(val glyph: String, val label: String, val category: String, val onClick: () -> Unit)
-    val entries = remember {
+    val entries = remember(strings) {
         listOf(
-            QuickEntry("home", "ホームダッシュボード・天気・為替", "基本", { currentNavigateTab(MainTab.HOME) }),
-            QuickEntry("calendar", "タイムライン編集・Undo/Redo・雨天ルート", "行程", { currentNavigateTab(MainTab.ITINERARY) }),
-            QuickEntry("travel_shinkansen", "新幹線1〜16号車 ファミリー座席表", "行程", { currentNavigateTab(MainTab.ITINERARY) }),
-            QuickEntry("travel_park", "アトラクション身長＆ライド判定", "行程", { currentNavigateTab(MainTab.ITINERARY) }),
-            QuickEntry("map", "リアルOpenStreetMap地図・周辺POI", "地図", { currentOpenModal(ModalFeature.InteractiveMap) }),
-            QuickEntry("travel_taxi", "タクシー配車 (GO / Uber / DiDi / Waymo)", "移動", { currentOpenModal(ModalFeature.TaxiDispatch) }),
-            QuickEntry("travel_car", "GPS実速度 車載ドライバーHUD / Android Auto", "移動", { currentOpenModal(ModalFeature.DriverHud) }),
-            QuickEntry("shield", "混雑時モード（オフライン防衛・合流レーダー）", "安全", { currentOpenModal(ModalFeature.CrowdGuardian) }),
-            QuickEntry("shield", "温泉(増減/種類追加削除)・小児トリアージ・水分", "安全", { currentNavigateTab(MainTab.CARE) }),
-            QuickEntry("food_bento", "アレルゲン安全ガード・駅弁図鑑・出前", "食・買", { currentNavigateTab(MainTab.FOOD_GOODS) }),
-            QuickEntry("backpack", "スマート持ち物リスト自動生成", "食・買", { currentNavigateTab(MainTab.FOOD_GOODS) }),
-            QuickEntry("wallet", "予算・最小送金割り勘・写真・ビンゴ", "記録", { currentNavigateTab(MainTab.WALLET_LOG) }),
-            QuickEntry("weather_cloud", "リアルタイム家族グループ・クラウド自動保存", "共有", { currentNavigateTab(MainTab.COLLAB_TOOLS) }),
-            QuickEntry("sync", "Bluetooth同期・複数プラン共有コード", "共有", { currentOpenModal(ModalFeature.BluetoothAndShare) }),
-            QuickEntry("printer", "しおり印刷・PDF製本スタジオ (6テンプレート・省インク)", "製本", { currentOpenModal(ModalFeature.ShioriStudio(initialAiMode = false)) }),
-            QuickEntry("code_spark", "AIコードしおり工房 (GeminiがHTML/CSS/SVGを記述)", "AI製本", { currentOpenModal(ModalFeature.ShioriStudio(initialAiMode = true)) }),
-            QuickEntry("sparkles", "Gemini AIコンシェルジュ (最新モデル対応)", "AI", { currentNavigateTab(MainTab.AI_CONCIERGE) }),
-            QuickEntry("vr_goggles", "ジャイロ360° VRパノラマ", "体験", { currentOpenModal(ModalFeature.VrPanorama) }),
-            QuickEntry("headphones", "Wikipedia豆知識＆TTS音声ツアー", "体験", { currentOpenModal(ModalFeature.WikipediaAudioGuide) }),
-            QuickEntry("telescope", "OS実機診断・月齢・星空モニター", "計測", { currentOpenModal(ModalFeature.TelemetryAstronomy) }),
-            QuickEntry("gamepad", "ミニゲームハブ (Bedwars等)", "遊び", { currentOpenModal(ModalFeature.MiniGamesHub) }),
-            QuickEntry("settings", "設定 (バイブ・アカウント・全保存・Android Auto)", "設定", { currentOpenModal(ModalFeature.ThemeSettings) })
+            QuickEntry("home", "${strings.tabHome} · ${strings.home.weatherTitle}", strings.tabHomeShort, { currentNavigateTab(MainTab.HOME) }),
+            QuickEntry("calendar", "${strings.itinerary.subTabTimeline} · ${strings.itinerary.undoBtn}/${strings.itinerary.redoBtn}", strings.tabItineraryShort, { currentNavigateTab(MainTab.ITINERARY) }),
+            QuickEntry("travel_shinkansen", strings.extra.itSubShinkansen, strings.tabItineraryShort, { currentNavigateTab(MainTab.ITINERARY) }),
+            QuickEntry("travel_park", strings.extra.itSubAttractions, strings.tabItineraryShort, { currentNavigateTab(MainTab.ITINERARY) }),
+            QuickEntry("map", strings.toolsGames.mapTitle, strings.extra.homeToolMapLabel, { currentOpenModal(ModalFeature.InteractiveMap) }),
+            QuickEntry("travel_taxi", strings.toolsGames.taxiTitle, strings.extra.homeToolTaxiLabel, { currentOpenModal(ModalFeature.TaxiDispatch) }),
+            QuickEntry("travel_car", strings.toolsGames.hudTitle, strings.extra.homeToolHudLabel, { currentOpenModal(ModalFeature.DriverHud) }),
+            QuickEntry("shield", strings.toolsGames.crowdTitle, strings.tabCareShort, { currentOpenModal(ModalFeature.CrowdGuardian) }),
+            QuickEntry("shield", "${strings.care.onsenTitle} · ${strings.care.triageTitle}", strings.tabCareShort, { currentNavigateTab(MainTab.CARE) }),
+            QuickEntry("food_bento", "${strings.food.mealPlanTitle} · ${strings.food.localGourmetTitle}", strings.tabFoodGoodsShort, { currentNavigateTab(MainTab.FOOD_GOODS) }),
+            QuickEntry("backpack", strings.extra.foodSubPacking, strings.tabFoodGoodsShort, { currentNavigateTab(MainTab.FOOD_GOODS) }),
+            QuickEntry("wallet", "${strings.wallet.budgetSummaryTitle} · ${strings.wallet.splitBillTitle}", strings.tabWalletLogShort, { currentNavigateTab(MainTab.WALLET_LOG) }),
+            QuickEntry("weather_cloud", strings.collab.famGroupTitle, strings.tabCollabToolsShort, { currentNavigateTab(MainTab.COLLAB_TOOLS) }),
+            QuickEntry("sync", strings.modals.btTitle, strings.tabCollabToolsShort, { currentOpenModal(ModalFeature.BluetoothAndShare) }),
+            QuickEntry("printer", strings.modals.shioriStudioTitle, strings.extra.homeToolShioriLabel, { currentOpenModal(ModalFeature.ShioriStudio(initialAiMode = false)) }),
+            QuickEntry("code_spark", strings.aiShioriCardTitle, strings.extra.homeToolAiCodeLabel, { currentOpenModal(ModalFeature.ShioriStudio(initialAiMode = true)) }),
+            QuickEntry("sparkles", strings.aiTitle, strings.tabAiConciergeShort, { currentNavigateTab(MainTab.AI_CONCIERGE) }),
+            QuickEntry("vr_goggles", strings.toolsGames.vrTitle, strings.home.tileVrTitle, { currentOpenModal(ModalFeature.VrPanorama) }),
+            QuickEntry("headphones", strings.toolsGames.wikiTitle, strings.extra.homeToolWikiLabel, { currentOpenModal(ModalFeature.WikipediaAudioGuide) }),
+            QuickEntry("telescope", strings.toolsGames.astroTitle, strings.home.tileAstroTitle, { currentOpenModal(ModalFeature.TelemetryAstronomy) }),
+            QuickEntry("gamepad", strings.toolsGames.gamesHubTitle, strings.extra.homeToolGamesLabel, { currentOpenModal(ModalFeature.MiniGamesHub) }),
+            QuickEntry("settings", strings.settingsTitle, strings.openSettings, { currentOpenModal(ModalFeature.ThemeSettings) })
         )
     }
 
     val filtered = entries.filter { filter.isBlank() || it.label.contains(filter, true) || it.category.contains(filter, true) }
 
     ExpressiveDialogShell(
-        title = "統合機能カタログハブ",
-        subtitle = "全機能が統一Liquid Glassデザインで即時起動",
+        title = strings.modals.catalogTitle,
+        subtitle = strings.modals.catalogSub,
         emoji = "puzzle",
         onDismiss = onDismiss
     ) {
@@ -735,7 +776,7 @@ fun FeatureCatalogModal(
             OutlinedTextField(
                 value = filter,
                 onValueChange = { filter = it },
-                label = { Text("機能を検索 (例: 混雑, 地図, 設定, 家族)") },
+                label = { Text(strings.modals.cmdSearchHint) },
                 singleLine = true,
                 shape = RoundedCornerShape(18.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -777,9 +818,10 @@ fun InAppBrowserModal(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val strings = LocalAppStrings.current
     val isSafeUrl = remember(url) { isAllowedBrowserUrl(url) }
     var webViewError by remember(url) {
-        mutableStateOf(if (isSafeUrl) null else "安全のため http/https 以外のURLはアプリ内表示をブロックしました")
+        mutableStateOf(if (isSafeUrl) null else strings.modals.browserFallbackMsg)
     }
 
     ExpressiveDialogShell(
@@ -791,7 +833,7 @@ fun InAppBrowserModal(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (isSafeUrl) {
                 ExpressiveTonalButton(
-                    text = "標準ブラウザで開く",
+                    text = strings.modals.browserOpenExternalBtn,
                     icon = Icons.Default.OpenInBrowser,
                     onClick = {
                         ExternalBrowserHelper.launchSystemBrowser(context, url)
@@ -803,7 +845,7 @@ fun InAppBrowserModal(
 
             if (webViewError != null) {
                 Text(
-                    text = "内蔵ビューを表示できませんでした ($webViewError)。上の「標準ブラウザで開く」をご利用ください。",
+                    text = "$webViewError (${strings.modals.browserFallbackMsg})",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error
                 )
@@ -827,7 +869,7 @@ fun InAppBrowserModal(
                             loadUrl(url)
                         }
                     }.getOrElse { err ->
-                        webViewError = err.localizedMessage ?: "初期化エラー"
+                        webViewError = err.localizedMessage ?: strings.services.syncErrorShort
                         null
                     }
                 }

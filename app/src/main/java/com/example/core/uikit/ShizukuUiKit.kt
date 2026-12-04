@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CleaningServices
@@ -44,6 +45,7 @@ import com.example.BuildConfig
 import com.example.core.designsystem.CustomGlyphIcon
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.i18n.LocalAppStrings
+import com.example.core.i18n.V61Translations
 import com.example.service.AppUpdateManager
 import com.example.service.AppUpdateUiState
 import com.example.service.LiveUpdatesManager
@@ -119,16 +121,17 @@ fun ShizukuPowerUpdaterCard(
 
         Spacer(Modifier.height(10.dp))
 
+        val ui = strings.uiKit
         val statusSummary = when (val s = shizukuState) {
             is ShizukuConnectionState.Connected ->
-                "Shizuku v${s.shizukuVersion} (${s.privilegeLabel}) — Permissions, Doze Whitelist, Active Bucket, Cache Trim, AOT, Diagnostics & In-App Updater unlocked."
+                ui.shizukuSummaryConnectedFmt.format(s.shizukuVersion, s.uid) + " (${s.privilegeLabel})"
             is ShizukuConnectionState.PermissionRequired ->
-                "Shizuku v${s.shizukuVersion} is running. Tap '${strings.shizukuBtnGrantPerm}' to authorize."
+                ui.shizukuSummaryPermRequiredFmt.format(s.shizukuVersion)
             is ShizukuConnectionState.NotRunning ->
-                "Shizuku is installed but not running. Start Shizuku via Wireless Debugging or Root, then rescan."
+                ui.shizukuSummaryNotRunningFmt.format(strings.shizukuBtnStartApp)
             is ShizukuConnectionState.NotInstalled ->
-                "Shizuku is not installed. Power tools and in-app GitHub Releases updates require Shizuku."
-            is ShizukuConnectionState.Unsupported -> s.reason
+                ui.shizukuSummaryNotInstalled
+            is ShizukuConnectionState.Unsupported -> s.reason.ifBlank { ui.shizukuSummaryUnsupported }
         }
 
         Text(
@@ -241,7 +244,7 @@ fun ShizukuPowerUpdaterCard(
                             color = tokens.successColor
                         )
                         ExpressiveBadgeChip(
-                            text = shizukuDiag?.let { "UID ${it.serviceUid} / ${it.selinuxMode}" } ?: "Ready",
+                            text = shizukuDiag?.let { "UID ${it.serviceUid} / ${it.selinuxMode}" } ?: ui.shizukuReadyChip,
                             color = tokens.successColor,
                             selected = shizukuDiag != null
                         )
@@ -253,33 +256,43 @@ fun ShizukuPowerUpdaterCard(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             ExpressiveBadgeChip(
-                                text = "Perm: ${diag.grantedPermissionsCount}/${diag.totalPermissionsCount}",
+                                text = "${ui.shizukuPermPrefix} ${diag.grantedPermissionsCount}/${diag.totalPermissionsCount}",
                                 color = if (diag.grantedPermissionsCount >= diag.totalPermissionsCount) tokens.successColor else tokens.warningColor,
                                 selected = diag.grantedPermissionsCount >= diag.totalPermissionsCount
                             )
                             ExpressiveBadgeChip(
-                                text = if (diag.batteryWhitelisted) "Doze: Exempt" else "Doze: Restricted",
+                                text = if (diag.batteryWhitelisted) ui.shizukuDozeExempt else ui.shizukuDozeRestricted,
                                 color = if (diag.batteryWhitelisted) tokens.successColor else tokens.warningColor,
                                 selected = diag.batteryWhitelisted
                             )
                             ExpressiveBadgeChip(
-                                text = "Bucket: ${diag.standbyBucket}",
+                                text = "${ui.shizukuBucketPrefix} ${diag.standbyBucket}",
                                 color = MaterialTheme.colorScheme.tertiary
                             )
                             ExpressiveBadgeChip(
-                                text = "DEX: ${diag.dexCompileStatus}",
+                                text = "${ui.shizukuDexPrefix} ${diag.dexCompileStatus}",
                                 color = MaterialTheme.colorScheme.primary
                             )
                             ExpressiveBadgeChip(
-                                text = "Installer: ${diag.installerPackage}",
+                                text = "${ui.shizukuInstallerPrefix} ${diag.installerPackage}",
                                 color = MaterialTheme.colorScheme.secondary
                             )
                         }
                     }
 
                     if (isShizukuToolBusy) {
-                        ExpressiveLoadingPulse("Executing Shizuku privileged command...")
+                        ExpressiveLoadingPulse(ui.shizukuExecutingBusy)
                     }
+
+                    ExpressiveGradientButton(
+                        text = V61Translations.shizukuFullTuneUpBtn(strings.language),
+                        icon = Icons.Default.AutoAwesome,
+                        enabled = !isShizukuToolBusy && !isUpdateBusy,
+                        onClick = { viewModel.runShizukuFullTuneUp() },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("shizuku_full_tuneup_button")
+                    )
 
                     val batteryWhitelisted = shizukuDiag?.batteryWhitelisted == true
                     FlowRow(
@@ -341,8 +354,8 @@ fun ShizukuPowerUpdaterCard(
                                 onClick = {
                                     val report = viewModel.formatShizukuDiagnosticsReport()
                                     if (report != null) {
-                                        ClipboardUtils.copyText(context, "Shizuku Diagnostics", report)
-                                        viewModel.showToast("Shizuku diagnostics report copied")
+                                        ClipboardUtils.copyText(context, ui.shizukuDiagNoteTitle, report)
+                                        viewModel.showToast(ui.shizukuDiagCopiedToast)
                                     }
                                 },
                                 modifier = Modifier.testTag("shizuku_copy_diag_button")
@@ -374,12 +387,16 @@ fun ShizukuPowerUpdaterCard(
 
             when (val u = updateState) {
                 is AppUpdateUiState.Checking -> {
-                    ExpressiveLoadingPulse("Checking GitHub Releases...")
+                    ExpressiveLoadingPulse(ui.shizukuCheckingReleases)
                 }
                 is AppUpdateUiState.Downloading -> {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "${u.release.tagName} ${(u.progress * 100).toInt()}% (${AppUpdateManager.formatApkSizeLabel(u.downloadedBytes)})",
+                            text = ui.shizukuDownloadingFmt.format(
+                                u.release.tagName,
+                                (u.progress * 100).toInt(),
+                                AppUpdateManager.formatApkSizeLabel(u.downloadedBytes, strings.language)
+                            ),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -387,14 +404,14 @@ fun ShizukuPowerUpdaterCard(
                     }
                 }
                 is AppUpdateUiState.Verifying -> {
-                    ExpressiveLoadingPulse("Verifying ${u.release.tagName} SHA-256 & signature...")
+                    ExpressiveLoadingPulse(ui.shizukuVerifyingFmt.format(u.release.tagName))
                 }
                 is AppUpdateUiState.InstallingViaShizuku -> {
-                    ExpressiveLoadingPulse("Installing ${u.release.tagName} via Shizuku...")
+                    ExpressiveLoadingPulse(ui.shizukuInstallingFmt.format(u.release.tagName))
                 }
                 is AppUpdateUiState.UpToDate -> {
                     Text(
-                        text = "Up to date (v${u.currentVersion} / Latest ${u.latestTag})",
+                        text = ui.shizukuUpToDateFmt.format(u.currentVersion, u.latestTag),
                         style = MaterialTheme.typography.bodySmall,
                         color = tokens.successColor,
                         fontWeight = FontWeight.Medium
@@ -417,14 +434,14 @@ fun ShizukuPowerUpdaterCard(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "${u.release.tagName} (${AppUpdateManager.formatApkSizeLabel(u.release.apkSizeBytes)})",
+                                    text = "${u.release.tagName} (${AppUpdateManager.formatApkSizeLabel(u.release.apkSizeBytes, strings.language)})",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                                 if (u.release.sha256DownloadUrl != null) {
                                     ExpressiveBadgeChip(
-                                        text = "SHA-256 Verified",
+                                        text = ui.shizukuSha256Verified,
                                         color = tokens.successColor,
                                         selected = true
                                     )
@@ -451,7 +468,7 @@ fun ShizukuPowerUpdaterCard(
                 }
                 is AppUpdateUiState.Installed -> {
                     Text(
-                        text = "${u.release.tagName} installed (${u.detail})",
+                        text = "${u.release.tagName} (${u.detail})",
                         style = MaterialTheme.typography.bodySmall,
                         color = tokens.successColor,
                         fontWeight = FontWeight.Bold
@@ -459,7 +476,7 @@ fun ShizukuPowerUpdaterCard(
                 }
                 is AppUpdateUiState.Error -> {
                     Text(
-                        text = "Error: ${u.message}",
+                        text = "${ui.shizukuErrorPrefix} ${u.message}",
                         style = MaterialTheme.typography.bodySmall,
                         color = tokens.dangerColor
                     )

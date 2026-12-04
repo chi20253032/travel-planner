@@ -44,6 +44,7 @@ import com.example.core.designsystem.ExpressiveBadgeChip
 import com.example.core.designsystem.ExpressiveDialogShell
 import com.example.core.designsystem.ExpressiveEmptyState
 import com.example.core.designsystem.LocalLiquidGlassTokens
+import com.example.core.i18n.LocalAppStrings
 import com.example.domain.GlobalSearchAction
 import com.example.domain.GlobalSearchEngine
 import com.example.ui.navigation.MainTab
@@ -60,10 +61,12 @@ fun GlobalCommandPaletteModal(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val tokens = LocalLiquidGlassTokens.current
+    val strings = LocalAppStrings.current
     var query by remember { mutableStateOf("") }
 
     val hits = remember(
         query,
+        strings.language,
         state.plans,
         state.timeline,
         state.checklist,
@@ -84,24 +87,26 @@ fun GlobalCommandPaletteModal(
             members = state.members,
             stickyNotes = state.stickyNotes,
             expenses = state.expenses,
-            savedShioris = state.prefs.savedShioriEditions
+            savedShioris = state.prefs.savedShioriEditions,
+            language = strings.language
         )
     }
 
     ExpressiveDialogShell(
-        title = "スマート検索＆コマンドパレット",
+        title = strings.modals.cmdTitle,
+        subtitle = strings.modals.cmdSub,
         emoji = "sparkles",
         onDismiss = onDismiss
     ) {
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
-            label = { Text("予定・持ち物・食事・機能・テーマを検索...") },
+            label = { Text(strings.modals.cmdSearchHint) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             trailingIcon = {
                 if (query.isNotEmpty()) {
                     IconButton(onClick = { query = "" }, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Default.Clear, contentDescription = "検索をクリア")
+                        Icon(Icons.Default.Clear, contentDescription = strings.modals.cmdSearchClear)
                     }
                 }
             },
@@ -117,7 +122,14 @@ fun GlobalCommandPaletteModal(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            listOf("印刷", "AIコード", "整列", "混雑", "テーマ", "持ち物").forEach { quick ->
+            listOf(
+                strings.extra.homeToolShioriLabel,
+                strings.extra.homeToolAiCodeLabel,
+                strings.itinerary.sortChronoBtn,
+                strings.extra.homeToolCrowdLabel,
+                strings.onboardingThemeTitle,
+                strings.extra.searchTypeChecklist
+            ).forEach { quick ->
                 ExpressiveBadgeChip(
                     text = quick,
                     selected = query == quick,
@@ -128,7 +140,7 @@ fun GlobalCommandPaletteModal(
 
         Spacer(Modifier.height(10.dp))
         Text(
-            text = if (query.isBlank()) "おすすめクイック操作 (${hits.size}件)" else "検索結果 (${hits.size}件)",
+            text = "${strings.searchBadge} (${hits.size})",
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary
         )
@@ -137,8 +149,8 @@ fun GlobalCommandPaletteModal(
         if (hits.isEmpty()) {
             ExpressiveEmptyState(
                 glyph = "sparkles",
-                title = "一致する項目が見つかりませんでした",
-                subtitle = "別のキーワード（例: 印刷・AI・整列・持ち物）で試してください"
+                title = strings.modals.cmdEmptyTitle,
+                subtitle = strings.modals.cmdEmptySub
             )
         } else {
             LazyColumn(

@@ -2,18 +2,22 @@ package com.example.service
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.StatFs
 import com.example.BuildConfig
 import com.example.core.foundation.AppDiagnosticsLog
 import com.example.core.foundation.DiagnosticCategory
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.AppLocalization
+import com.example.core.i18n.V61Translations
+import com.squareup.moshi.Json
+import com.squareup.moshi.Moshi
+import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
-import com.squareup.moshi.Json
-import com.squareup.moshi.Moshi
-import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -94,8 +98,8 @@ object AppUpdateManager {
     @Volatile
     private var hasAutoCheckedThisSession = false
 
-    fun syncLockState(context: Context) {
-        val shizukuState = ShizukuManager.refreshStatus(context)
+    fun syncLockState(context: Context, language: AppLanguage = AppLanguage.SYSTEM) {
+        val shizukuState = ShizukuManager.refreshStatus(context, language)
         if (shizukuState !is ShizukuConnectionState.Connected) {
             _updateState.value = AppUpdateUiState.LockedRequiresShizuku
         } else if (_updateState.value is AppUpdateUiState.LockedRequiresShizuku) {
@@ -103,16 +107,23 @@ object AppUpdateManager {
         }
     }
 
-    suspend fun maybeAutoCheckForUpdates(context: Context): AppUpdateUiState? {
+    suspend fun maybeAutoCheckForUpdates(
+        context: Context,
+        language: AppLanguage = AppLanguage.JA
+    ): AppUpdateUiState? {
         if (hasAutoCheckedThisSession) return null
-        val shizuku = ShizukuManager.refreshStatus(context)
+        val shizuku = ShizukuManager.refreshStatus(context, language)
         if (shizuku !is ShizukuConnectionState.Connected) return null
         hasAutoCheckedThisSession = true
-        return checkForUpdates(context)
+        return checkForUpdates(context, language)
     }
 
-    suspend fun checkForUpdates(context: Context): AppUpdateUiState = withContext(Dispatchers.IO) {
-        val shizuku = ShizukuManager.refreshStatus(context)
+    suspend fun checkForUpdates(
+        context: Context,
+        language: AppLanguage = AppLanguage.JA
+    ): AppUpdateUiState = withContext(Dispatchers.IO) {
+        val strings = AppLocalization.stringsFor(language)
+        val shizuku = ShizukuManager.refreshStatus(context, language)
         if (shizuku !is ShizukuConnectionState.Connected) {
             _updateState.value = AppUpdateUiState.LockedRequiresShizuku
             return@withContext AppUpdateUiState.LockedRequiresShizuku
@@ -128,25 +139,25 @@ object AppUpdateManager {
 
             val body = client.newCall(request).execute().use { resp ->
                 if (!resp.isSuccessful) {
-                    throw IllegalStateException("GitHub Releases の取得に失敗しました (HTTP ${resp.code})")
+                    throw IllegalStateException(strings.extra.apkDownloadFailFmt.format(resp.code))
                 }
                 resp.body?.string().orEmpty()
             }
 
             val release = parseGitHubReleaseJson(body)
-                ?: throw IllegalStateException("公開リリースに有効な APK アセットが見つかりませんでした")
+                ?: throw IllegalStateException(strings.extra.apkNoMatchingAssetErr)
 
             val currentVer = BuildConfig.VERSION_NAME
             val resultState = if (AppVersionComparator.isNewer(release.tagName, currentVer)) {
                 AppDiagnosticsLog.info(
                     DiagnosticCategory.SYSTEM,
-                    "新バージョン検出: v$currentVer -> ${release.tagName} (${release.apkFileName})"
+                    "Update available: v$currentVer -> ${release.tagName} (${release.apkFileName})"
                 )
                 AppUpdateUiState.UpdateAvailable(currentVersion = currentVer, release = release)
             } else {
                 AppDiagnosticsLog.info(
                     DiagnosticCategory.SYSTEM,
-                    "最新バージョンを使用中 (現在 v$currentVer / 公開 ${release.tagName})"
+                    "Up to date: v$currentVer / latest ${release.tagName}"
                 )
                 AppUpdateUiState.UpToDate(currentVersion = currentVer, latestTag = release.tagName)
             }
@@ -155,8 +166,8 @@ object AppUpdateManager {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            val msg = e.localizedMessage ?: "アップデート確認に失敗しました"
-            AppDiagnosticsLog.error(DiagnosticCategory.SYSTEM, "アップデート確認エラー: $msg")
+            val msg = e.localizedMessage ?: strings.services.toastUpdateErrorFmt.format("API")
+            AppDiagnosticsLog.error(DiagnosticCategory.SYSTEM, "Update check error: $msg")
             val errState = AppUpdateUiState.Error(msg)
             _updateState.value = errState
             errState
@@ -165,27 +176,40 @@ object AppUpdateManager {
 
     suspend fun downloadAndInstallViaShizuku(
         context: Context,
-        release: GitHubReleaseInfo
+        release: GitHubReleaseInfo,
+        language: AppLanguage = AppLanguage.JA
     ): AppUpdateUiState = withContext(Dispatchers.IO) {
-        val shizuku = ShizukuManager.refreshStatus(context)
+        val strings = AppLocalization.stringsFor(language)
+        val shizuku = ShizukuManager.refreshStatus(context, language)
         if (shizuku !is ShizukuConnectionState.Connected) {
             _updateState.value = AppUpdateUiState.LockedRequiresShizuku
             return@withContext AppUpdateUiState.LockedRequiresShizuku
         }
 
         val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
-        // Clean previous cached APKs to preserve storage
         updatesDir.listFiles()?.forEach { old -> runCatching { old.delete() } }
 
         val safeTag = release.tagName.replace(Regex("[^A-Za-z0-9._-]"), "_")
         val targetApk = File(updatesDir, "travel-planner-$safeTag.apk")
 
         try {
+            if (release.apkSizeBytes > 0L) {
+                val availBytes = runCatching { StatFs(updatesDir.absolutePath).availableBytes }.getOrDefault(Long.MAX_VALUE)
+                val neededBytes = release.apkSizeBytes + (20L * 1024L * 1024L)
+                if (availBytes < neededBytes) {
+                    val reqMb = (neededBytes / (1024L * 1024L)).coerceAtLeast(1L)
+                    val freeMb = (availBytes / (1024L * 1024L)).coerceAtLeast(0L)
+                    throw IllegalStateException(
+                        V61Translations.apkInsufficientStorageFmt(language).format(reqMb, freeMb)
+                    )
+                }
+            }
             _updateState.value = AppUpdateUiState.Downloading(release, progress = 0f, downloadedBytes = 0L)
             downloadFileWithProgress(
                 url = release.apkDownloadUrl,
                 destination = targetApk,
-                expectedSize = release.apkSizeBytes
+                expectedSize = release.apkSizeBytes,
+                language = language
             ) { downloaded, total ->
                 val ratio = if (total > 0L) (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
                 _updateState.value = AppUpdateUiState.Downloading(release, ratio, downloaded)
@@ -193,7 +217,6 @@ object AppUpdateManager {
 
             _updateState.value = AppUpdateUiState.Verifying(release)
 
-            // 1. Optional SHA-256 verification when release publishes .sha256 asset
             if (!release.sha256DownloadUrl.isNullOrBlank()) {
                 val shaText = fetchSmallText(release.sha256DownloadUrl)
                 val expectedHash = extractSha256Hex(shaText)
@@ -201,13 +224,12 @@ object AppUpdateManager {
                     val actualHash = computeSha256Hex(targetApk)
                     if (!actualHash.equals(expectedHash, ignoreCase = true)) {
                         runCatching { targetApk.delete() }
-                        throw IllegalStateException("APK の SHA-256 検証に失敗しました（ファイル破損の可能性があります）")
+                        throw IllegalStateException(strings.extra.apkSha256MismatchErr)
                     }
-                    AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, "APK SHA-256 検証OK: ${actualHash.take(16)}...")
+                    AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, "APK SHA-256 OK: ${actualHash.take(16)}...")
                 }
             }
 
-            // 2. Verify downloaded APK package matches our own applicationId
             val archiveInfo = context.packageManager.getPackageArchiveInfo(
                 targetApk.absolutePath,
                 PackageManager.PackageInfoFlags.of(0)
@@ -215,28 +237,30 @@ object AppUpdateManager {
             if (archiveInfo == null || archiveInfo.packageName != context.packageName) {
                 runCatching { targetApk.delete() }
                 throw IllegalStateException(
-                    "APK のパッケージIDが一致しません (検出=${archiveInfo?.packageName ?: "不明"})"
+                    "${strings.extra.apkNoMatchingAssetErr} (${archiveInfo?.packageName ?: strings.services.updateUnknownSize})"
                 )
             }
 
-            // 3. Privileged install strictly via Shizuku UserService
             _updateState.value = AppUpdateUiState.InstallingViaShizuku(release)
             val installResult = ShizukuManager.installApkPrivileged(
                 context = context,
                 apkFile = targetApk,
-                expectedPackageName = context.packageName
+                expectedPackageName = context.packageName,
+                language = language
             )
             val finalState = installResult.fold(
                 onSuccess = { detail -> AppUpdateUiState.Installed(release, detail) },
-                onFailure = { err -> AppUpdateUiState.Error(err.message ?: "Shizukuインストールに失敗しました") }
+                onFailure = { err ->
+                    AppUpdateUiState.Error(err.message ?: strings.services.shizukuInstallFailFmt.format("Shizuku"))
+                }
             )
             _updateState.value = finalState
             finalState
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            val msg = e.localizedMessage ?: "アップデート処理中にエラーが発生しました"
-            AppDiagnosticsLog.error(DiagnosticCategory.SYSTEM, "アプリ内アップデート失敗: $msg")
+            val msg = e.localizedMessage ?: strings.services.toastUpdateErrorFmt.format("Exception")
+            AppDiagnosticsLog.error(DiagnosticCategory.SYSTEM, "In-app update failed: $msg")
             val errState = AppUpdateUiState.Error(msg)
             _updateState.value = errState
             errState
@@ -329,8 +353,9 @@ object AppUpdateManager {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    fun formatApkSizeLabel(sizeBytes: Long): String {
-        if (sizeBytes <= 0L) return "サイズ不明"
+    fun formatApkSizeLabel(sizeBytes: Long, language: AppLanguage = AppLanguage.JA): String {
+        val strings = AppLocalization.stringsFor(language)
+        if (sizeBytes <= 0L) return strings.services.updateUnknownSize
         val mb = sizeBytes / (1024.0 * 1024.0)
         return if (mb >= 1.0) "%.1f MB".format(mb) else "${(sizeBytes / 1024L).coerceAtLeast(1L)} KB"
     }
@@ -349,17 +374,19 @@ object AppUpdateManager {
         url: String,
         destination: File,
         expectedSize: Long,
+        language: AppLanguage = AppLanguage.JA,
         onProgress: (Long, Long) -> Unit
     ) {
+        val strings = AppLocalization.stringsFor(language)
         val req = Request.Builder()
             .url(url)
             .header("User-Agent", "FamilyTravelPlanner/${BuildConfig.VERSION_NAME}")
             .build()
         client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) {
-                throw IllegalStateException("APK ダウンロードに失敗しました (HTTP ${resp.code})")
+                throw IllegalStateException(strings.extra.apkDownloadFailFmt.format(resp.code))
             }
-            val body = resp.body ?: throw IllegalStateException("APK レスポンスが空です")
+            val body = resp.body ?: throw IllegalStateException(strings.extra.apkEmptyBodyErr)
             val total = body.contentLength().takeIf { it > 0L } ?: expectedSize
             var downloaded = 0L
             var lastEmitMs = 0L

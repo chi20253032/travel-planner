@@ -14,6 +14,8 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.ContextCompat
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.AppLocalization
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,6 +50,15 @@ class BluetoothTravelSyncManager(private val context: Context) {
     private val bluetoothManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
     private val adapter: BluetoothAdapter? = bluetoothManager?.adapter
 
+    @Volatile
+    private var currentLanguage: AppLanguage = AppLanguage.JA
+
+    fun setLanguage(language: AppLanguage) {
+        currentLanguage = language
+    }
+
+    private fun currentExtra() = AppLocalization.stringsFor(currentLanguage).extra
+
     private val _peers = MutableStateFlow<List<BtPeerDevice>>(emptyList())
     val peers = _peers.asStateFlow()
 
@@ -67,7 +78,8 @@ class BluetoothTravelSyncManager(private val context: Context) {
                         BluetoothDevice::class.java
                     )
                     device?.let { dev ->
-                        val name = runCatching { dev.name }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Bluetooth端末"
+                        val name = runCatching { dev.name }.getOrNull()?.takeIf { it.isNotBlank() }
+                            ?: currentExtra().btDeviceDefaultName
                         val addr = dev.address ?: return
                         val bonded = runCatching { dev.bondState == BluetoothDevice.BOND_BONDED }.getOrDefault(false)
                         val updated = _peers.value.toMutableList()
@@ -111,24 +123,25 @@ class BluetoothTravelSyncManager(private val context: Context) {
 
     @SuppressLint("MissingPermission")
     fun loadBondedDevicesAndScan() {
+        val extra = currentExtra()
         val btAdapter = adapter
         if (btAdapter == null) {
-            _status.value = BtSyncStatus.Error("この端末にはBluetoothハードウェアが搭載されていません（エミュレータ等）。LANサーバーまたは共有コードをご利用ください。")
+            _status.value = BtSyncStatus.Error(extra.btNoHardware)
             return
         }
         if (!hasBluetoothPermissions()) {
-            _status.value = BtSyncStatus.Error("Bluetoothスキャン／接続権限が必要です。")
+            _status.value = BtSyncStatus.Error(extra.btNoPerm)
             return
         }
         if (!isBluetoothAvailableAndEnabled()) {
-            _status.value = BtSyncStatus.Error("端末のBluetoothがOFFです。設定からONにしてください。")
+            _status.value = BtSyncStatus.Error(extra.btDisabled)
             return
         }
 
         val bonded = runCatching {
             btAdapter.bondedDevices.orEmpty().map { dev ->
                 BtPeerDevice(
-                    name = dev.name ?: "ペアリング済み端末",
+                    name = dev.name ?: extra.btBondedDefaultName,
                     address = dev.address,
                     isBonded = true
                 )
@@ -152,15 +165,16 @@ class BluetoothTravelSyncManager(private val context: Context) {
             btAdapter.startDiscovery()
             _status.value = BtSyncStatus.Scanning
         }.onFailure { e ->
-            _status.value = BtSyncStatus.Error("Bluetoothスキャン開始に失敗: ${e.localizedMessage}")
+            _status.value = BtSyncStatus.Error(extra.btSendFailFmt.format(e.localizedMessage ?: "Scan"))
         }
     }
 
     @SuppressLint("MissingPermission")
     suspend fun sendPayloadToPeer(address: String, peerName: String, payload: String) = withContext(Dispatchers.IO) {
+        val extra = currentExtra()
         val btAdapter = adapter
         if (btAdapter == null || !isBluetoothAvailableAndEnabled() || !hasBluetoothPermissions()) {
-            _status.value = BtSyncStatus.Error("Bluetooth送信を実行できません（権限または電源を確認してください）。")
+            _status.value = BtSyncStatus.Error(extra.btNoPerm)
             return@withContext
         }
         _status.value = BtSyncStatus.Transferring(peerName)
@@ -174,12 +188,12 @@ class BluetoothTravelSyncManager(private val context: Context) {
                 os.write((payload + "\n").toByteArray(Charsets.UTF_8))
                 os.flush()
             }
-            _status.value = BtSyncStatus.Success("「$peerName」へリアルBluetooth転送が完了しました！")
+            _status.value = BtSyncStatus.Success(extra.btSendSuccessFmt.format(peerName))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             _status.value = BtSyncStatus.Error(
-                "RFCOMM接続に失敗しました: ${e.localizedMessage}\n相手端末側で「受信待機」がONになっているか確認してください。"
+                extra.btSendFailFmt.format(e.localizedMessage ?: "RFCOMM")
             )
         } finally {
             runCatching { socket?.close() }
@@ -188,9 +202,10 @@ class BluetoothTravelSyncManager(private val context: Context) {
 
     @SuppressLint("MissingPermission")
     suspend fun listenForIncomingPayload() = withContext(Dispatchers.IO) {
+        val extra = currentExtra()
         val btAdapter = adapter
         if (btAdapter == null || !isBluetoothAvailableAndEnabled() || !hasBluetoothPermissions()) {
-            _status.value = BtSyncStatus.Error("Bluetooth受信待機を開始できません（端末設定と権限を確認してください）。")
+            _status.value = BtSyncStatus.Error(extra.btNoPerm)
             return@withContext
         }
         _status.value = BtSyncStatus.HostingServer
@@ -204,16 +219,16 @@ class BluetoothTravelSyncManager(private val context: Context) {
             }
             if (!data.isNullOrBlank()) {
                 _status.value = BtSyncStatus.Success(
-                    message = "家族端末からしおりデータを受信しました！",
+                    message = extra.btRecvSuccess,
                     receivedPayload = data
                 )
             } else {
-                _status.value = BtSyncStatus.Error("受信データが空でした。")
+                _status.value = BtSyncStatus.Error(extra.btRecvEmpty)
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            _status.value = BtSyncStatus.Error("待機タイムアウトまたはエラー: ${e.localizedMessage}")
+            _status.value = BtSyncStatus.Error(extra.btRecvFailFmt.format(e.localizedMessage ?: "Timeout"))
         } finally {
             runCatching { clientSocket?.close() }
             runCatching { serverSocket?.close() }

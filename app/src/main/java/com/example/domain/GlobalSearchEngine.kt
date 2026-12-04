@@ -1,6 +1,9 @@
 package com.example.domain
 
 import androidx.compose.runtime.Immutable
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.AppLocalization
+import com.example.core.i18n.localizeMealType
 import com.example.data.models.ChecklistItem
 import com.example.data.models.ExpenseRecord
 import com.example.data.models.FoodPlan
@@ -29,9 +32,6 @@ data class GlobalSearchHit(
     val action: GlobalSearchAction
 )
 
-/**
- * Unified cross-entity search & command palette engine across all trip data and app tools.
- */
 object GlobalSearchEngine {
 
     private data class CommandTemplate(
@@ -43,88 +43,91 @@ object GlobalSearchEngine {
         val action: GlobalSearchAction
     )
 
-    private val builtInCommands = listOf(
-        CommandTemplate(
-            id = "cmd_shiori_print",
-            title = "しおり印刷・PDF製本スタジオを開く",
-            subtitle = "6種の印刷テンプレート / A4・A5・インク節約モード",
-            keywords = "印刷 プリント pdf しおり booklet print 製本",
-            glyph = "printer",
-            action = GlobalSearchAction.OpenModalKey("shiori_print")
-        ),
-        CommandTemplate(
-            id = "cmd_shiori_ai",
-            title = "AIコードしおり工房を起動",
-            subtitle = "GeminiがHTML5/CSS3/SVGでデザインを直接コーディング",
-            keywords = "ai コード しおり 生成 html css svg gemini デザイン",
-            glyph = "code_spark",
-            action = GlobalSearchAction.OpenModalKey("shiori_ai")
-        ),
-        CommandTemplate(
-            id = "cmd_sort_timeline",
-            title = "タイムラインを時刻順に自動整列",
-            subtitle = "Dayと時刻でスケジュールを美しく並べ替え (Undo対応)",
-            keywords = "整列 ソート 並び替え sort タイムライン 時刻 行程",
-            glyph = "calendar",
-            action = GlobalSearchAction.QuickCommand("sort_timeline")
-        ),
-        CommandTemplate(
-            id = "cmd_rainy_reroute",
-            title = "雨天リスク回避・屋内ルート化を実行",
-            subtitle = "屋外予定を周辺ミュージアム・水族館等に一括切替",
-            keywords = "雨 雨天 屋内 ルート 変更 天気",
-            glyph = "weather_rain",
-            action = GlobalSearchAction.QuickCommand("rainy_reroute")
-        ),
-        CommandTemplate(
-            id = "cmd_crowd_mode",
-            title = "混雑時モード（合流レーダー・SOS）",
-            subtitle = "お祭り・テーマパークの圏外時も磁気コンパス＆GPS単独稼働",
-            keywords = "混雑 防衛 迷子 合流 レーダー sos 花火 安全",
-            glyph = "shield",
-            action = GlobalSearchAction.OpenModalKey("crowd_guardian")
-        ),
-        CommandTemplate(
-            id = "cmd_map",
-            title = "インタラクティブ地図＆ルート",
-            subtitle = "現在地・目的地・周辺スポットを一目で確認",
-            keywords = "地図 マップ map ルート 経路 ナビ",
-            glyph = "map",
-            action = GlobalSearchAction.OpenModalKey("map")
-        ),
-        CommandTemplate(
-            id = "cmd_new_trip",
-            title = "新しい旅行プランを作成",
-            subtitle = "日程・目的地・交通手段を設定",
-            keywords = "新規 作成 旅行 プラン 追加 trip new",
-            glyph = "travel_plane",
-            action = GlobalSearchAction.OpenModalKey("new_trip")
-        ),
-        CommandTemplate(
-            id = "cmd_theme_settings",
-            title = "外観テーマ・ダーク/OLED・設定を開く",
-            subtitle = "7種のカラーテーマ・ハプティクス・クラウド自動保存",
-            keywords = "テーマ 設定 ダーク oled 色 外観 抹茶 サンセット settings",
-            glyph = "palette",
-            action = GlobalSearchAction.OpenModalKey("theme_settings")
-        ),
-        CommandTemplate(
-            id = "cmd_dedup",
-            title = "重複データを自動クリーニング",
-            subtitle = "重複した行程・持ち物・食事データを安全に整理",
-            keywords = "重複 整理 クリーン 最適化 dedup",
-            glyph = "check_shield",
-            action = GlobalSearchAction.QuickCommand("deduplicate")
-        ),
-        CommandTemplate(
-            id = "cmd_sync",
-            title = "家族グループを今すぐクラウド同期",
-            subtitle = "FAMグループの最新データを送受信",
-            keywords = "同期 sync クラウド 家族 fam",
-            glyph = "sync",
-            action = GlobalSearchAction.QuickCommand("sync_now")
+    private fun buildCommands(language: AppLanguage): List<CommandTemplate> {
+        val strings = AppLocalization.stringsFor(language)
+        return listOf(
+            CommandTemplate(
+                id = "cmd_shiori_print",
+                title = strings.extra.searchCmdShioriPrint,
+                subtitle = strings.modals.shioriSubPreview,
+                keywords = "印刷 プリント pdf しおり booklet print shiori 书签 手册 인쇄 folleto livret heft livreto",
+                glyph = "printer",
+                action = GlobalSearchAction.OpenModalKey("shiori_print")
+            ),
+            CommandTemplate(
+                id = "cmd_shiori_ai",
+                title = strings.extra.searchCmdShioriAi,
+                subtitle = strings.modals.shioriAiStudioTitle,
+                keywords = "ai コード しおり html css svg gemini booklet code",
+                glyph = "code_spark",
+                action = GlobalSearchAction.OpenModalKey("shiori_ai")
+            ),
+            CommandTemplate(
+                id = "cmd_sort_timeline",
+                title = strings.extra.itSortChronoBtn,
+                subtitle = strings.itinerary.sortChronoBtn,
+                keywords = "整列 ソート sort timeline schedule タイムライン 時刻 行程",
+                glyph = "calendar",
+                action = GlobalSearchAction.QuickCommand("sort_timeline")
+            ),
+            CommandTemplate(
+                id = "cmd_rainy_reroute",
+                title = strings.extra.itRainyRerouteBtn,
+                subtitle = strings.itinerary.rainyRerouteBtn,
+                keywords = "雨 雨天 屋内 rain indoor reroute weather",
+                glyph = "weather_rain",
+                action = GlobalSearchAction.QuickCommand("rainy_reroute")
+            ),
+            CommandTemplate(
+                id = "cmd_crowd_mode",
+                title = strings.extra.searchCmdCrowd,
+                subtitle = strings.toolsGames.crowdSub,
+                keywords = "混雑 迷子 合流 sos radar crowd meetup",
+                glyph = "shield",
+                action = GlobalSearchAction.OpenModalKey("crowd_guardian")
+            ),
+            CommandTemplate(
+                id = "cmd_map",
+                title = strings.extra.searchCmdMap,
+                subtitle = strings.toolsGames.mapSub,
+                keywords = "地図 マップ map route osm gps",
+                glyph = "map",
+                action = GlobalSearchAction.OpenModalKey("map")
+            ),
+            CommandTemplate(
+                id = "cmd_new_trip",
+                title = strings.extra.searchCmdNewPlan,
+                subtitle = strings.modals.tripSub,
+                keywords = "新規 作成 旅行 プラン trip new plan",
+                glyph = "travel_plane",
+                action = GlobalSearchAction.OpenModalKey("new_trip")
+            ),
+            CommandTemplate(
+                id = "cmd_theme_settings",
+                title = strings.extra.searchCmdSettings,
+                subtitle = strings.settingsSubtitle,
+                keywords = "テーマ 設定 ダーク oled theme settings language 言語 语言 언어",
+                glyph = "palette",
+                action = GlobalSearchAction.OpenModalKey("theme_settings")
+            ),
+            CommandTemplate(
+                id = "cmd_dedup",
+                title = strings.collab.deduplicateBtn,
+                subtitle = strings.itinerary.deduplicateBtn,
+                keywords = "重複 整理 clean dedup deduplicate",
+                glyph = "check_shield",
+                action = GlobalSearchAction.QuickCommand("deduplicate")
+            ),
+            CommandTemplate(
+                id = "cmd_sync",
+                title = strings.syncNow,
+                subtitle = strings.collab.syncNowBtn,
+                keywords = "同期 sync cloud fam family クラウド 家族",
+                glyph = "sync",
+                action = GlobalSearchAction.QuickCommand("sync_now")
+            )
         )
-    )
+    }
 
     fun search(
         query: String,
@@ -137,16 +140,19 @@ object GlobalSearchEngine {
         stickyNotes: List<StickyNote>,
         expenses: List<ExpenseRecord>,
         savedShioris: List<SavedShioriEdition>,
-        maxResults: Int = 24
+        maxResults: Int = 24,
+        language: AppLanguage = AppLanguage.JA
     ): List<GlobalSearchHit> {
+        val strings = AppLocalization.stringsFor(language)
+        val commands = buildCommands(language)
         val q = query.trim().lowercase()
         if (q.isBlank()) {
-            return builtInCommands.take(8).mapIndexed { idx, cmd ->
+            return commands.take(8).mapIndexed { idx, cmd ->
                 GlobalSearchHit(
                     id = cmd.id,
                     title = cmd.title,
                     subtitle = cmd.subtitle,
-                    category = "クイック操作",
+                    category = strings.extra.searchTypeAction,
                     glyph = cmd.glyph,
                     score = 100 - idx,
                     action = cmd.action
@@ -168,7 +174,7 @@ object GlobalSearchEngine {
             }
         }
 
-        builtInCommands.forEach { cmd ->
+        commands.forEach { cmd ->
             val sc = matchScore(cmd.title, "${cmd.subtitle} ${cmd.keywords}")
             if (sc > 0) {
                 hits.add(
@@ -176,7 +182,7 @@ object GlobalSearchEngine {
                         id = cmd.id,
                         title = cmd.title,
                         subtitle = cmd.subtitle,
-                        category = "アクション",
+                        category = strings.extra.searchTypeAction,
                         glyph = cmd.glyph,
                         score = sc + 10,
                         action = cmd.action
@@ -192,8 +198,8 @@ object GlobalSearchEngine {
                     GlobalSearchHit(
                         id = "plan_${plan.id}",
                         title = plan.title,
-                        subtitle = "${plan.destinations.ifBlank { "目的地未設定" }} / ${plan.days}",
-                        category = "旅行プラン切替",
+                        subtitle = "${plan.destinations.ifBlank { strings.services.defaultPlanUnset }} / ${plan.days}",
+                        category = strings.extra.searchTypePlan,
                         glyph = "travel_plane",
                         score = sc + 5,
                         action = GlobalSearchAction.SelectPlan(plan.id)
@@ -209,8 +215,8 @@ object GlobalSearchEngine {
                     GlobalSearchHit(
                         id = "tl_${item.id}",
                         title = item.activity,
-                        subtitle = "Day${item.day} ${item.time}${if (item.note.isNotBlank()) " — ${item.note}" else ""}",
-                        category = "行程",
+                        subtitle = "${strings.itinerary.dayLabelFmt.format(item.day)} ${item.time}${if (item.note.isNotBlank()) " — ${item.note}" else ""}",
+                        category = strings.extra.searchTypeTimeline,
                         glyph = "calendar",
                         score = sc,
                         action = GlobalSearchAction.NavigateTab("itinerary")
@@ -220,14 +226,16 @@ object GlobalSearchEngine {
         }
 
         foodPlans.forEach { food ->
-            val sc = matchScore(food.restaurantName, "${food.mealType} ${food.note}")
+            val mealLabel = strings.localizeMealType(food.mealType)
+            val statusLabel = if (food.isReserved) strings.extra.foodReservedChip else strings.extra.foodUnreservedChip
+            val sc = matchScore(food.restaurantName, "$mealLabel ${food.mealType} ${food.note}")
             if (sc > 0) {
                 hits.add(
                     GlobalSearchHit(
                         id = "food_${food.id}",
                         title = food.restaurantName,
-                        subtitle = "Day${food.day} ${food.mealType} (${if (food.isReserved) "予約済" else "未予約"})",
-                        category = "食事",
+                        subtitle = "${strings.itinerary.dayLabelFmt.format(food.day)} $mealLabel ($statusLabel)",
+                        category = strings.extra.searchTypeFood,
                         glyph = "food_bento",
                         score = sc,
                         action = GlobalSearchAction.NavigateTab("food_goods")
@@ -237,14 +245,15 @@ object GlobalSearchEngine {
         }
 
         checklist.forEach { item ->
-            val sc = matchScore(item.name, if (item.isChecked) "完了" else "未チェック 持ち物")
+            val statusSub = if (item.isChecked) strings.extra.printDoneCheck else strings.extra.printTodoCheck
+            val sc = matchScore(item.name, "$statusSub ${strings.extra.searchTypeChecklist}")
             if (sc > 0) {
                 hits.add(
                     GlobalSearchHit(
                         id = "chk_${item.id}",
                         title = item.name,
-                        subtitle = if (item.isChecked) "パッキング完了済" else "未チェックの持ち物",
-                        category = "持ち物",
+                        subtitle = statusSub,
+                        category = strings.extra.searchTypeChecklist,
                         glyph = "backpack",
                         score = sc,
                         action = GlobalSearchAction.NavigateTab("food_goods")
@@ -261,7 +270,7 @@ object GlobalSearchEngine {
                         id = "wish_${wish.id}",
                         title = wish.name,
                         subtitle = "${wish.category} ${wish.area}".trim(),
-                        category = "行きたい場所",
+                        category = strings.extra.searchTypeWish,
                         glyph = "pin",
                         score = sc,
                         action = GlobalSearchAction.NavigateTab("home")
@@ -277,8 +286,8 @@ object GlobalSearchEngine {
                     GlobalSearchHit(
                         id = "mem_${m.code}",
                         title = m.name,
-                        subtitle = "役割: ${m.role}",
-                        category = "メンバー",
+                        subtitle = m.role,
+                        category = strings.extra.searchTypeMember,
                         glyph = m.avatar,
                         score = sc,
                         action = GlobalSearchAction.NavigateTab("care")
@@ -294,8 +303,8 @@ object GlobalSearchEngine {
                     GlobalSearchHit(
                         id = "sticky_${note.id}",
                         title = note.content,
-                        subtitle = "付箋 by ${note.author}",
-                        category = "共有付箋",
+                        subtitle = note.author,
+                        category = strings.extra.searchTypeSticky,
                         glyph = "sticky",
                         score = sc,
                         action = GlobalSearchAction.NavigateTab("collab_tools")
@@ -311,8 +320,8 @@ object GlobalSearchEngine {
                     GlobalSearchHit(
                         id = "exp_${exp.id}",
                         title = "${exp.title} (¥${"%,d".format(exp.amount)})",
-                        subtitle = "支払: ${exp.paidByMember} / ${exp.category}",
-                        category = "立替支出",
+                        subtitle = strings.wallet.paidByFmt.format(exp.paidByMember),
+                        category = strings.extra.searchTypeExpense,
                         glyph = "coin",
                         score = sc,
                         action = GlobalSearchAction.NavigateTab("wallet_log")
@@ -328,8 +337,8 @@ object GlobalSearchEngine {
                     GlobalSearchHit(
                         id = "shiori_${sh.id}",
                         title = sh.title,
-                        subtitle = if (sh.mode == "AI_CODED") "AIコード製本しおり" else "テンプレート製本しおり",
-                        category = "保存しおり",
+                        subtitle = if (sh.mode == "AI_CODED") strings.modals.shioriModeAi else strings.modals.shioriModeTpl,
+                        category = strings.extra.searchTypeShiori,
                         glyph = "book_open",
                         score = sc,
                         action = GlobalSearchAction.OpenModalKey("shiori_print")

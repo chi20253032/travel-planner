@@ -1,10 +1,22 @@
 package com.example.service.web
 
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.AppLocalization
+import com.example.core.i18n.AppStrings
+
 object ShioriWebScripts {
 
-    fun buildScript(initialRev: Int, initialClientId: String): String {
+    fun buildScript(
+        initialRev: Int,
+        initialClientId: String,
+        language: AppLanguage = AppLanguage.JA,
+        strings: AppStrings = AppLocalization.stringsFor(language),
+        web: WebStrings = ShioriWebI18n.forLanguage(language)
+    ): String {
+        val i18nJson = ShioriWebJsI18n.buildJsI18nJson(language, strings, web)
         return """
         (function() {
+            var I18N = $i18nJson;
             var MY_CLIENT_ID = '';
             try { MY_CLIENT_ID = localStorage.getItem('shiori_browser_client_id') || ''; } catch (e) {}
             if (!MY_CLIENT_ID) {
@@ -41,6 +53,14 @@ object ShioriWebScripts {
             var lastPois = [];
             var lastPoiArea = '';
 
+            function fmt(tpl, map) {
+                var out = String(tpl || '');
+                if (!map) return out;
+                Object.keys(map).forEach(function(k) {
+                    out = out.split('{' + k + '}').join(String(map[k]));
+                });
+                return out;
+            }
             function escapeHtml(str) {
                 return String(str || '')
                     .replace(/&/g, '&amp;')
@@ -67,9 +87,9 @@ object ShioriWebScripts {
 
             window.copyText = function(txt) {
                 if (navigator.clipboard && navigator.clipboard.writeText) {
-                    navigator.clipboard.writeText(txt).then(function() { showToast('コピーしました: ' + txt); });
+                    navigator.clipboard.writeText(txt).then(function() { showToast(I18N.copiedPrefix + txt); });
                 } else {
-                    showToast('コード: ' + txt);
+                    showToast(I18N.codePrefix + txt);
                 }
             };
 
@@ -107,16 +127,16 @@ object ShioriWebScripts {
 
             window.toggleTheme = function() {
                 var isDark = document.documentElement.classList.toggle('dark');
-                window.apiAction('/api/update-settings?darkMode=' + (isDark ? '1' : '0'), isDark ? 'ダークモードに切替' : 'ライトモードに切替');
+                window.apiAction('/api/update-settings?darkMode=' + (isDark ? '1' : '0'), isDark ? I18N.darkOn : I18N.darkOff);
             };
 
             window.toggleOled = function() {
                 var isOled = document.documentElement.classList.toggle('oled');
-                window.apiAction('/api/update-settings?oledBlack=' + (isOled ? '1' : '0'), isOled ? 'OLED完全黒を有効化' : 'OLED完全黒を解除');
+                window.apiAction('/api/update-settings?oledBlack=' + (isOled ? '1' : '0'), isOled ? I18N.oledOn : I18N.oledOff);
             };
 
             window.selectThemePreset = function(themeId) {
-                window.apiAction('/api/update-settings?themeId=' + encodeURIComponent(themeId), 'テーマを変更しました');
+                window.apiAction('/api/update-settings?themeId=' + encodeURIComponent(themeId), I18N.themeChanged);
             };
 
             window.filterHubCatalog = function() {
@@ -263,14 +283,20 @@ object ShioriWebScripts {
                     .then(function(r) { return r.text(); })
                     .then(function(html) {
                         var doc = new DOMParser().parseFromString(html, 'text/html');
+                        if (doc.documentElement) {
+                            var nextLang = doc.documentElement.getAttribute('lang') || '';
+                            var curLang = document.documentElement.getAttribute('lang') || '';
+                            if (nextLang && curLang && nextLang !== curLang) {
+                                window.location.reload();
+                                return;
+                            }
+                            document.documentElement.classList.toggle('dark', doc.documentElement.classList.contains('dark'));
+                            document.documentElement.classList.toggle('oled', doc.documentElement.classList.contains('oled'));
+                        }
                         var nextStyle = doc.head ? doc.head.querySelector('style') : null;
                         var curStyle = document.head ? document.head.querySelector('style') : null;
                         if (nextStyle && curStyle && curStyle.textContent !== nextStyle.textContent) {
                             curStyle.textContent = nextStyle.textContent;
-                        }
-                        if (doc.documentElement) {
-                            document.documentElement.classList.toggle('dark', doc.documentElement.classList.contains('dark'));
-                            document.documentElement.classList.toggle('oled', doc.documentElement.classList.contains('oled'));
                         }
                         var nextWrap = doc.getElementById('shioriRoot');
                         var curWrap = document.getElementById('shioriRoot');
@@ -319,7 +345,7 @@ object ShioriWebScripts {
                             else if (toastMsg) showToast(toastMsg);
                         });
                     })
-                    .catch(function() { showToast('通信エラーが発生しました'); })
+                    .catch(function() { showToast(I18N.networkErr); })
                     .finally(function() {
                         setTimeout(function() {
                             activeMutations = Math.max(0, activeMutations - 1);
@@ -329,11 +355,11 @@ object ShioriWebScripts {
 
             window.selectPlanId = function(id) {
                 if (!id || parseInt(id, 10) <= 0) return;
-                window.apiAction('/api/select-plan?id=' + encodeURIComponent(id), '旅行プランを切替えました');
+                window.apiAction('/api/select-plan?id=' + encodeURIComponent(id), I18N.planSwitched);
             };
 
             window.createBlueprint = function(bpId) {
-                window.apiAction('/api/create-blueprint?id=' + encodeURIComponent(bpId), 'ブループリントから作成しました');
+                window.apiAction('/api/create-blueprint?id=' + encodeURIComponent(bpId), I18N.blueprintCreated);
             };
 
             window.filterTimelineDay = function(day, btn) {
@@ -355,7 +381,7 @@ object ShioriWebScripts {
                 document.querySelectorAll('a.ajax-action').forEach(function(a) {
                     a.onclick = function(e) {
                         e.preventDefault();
-                        window.apiAction(a.getAttribute('href'), '反映しました');
+                        window.apiAction(a.getAttribute('href'), I18N.appliedToast);
                     };
                 });
                 document.querySelectorAll('form.ajax-form').forEach(function(form) {
@@ -369,7 +395,7 @@ object ShioriWebScripts {
                         if (parentModal && parentModal.id && parentModal.id !== 'modalThemeSettings') {
                             window.closeModal(parentModal.id);
                         }
-                        window.apiAction(act, '保存しました', obj);
+                        window.apiAction(act, I18N.savedToast, obj);
                     };
                 });
             }
@@ -379,22 +405,22 @@ object ShioriWebScripts {
                 var h = (document.getElementById('weatherHomeInput') || {}).value || '';
                 var d = (document.getElementById('weatherDestInput') || {}).value || '';
                 var box = document.getElementById('liveWeatherBox');
-                if (box) box.textContent = '気象データ取得中...';
+                if (box) box.textContent = I18N.weatherLoading;
                 fetch('/api/live-weather?home=' + encodeURIComponent(h) + '&dest=' + encodeURIComponent(d))
                     .then(function(r) { return r.json(); })
                     .then(function(res) {
                         if (!box || !res.ok) return;
-                        function fmt(w, label) {
-                            if (!w) return '<div>' + escapeHtml(label) + ': 取得できませんでした</div>';
-                            return '<div class="glass-row"><span class="time-pill">' + escapeHtml(label) + '</span><div class="row-body"><div class="row-title">' + escapeHtml(w.locationName) + ' ' + Number(w.tempC || 0).toFixed(1) + '℃ (' + escapeHtml(w.description) + ')</div><div class="row-note">最高 ' + Number(w.maxTempC || 0).toFixed(0) + '℃ / 最低 ' + Number(w.minTempC || 0).toFixed(0) + '℃ / 降水確率 ' + Number(w.rainProb || 0) + '%</div></div></div>';
+                        function fmtW(w, label) {
+                            if (!w) return '<div>' + escapeHtml(label) + ': ' + escapeHtml(I18N.weatherEmpty) + '</div>';
+                            return '<div class="glass-row"><span class="time-pill">' + escapeHtml(label) + '</span><div class="row-body"><div class="row-title">' + escapeHtml(w.locationName) + ' ' + Number(w.tempC || 0).toFixed(1) + '°C (' + escapeHtml(w.description) + ')</div><div class="row-note">' + escapeHtml(I18N.weatherHighLabel) + ' ' + Number(w.maxTempC || 0).toFixed(0) + '°C / ' + escapeHtml(I18N.weatherLowLabel) + ' ' + Number(w.minTempC || 0).toFixed(0) + '°C / ' + escapeHtml(fmt(I18N.weatherPrecipLabel, { p: Number(w.rainProb || 0) })) + '</div></div></div>';
                         }
-                        box.innerHTML = fmt(res.home, '出発地') + fmt(res.dest, '目的地');
+                        box.innerHTML = fmtW(res.home, I18N.weatherHome) + fmtW(res.dest, I18N.weatherDest);
                     });
             };
 
             window.loadLiveCurrency = function() {
                 var box = document.getElementById('liveCurrencyBox');
-                if (box) box.textContent = '最新為替取得中...';
+                if (box) box.textContent = I18N.fxLoading;
                 fetch('/api/live-currency')
                     .then(function(r) { return r.json(); })
                     .then(function(res) {
@@ -402,7 +428,7 @@ object ShioriWebScripts {
                             liveCurrencyData = res;
                             window.renderCurrencyRates();
                         } else if (box) {
-                            box.textContent = (res && res.error) ? res.error : '取得エラー';
+                            box.textContent = (res && res.error) ? res.error : I18N.fxErr;
                         }
                     });
             };
@@ -416,33 +442,33 @@ object ShioriWebScripts {
                     '<span class="chip">EUR: EUR ' + (yen * liveCurrencyData.eur).toFixed(2) + '</span>' +
                     '<span class="chip">KRW: KRW ' + Math.round(yen * liveCurrencyData.krw).toLocaleString() + '</span>' +
                     '<span class="chip">TWD: NT$' + (yen * liveCurrencyData.twd).toFixed(1) + '</span>' +
-                    '</div><div class="meta" style="margin-top:6px;">基準日: ' + liveCurrencyData.date + '</div>';
+                    '</div><div class="meta" style="margin-top:6px;">' + escapeHtml(I18N.fxDatePrefix) + escapeHtml(liveCurrencyData.date) + '</div>';
             };
 
             window.loadNearbyPois = function() {
                 var q = (document.getElementById('poiQueryInput') || {}).value || '';
                 var cat = (document.getElementById('poiCatSelect') || {}).value || 'all';
                 var box = document.getElementById('livePoisBox');
-                if (box) box.innerHTML = '<p class="empty">OpenStreetMap Overpass 検索中...</p>';
+                if (box) box.innerHTML = '<p class="empty">' + escapeHtml(I18N.poiLoading) + '</p>';
                 fetch('/api/live-pois?query=' + encodeURIComponent(q) + '&category=' + encodeURIComponent(cat))
                     .then(function(r) { return r.json(); })
                     .then(function(res) {
                         if (!box) return;
                         if (!res.ok || !res.pois || res.pois.length === 0) {
-                            box.innerHTML = '<p class="empty">周辺施設が見つかりませんでした。</p>';
+                            box.innerHTML = '<p class="empty">' + escapeHtml(I18N.poiEmpty) + '</p>';
                             return;
                         }
                         lastPois = res.pois.slice(0, 12);
                         lastPoiArea = q;
                         box.innerHTML = lastPois.map(function(p, idx) {
-                            return '<div class="sub-card"><div class="row-title">' + escapeHtml(p.name) + '</div><div class="meta">' + escapeHtml(p.category) + ' ' + escapeHtml(p.note || '') + '</div><button type="button" class="chip-btn" onclick="addPoiToWish(' + idx + ')">+ 行きたいへ追加</button></div>';
+                            return '<div class="sub-card"><div class="row-title">' + escapeHtml(p.name) + '</div><div class="meta">' + escapeHtml(p.category) + ' ' + escapeHtml(p.note || '') + '</div><button type="button" class="chip-btn" onclick="addPoiToWish(' + idx + ')">' + escapeHtml(I18N.poiAddBtn) + '</button></div>';
                         }).join('');
                     });
             };
             window.addPoiToWish = function(idx) {
                 var p = lastPois[idx];
                 if (!p) return;
-                window.apiAction('/api/add-wish', '追加しました', { name: p.name, category: p.category, area: lastPoiArea });
+                window.apiAction('/api/add-wish', I18N.poiAddedToast, { name: p.name, category: p.category, area: lastPoiArea });
             };
 
             // Shinkansen Seats
@@ -453,7 +479,7 @@ object ShioriWebScripts {
                     seatAssignments = JSON.parse(grid.getAttribute('data-seats') || '{}');
                 } catch (e) { seatAssignments = {}; }
                 if (!activeSeatMember) {
-                    activeSeatMember = grid.getAttribute('data-first-member') || 'パパ';
+                    activeSeatMember = grid.getAttribute('data-first-member') || I18N.defaultSeatMember;
                 }
                 renderShinkansenGrid();
             }
@@ -464,7 +490,7 @@ object ShioriWebScripts {
                 if (btn) btn.classList.add('active');
                 var box = document.getElementById('carInfoBox');
                 if (box) {
-                    box.innerHTML = '<strong>' + Number(carNum) + '号車 (' + escapeHtml(type) + ')</strong><br/><span class="meta">設備: ' + escapeHtml(badges) + ' — ' + escapeHtml(note) + '</span>';
+                    box.innerHTML = '<strong>' + escapeHtml(fmt(I18N.carNumFmt, { n: Number(carNum) })) + ' (' + escapeHtml(type) + ')</strong><br/><span class="meta">' + escapeHtml(I18N.carEquipPrefix) + escapeHtml(badges) + ' — ' + escapeHtml(note) + '</span>';
                 }
                 renderShinkansenGrid();
             };
@@ -484,12 +510,14 @@ object ShioriWebScripts {
                     html += '<div class="seat-row">';
                     cols.forEach(function(col) {
                         if (col === '|') {
-                            html += '<div class="aisle-mark">' + r + '列</div>';
+                            html += '<div class="aisle-mark">' + r + escapeHtml(I18N.rowLabelSuffix) + '</div>';
                         } else {
-                            var key = activeShinkansenCar + '号車-' + r + col;
-                            var occupant = seatAssignments[key] || '';
+                            var key = activeShinkansenCar + I18N.carSeatKeySuffix + r + col;
+                            var altKey1 = activeShinkansenCar + '_' + r + col;
+                            var altKey2 = activeShinkansenCar + '\u53F7\u8ECA-' + r + col;
+                            var occupant = seatAssignments[key] || seatAssignments[altKey1] || seatAssignments[altKey2] || '';
                             var cls = occupant ? 'seat-btn occupied' : 'seat-btn';
-                            var label = r + col + (occupant ? ('<br/><small>' + escapeHtml(occupant) + '</small>') : '<br/><small>空席</small>');
+                            var label = r + col + (occupant ? ('<br/><small>' + escapeHtml(occupant) + '</small>') : '<br/><small>' + escapeHtml(I18N.emptySeatLabel) + '</small>');
                             html += '<button type="button" class="' + cls + '" onclick="toggleSeat(\'' + escapeHtml(key) + '\')">' + label + '</button>';
                         }
                     });
@@ -499,13 +527,22 @@ object ShioriWebScripts {
             }
 
             window.toggleSeat = function(seatKey) {
-                if (!activeSeatMember || seatAssignments[seatKey] === activeSeatMember) {
+                var m = String(seatKey || '').match(/(\d+[A-E])$/);
+                var suffix = m ? m[1] : '';
+                var altKey1 = suffix ? (activeShinkansenCar + '_' + suffix) : '';
+                var altKey2 = suffix ? (activeShinkansenCar + '\u53F7\u8ECA-' + suffix) : '';
+                var curOcc = seatAssignments[seatKey] || (altKey1 ? seatAssignments[altKey1] : '') || (altKey2 ? seatAssignments[altKey2] : '') || '';
+                if (!activeSeatMember || curOcc === activeSeatMember) {
                     delete seatAssignments[seatKey];
+                    if (altKey1) delete seatAssignments[altKey1];
+                    if (altKey2) delete seatAssignments[altKey2];
                 } else {
                     seatAssignments[seatKey] = activeSeatMember;
+                    if (altKey1 && altKey1 !== seatKey) delete seatAssignments[altKey1];
+                    if (altKey2 && altKey2 !== seatKey) delete seatAssignments[altKey2];
                 }
                 renderShinkansenGrid();
-                window.apiAction('/api/save-shinkansen-seats', '座席配置を保存しました', { seats: seatAssignments });
+                window.apiAction('/api/save-shinkansen-seats', I18N.seatsSaved, { seats: seatAssignments });
             };
 
             // Height Ride Checker
@@ -519,13 +556,13 @@ object ShioriWebScripts {
                     var badge = card.querySelector('.ride-status');
                     if (!badge) return;
                     if (h >= solo) {
-                        badge.textContent = '単独OK';
+                        badge.textContent = I18N.rideSoloBadge;
                         badge.style.color = '#10b981';
                     } else if (h >= adult) {
-                        badge.textContent = '保護者同伴OK';
+                        badge.textContent = I18N.rideAdultBadge;
                         badge.style.color = '#f59e0b';
                     } else {
-                        badge.textContent = 'まだ乗れません (' + adult + 'cm〜)';
+                        badge.textContent = fmt(I18N.rideNoBadgeFmt, { h: adult });
                         badge.style.color = '#ef4444';
                     }
                 });
@@ -589,15 +626,15 @@ object ShioriWebScripts {
                 var st = document.getElementById('crowdRadarStatus');
                 if (!navigator.geolocation) {
                     drawCrowdRadar(null);
-                    if (st) st.textContent = '位置情報非対応のため基準座標で描画しました';
+                    if (st) st.textContent = I18N.geoUnsupported;
                     return;
                 }
                 navigator.geolocation.getCurrentPosition(function(pos) {
                     drawCrowdRadar({ lat: pos.coords.latitude, lon: pos.coords.longitude });
-                    if (st) st.textContent = '現在地 (' + pos.coords.latitude.toFixed(4) + ', ' + pos.coords.longitude.toFixed(4) + ') を取得しました';
+                    if (st) st.textContent = fmt(I18N.geoOkFmt, { v: pos.coords.latitude.toFixed(4) + ', ' + pos.coords.longitude.toFixed(4) });
                 }, function() {
                     drawCrowdRadar(null);
-                    if (st) st.textContent = 'オフライン基準位置でレーダーを表示中';
+                    if (st) st.textContent = I18N.geoFallback;
                 });
             };
 
@@ -607,7 +644,7 @@ object ShioriWebScripts {
                     clearInterval(sosTimer);
                     try { sosOsc.stop(); sosAudioCtx.close(); } catch (e) {}
                     sosAudioCtx = null; sosOsc = null;
-                    if (btn) btn.textContent = 'SOS防犯ホイッスル鳴動';
+                    if (btn) btn.textContent = I18N.sosStartBtn;
                     return;
                 }
                 try {
@@ -626,8 +663,8 @@ object ShioriWebScripts {
                         high = !high;
                         if (sosOsc) sosOsc.frequency.value = high ? 3300 : 2650;
                     }, 220);
-                    if (btn) btn.textContent = 'SOSホイッスル停止';
-                } catch (e) { showToast('音声出力を利用できません'); }
+                    if (btn) btn.textContent = I18N.sosStopBtn;
+                } catch (e) { showToast(I18N.sosAudioErr); }
             };
 
             window.toggleSosStrobe = function() {
@@ -651,7 +688,7 @@ object ShioriWebScripts {
                         updateTimerText();
                     } else {
                         window.resetOnsenTimer();
-                        showToast('15分経過！水分補給と休憩をしましょう');
+                        showToast(I18N.onsenDoneToast);
                     }
                 }, 1000);
             };
@@ -665,12 +702,12 @@ object ShioriWebScripts {
             // Taxi Quotes
             var lastTaxiQuotes = [];
             window.loadTaxiQuotes = function() {
-                var o = (document.getElementById('taxiOriginInput') || {}).value || '現在地';
-                var d = (document.getElementById('taxiDestInput') || {}).value || '目的地';
+                var o = (document.getElementById('taxiOriginInput') || {}).value || I18N.defaultOrigin;
+                var d = (document.getElementById('taxiDestInput') || {}).value || I18N.defaultDest;
                 var km = (document.getElementById('taxiKmInput') || {}).value || '4.5';
                 var cs = (document.getElementById('taxiChildSeat') || {}).checked ? '1' : '0';
                 var box = document.getElementById('taxiQuotesBox');
-                if (box) box.innerHTML = '<p class="empty">各社料金を比較中...</p>';
+                if (box) box.innerHTML = '<p class="empty">' + escapeHtml(I18N.taxiLoading) + '</p>';
                 fetch('/api/taxi-quotes?origin=' + encodeURIComponent(o) + '&dest=' + encodeURIComponent(d) + '&km=' + encodeURIComponent(km) + '&childSeat=' + cs)
                     .then(function(r) { return r.json(); })
                     .then(function(res) {
@@ -678,17 +715,17 @@ object ShioriWebScripts {
                         lastTaxiQuotes = res.quotes || [];
                         box.innerHTML = lastTaxiQuotes.map(function(q, i) {
                             var safeUrl = escapeHtml(safeExternalUrl(q.webFallbackUrl));
-                            return '<div class="sub-card"><div style="display:flex;justify-content:space-between;"><div class="row-title">' + escapeHtml(q.displayName) + '</div><span class="badge-count">約¥' + Number(q.estimatedFareJpy || 0).toLocaleString() + '</span></div><div class="meta">' + escapeHtml(q.vehicleType) + ' ｜ 到着目安 ' + Number(q.estimatedMinutes || 0) + '分</div><div class="row-note">' + escapeHtml(q.areaNote) + '</div><div style="display:flex;gap:6px;flex-wrap:wrap;"><a class="chip-btn" href="' + safeUrl + '" target="_blank" rel="noopener noreferrer">公式サイト</a><button type="button" class="primary-btn" onclick="recordTaxiQuote(' + i + ')">履歴に記録</button></div></div>';
+                            return '<div class="sub-card"><div style="display:flex;justify-content:space-between;"><div class="row-title">' + escapeHtml(q.displayName) + '</div><span class="badge-count">' + escapeHtml(I18N.taxiFarePrefix) + Number(q.estimatedFareJpy || 0).toLocaleString() + '</span></div><div class="meta">' + escapeHtml(q.vehicleType) + ' | ' + escapeHtml(fmt(I18N.taxiEtaFmt, { m: Number(q.estimatedMinutes || 0) })) + '</div><div class="row-note">' + escapeHtml(q.areaNote) + '</div><div style="display:flex;gap:6px;flex-wrap:wrap;"><a class="chip-btn" href="' + safeUrl + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(I18N.taxiSiteBtn) + '</a><button type="button" class="primary-btn" onclick="recordTaxiQuote(' + i + ')">' + escapeHtml(I18N.taxiSaveBtn) + '</button></div></div>';
                         }).join('');
                     });
             };
             window.recordTaxiQuote = function(idx) {
                 var q = lastTaxiQuotes[idx];
                 if (!q) return;
-                var o = (document.getElementById('taxiOriginInput') || {}).value || '現在地';
-                var d = (document.getElementById('taxiDestInput') || {}).value || '目的地';
+                var o = (document.getElementById('taxiOriginInput') || {}).value || I18N.defaultOrigin;
+                var d = (document.getElementById('taxiDestInput') || {}).value || I18N.defaultDest;
                 var cs = (document.getElementById('taxiChildSeat') || {}).checked;
-                window.apiAction('/api/record-taxi', '配車見積もりを保存しました', {
+                window.apiAction('/api/record-taxi', I18N.taxiSavedToast, {
                     provider: q.providerId, origin: o, dest: d,
                     fare: q.estimatedFareJpy, minutes: q.estimatedMinutes,
                     vehicleType: q.vehicleType, childSeat: cs, webUrl: q.webFallbackUrl
@@ -716,11 +753,11 @@ object ShioriWebScripts {
             window.uploadPhotoFile = function() {
                 var inp = document.getElementById('photoUploadInput');
                 if (!inp || !inp.files || !inp.files[0]) {
-                    showToast('画像ファイルを選択してください');
+                    showToast(I18N.photoMissing);
                     return;
                 }
                 compressFileToDataUrl(inp.files[0], 960, function(dataUrl) {
-                    window.apiAction('/api/add-photo', 'アルバムに追加しました', { photoUri: dataUrl });
+                    window.apiAction('/api/add-photo', I18N.photoAdded, { photoUri: dataUrl });
                 });
             };
 
@@ -729,7 +766,7 @@ object ShioriWebScripts {
                 fetch('/api/export-sharecode?all=' + allMode)
                     .then(function(r) { return r.json(); })
                     .then(function(res) {
-                        if (!res.ok) { showToast(res.error || '生成失敗'); return; }
+                        if (!res.ok) { showToast(res.error || I18N.genFail); return; }
                         var box = document.getElementById('shareCodePayloadBox');
                         if (box) box.value = res.code;
                         window.copyText(res.code);
@@ -738,8 +775,8 @@ object ShioriWebScripts {
             window.importSharePayload = function() {
                 var box = document.getElementById('shareCodePayloadBox');
                 var payload = box ? box.value.trim() : '';
-                if (!payload) { showToast('コードまたはJSONを入力してください'); return; }
-                window.apiAction('/api/import-sharecode', 'インポートしました', { payload: payload });
+                if (!payload) { showToast(I18N.importEmpty); return; }
+                window.apiAction('/api/import-sharecode', I18N.importedToast, { payload: payload });
             };
             window.importJsonFile = function(input) {
                 if (!input.files || !input.files[0]) return;
@@ -760,12 +797,12 @@ object ShioriWebScripts {
                 var propsBox = document.getElementById('aiProposalsBox');
                 var prompt = promptEl ? promptEl.value.trim() : '';
                 var hasFile = photoEl && photoEl.files && photoEl.files[0];
-                if (!prompt && !hasFile) { showToast('質問を入力してください'); return; }
+                if (!prompt && !hasFile) { showToast(I18N.aiPromptMissing); return; }
 
                 var thinkingId = 'ai-thinking-' + Date.now();
                 if (feed) {
-                    feed.innerHTML += '<div class="chat-bubble"><strong>あなた</strong><span>' + escapeHtml(prompt || '(画像解析)') + '</span></div>';
-                    feed.innerHTML += '<div id="' + thinkingId + '" class="chat-bubble"><strong>旅ナビ AI</strong><span class="meta">プランと記憶を参照して回答を生成中...</span></div>';
+                    feed.innerHTML += '<div class="chat-bubble"><strong>' + escapeHtml(I18N.aiYou) + '</strong><span>' + escapeHtml(prompt || I18N.aiPhotoAlt) + '</span></div>';
+                    feed.innerHTML += '<div id="' + thinkingId + '" class="chat-bubble"><strong>' + escapeHtml(I18N.aiGuide) + '</strong><span class="meta">' + escapeHtml(I18N.aiThinking) + '</span></div>';
                     feed.scrollTop = feed.scrollHeight;
                 }
                 if (promptEl) promptEl.value = '';
@@ -781,11 +818,11 @@ object ShioriWebScripts {
                         var th = document.getElementById(thinkingId);
                         if (th && th.parentNode) th.parentNode.removeChild(th);
                         if (!res.ok) {
-                            if (feed) feed.innerHTML += '<div class="chat-bubble"><strong>システム</strong><span>' + escapeHtml(res.error || 'AI応答エラー') + '</span></div>';
+                            if (feed) feed.innerHTML += '<div class="chat-bubble"><strong>' + escapeHtml(I18N.aiSystem) + '</strong><span>' + escapeHtml(res.error || I18N.aiErr) + '</span></div>';
                             return;
                         }
                         if (feed) {
-                            feed.innerHTML += '<div class="chat-bubble"><strong>旅ナビ AI</strong><span style="white-space:pre-wrap;">' + escapeHtml(res.displayText) + '</span></div>';
+                            feed.innerHTML += '<div class="chat-bubble"><strong>' + escapeHtml(I18N.aiGuide) + '</strong><span style="white-space:pre-wrap;">' + escapeHtml(res.displayText) + '</span></div>';
                             feed.scrollTop = feed.scrollHeight;
                         }
                         lastAiProposals = res.proposals || [];
@@ -793,13 +830,13 @@ object ShioriWebScripts {
                             var listHtml = lastAiProposals.map(function(p) {
                                 return '<span class="chip">' + escapeHtml(p.type) + ': ' + escapeHtml(p.title) + '</span>';
                             }).join('');
-                            propsBox.innerHTML = '<div class="settlement-box"><div style="font-weight:800;margin-bottom:6px;">AI提案アクション (' + lastAiProposals.length + '件)</div><div class="chips" style="margin-bottom:8px;">' + listHtml + '</div><button type="button" class="primary-btn" onclick="applyAiProposals()">しおりへ一括反映</button></div>';
+                            propsBox.innerHTML = '<div class="settlement-box"><div style="font-weight:800;margin-bottom:6px;">' + escapeHtml(fmt(I18N.aiProposalHeaderFmt, { n: lastAiProposals.length })) + '</div><div class="chips" style="margin-bottom:8px;">' + listHtml + '</div><button type="button" class="primary-btn" onclick="applyAiProposals()">' + escapeHtml(I18N.aiApplyBtn) + '</button></div>';
                         }
                     })
                     .catch(function() {
                         var th = document.getElementById(thinkingId);
                         if (th && th.parentNode) th.parentNode.removeChild(th);
-                        if (feed) feed.innerHTML += '<div class="chat-bubble"><strong>システム</strong><span>AI通信に失敗しました</span></div>';
+                        if (feed) feed.innerHTML += '<div class="chat-bubble"><strong>' + escapeHtml(I18N.aiSystem) + '</strong><span>' + escapeHtml(I18N.aiNetErr) + '</span></div>';
                     });
                 }
 
@@ -815,7 +852,7 @@ object ShioriWebScripts {
 
             window.applyAiProposals = function() {
                 if (!lastAiProposals || lastAiProposals.length === 0) return;
-                window.apiAction('/api/ai-apply-proposals', 'しおりへ反映しました', { proposals: lastAiProposals }).then(function() {
+                window.apiAction('/api/ai-apply-proposals', I18N.aiAppliedToast, { proposals: lastAiProposals }).then(function() {
                     lastAiProposals = [];
                     var b = document.getElementById('aiProposalsBox');
                     if (b) b.innerHTML = '';
@@ -893,9 +930,9 @@ object ShioriWebScripts {
                     .then(function(r) { return r.text(); })
                     .then(function(html) {
                         shioriState.mode = 'TEMPLATE';
-                        renderShioriPreview(html, 'テンプレート製本プレビュー (' + html.length + '文字)');
+                        renderShioriPreview(html, fmt(I18N.shioriTplStatsFmt, { n: html.length }));
                     })
-                    .catch(function() { showToast('しおりプレビュー生成に失敗しました'); });
+                    .catch(function() { showToast(I18N.shioriPreviewErr); });
             };
 
             window.generateAiShioriWeb = function() {
@@ -905,7 +942,7 @@ object ShioriWebScripts {
                 var st = document.getElementById('shioriAiStatus');
                 var btn = document.getElementById('shioriAiGenBtn');
                 if (btn) btn.disabled = true;
-                if (st) st.textContent = 'AIがHTML5/CSS3/SVGコードを設計・生成中...';
+                if (st) st.textContent = I18N.shioriGenBusy;
                 fetch('/api/ai-generate-shiori', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -914,27 +951,27 @@ object ShioriWebScripts {
                 .then(function(r) { return r.json(); })
                 .then(function(res) {
                     if (!res || !res.ok) {
-                        if (st) st.textContent = (res && res.error) ? res.error : 'AIコード生成に失敗しました';
+                        if (st) st.textContent = (res && res.error) ? res.error : I18N.shioriPreviewErr;
                         return;
                     }
                     shioriState.mode = 'AI_CODED';
-                    var info = res.stats ? ('AIコード生成済: ' + res.stats.lines + '行 / SVG ' + res.stats.svgs + '点') : 'AIコード生成済';
+                    var info = res.stats ? fmt(I18N.shioriAiStatsFmt, { l: res.stats.lines, s: res.stats.svgs }) : I18N.shioriBadgeAi;
                     renderShioriPreview(res.html, info);
-                    if (st) st.textContent = res.summary || 'AIコードしおりを生成しました';
-                    showToast('AIコードしおりを生成しました');
+                    if (st) st.textContent = res.summary || I18N.shioriGenDone;
+                    showToast(I18N.shioriGenDone);
                 })
-                .catch(function() { if (st) st.textContent = '通信エラーが発生しました'; })
+                .catch(function() { if (st) st.textContent = I18N.networkErr; })
                 .finally(function() { if (btn) btn.disabled = false; });
             };
 
             window.refineAiShioriWeb = function() {
                 var refine = (document.getElementById('shioriAiRefineInput') || {}).value || '';
-                if (!refine.trim()) { showToast('修正指示を入力してください'); return; }
-                if (!shioriState.html) { showToast('先にプレビューを生成してください'); return; }
+                if (!refine.trim()) { showToast(I18N.shioriRefineMissing); return; }
+                if (!shioriState.html) { showToast(I18N.shioriNoPreview); return; }
                 var st = document.getElementById('shioriAiStatus');
                 var btn = document.getElementById('shioriAiRefineBtn');
                 if (btn) btn.disabled = true;
-                if (st) st.textContent = 'AIがしおりHTML/CSS/SVGコードを修正中...';
+                if (st) st.textContent = I18N.shioriRefineBusy;
                 fetch('/api/ai-refine-shiori', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -943,16 +980,16 @@ object ShioriWebScripts {
                 .then(function(r) { return r.json(); })
                 .then(function(res) {
                     if (!res || !res.ok) {
-                        if (st) st.textContent = (res && res.error) ? res.error : 'AIコード修正に失敗しました';
+                        if (st) st.textContent = (res && res.error) ? res.error : I18N.shioriPreviewErr;
                         return;
                     }
                     shioriState.mode = 'AI_CODED';
-                    var info = res.stats ? ('AIリファイン済: ' + res.stats.lines + '行 / SVG ' + res.stats.svgs + '点') : 'AIリファイン済';
+                    var info = res.stats ? fmt(I18N.shioriRefineStatsFmt, { l: res.stats.lines, s: res.stats.svgs }) : I18N.shioriBadgeAi;
                     renderShioriPreview(res.html, info);
-                    if (st) st.textContent = res.summary || 'しおりコードを修正しました';
-                    showToast('AIでコードを修正しました');
+                    if (st) st.textContent = res.summary || I18N.shioriRefineDone;
+                    showToast(I18N.shioriRefineDone);
                 })
-                .catch(function() { if (st) st.textContent = '通信エラーが発生しました'; })
+                .catch(function() { if (st) st.textContent = I18N.networkErr; })
                 .finally(function() { if (btn) btn.disabled = false; });
             };
 
@@ -965,12 +1002,12 @@ object ShioriWebScripts {
             window.applyShioriCodeEdit = function() {
                 var ed = document.getElementById('shioriCodeEditor');
                 if (!ed) return;
-                renderShioriPreview(ed.value, '手動編集コードを反映済 (' + ed.value.length + '文字)');
-                showToast('編集コードをプレビューへ反映しました');
+                renderShioriPreview(ed.value, fmt(I18N.shioriCodeEditedFmt, { n: ed.value.length }));
+                showToast(I18N.shioriCodeApplied);
             };
 
             window.printShioriBooklet = function() {
-                if (!shioriState.html) { showToast('印刷するしおりがまだありません'); return; }
+                if (!shioriState.html) { showToast(I18N.shioriPrintEmpty); return; }
                 var printFrame = document.createElement('iframe');
                 printFrame.style.position = 'fixed';
                 printFrame.style.right = '0';
@@ -985,7 +1022,7 @@ object ShioriWebScripts {
                         printFrame.contentWindow.focus();
                         printFrame.contentWindow.print();
                     } catch (e) {
-                        showToast('印刷ダイアログを開けませんでした');
+                        showToast(I18N.shioriPrintErr);
                     }
                     setTimeout(function() {
                         if (printFrame.parentNode) printFrame.parentNode.removeChild(printFrame);
@@ -995,7 +1032,7 @@ object ShioriWebScripts {
             };
 
             window.downloadShioriHtml = function() {
-                if (!shioriState.html) { showToast('保存するしおりがありません'); return; }
+                if (!shioriState.html) { showToast(I18N.shioriPrintEmpty); return; }
                 var blob = new Blob([shioriState.html], { type: 'text/html;charset=utf-8' });
                 var url = URL.createObjectURL(blob);
                 var a = document.createElement('a');
@@ -1005,7 +1042,7 @@ object ShioriWebScripts {
                 a.click();
                 document.body.removeChild(a);
                 setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
-                showToast('HTMLファイルを保存しました');
+                showToast(I18N.shioriDlDone);
             };
 
             window.loadSavedShioriList = function() {
@@ -1017,12 +1054,12 @@ object ShioriWebScripts {
                         var list = (res && res.editions) ? res.editions : [];
                         shioriState.savedEditions = list;
                         if (list.length === 0) {
-                            box.innerHTML = '<p class="empty">保存済みしおりはまだありません。「保存庫へ保存」から登録できます。</p>';
+                            box.innerHTML = '<p class="empty">' + escapeHtml(I18N.shioriSavedEmpty) + '</p>';
                             return;
                         }
                         box.innerHTML = list.map(function(ed) {
-                            var badge = ed.mode === 'AI_CODED' ? 'AIコード製本' : 'テンプレート';
-                            return '<div class="glass-row"><span class="time-pill">' + escapeHtml(badge) + '</span><div class="row-body"><div class="row-title">' + escapeHtml(ed.title) + '</div><div class="row-note">' + escapeHtml(ed.stylePrompt || '印刷用HTML/CSS/SVG') + '</div></div><button type="button" class="chip-btn" onclick="openSavedShioriEdition(\'' + escapeHtml(ed.id) + '\')">開く</button><button type="button" class="del-btn" onclick="deleteSavedShiori(\'' + escapeHtml(ed.id) + '\')">削除</button></div>';
+                            var badge = ed.mode === 'AI_CODED' ? I18N.shioriBadgeAi : I18N.shioriBadgeTpl;
+                            return '<div class="glass-row"><span class="time-pill">' + escapeHtml(badge) + '</span><div class="row-body"><div class="row-title">' + escapeHtml(ed.title) + '</div><div class="row-note">' + escapeHtml(ed.stylePrompt || I18N.shioriDefaultPromptLabel) + '</div></div><button type="button" class="chip-btn" onclick="openSavedShioriEdition(\'' + escapeHtml(ed.id) + '\')">' + escapeHtml(I18N.shioriOpenBtn) + '</button><button type="button" class="del-btn" onclick="deleteSavedShiori(\'' + escapeHtml(ed.id) + '\')">' + escapeHtml(I18N.shioriDeleteBtn) + '</button></div>';
                         }).join('');
                     })
                     .catch(function() {});
@@ -1032,15 +1069,15 @@ object ShioriWebScripts {
                 var found = shioriState.savedEditions.find(function(e) { return e.id === id; });
                 if (!found) return;
                 shioriState.mode = found.mode || 'TEMPLATE';
-                renderShioriPreview(found.htmlContent, '保存庫より読込: ' + found.title);
-                showToast('「' + found.title + '」を読み込みました');
+                renderShioriPreview(found.htmlContent, I18N.shioriLoadedBadgePrefix + found.title);
+                showToast(fmt(I18N.shioriLoadedToastFmt, { t: found.title }));
             };
 
             window.saveCurrentShiori = function() {
-                if (!shioriState.html) { showToast('先にしおりを生成してください'); return; }
-                var title = (document.getElementById('shioriCoverTitle') || {}).value || '旅のしおり';
+                if (!shioriState.html) { showToast(I18N.shioriSaveFirst); return; }
+                var title = (document.getElementById('shioriCoverTitle') || {}).value || I18N.shioriDefaultTitle;
                 var prompt = (document.getElementById('shioriAiPrompt') || {}).value || '';
-                window.apiAction('/api/save-shiori', 'しおりを保存庫へ保存しました', {
+                window.apiAction('/api/save-shiori', I18N.shioriSavedToast, {
                     title: title,
                     mode: shioriState.mode,
                     stylePrompt: prompt,
@@ -1049,7 +1086,7 @@ object ShioriWebScripts {
             };
 
             window.deleteSavedShiori = function(id) {
-                window.apiAction('/api/delete-shiori?id=' + encodeURIComponent(id), '保存済みしおりを削除しました')
+                window.apiAction('/api/delete-shiori?id=' + encodeURIComponent(id), I18N.shioriDeletedToast)
                     .then(function() { window.loadSavedShioriList(); });
             };
 
@@ -1057,23 +1094,23 @@ object ShioriWebScripts {
             window.loadLiveWiki = function() {
                 var q = (document.getElementById('wikiQueryInput') || {}).value || '';
                 var box = document.getElementById('liveWikiBox');
-                if (box) box.textContent = 'Wikipedia取得中...';
+                if (box) box.textContent = I18N.wikiLoading;
                 fetch('/api/live-wiki?query=' + encodeURIComponent(q))
                     .then(function(r) { return r.json(); })
                     .then(function(res) {
                         if (!box) return;
-                        if (!res.ok) { box.textContent = res.error || '見つかりませんでした'; return; }
-                        lastWikiExtract = (res.title || '') + '。' + (res.extract || '');
+                        if (!res.ok) { box.textContent = res.error || I18N.wikiMissing; return; }
+                        lastWikiExtract = (res.title || '') + '. ' + (res.extract || '');
                         var safeWikiUrl = escapeHtml(safeExternalUrl(res.pageUrl));
-                        box.innerHTML = '<div class="sub-card"><div class="row-title">' + escapeHtml(res.title) + '</div><p class="meta">' + escapeHtml(res.extract) + '</p><a class="chip-btn" href="' + safeWikiUrl + '" target="_blank" rel="noopener noreferrer">Wikipediaを開く</a></div>';
+                        box.innerHTML = '<div class="sub-card"><div class="row-title">' + escapeHtml(res.title) + '</div><p class="meta">' + escapeHtml(res.extract) + '</p><a class="chip-btn" href="' + safeWikiUrl + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(I18N.wikiOpenBtn) + '</a></div>';
                     });
             };
             window.speakWikiText = function() {
-                if (!lastWikiExtract) { showToast('先にWikipediaを取得してください'); return; }
-                if (!window.speechSynthesis) { showToast('音声合成非対応ブラウザです'); return; }
+                if (!lastWikiExtract) { showToast(I18N.wikiFetchFirst); return; }
+                if (!window.speechSynthesis) { showToast(I18N.wikiNoSpeech); return; }
                 window.speechSynthesis.cancel();
                 var u = new SpeechSynthesisUtterance(lastWikiExtract);
-                u.lang = 'ja-JP';
+                u.lang = I18N.langTag || 'en';
                 window.speechSynthesis.speak(u);
             };
             window.stopSpeakWiki = function() {
@@ -1136,29 +1173,29 @@ object ShioriWebScripts {
 
             // Driver HUD & Live Sky
             window.startDriverHud = function() {
-                if (!navigator.geolocation) { showToast('GPS非対応です'); return; }
+                if (!navigator.geolocation) { showToast(I18N.hudNoGps); return; }
                 if (hudWatchId !== null) navigator.geolocation.clearWatch(hudWatchId);
                 hudWatchId = navigator.geolocation.watchPosition(function(pos) {
                     var spd = pos.coords.speed ? Math.round(pos.coords.speed * 3.6) : 0;
                     var elS = document.getElementById('hudSpeed');
                     var elC = document.getElementById('hudCoords');
                     if (elS) elS.textContent = String(spd);
-                    if (elC) elC.textContent = '緯度 ' + pos.coords.latitude.toFixed(4) + ' / 経度 ' + pos.coords.longitude.toFixed(4);
+                    if (elC) elC.textContent = I18N.latLabel + ' ' + pos.coords.latitude.toFixed(4) + ' / ' + I18N.lonLabel + ' ' + pos.coords.longitude.toFixed(4);
                 });
             };
             window.loadLiveSky = function() {
                 var box = document.getElementById('liveSkyBox');
-                if (box) box.textContent = '天文＆端末状況を取得中...';
+                if (box) box.textContent = I18N.skyLoading;
                 fetch('/api/live-sky')
                     .then(function(r) { return r.json(); })
                     .then(function(res) {
                         if (!box || !res.ok) return;
                         box.innerHTML = '<div class="chips">' +
-                            '<span class="chip">月齢 ' + Number(res.moonAgeDays || 0).toFixed(1) + '日 (' + escapeHtml(res.phaseName) + ')</span>' +
-                            '<span class="chip">輝面率 ' + Number(res.illuminationPercent || 0) + '%</span>' +
-                            '<span class="chip">星空指数 ' + Number(res.stargazingScore || 0) + '/100</span>' +
-                            '<span class="chip">日の出 ' + escapeHtml(res.sunrise) + ' / 日の入 ' + escapeHtml(res.sunset) + '</span>' +
-                            (res.batteryPercent !== undefined ? '<span class="chip">端末電池 ' + Number(res.batteryPercent) + '% (' + escapeHtml(res.networkLabel) + ')</span>' : '') +
+                            '<span class="chip">' + escapeHtml(I18N.moonAgeLabel) + ' ' + Number(res.moonAgeDays || 0).toFixed(1) + escapeHtml(I18N.dayUnit) + ' (' + escapeHtml(res.phaseName) + ')</span>' +
+                            '<span class="chip">' + escapeHtml(I18N.illumLabel) + ' ' + Number(res.illuminationPercent || 0) + '%</span>' +
+                            '<span class="chip">' + escapeHtml(I18N.skyScoreLabel) + ' ' + Number(res.stargazingScore || 0) + '/100</span>' +
+                            '<span class="chip">' + escapeHtml(I18N.sunriseLabel) + ' ' + escapeHtml(res.sunrise) + ' / ' + escapeHtml(I18N.sunsetLabel) + ' ' + escapeHtml(res.sunset) + '</span>' +
+                            (res.batteryPercent !== undefined ? '<span class="chip">' + escapeHtml(I18N.batteryLabel) + ' ' + Number(res.batteryPercent) + '% (' + escapeHtml(res.networkLabel) + ')</span>' : '') +
                             '</div>';
                     });
             };
@@ -1190,7 +1227,7 @@ object ShioriWebScripts {
                 ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(W * bw.px, H * bw.py, 11, 0, Math.PI * 2); ctx.fill();
                 if (bw.ehp > 0) { ctx.fillStyle = '#f43f5e'; ctx.beginPath(); ctx.arc(W * bw.ex, H * bw.ey, 11, 0, Math.PI * 2); ctx.fill(); }
                 var hud = document.getElementById('bwHudText');
-                if (hud) hud.textContent = 'HP:' + bw.php + ' | 鉄:' + bw.irons + ' | エメラルド:' + bw.em + ' | 防壁:' + bw.shield;
+                if (hud) hud.textContent = fmt(I18N.bwHudFmt, { php: bw.php, iron: bw.irons, em: bw.em, sh: bw.shield });
             }
             window.bwMove = function(dx, dy) {
                 if (bw.end) return;
@@ -1203,22 +1240,22 @@ object ShioriWebScripts {
                 var log = document.getElementById('bwLog');
                 if (bw.ebed && Math.abs(bw.px - 0.89) < 0.12 && Math.abs(bw.py - 0.5) < 0.25) {
                     bw.ebed = false;
-                    if (log) log.textContent = '敵の赤いベッドを破壊しました！';
+                    if (log) log.textContent = I18N.bwBedBroken;
                 } else if (bw.ehp > 0 && Math.abs(bw.px - bw.ex) < 0.16 && Math.abs(bw.py - bw.ey) < 0.24) {
                     bw.ehp = Math.max(0, bw.ehp - bw.atk);
-                    if (log) log.textContent = '敵に ' + bw.atk + ' ダメージ！(残りHP ' + bw.ehp + ')';
-                    if (!bw.ebed && bw.ehp <= 0) { bw.end = 'VICTORY! 敵のベッド破壊＆制圧完了！'; if (log) log.textContent = bw.end; }
+                    if (log) log.textContent = fmt(I18N.bwHitFmt, { atk: bw.atk, ehp: bw.ehp });
+                    if (!bw.ebed && bw.ehp <= 0) { bw.end = I18N.bwVictory; if (log) log.textContent = bw.end; }
                 } else {
-                    if (log) log.textContent = 'もう少し敵か赤ベッドに近づいて攻撃しよう！';
+                    if (log) log.textContent = I18N.bwMoveCloser;
                 }
                 bwDraw();
             };
             window.bwBuy = function(kind) {
                 var log = document.getElementById('bwLog');
-                if (kind === 'sword' && bw.irons >= 6) { bw.irons -= 6; bw.atk = 30; if (log) log.textContent = '石の剣を装備しました！(攻撃力30)'; }
-                else if (kind === 'shield' && bw.em >= 2) { bw.em -= 2; bw.shield += 10; if (log) log.textContent = '黒曜石で自陣ベッドを防衛強化しました！'; }
-                else if (kind === 'heal' && bw.irons >= 5) { bw.irons -= 5; bw.php = Math.min(100, bw.php + 35); if (log) log.textContent = '金リンゴでHPを回復しました！'; }
-                else if (log) log.textContent = '資源が不足しています';
+                if (kind === 'sword' && bw.irons >= 6) { bw.irons -= 6; bw.atk = 30; if (log) log.textContent = I18N.bwSwordOk; }
+                else if (kind === 'shield' && bw.em >= 2) { bw.em -= 2; bw.shield += 10; if (log) log.textContent = I18N.bwShieldOk; }
+                else if (kind === 'heal' && bw.irons >= 5) { bw.irons -= 5; bw.php = Math.min(100, bw.php + 35); if (log) log.textContent = I18N.bwHealOk; }
+                else if (log) log.textContent = I18N.bwNoRes;
                 bwDraw();
             };
             window.bwReset = function() {
@@ -1228,26 +1265,22 @@ object ShioriWebScripts {
                 bwDraw();
             };
 
-            var quizData = [
-                { q: '日本の都道府県の中で、温泉源泉数がもっとも多いのは？', opts: ['大分県', '静岡県', '群馬県'], ans: 0 },
-                { q: '新幹線で多目的室（授乳・体調不良時優先）が多く配置されている号車は？', opts: ['1号車', '11号車', '16号車'], ans: 1 },
-                { q: '花火大会や大規模イベントで電波が繋がらない時に使える方角確認手段は？', opts: ['端末の磁気コンパス＋オフラインGPS', 'クラウド自動同期', 'SMS連打'], ans: 0 },
-                { q: '子どもの急な発熱や受診判断を夜間に相談できる日本の短縮ダイヤルは？', opts: ['#7119', '#8000', '#9110'], ans: 1 }
-            ];
+            var quizData = I18N.quizData || [];
             var quizIdx = 0, quizScore = 0, quizFeedback = '';
             function renderQuiz() {
                 var box = document.getElementById('quizBox');
-                if (!box) return;
+                if (!box || !quizData || quizData.length === 0) return;
                 var cur = quizData[quizIdx % quizData.length];
                 var btns = cur.opts.map(function(o, i) {
-                    return '<button type="button" class="chip-btn" style="width:100%;justify-content:flex-start;margin:4px 0;padding:10px;" onclick="answerQuiz(' + i + ')">' + o + '</button>';
+                    return '<button type="button" class="chip-btn" style="width:100%;justify-content:flex-start;margin:4px 0;padding:10px;" onclick="answerQuiz(' + i + ')">' + escapeHtml(o) + '</button>';
                 }).join('');
-                box.innerHTML = '<div class="badge-count">問題 ' + ((quizIdx % quizData.length) + 1) + ' / ' + quizData.length + ' | スコア: ' + quizScore + '点</div><h3 style="margin:10px 0;">' + cur.q + '</h3>' + btns + (quizFeedback ? '<div class="meta" style="margin-top:8px;">' + quizFeedback + '</div>' : '');
+                box.innerHTML = '<div class="badge-count">' + escapeHtml(I18N.quizLabel) + ' ' + ((quizIdx % quizData.length) + 1) + ' / ' + quizData.length + ' | ' + escapeHtml(I18N.quizScoreLabel) + ': ' + quizScore + escapeHtml(I18N.quizPtsUnit) + '</div><h3 style="margin:10px 0;">' + escapeHtml(cur.q) + '</h3>' + btns + (quizFeedback ? '<div class="meta" style="margin-top:8px;">' + escapeHtml(quizFeedback) + '</div>' : '');
             }
             window.answerQuiz = function(i) {
+                if (!quizData || quizData.length === 0) return;
                 var cur = quizData[quizIdx % quizData.length];
-                if (i === cur.ans) { quizScore += 100; quizFeedback = '正解！ +100点'; }
-                else { quizFeedback = '残念！正解は「' + cur.opts[cur.ans] + '」'; }
+                if (i === cur.ans) { quizScore += 100; quizFeedback = I18N.quizCorrect; }
+                else { quizFeedback = fmt(I18N.quizWrongFmt, { ans: cur.opts[cur.ans] }); }
                 quizIdx = (quizIdx + 1) % quizData.length;
                 renderQuiz();
             };
@@ -1258,7 +1291,7 @@ object ShioriWebScripts {
                 var st = document.getElementById('puzzleStatus');
                 if (!grid) return;
                 var solved = puz.join(',') === '1,2,3,4,5,6,7,8,0';
-                if (st) st.textContent = '手数: ' + puzMoves + (solved ? ' ・クリア！' : '');
+                if (st) st.textContent = fmt(I18N.puzMovesFmt, { n: puzMoves }) + (solved ? I18N.puzSolved : '');
                 grid.innerHTML = puz.map(function(v, idx) {
                     var bg = v === 0 ? 'var(--row-bg)' : 'var(--accent-soft)';
                     return '<button type="button" style="height:66px;border-radius:16px;border:1px solid var(--card-border);background:' + bg + ';color:var(--text);font-size:1.25rem;font-weight:900;cursor:pointer;" onclick="tapPuzzle(' + idx + ')">' + (v === 0 ? '' : v) + '</button>';
@@ -1285,23 +1318,23 @@ object ShioriWebScripts {
                 puzMoves = 0; renderPuzzle();
             };
 
-            var sg = { coins: 500, rem: 30, roll: 0, msg: 'サイコロを振って観光地ゴールを目指そう！' };
+            var sg = { coins: 500, rem: 30, roll: 0, msg: I18N.sgInit };
             function renderSugoroku() {
                 var box = document.getElementById('sugorokuStatus');
                 if (!box) return;
-                box.innerHTML = '<div class="badge-count">旅コイン: ' + sg.coins + ' | ゴールまで残り: ' + sg.rem + 'マス</div>' + (sg.roll > 0 ? '<p class="meta">出目: ' + sg.roll + '</p>' : '') + '<p><strong>' + sg.msg + '</strong></p>';
+                box.innerHTML = '<div class="badge-count">' + escapeHtml(fmt(I18N.sgHudFmt, { c: sg.coins, r: sg.rem })) + '</div>' + (sg.roll > 0 ? '<p class="meta">' + escapeHtml(fmt(I18N.sgRollFmt, { r: sg.roll })) + '</p>' : '') + '<p><strong>' + escapeHtml(sg.msg) + '</strong></p>';
             }
             window.sugorokuRoll = function() {
                 sg.roll = Math.floor(Math.random() * 6) + 1;
                 sg.rem = Math.max(0, sg.rem - sg.roll);
                 var bonus = sg.roll * 50;
                 sg.coins += bonus;
-                sg.msg = sg.rem === 0 ? 'ゴール到達！ご褒美ボーナス +500コイン！' : (sg.roll + 'マス進み、旅コイン +' + bonus + ' を獲得！');
+                sg.msg = sg.rem === 0 ? I18N.sgGoal : fmt(I18N.sgStepFmt, { r: sg.roll, b: bonus });
                 if (sg.rem === 0) sg.coins += 500;
                 renderSugoroku();
             };
             window.sugorokuReset = function() {
-                sg = { coins: 500, rem: 30, roll: 0, msg: 'サイコロを振って観光地ゴールを目指そう！' };
+                sg = { coins: 500, rem: 30, roll: 0, msg: I18N.sgInit };
                 renderSugoroku();
             };
 
@@ -1326,7 +1359,7 @@ object ShioriWebScripts {
                         }
                         if (bw.php <= 0) {
                             if (bw.pbed) { bw.php = 100; bw.px = 0.15; bw.py = 0.5; }
-                            else { bw.end = '敗北… 自陣ベッド破壊後に倒されました'; }
+                            else { bw.end = I18N.bwDefeat; }
                         }
                         bwDraw();
                     }, 450);
@@ -1334,18 +1367,28 @@ object ShioriWebScripts {
             }
 
             // Command Palette (Ctrl+K / Cmd+K)
-            var CMD_BUILTINS = [
-                { id: 'cmd_print', title: 'しおり印刷・PDF製本スタジオを開く', sub: '6種テンプレート / A4・A5・省インク白黒', cat: 'クイック操作', kw: '印刷 pdf しおり print 製本', run: function() { window.openShioriStudio(false); } },
-                { id: 'cmd_ai_shiori', title: 'AIコードしおり工房を起動', sub: 'GeminiがHTML5/CSS3/SVGでデザインを直接作成', cat: 'クイック操作', kw: 'ai コード しおり html css svg', run: function() { window.openShioriStudio(true); } },
-                { id: 'cmd_sort_tl', title: 'タイムラインを時刻順に自動整列', sub: 'Dayと時刻でスケジュールを美しく並べ替え', cat: 'クイック操作', kw: '整列 ソート 並び替え sort 時刻 行程', run: function() { window.apiAction('/api/sort-timeline', '時刻順に自動整列しました'); } },
-                { id: 'cmd_rainy', title: '雨天リスク回避・屋内ルート化を実行', sub: '屋外予定を周辺ミュージアム等へ一括代替', cat: 'クイック操作', kw: '雨 雨天 屋内 ルート 天気', run: function() { window.apiAction('/api/rainy-reroute', '雨天屋内ルートを確認しました'); } },
-                { id: 'cmd_crowd', title: '混雑時モード（合流レーダー・SOS）', sub: '圏外レーダー・ホイッスル・ストロボ', cat: '画面移動', kw: '混雑 迷子 合流 レーダー sos 安全', run: function() { window.jumpToFeature('care', 'crowd_sub'); } },
-                { id: 'cmd_wallet', title: '予算グラフ＆立替スマート精算へ移動', sub: 'カテゴリ構成バーと最小送金ルート', cat: '画面移動', kw: '予算 割勘 精算 支出 財布', run: function() { window.jumpToFeature('wallet', 'budget_sub'); } },
-                { id: 'cmd_ai_nav', title: 'AI旅ナビ コンシェルジュへ移動', sub: '旅程提案・写真解析・長期メモリ', cat: '画面移動', kw: 'ai 旅ナビ gemini チャット', run: function() { window.switchTab('ai'); } },
-                { id: 'cmd_new_plan', title: '新しい旅行プランを作成', sub: 'タイトル・日程・目的地を新規作成', cat: 'クイック操作', kw: '新規 作成 プラン 追加', run: function() { window.openModal('modalCreatePlan'); } },
-                { id: 'cmd_theme', title: '外観テーマ・ダーク/OLED設定', sub: '7種テーマ・文字倍率・グラデーション設定', cat: 'クイック操作', kw: 'テーマ 設定 ダーク oled 外観', run: function() { window.openModal('modalThemeSettings'); } },
-                { id: 'cmd_dedup', title: '重複データを自動クリーニング', sub: '重複した予定・持ち物・食事を整理', cat: 'クイック操作', kw: '重複 整理 クリーン dedup', run: function() { window.apiAction('/api/deduplicate', '重複データを整理しました'); } }
-            ];
+            var CMD_RUNNERS = {
+                cmd_print: function() { window.openShioriStudio(false); },
+                cmd_ai_shiori: function() { window.openShioriStudio(true); },
+                cmd_sort_tl: function() { window.apiAction('/api/sort-timeline', I18N.appliedToast); },
+                cmd_rainy: function() { window.apiAction('/api/rainy-reroute', I18N.appliedToast); },
+                cmd_crowd: function() { window.jumpToFeature('care', 'crowd_sub'); },
+                cmd_wallet: function() { window.jumpToFeature('wallet', 'budget_sub'); },
+                cmd_ai_nav: function() { window.switchTab('ai'); },
+                cmd_new_plan: function() { window.openModal('modalCreatePlan'); },
+                cmd_theme: function() { window.openModal('modalThemeSettings'); },
+                cmd_dedup: function() { window.apiAction('/api/deduplicate', I18N.appliedToast); }
+            };
+            var CMD_BUILTINS = (I18N.cmds || []).map(function(c) {
+                return {
+                    id: c.id,
+                    title: c.title,
+                    sub: c.sub,
+                    cat: c.cat,
+                    kw: c.kw,
+                    run: CMD_RUNNERS[c.id] || function() {}
+                };
+            });
             var lastCmdHits = [];
 
             window.openCommandPalette = function() {
@@ -1384,8 +1427,8 @@ object ShioriWebScripts {
                             var nText = noteEl ? noteEl.textContent.trim() : '';
                             hits.push({
                                 title: tText,
-                                sub: nText || ('タブ: ' + tabId),
-                                cat: '登録データ',
+                                sub: nText || (I18N.tabPrefix + tabId),
+                                cat: I18N.tabCatData,
                                 run: (function(tid, node) {
                                     return function() {
                                         window.switchTab(tid);
@@ -1401,7 +1444,7 @@ object ShioriWebScripts {
 
                 lastCmdHits = hits;
                 if (hits.length === 0) {
-                    box.innerHTML = '<p class="empty">一致するコマンドや予定が見つかりませんでした。</p>';
+                    box.innerHTML = '<p class="empty">' + escapeHtml(I18N.cmdNoHits) + '</p>';
                     return;
                 }
                 box.innerHTML = hits.map(function(h, idx) {
@@ -1463,9 +1506,9 @@ object ShioriWebScripts {
                         refreshShellDom().then(function() {
                             if (d.hasExternalUpdate) {
                                 if (d.updateOrigin === 'android_app') {
-                                    showToast('アプリ本体の最新変更を反映しました');
+                                    showToast(I18N.appUpdatedToast);
                                 } else {
-                                    showToast('他の端末からの更新を反映しました');
+                                    showToast(I18N.remoteUpdatedToast);
                                 }
                             }
                         });

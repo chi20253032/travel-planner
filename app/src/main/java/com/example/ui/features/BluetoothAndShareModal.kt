@@ -57,6 +57,7 @@ import com.example.core.designsystem.ExpressiveGradientButton
 import com.example.core.designsystem.ExpressiveTonalButton
 import com.example.core.designsystem.LiquidGlassCard
 import com.example.core.designsystem.LocalLiquidGlassTokens
+import com.example.core.i18n.LocalAppStrings
 import com.example.service.BluetoothTravelSyncManager
 import com.example.service.BtSyncStatus
 import com.example.service.CloudShareCodeManager
@@ -71,12 +72,17 @@ fun BluetoothAndShareModal(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val tokens = LocalLiquidGlassTokens.current
+    val strings = LocalAppStrings.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     val btManager = remember { BluetoothTravelSyncManager(context.applicationContext) }
     val peers by btManager.peers.collectAsStateWithLifecycle()
     val btStatus by btManager.status.collectAsStateWithLifecycle()
+
+    LaunchedEffect(strings.language) {
+        btManager.setLanguage(strings.language)
+    }
 
     DisposableEffect(Unit) {
         onDispose { btManager.release() }
@@ -88,7 +94,7 @@ fun BluetoothAndShareModal(
         if (granted.values.all { it }) {
             btManager.loadBondedDevicesAndScan()
         } else {
-            viewModel.showToast("Bluetooth権限が許可されませんでした")
+            viewModel.showToast(strings.extra.modalBtPermissionMissing)
         }
     }
 
@@ -117,15 +123,15 @@ fun BluetoothAndShareModal(
         scope.launch {
             val bundles = viewModel.buildPortableBundlesForPlans(selectedPlanIds.toList())
             if (bundles.isEmpty()) {
-                viewModel.showToast("共有できる旅行プランを選択してください")
+                viewModel.showToast(strings.modals.btToastSelectOnePlan)
                 return@launch
             }
             runCatching {
                 context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
                     it.write(CloudShareCodeManager.exportMultiToJson(bundles))
                 }
-                viewModel.showToast("${bundles.size}件のプランをJSON保存しました")
-            }.onFailure { viewModel.showToast("保存エラー: ${it.localizedMessage}") }
+                viewModel.showToast(strings.extra.webSavedToast)
+            }.onFailure { viewModel.showToast(it.localizedMessage ?: strings.services.syncErrorShort) }
         }
     }
 
@@ -135,21 +141,21 @@ fun BluetoothAndShareModal(
         if (uri != null) {
             runCatching {
                 val text = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                    ?: error("ファイルを読み込めませんでした")
-                CloudShareCodeManager.importAnyFromJson(text).onSuccess {
+                    ?: error(strings.extra.shareErrDecodeFail)
+                CloudShareCodeManager.importAnyFromJson(text, strings.language).onSuccess {
                     viewModel.importPortableBundles(it)
                 }.onFailure {
-                    viewModel.showToast("読込エラー: ${it.localizedMessage}")
+                    viewModel.showToast(it.localizedMessage ?: strings.extra.shareErrBadJson)
                 }
             }.onFailure {
-                viewModel.showToast("ファイル読込エラー: ${it.localizedMessage}")
+                viewModel.showToast(it.localizedMessage ?: strings.services.syncErrorShort)
             }
         }
     }
 
     ExpressiveDialogShell(
-        title = "Bluetooth＆複数プラン一括共有",
-        subtitle = "複数プラン対応 (SHIORI_MULTI3) / paste.rs / Bluetooth RFCOMM / FAM同期",
+        title = strings.modals.btTitle,
+        subtitle = strings.modals.btSub,
         emoji = "sync",
         onDismiss = onDismiss
     ) {
@@ -159,7 +165,6 @@ fun BluetoothAndShareModal(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 0. Multi-Plan Selector
             LiquidGlassCard(cornerRadius = 24.dp, strong = true) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -167,12 +172,12 @@ fun BluetoothAndShareModal(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "共有するプランを選択 (${selectedPlanIds.size}/${state.plans.size}件)",
+                        text = strings.extra.modalBtSelectedPlansFmt.format(selectedPlanIds.size),
                         style = MaterialTheme.typography.titleMedium
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         ExpressiveBadgeChip(
-                            text = "全選択",
+                            text = strings.modals.btSelectAll,
                             selected = selectedPlanIds.size == state.plans.size && state.plans.isNotEmpty(),
                             onClick = {
                                 selectedPlanIds.clear()
@@ -181,7 +186,7 @@ fun BluetoothAndShareModal(
                             modifier = Modifier.testTag("select_all_share_plans")
                         )
                         ExpressiveBadgeChip(
-                            text = "現在の1件",
+                            text = strings.modals.btSelectNone,
                             onClick = {
                                 selectedPlanIds.clear()
                                 state.activePlan?.id?.let { selectedPlanIds.add(it) }
@@ -211,7 +216,7 @@ fun BluetoothAndShareModal(
                     ) {
                         Icon(
                             imageVector = if (checked) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
-                            contentDescription = "共有選択",
+                            contentDescription = strings.modals.btSelectPlansLabel,
                             tint = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Column(modifier = Modifier.weight(1f)) {
@@ -222,7 +227,7 @@ fun BluetoothAndShareModal(
                 }
                 Spacer(Modifier.height(8.dp))
                 ExpressiveGradientButton(
-                    text = "選択プランをFAM家族グループへ一括同期",
+                    text = strings.modals.btSendSelectedPlansBtn,
                     icon = Icons.Default.CloudSync,
                     enabled = selectedPlanIds.isNotEmpty(),
                     onClick = { viewModel.syncSelectedPlansNow(selectedPlanIds.toList()) },
@@ -230,18 +235,17 @@ fun BluetoothAndShareModal(
                 )
             }
 
-            // 1. Real Bluetooth P2P Section
             LiquidGlassCard(cornerRadius = 24.dp, strong = true) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CustomGlyphIcon(glyph = "bluetooth", size = 20.dp)
-                    Text("Bluetooth P2P (SPP / RFCOMM)", style = MaterialTheme.typography.titleMedium)
+                    Text(strings.modals.btTabNearby, style = MaterialTheme.typography.titleMedium)
                 }
                 Spacer(Modifier.height(6.dp))
                 val statusText = when (val s = btStatus) {
-                    BtSyncStatus.Idle -> "待機中（選択中の${selectedPlanIds.size}件を一括送信可能）"
-                    BtSyncStatus.Scanning -> "周辺のBluetooth端末を実スキャン中..."
-                    BtSyncStatus.HostingServer -> "RFCOMM受信サーバー待機中 (30秒タイムアウト)..."
-                    is BtSyncStatus.Transferring -> "${s.peerName} へ送信中..."
+                    BtSyncStatus.Idle -> strings.modals.btBundleReadyFmt.format(selectedPlanIds.size)
+                    BtSyncStatus.Scanning -> strings.modals.btScanningLabel
+                    BtSyncStatus.HostingServer -> strings.modals.btOpenAdvertiseBtn
+                    is BtSyncStatus.Transferring -> "${s.peerName} — ${strings.services.syncInProgress}"
                     is BtSyncStatus.Success -> s.message
                     is BtSyncStatus.Error -> s.message
                 }
@@ -256,11 +260,11 @@ fun BluetoothAndShareModal(
                     if (!payload.isNullOrBlank()) {
                         Spacer(Modifier.height(6.dp))
                         ExpressiveGradientButton(
-                            text = "受信したしおりを取り込む",
+                            text = strings.extra.modalBtImportBtn,
                             onClick = {
-                                CloudShareCodeManager.decodeAnyFromShareString(payload)
+                                CloudShareCodeManager.decodeAnyFromShareString(payload, strings.language)
                                     .onSuccess { viewModel.importPortableBundles(it) }
-                                    .onFailure { viewModel.showToast(it.localizedMessage ?: "解析エラー") }
+                                    .onFailure { viewModel.showToast(it.localizedMessage ?: strings.extra.shareErrDecodeFail) }
                             },
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -270,7 +274,7 @@ fun BluetoothAndShareModal(
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ExpressiveTonalButton(
-                        text = "端末をスキャン",
+                        text = strings.extra.modalBtScanBtn,
                         icon = Icons.Default.Bluetooth,
                         onClick = {
                             if (btManager.hasBluetoothPermissions()) {
@@ -282,11 +286,20 @@ fun BluetoothAndShareModal(
                         modifier = Modifier.weight(1f)
                     )
                     ExpressiveTonalButton(
-                        text = "受信待機",
+                        text = strings.extra.modalBtListenBtn,
                         onClick = {
                             scope.launch { btManager.listenForIncomingPayload() }
                         },
                         modifier = Modifier.weight(1f)
+                    )
+                }
+
+                if (peers.isEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = strings.extra.modalBtNoPeers,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
@@ -298,14 +311,17 @@ fun BluetoothAndShareModal(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("${peer.name} ${if (peer.isBonded) "(ペア済)" else ""}", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "${peer.name}${if (peer.isBonded) " (${strings.extra.modalBtBondedChip})" else ""}",
+                                style = MaterialTheme.typography.titleSmall
+                            )
                             Text(peer.address, style = MaterialTheme.typography.bodySmall)
                         }
-                        ExpressiveBadgeChip("送信(${selectedPlanIds.size}件)", selected = true, onClick = {
+                        ExpressiveBadgeChip("${strings.extra.modalBtSendChip} (${selectedPlanIds.size})", selected = true, onClick = {
                             scope.launch {
                                 val bundles = viewModel.buildPortableBundlesForPlans(selectedPlanIds.toList())
                                 if (bundles.isEmpty()) {
-                                    viewModel.showToast("送信するプランを選択してください")
+                                    viewModel.showToast(strings.modals.btToastSelectOnePlan)
                                     return@launch
                                 }
                                 val payload = CloudShareCodeManager.encodeMultiToShareString(bundles)
@@ -316,93 +332,92 @@ fun BluetoothAndShareModal(
                 }
             }
 
-            // 2. Real Cloud Relay (paste.rs) + SHIORI3/SHIORI_MULTI3 Copy/Paste + SAF JSON
             LiquidGlassCard(cornerRadius = 24.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CustomGlyphIcon(glyph = "weather_cloud", size = 20.dp)
-                    Text("クラウド共有URL＆SHIORI共有コード", style = MaterialTheme.typography.titleMedium)
+                    Text(strings.modals.btCodeMultiTitle, style = MaterialTheme.typography.titleMedium)
                 }
                 Spacer(Modifier.height(8.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ExpressiveGradientButton(
-                        text = if (isCloudBusy) "通信中..." else "クラウドURL発行 (${selectedPlanIds.size}件)",
+                        text = if (isCloudBusy) strings.collab.cloudCommunicating else "${strings.modals.btTabCode} (${selectedPlanIds.size})",
                         icon = Icons.Default.CloudUpload,
                         enabled = !isCloudBusy && selectedPlanIds.isNotEmpty(),
                         onClick = {
                             scope.launch {
                                 val bundles = viewModel.buildPortableBundlesForPlans(selectedPlanIds.toList())
                                 if (bundles.isEmpty()) {
-                                    viewModel.showToast("共有できる旅行プランを選択してください")
+                                    viewModel.showToast(strings.modals.btToastSelectOnePlan)
                                     return@launch
                                 }
                                 isCloudBusy = true
-                                CloudShareCodeManager.uploadMultiToCloudRelay(bundles)
+                                CloudShareCodeManager.uploadMultiToCloudRelay(bundles, strings.language)
                                     .onSuccess { url ->
                                         uploadedRelayUrl = url
                                         ClipboardUtils.copyText(context, "Cloud Shiori URL", url)
-                                        viewModel.showToast("${bundles.size}件のプランURLを発行＆コピーしました")
+                                        viewModel.showToast(strings.modals.btToastCopiedCode)
                                     }
-                                    .onFailure { viewModel.showToast(it.localizedMessage ?: "アップロード失敗") }
+                                    .onFailure { viewModel.showToast(it.localizedMessage ?: strings.services.syncErrorShort) }
                                 isCloudBusy = false
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
                     )
                     ExpressiveTonalButton(
-                        text = if (selectedPlanIds.size > 1) "複数共有コードをコピー (${selectedPlanIds.size}件)" else "共有コードをコピー",
+                        text = strings.modals.btCopyMultiBtn,
                         icon = Icons.Default.ContentCopy,
                         onClick = {
                             scope.launch {
                                 val bundles = viewModel.buildPortableBundlesForPlans(selectedPlanIds.toList())
                                 if (bundles.isEmpty()) {
-                                    viewModel.showToast("共有できる旅行プランを選択してください")
+                                    viewModel.showToast(strings.modals.btToastSelectOnePlan)
                                     return@launch
                                 }
                                 val code = CloudShareCodeManager.encodeMultiToShareString(bundles)
                                 ClipboardUtils.copyText(context, "SHIORI_SHARE", code)
-                                viewModel.showToast("${bundles.size}件の共有コードをコピーしました")
+                                viewModel.showToast(strings.modals.btToastCopiedCode)
                             }
                         }
                     )
                     ExpressiveTonalButton(
-                        text = "Markdown共有",
+                        text = strings.extra.modalBtExportMarkdownBtn,
                         icon = Icons.Default.Share,
                         onClick = {
                             scope.launch {
                                 val bundles = viewModel.buildPortableBundlesForPlans(selectedPlanIds.toList())
                                 if (bundles.isEmpty()) {
-                                    viewModel.showToast("共有できる旅行プランを選択してください")
+                                    viewModel.showToast(strings.modals.btToastSelectOnePlan)
                                     return@launch
                                 }
-                                val md = CloudShareCodeManager.exportMultiToMarkdown(bundles)
+                                val md = CloudShareCodeManager.exportMultiToMarkdown(bundles, strings.language)
                                 val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"
                                     putExtra(Intent.EXTRA_TEXT, md)
                                 }
                                 runCatching {
                                     context.startActivity(
-                                        Intent.createChooser(sendIntent, "旅のしおりを共有")
+                                        Intent.createChooser(sendIntent, strings.modals.btShareTextBtn)
                                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                     )
                                 }.onFailure {
-                                    viewModel.showToast("共有先のアプリが見つかりませんでした")
+                                    viewModel.showToast(strings.services.syncErrorShort)
                                 }
                             }
                         }
                     )
                     ExpressiveTonalButton(
-                        text = "JSON書き出し",
+                        text = strings.extra.modalBtExportJsonBtn,
                         icon = Icons.Default.FileUpload,
                         onClick = {
                             if (selectedPlanIds.isEmpty()) {
-                                viewModel.showToast("書き出せる旅行プランを選択してください")
+                                viewModel.showToast(strings.modals.btToastSelectOnePlan)
                             } else {
                                 saveJsonLauncher.launch("family_shiori_backup.json")
                             }
                         }
                     )
                     ExpressiveTonalButton(
-                        text = "JSON読み込み",
+                        text = strings.extra.modalBtImportBtn,
                         icon = Icons.Default.FileDownload,
                         onClick = { openJsonLauncher.launch(arrayOf("application/json", "text/plain")) }
                     )
@@ -410,26 +425,26 @@ fun BluetoothAndShareModal(
 
                 uploadedRelayUrl?.let { url ->
                     Spacer(Modifier.height(8.dp))
-                    ExpressiveBadgeChip("発行済URL: $url", color = tokens.successColor, selected = true)
+                    ExpressiveBadgeChip(url, color = tokens.successColor, selected = true)
                 }
 
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
                     value = importCodeInput,
                     onValueChange = { importCodeInput = it },
-                    label = { Text("FAM-XXXXXX / 共有URL / SHIORI3 / SHIORI_MULTI3") },
+                    label = { Text(strings.extra.modalBtImportHint) },
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier.fillMaxWidth().testTag("import_share_code_input")
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "※ FAM-XXXXXX はリアルタイム家族同期、paste.rs / SHIORI3 / SHIORI_MULTI3 は単発・複数プランの一括取り込みに対応しています。",
+                    text = strings.modals.btImportHint,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(8.dp))
                 ExpressiveGradientButton(
-                    text = "コード / URL から取り込む",
+                    text = strings.modals.btImportBtn,
                     icon = Icons.Default.CloudDownload,
                     enabled = !isCloudBusy && importCodeInput.isNotBlank(),
                     onClick = {
@@ -440,12 +455,12 @@ fun BluetoothAndShareModal(
                         } else {
                             scope.launch {
                                 isCloudBusy = true
-                                CloudShareCodeManager.downloadAnyFromCloudRelay(trimmed)
+                                CloudShareCodeManager.downloadAnyFromCloudRelay(trimmed, strings.language)
                                     .onSuccess {
                                         viewModel.importPortableBundles(it)
                                         importCodeInput = ""
                                     }
-                                    .onFailure { viewModel.showToast(it.localizedMessage ?: "取り込み失敗") }
+                                    .onFailure { viewModel.showToast(it.localizedMessage ?: strings.extra.shareErrDecodeFail) }
                                 isCloudBusy = false
                             }
                         }

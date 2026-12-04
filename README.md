@@ -3,12 +3,14 @@
 [![Keep Android Open](https://img.shields.io/badge/Keep_Android_Open-keepandroidopen.org-10B981?style=for-the-badge&logo=android&logoColor=white)](https://keepandroidopen.org)
 [![Latest Release](https://img.shields.io/github/v/release/chi20253032/travel-planner?style=for-the-badge&label=GitHub%20Releases&color=4F46E5)](https://github.com/chi20253032/travel-planner/releases/latest)
 [![Android CI](https://github.com/chi20253032/travel-planner/actions/workflows/android-ci.yml/badge.svg)](https://github.com/chi20253032/travel-planner/actions/workflows/android-ci.yml)
+[![Windows CI](https://github.com/chi20253032/travel-planner/actions/workflows/windows-ci.yml/badge.svg)](https://github.com/chi20253032/travel-planner/actions/workflows/windows-ci.yml)
 
-A modern, family-first Android travel planning suite built with Kotlin and Jetpack Compose—bringing itinerary design, live trip navigation, split-expense settlement, printable travel booklets ("Shiori"), multi-turn AI assistance, offline LAN/Bluetooth family sharing, and Shizuku power tools together in one unified app.
+A modern, family-first **Android & Windows Desktop** travel planning suite—bringing itinerary design, live trip readiness analytics, split-expense settlement, printable travel booklets ("Shiori"), multi-turn Gemini AI assistance, bidirectional Wi-Fi LAN sync, and Shizuku power tools together in one cohesive ecosystem.
 
-- **Latest Signed APK**: [GitHub Releases (`v6.0.0`)](https://github.com/chi20253032/travel-planner/releases/latest)
-- **OS Support**: Android 13 (`minSdk 33`) through Android 16 QPR2 (`targetSdk 36`, native Live Updates promoted notifications on Android 16)
-- **Open Distribution**: Proud supporter of [**Keep Android Open (`https://keepandroidopen.org`)**](https://keepandroidopen.org) — open APK sideloading, GitHub Releases, Obtainium, and Shizuku workflows.
+- **Latest Signed Android APK**: [`travel-planner.apk` on GitHub Releases (`v6.1.0`)](https://github.com/chi20253032/travel-planner/releases/latest)
+- **Latest Windows Installer**: [`FamilyTravelPlanner-Setup.exe` & Portable ZIP on GitHub Releases (`v6.1.0`)](https://github.com/chi20253032/travel-planner/releases/latest)
+- **Platforms**: Android 13–16 QPR2 (`minSdk 33`, `targetSdk 36`) & Windows 10/11 64-bit (standalone installer with bundled runtime)
+- **Open Distribution**: Proud supporter of [**Keep Android Open (`https://keepandroidopen.org`)**](https://keepandroidopen.org)
 
 ---
 
@@ -16,129 +18,67 @@ A modern, family-first Android travel planning suite built with Kotlin and Jetpa
 
 > **Android must remain an open platform where device owners are free to install software of their choice.**
 >
-> Opposing restrictive developer registration gates and centralized chokepoints that threaten independent APK distribution (sideloading, GitHub Releases, Obtainium, and Shizuku), Family Travel Planner actively spreads the [**Keep Android Open (`https://keepandroidopen.org`)**](https://keepandroidopen.org) initiative across its home dashboard, tools hub, settings, local Web Shiori SPA, and this repository. `#KeepAndroidOpen`
+> Supporting independent APK sideloading, GitHub Releases, Obtainium, and Shizuku workflows via [**Keep Android Open (`https://keepandroidopen.org`)**](https://keepandroidopen.org). `#KeepAndroidOpen`
 
 ---
 
-## Key Features (v6.0.0)
+## What's New in v6.1.0
 
-### 1. Unified UI Kit (`Liquid Glass × Material 3 Expressive`)
-- Consolidated design system under `com.example.core.uikit` blending **translucent specular Liquid Glass surfaces** (`LiquidGlassCard`, `DynamicLiquidTopIsland`, `LiquidGlassBottomDock`, `LiquidGlassSectionHeader`) with **Material 3 Expressive (M3E) spring-physics controls** (`ExpressiveGradientButton`, `ExpressiveTonalButton`, `ExpressiveBadgeChip`, `ExpressiveNavigationRail`, `ExpressiveFab`, `ExpressiveSegmentedControl`).
-- Adaptive **Compact / Medium / Expanded** layouts for phones, foldables, and tablets (bottom floating Liquid Glass dock on handheld screens; vertical Expressive Navigation Rail on wide screens) with 7 curated color themes and full Light/Dark Liquid Glass switching.
+### Android v6.1.0 (`versionCode = 9`) — Reliability, UI & Shizuku Upgrades
+- **Shizuku 1-Tap Full Tune-Up**: Combines Runtime Permission Grant + Doze Battery Whitelist + Standby Bucket Active Pin + ART `speed-profile` Compilation in a single button inside `ShizukuUiKit`, while preserving active UI language across Shizuku binder listeners.
+- **Pre-Download Storage Safety & Localized Updater**: Verifies free device space (`StatFs >= APK + 20 MB`) before downloading release APKs and propagates active display language through every update status dialog.
+- **Smarter LAN Server & Windows Companion Bridge**: Scores network interfaces to prefer active Wi-Fi/Ethernet IPv4 over cellular tunnels, adds CORS & `OPTIONS` preflight support, and exposes `/api/desktop-snapshot` JSON for instant Windows Desktop sync.
+- **Home Readiness Pulse Strip**: Compact Liquid Glass progress strip (`ExpressiveTripProgressStrip`) displaying Readiness Grade (`S`–`D`), packing percentage, active alerts, and a **1-Tap AI Quick Fix** action that injects live budget/packing/alert telemetry into Gemini.
+- **Multilingual Split Settlement & AI Resilience**: Supports all 9 languages (`All`, `Everyone`, `全員`, `全部`, `전체`, `Todos`, `Tous`, `Alle`) in shared-expense splitting, normalizes AI-proposed dining/wish/expense categories, and emits localized error recovery bubbles if AI streaming drops.
 
-### 2. Global Multi-Language Support (9 Languages + System Auto)
-- Instant language switching persisted in DataStore and synced with Android 13+ per-app `LocaleManager`:
-  **System Default**, **English**, **日本語**, **简体中文**, **繁體中文**, **한국어**, **Español**, **Français**, **Deutsch**, and **Português**.
-- Localized UI Chrome, Onboarding (`UnifiedOnboardingScreen`), Settings, Shizuku Power Suite, Keep Android Open share messages, Android `strings.xml` / `locales_config.xml`, and AI concierge response language.
-
-### 3. Multi-Turn AI Travel Concierge (`Gemini 4 Hydrogen`)
-- Powered by **Firebase AI Logic (`Firebase.ai`) + App Check** with no manual API key setup required.
-- Multi-turn conversational memory (`startChat(history)`) with real-time token streaming, photo/vision attachment analysis, long-term family memory storage, 6 one-tap workflow chips (Rainy Day Plan, Packing Check, Kid-Friendly Dining, Buffer Tune, Cost Estimator, Local Phrases), Reset Chat, and **per-item or batch database action proposals** (timeline stops, checklist items, meals, wish spots, expense estimates, and memories).
-
-### 4. Printable Travel Booklet ("Shiori") & Offline LAN Web Companion
-- 6 book-binding templates (A4 / A5 booklet, ink-saver mode) plus **AI-coded HTML5 / CSS3 / inline-SVG travel booklets** with export to PDF/Print/HTML.
-- Built-in **local Wi-Fi HTTP Web Shiori server** so every family member can view and co-edit the itinerary from any browser on the same network with live server data sync.
-- **Bluetooth P2P offline sync** and **Cloud Firestore + Google Sign-In (Credential Manager)** cloud family sync & full backup/restore.
-
-### 5. Shizuku v13.1.5 Power Suite & Gated In-App Updater
-- Mutex-serialized `IShizukuUpdaterService` AIDL `UserService` running with ADB (`UID 2000`) or Root (`UID 0`) privileges:
-  - **Shizuku-Gated In-App Updater**: Queries GitHub Releases, downloads `travel-planner.apk` + `.sha256` with progress feedback, verifies SHA-256 checksum & package ID, installs silently via `PackageInstaller`, translates `INSTALL_FAILED_*` errors, and supports an optional session-once **Auto-Check Updates** toggle.
-  - **1-Tap Runtime Permission Grant**: Automatically grants notifications, location, and Bluetooth permissions.
-  - **Doze Battery Whitelist**: Exempts the app from background restrictions to keep the LAN Web Shiori server and Live Updates reliable.
-  - **ART Speed-Profile AOT Optimization**: Runs `cmd package compile -m speed-profile -f` for smoother Compose & Liquid Glass scrolling.
-  - **Standby Bucket Active Pin (`am set-standby-bucket active`)** & **System Cache Trim (`pm trim-caches`)** before large updates.
-  - **Live Privileged Diagnostics & Clipboard Report**: Inspects UID, SELinux mode, permission count, battery whitelist state, standby bucket, DEX status, and installer package with 1-tap report export.
-
-### 6. Live Day-Of Companion & Android Auto
-- Expense tracking with per-member split settlement calculations.
-- **Android 16 Live Updates** (`Notification.ProgressStyle`, promoted status-bar chip, and quick unpin action) with graceful fallback on Android 13–15.
-- **Android Auto** trip companion via AndroidX Car App Library.
+### Windows Desktop Edition (`v6.1.0`) — Standalone `.exe` Installer
+- **Liquid Glass Desktop UI**: Matches all 7 Android color palettes + Light/Dark glass modes, HiDPI typography, and **9-language + System Auto** switching (`System Default`, `English`, `日本語`, `简体中文`, `繁體中文`, `한국어`, `Español`, `Français`, `Deutsch`, `Português`).
+- **Full Offline Itinerary Suite**: Dashboard with Readiness Ring & 30-step Undo/Redo, Chronological Timeline sorter & conflict checker, Packing Checklist & Dining/Wish Spots, Planned Budget vs. Actual Expense Split Settlement, Family Members & Sticky Notes, and Atomic UTF-8 local persistence (`%APPDATA%\FamilyTravelPlanner\trips.json`).
+- **Bidirectional Android LAN Sync**: Pull live trips/budgets/expenses/health from your phone via `/api/desktop-snapshot`, push desktop edits straight back via `/api/import-sharecode` (`SHIORI3:` / `SHIORI_MULTI3:`), or relay prompts to Android Gemini AI over local Wi-Fi.
+- **Print-Ready HTML5 Booklet ("Shiori") & GitHub Updater**: Generate printable A4 booklets opened directly in your default browser for Print-to-PDF, and check GitHub Releases for new `.exe` / `.apk` releases.
 
 ---
 
 ## Installation
 
-### 1. Direct Download from GitHub Releases
-1. Download **`travel-planner.apk`** from the [Latest Release](https://github.com/chi20253032/travel-planner/releases/latest).
-2. Open the APK on your Android 13+ device and allow installation from your browser/file manager.
-3. Optionally verify integrity against **`travel-planner.apk.sha256`**:
-   ```bash
-   sha256sum -c travel-planner.apk.sha256
-   ```
+### Windows Desktop (`.exe` Installer or Portable)
+1. Download **`FamilyTravelPlanner-Setup.exe`** from [GitHub Releases](https://github.com/chi20253032/travel-planner/releases/latest) (no external Java installation required—runtime bundled inside).
+2. Run the Inno Setup wizard (supports 9 installer languages and per-user install without requiring admin UAC).
+3. Or extract **`FamilyTravelPlanner-Windows-Portable.zip`** anywhere and launch `FamilyTravelPlanner.exe`.
 
-### 2. Automatic Tracking with Obtainium (Recommended)
-1. Open **Obtainium** and tap **Add App**.
-2. Set the App Source URL to:
-   `https://github.com/chi20253032/travel-planner`
-3. Obtainium tracks new signed releases (`travel-planner.apk`) automatically.
-
-### 3. Silent In-App Updates via Shizuku
-1. Start **Shizuku** (Wireless Debugging or Root) on your device and grant permission inside the app's **Tools / Settings** screen.
-2. Once connected, use **Check GitHub Releases** (or enable **Auto-Check on Connect**) to download, SHA-256 verify, and silently install updates directly inside the app.
+### Android (`.apk`, Obtainium, or Shizuku)
+1. Download **`travel-planner.apk`** from [GitHub Releases](https://github.com/chi20253032/travel-planner/releases/latest).
+2. Optionally verify integrity against `travel-planner.apk.sha256` (`sha256sum -c travel-planner.apk.sha256`).
+3. Or add `https://github.com/chi20253032/travel-planner` to **Obtainium**, or update directly inside **Tools / Settings -> Shizuku Power Suite**.
 
 ---
 
-## Technical Specifications
+## Development & Local Build
 
-| Specification | Value |
-|---|---|
-| Latest Version | `v6.0.0` (`versionCode = 8`) |
-| Application ID | `com.aistudio.familytravelplanner.pvmkyb` |
-| Namespace | `com.example` |
-| `minSdk` / `targetSdk` | `33` (Android 13) / `36` (Android 16) |
-| `compileSdk` | Android 16 QPR2 (`36`, minor API level `1`) |
-| UI & Architecture | Kotlin 2 + Jetpack Compose (`com.example.core.uikit`: Liquid Glass × Material 3 Expressive) |
-| AI Backend | Gemini 4 Hydrogen (`Firebase.ai` + Firebase App Check) |
-| Persistence & Sync | Room (local), DataStore (prefs), Cloud Firestore + Firebase Auth (Google Sign-In), LAN HTTP & Bluetooth P2P |
-| Privileged & Automotive | Shizuku v13.1.5 (`UserService` AIDL) & AndroidX Car App Library (Android Auto) |
+### Android (Kotlin + Jetpack Compose)
+- **Requirements**: JDK 21, Android SDK (`platforms;android-36.1`, `build-tools;36.1.0`), Gradle 9.3.1, Firebase `app/google-services.json`.
+- **Commands** *(use `gradle`, not `./gradlew`)*:
+  ```bash
+  gradle :app:assembleDebug
+  gradle :app:testDebugUnitTest --tests "com.example.CoreFoundationUnitTest" --tests "com.example.ShioriPureUnitTest"
+  ```
 
----
+### Windows Desktop (`/desktop`, JDK 21)
+- **Linux / CI self-test & JAR build**:
+  ```bash
+  python3 desktop/scripts/generate_ico.py
+  bash desktop/scripts/build-jar.sh
+  ```
+- **Windows standalone `.exe` Installer build** *(requires JDK 21 + Inno Setup 6)*:
+  ```powershell
+  .\desktop\scripts\build-windows-installer.ps1 -Version "6.1.0"
+  ```
+  Outputs `dist\FamilyTravelPlanner-Setup.exe`, `dist\FamilyTravelPlanner-Windows-Portable.zip`, and `.sha256` checksums.
 
-## Release History
-
-### v6.0.0 (`versionCode = 8`)
-- **Unified UI Kit (`com.example.core.uikit`)**: Consolidated Liquid Glass surfaces, M3 Expressive spring controls, navigation chrome (`DynamicLiquidTopIsland`, `LiquidGlassBottomDock`, `ExpressiveNavigationRail`), `KeepAndroidOpenUiKit`, and `ShizukuUiKit` into a single cohesive UI Kit.
-- **Global Multi-Language Support**: Added 9 full languages + System Auto across Android `locales_config.xml`, Compose `AppLocalization`, `LocaleManager` sync, onboarding, settings, and AI prompts.
-- **AI Concierge Upgrade**: Added multi-turn `startChat(history)`, language-aware responses, `ADD_EXPENSE` structured actions, 6 quick workflow chips, chat reset, and per-item proposal apply.
-- **Shizuku Power Suite Expansion**: Added `setAppStandbyBucketActive`, `trimSystemCachesForUpdate`, standby bucket diagnostics, 1-tap diagnostics clipboard export, and session-once auto-check updates toggle.
-- **GitHub DevOps & English Localization**: Upgraded CI/Release summaries, added Dependabot + PR/Issue templates, and standardized release workflows and repository documentation in English.
-
-### v5.2.0 (`versionCode = 7`)
-- Expanded Shizuku Power Suite (1-tap permission grant, Doze battery whitelist, AOT `speed-profile` compilation, privileged diagnostics, mutex-serialized `UserService`, Japanese install-error translation).
-- Integrated Keep Android Open advocacy banners/cards and share sheets across the app and Web Companion SPA.
-- Fixed Android 16 promoted notification resume state sync, Shizuku `Broken pipe` error capture, APK cache cleanup, and fractional APK size formatting.
-
-### v5.1.0 (`versionCode = 6`)
-- Lowered `minSdk` from 36 to 33 (Android 13+).
-- Implemented Android 16 Live Updates (`Notification.ProgressStyle`) and Shizuku-gated in-app GitHub Releases updater.
-
----
-
-## Development & Build
-
-### Local Build Requirements
-1. Install **JDK 21**, **Android SDK** (`platforms;android-36.1`, `build-tools;36.1.0`, `platform-tools`), and **Gradle 9.3.1**.
-2. Place your Firebase `google-services.json` at `app/google-services.json`.
-3. For local release signing, export the following environment variables (never commit keystores or passwords):
-   - `KEYSTORE_PATH` (defaults to `./my-upload-key.jks`)
-   - `STORE_PASSWORD`
-   - `KEY_PASSWORD` (key alias is fixed to `upload`)
-4. Run `gradle :app:assembleDebug` or `gradle :app:testDebugUnitTest`. *(Use `gradle`, not `./gradlew`.)*
-
-### GitHub Actions Automation
-- **Android CI (`.github/workflows/android-ci.yml`)**: Runs on `push`/`pull_request` to `main` and manual dispatch; builds the debug APK, executes `:app:testDebugUnitTest`, uploads APK + unit test report artifacts, and posts a Markdown job summary.
-- **Android Release (`.github/workflows/android-release.yml`)**:
-  - **Automatic on `main` push**: Reads `versionName` from `app/build.gradle.kts` (`v<versionName>`). If that tag/release does not yet exist, it builds and signs `travel-planner.apk`, verifies signatures via `apksigner verify`, generates `.sha256`, and publishes a GitHub Release automatically.
-  - **Tag push (`v*`) & Manual dispatch**: Supports explicit `v*` tag pushes or `workflow_dispatch` (with `release_tag`, or blank for a debug validation build).
-
-#### Required GitHub Actions Secrets for Releases
-
-| Secret Name | Purpose |
-|---|---|
-| `KEYSTORE_BASE64` | Base64-encoded release keystore (`PKCS12` / `JKS`, alias `upload`) |
-| `STORE_PASSWORD` | Release keystore password |
-| `KEY_PASSWORD` | Signing key password |
-| `GOOGLE_SERVICES_JSON_BASE64` | Base64-encoded `app/google-services.json` (if not committed in repo) |
+### GitHub Actions Workflows
+- **`android-ci.yml`**: Builds Android debug APK and runs JVM unit tests on every push/PR to `main`.
+- **`windows-ci.yml`**: Generates the desktop icon, runs `DesktopSelfTest` + `--smoke-test`, and packages `FamilyTravelPlanner-Setup.exe` & Portable ZIP on `windows-latest`.
+- **`android-release.yml`**: Multi-platform release pipeline building and attaching both **Android (`travel-planner.apk`)** and **Windows (`FamilyTravelPlanner-Setup.exe` & Portable ZIP)** artifacts + SHA-256 checksums to GitHub Releases.
 
 ---
 

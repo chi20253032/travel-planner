@@ -1,4 +1,4 @@
-name: Android Release
+name: Multi-Platform Release (Android + Windows)
 
 on:
   push:
@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Release tag to publish (e.g. v6.0.0). Leave empty to run a debug validation build only."
+        description: "Release tag to publish (e.g. v6.1.0). Leave empty to run a debug/validation build only."
         required: false
         default: ""
         type: string
@@ -18,14 +18,18 @@ permissions:
   contents: write
 
 concurrency:
-  group: android-release-${{ github.ref }}-${{ inputs.release_tag || 'auto' }}
+  group: multi-release-${{ github.ref }}-${{ inputs.release_tag || 'auto' }}
   cancel-in-progress: false
 
 jobs:
-  build:
-    name: Build & Publish Android APK
+  resolve:
+    name: Resolve Release Mode & Version
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    outputs:
+      should_build: ${{ steps.mode.outputs.should_build }}
+      is_release: ${{ steps.mode.outputs.is_release }}
+      tag: ${{ steps.mode.outputs.tag }}
+      version_name: ${{ steps.mode.outputs.version_name }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -38,42 +42,38 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          VERSION_NAME="$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' app/build.gradle.kts | head -n 1 | tr -d '[:space:]')"
+          if [[ ! "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Could not parse a valid versionName from app/build.gradle.kts (got '$VERSION_NAME')."
+            exit 1
+          fi
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
 
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             echo "should_build=true" >> "$GITHUB_OUTPUT"
             echo "is_release=true" >> "$GITHUB_OUTPUT"
             echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
-            echo "Release triggered by tag push: $GITHUB_REF_NAME"
             exit 0
           fi
 
           if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
             if [ -n "$INPUT_TAG" ]; then
               if [[ ! "$INPUT_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
-                echo "::error::release_tag must start with 'v' followed by a semantic version (example: v6.0.0)."
+                echo "::error::release_tag must start with 'v' followed by a semantic version (example: v6.1.0)."
                 exit 1
               fi
               echo "should_build=true" >> "$GITHUB_OUTPUT"
               echo "is_release=true" >> "$GITHUB_OUTPUT"
               echo "tag=$INPUT_TAG" >> "$GITHUB_OUTPUT"
-              echo "Release triggered manually via workflow_dispatch: $INPUT_TAG"
             else
               echo "should_build=true" >> "$GITHUB_OUTPUT"
               echo "is_release=false" >> "$GITHUB_OUTPUT"
               echo "tag=" >> "$GITHUB_OUTPUT"
-              echo "Debug validation build triggered manually via workflow_dispatch."
             fi
             exit 0
           fi
 
-          # Push to main: auto-detect versionName from app/build.gradle.kts and release if not yet published
-          VERSION_NAME="$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' app/build.gradle.kts | head -n 1 | tr -d '[:space:]')"
-          if [[ ! "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::Could not parse a valid versionName from app/build.gradle.kts (got '$VERSION_NAME')."
-            exit 1
-          fi
           CANDIDATE_TAG="v${VERSION_NAME}"
-
           TAG_EXISTS="$(git ls-remote --tags origin "refs/tags/${CANDIDATE_TAG}" || true)"
           RELEASE_EXISTS=false
           if gh release view "$CANDIDATE_TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
@@ -92,8 +92,17 @@ jobs:
             echo "Auto-releasing new version detected on main: ${CANDIDATE_TAG}"
           fi
 
+  build:
+    name: Build Android APK
+    needs: resolve
+    if: needs.resolve.outputs.should_build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
       - name: Set up JDK 21
-        if: steps.mode.outputs.should_build == 'true'
         uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -101,7 +110,6 @@ jobs:
           cache: gradle
 
       - name: Install Android 16 QPR2 SDK packages
-        if: steps.mode.outputs.should_build == 'true'
         run: |
           set -euo pipefail
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
@@ -120,13 +128,12 @@ jobs:
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-36.1" "build-tools;36.1.0" "platform-tools"
 
       - name: Set up Gradle 9.3.1
-        if: steps.mode.outputs.should_build == 'true'
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "9.3.1"
 
       - name: Prepare debug signing key
-        if: steps.mode.outputs.should_build == 'true' && steps.mode.outputs.is_release != 'true'
+        if: needs.resolve.outputs.is_release != 'true'
         run: |
           keytool -genkeypair -v \
             -keystore debug.keystore \
@@ -137,7 +144,7 @@ jobs:
             -dname "CN=Android Debug,O=Android,C=US"
 
       - name: Prepare Firebase google-services.json
-        if: steps.mode.outputs.should_build == 'true' && steps.mode.outputs.is_release == 'true'
+        if: needs.resolve.outputs.is_release == 'true'
         env:
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
@@ -151,7 +158,7 @@ jobs:
           fi
 
       - name: Prepare release signing key
-        if: steps.mode.outputs.should_build == 'true' && steps.mode.outputs.is_release == 'true'
+        if: needs.resolve.outputs.is_release == 'true'
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
@@ -168,18 +175,17 @@ jobs:
           echo "KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
 
       - name: Build debug APK (manual validation)
-        if: steps.mode.outputs.should_build == 'true' && steps.mode.outputs.is_release != 'true'
+        if: needs.resolve.outputs.is_release != 'true'
         run: gradle --no-daemon --stacktrace :app:assembleDebug
 
       - name: Build signed release APK
-        if: steps.mode.outputs.should_build == 'true' && steps.mode.outputs.is_release == 'true'
+        if: needs.resolve.outputs.is_release == 'true'
         run: gradle --no-daemon --stacktrace :app:assembleRelease
 
       - name: Prepare & verify APK artifact
         id: package_apk
-        if: steps.mode.outputs.should_build == 'true'
         env:
-          IS_RELEASE: ${{ steps.mode.outputs.is_release }}
+          IS_RELEASE: ${{ needs.resolve.outputs.is_release }}
         run: |
           set -euo pipefail
           mkdir -p dist
@@ -206,7 +212,6 @@ jobs:
           echo "size_bytes=$SIZE_BYTES" >> "$GITHUB_OUTPUT"
 
       - name: Upload APK artifact
-        if: steps.mode.outputs.should_build == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: travel-planner-apk
@@ -214,41 +219,78 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  build_windows:
+    name: Build Windows Installer (.exe) & Portable ZIP
+    needs: resolve
+    if: needs.resolve.outputs.should_build == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Ensure Inno Setup 6 is installed
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc) -and -not (Get-Command ISCC.exe -ErrorAction SilentlyContinue)) {
+            choco install innosetup -y --no-progress
+          }
+
+      - name: Build Windows Installer & Portable ZIP
+        shell: pwsh
+        run: |
+          python desktop/scripts/generate_ico.py
+          .\desktop\scripts\build-windows-installer.ps1 -Version "${{ needs.resolve.outputs.version_name }}"
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: travel-planner-windows
+          path: |
+            dist/FamilyTravelPlanner-Setup.exe
+            dist/FamilyTravelPlanner-Setup.exe.sha256
+            dist/FamilyTravelPlanner-Windows-Portable.zip
+            dist/FamilyTravelPlanner-Windows-Portable.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+  publish_release:
+    name: Publish Multi-Platform GitHub Release
+    needs: [resolve, build, build_windows]
+    if: needs.resolve.outputs.should_build == 'true' && needs.resolve.outputs.is_release == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Android artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: travel-planner-apk
+          path: release-assets
+
+      - name: Download Windows artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: travel-planner-windows
+          path: release-assets
+
       - name: Publish GitHub Release
-        if: steps.mode.outputs.should_build == 'true' && steps.mode.outputs.is_release == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.mode.outputs.tag }}
+          tag_name: ${{ needs.resolve.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: Family Travel Planner ${{ steps.mode.outputs.tag }}
+          name: Family Travel Planner ${{ needs.resolve.outputs.tag }}
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: |
-            dist/travel-planner.apk
-            dist/travel-planner.apk.sha256
-
-      - name: Publish release workflow summary
-        if: always()
-        env:
-          SHOULD_BUILD: ${{ steps.mode.outputs.should_build }}
-          IS_RELEASE: ${{ steps.mode.outputs.is_release }}
-          TAG: ${{ steps.mode.outputs.tag }}
-          APK_FILE: ${{ steps.package_apk.outputs.apk_file }}
-          APK_SIZE: ${{ steps.package_apk.outputs.size_bytes }}
-          APK_SHA: ${{ steps.package_apk.outputs.sha256 }}
-          CERT_SUMMARY: ${{ steps.package_apk.outputs.cert_summary }}
-        run: |
-          {
-            echo "## Android Release Summary"
-            echo ""
-            echo "| Property | Value |"
-            echo "|---|---|"
-            echo "| Build Executed | \`${SHOULD_BUILD}\` |"
-            echo "| Release Published | \`${IS_RELEASE}\` |"
-            echo "| Target Tag | \`${TAG:-none}\` |"
-            if [ -n "${APK_FILE:-}" ]; then
-              echo "| Artifact | \`${APK_FILE}\` (${APK_SIZE:-0} bytes) |"
-              echo "| SHA-256 | \`${APK_SHA:-n/a}\` |"
-              echo "| Signing Check | \`${CERT_SUMMARY:-n/a}\` |"
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
+            release-assets/travel-planner.apk
+            release-assets/travel-planner.apk.sha256
+            release-assets/FamilyTravelPlanner-Setup.exe
+            release-assets/FamilyTravelPlanner-Setup.exe.sha256
+            release-assets/FamilyTravelPlanner-Windows-Portable.zip
+            release-assets/FamilyTravelPlanner-Windows-Portable.zip.sha256

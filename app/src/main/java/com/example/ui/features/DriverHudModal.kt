@@ -37,10 +37,11 @@ import com.example.core.designsystem.ExpressiveGradientButton
 import com.example.core.designsystem.ExpressiveTonalButton
 import com.example.core.designsystem.LiquidGlassCard
 import com.example.core.designsystem.LocalLiquidGlassTokens
+import com.example.core.i18n.LocalAppStrings
+import com.example.core.i18n.bcp47Locale
 import com.example.service.LocationService
 import com.example.service.OfficialTravelApisService
 import com.example.ui.viewmodel.TravelViewModel
-import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable
@@ -51,20 +52,22 @@ fun DriverHudModal(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val userLoc by viewModel.userLocation.collectAsStateWithLifecycle()
     val tokens = LocalLiquidGlassTokens.current
+    val strings = LocalAppStrings.current
     val context = LocalContext.current
 
     var destLat by remember { mutableStateOf<Double?>(null) }
     var destLon by remember { mutableStateOf<Double?>(null) }
     var ttsReady by remember { mutableStateOf(false) }
     var ttsEngine by remember { mutableStateOf<TextToSpeech?>(null) }
+    val ttsLocale = strings.bcp47Locale()
 
-    DisposableEffect(context) {
+    DisposableEffect(context, ttsLocale) {
         var disposed = false
         var localEngine: TextToSpeech? = null
         runCatching {
             localEngine = TextToSpeech(context.applicationContext) { status ->
                 if (!disposed && status == TextToSpeech.SUCCESS) {
-                    runCatching { localEngine?.language = Locale.JAPANESE }
+                    runCatching { localEngine?.language = ttsLocale }
                     ttsReady = true
                 }
             }
@@ -81,10 +84,10 @@ fun DriverHudModal(
         }
     }
 
-    LaunchedEffect(state.activePlan?.destinations) {
+    LaunchedEffect(state.activePlan?.destinations, strings.language) {
         val dest = state.activePlan?.destinations?.trim().orEmpty()
         if (dest.isNotBlank()) {
-            OfficialTravelApisService.geocodePlaceNominatim(dest).onSuccess { (lat, lon) ->
+            OfficialTravelApisService.geocodePlaceNominatim(dest, strings.language).onSuccess { (lat, lon) ->
                 destLat = lat
                 destLon = lon
             }
@@ -104,8 +107,8 @@ fun DriverHudModal(
     } else null
 
     ExpressiveDialogShell(
-        title = "Android Auto 車載ドライバーHUD",
-        subtitle = "100%リアルGPS速度・実距離ETA・音声ナビ案内",
+        title = strings.toolsGames.hudTitle,
+        subtitle = strings.toolsGames.hudSub,
         emoji = "travel_car",
         onDismiss = onDismiss
     ) {
@@ -124,18 +127,18 @@ fun DriverHudModal(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text("GPS実速度", color = Color(0xFF94A3B8), style = MaterialTheme.typography.labelMedium)
+                        Text(strings.toolsGames.hudSpeedLabel, color = Color(0xFF94A3B8), style = MaterialTheme.typography.labelMedium)
                         Text(
-                            text = if (userLoc.isLiveGps) "${effectiveSpeedKmh.roundToInt()} km/h" else "GPS未測位",
+                            text = if (userLoc.isLiveGps) "${effectiveSpeedKmh.roundToInt()} ${strings.extra.modalHudKmhUnit}" else strings.extra.locWaitingGps,
                             color = Color(0xFF38BDF8),
-                            style = MaterialTheme.typography.displaySmall,
+                            style = if (userLoc.isLiveGps) MaterialTheme.typography.displaySmall else MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
                     }
                     Column(horizontalAlignment = Alignment.End) {
-                        Text("目的地推定所要時間", color = Color(0xFF94A3B8), style = MaterialTheme.typography.labelMedium)
+                        Text(strings.toolsGames.hudDistanceLabel, color = Color(0xFF94A3B8), style = MaterialTheme.typography.labelMedium)
                         Text(
-                            text = etaMin?.let { "約 ${it}分" } ?: "-- 分",
+                            text = etaMin?.let { strings.extra.modalTaxiQuoteEtaFmt.format(it) } ?: "--",
                             color = Color(0xFF34D399),
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold
@@ -145,7 +148,7 @@ fun DriverHudModal(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     CustomGlyphIcon(glyph = "pin", size = 16.dp)
                     Text(
-                        text = "現在地: ${userLoc.addressName}",
+                        text = userLoc.addressName,
                         color = Color.White,
                         style = MaterialTheme.typography.bodyMedium
                     )
@@ -153,8 +156,8 @@ fun DriverHudModal(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     CustomGlyphIcon(glyph = "bingo", size = 16.dp)
                     Text(
-                        text = "目的地: ${state.activePlan?.destinations ?: "未設定"}" +
-                            (distKm?.let { " (直線距離 ${"%.1f".format(it)} km)" } ?: ""),
+                        text = "${strings.extra.printMetaDest}: ${state.activePlan?.destinations ?: strings.services.defaultPlanUnset}" +
+                            (distKm?.let { " (${strings.extra.modalHudDistanceKmFmt.format(it)})" } ?: ""),
                         color = Color(0xFFCBD5E1),
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -162,9 +165,9 @@ fun DriverHudModal(
             }
 
             LiquidGlassCard(cornerRadius = 22.dp) {
-                Text("次の旅程ポイント", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Text(strings.toolsGames.hudNextStopPrefix, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 Text(
-                    text = nextEvent?.let { "${it.time} ${it.activity}" } ?: "登録されている予定はありません",
+                    text = nextEvent?.let { "${it.time} ${it.activity}" } ?: strings.toolsGames.hudNextNone,
                     style = MaterialTheme.typography.titleMedium
                 )
                 nextEvent?.note?.takeIf { it.isNotBlank() }?.let { noteText ->
@@ -174,42 +177,40 @@ fun DriverHudModal(
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ExpressiveTonalButton(
-                    text = "GPS更新",
+                    text = strings.toolsGames.mapGpsRefreshBtn,
                     icon = Icons.Default.MyLocation,
                     onClick = { viewModel.refreshLocation() }
                 )
                 ExpressiveTonalButton(
-                    text = "音声案内 (TTS)",
+                    text = strings.toolsGames.hudReadNextBtn,
                     icon = Icons.Default.RecordVoiceOver,
                     tint = tokens.successColor,
                     onClick = {
-                        val destTitle = state.activePlan?.destinations ?: "目的地"
-                        val speechText = buildString {
-                            append("現在の場所は、${userLoc.addressName}です。")
-                            if (distKm != null && etaMin != null) {
-                                append("目的地、${destTitle}までは約${"%.1f".format(distKm)}キロ、所要時間はおよそ${etaMin}分です。")
-                            }
-                            nextEvent?.let { append("次の予定は${it.time}、${it.activity}です。安全運転でお出かけください。") }
+                        val speechText = if (nextEvent != null) {
+                            strings.extra.modalHudSpeakNextFmt.format(nextEvent.activity, nextEvent.time)
+                        } else {
+                            strings.extra.modalHudSpeakReady
                         }
                         val currentTts = ttsEngine
                         if (ttsReady && currentTts != null) {
                             runCatching {
+                                currentTts.language = ttsLocale
                                 currentTts.speak(speechText, TextToSpeech.QUEUE_FLUSH, null, "driver_hud")
                             }.onFailure {
-                                viewModel.showToast("音声案内を開始できませんでした")
+                                viewModel.showToast(strings.services.syncErrorShort)
                             }
                         } else {
-                            viewModel.showToast("音声合成エンジン準備中: $speechText")
+                            viewModel.showToast(speechText)
                         }
                     }
                 )
             }
 
             ExpressiveGradientButton(
-                text = "Googleマップ Turn-by-Turn 起動",
+                text = strings.toolsGames.hudOpenNavBtn,
                 icon = Icons.Default.Navigation,
                 onClick = {
-                    val q = Uri.encode(state.activePlan?.destinations ?: "箱根")
+                    val q = Uri.encode(state.activePlan?.destinations ?: strings.extra.modalWikiDefaultQuery)
                     runCatching {
                         context.startActivity(
                             Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$q")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -220,7 +221,7 @@ fun DriverHudModal(
                                 Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=$q")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             )
                         }.onFailure {
-                            viewModel.showToast("地図・ナビアプリが見つかりませんでした")
+                            viewModel.showToast(strings.toolsGames.hudNoNavApp)
                         }
                     }
                 },

@@ -20,6 +20,10 @@ import androidx.car.app.model.Template
 import androidx.car.app.validation.HostValidator
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.AppLocalization
+import com.example.core.i18n.CatalogTranslationsC
+import com.example.core.i18n.localizeCrowdSpotCategory
 import com.example.data.catalog.RendezvousSpot
 import com.example.data.catalog.TravelCatalogs
 import com.example.data.db.AppDatabase
@@ -56,6 +60,7 @@ private data class CarTripSnapshot(
     val plan: TravelPlan? = null,
     val timeline: List<TimelineItem> = emptyList(),
     val spots: List<RendezvousSpot> = emptyList(),
+    val language: AppLanguage = AppLanguage.SYSTEM,
     val loaded: Boolean = false
 )
 
@@ -79,6 +84,7 @@ class CarTripOverviewScreen(carContext: CarContext) : Screen(carContext) {
                 val db = AppDatabase.getDatabase(carContext)
                 val dao = db.travelDao()
                 val prefs = AppSettingsDataStore(carContext).stateFlow.first()
+                val lang = AppLanguage.fromCode(prefs.appLanguageCode)
                 val plans = dao.getAllTravelPlans().first()
                 val activePlan = plans.find { it.id == prefs.activeTravelId } ?: plans.firstOrNull()
                 val timeline = if (activePlan != null) {
@@ -86,12 +92,15 @@ class CarTripOverviewScreen(carContext: CarContext) : Screen(carContext) {
                 } else {
                     emptyList()
                 }
-                val spots = (prefs.customRendezvousSpots + TravelCatalogs.defaultCrowdRendezvousSpots)
-                    .distinctBy { it.name }
+                val spots = (prefs.customRendezvousSpots + CatalogTranslationsC.localizedRendezvousSpots(
+                    TravelCatalogs.defaultCrowdRendezvousSpots,
+                    lang
+                )).distinctBy { it.name }
                 CarTripSnapshot(
                     plan = activePlan,
                     timeline = timeline,
                     spots = spots,
+                    language = lang,
                     loaded = true
                 )
             }.getOrDefault(CarTripSnapshot(loaded = true))
@@ -101,12 +110,13 @@ class CarTripOverviewScreen(carContext: CarContext) : Screen(carContext) {
     }
 
     override fun onGetTemplate(): Template {
+        val strings = AppLocalization.stringsFor(snapshot.language)
         if (!snapshot.loaded) {
             val loadingHeader = Header.Builder()
-                .setTitle("家族旅行プランナー Auto")
+                .setTitle(strings.extra.carScreenTitle)
                 .setStartHeaderAction(Action.APP_ICON)
                 .build()
-            return MessageTemplate.Builder("家族旅行しおりを読み込み中...")
+            return MessageTemplate.Builder(strings.services.syncInProgress)
                 .setHeader(loadingHeader)
                 .setLoading(true)
                 .build()
@@ -118,60 +128,63 @@ class CarTripOverviewScreen(carContext: CarContext) : Screen(carContext) {
         if (plan != null) {
             listBuilder.addItem(
                 Row.Builder()
-                    .setTitle(plan.title)
-                    .addText("${plan.destinations} / ${plan.days} / ${plan.transport}")
+                    .setTitle(strings.extra.carActiveTripFmt.format(plan.title, plan.days))
+                    .addText("${plan.destinations} / ${plan.transport}")
                     .build()
             )
             listBuilder.addItem(
                 Row.Builder()
-                    .setTitle("目的地へナビ開始: ${plan.destinations}")
-                    .addText("宿泊・交通: ${plan.accommodation.ifBlank { "未定" }}")
+                    .setTitle("${strings.toolsGames.hudOpenNavBtn}: ${plan.destinations}")
+                    .addText("${strings.extra.printMetaLodging}: ${plan.accommodation.ifBlank { strings.services.defaultPlanUnset }}")
                     .setBrowsable(true)
                     .setOnClickListener {
-                        startCarNavigation(plan.destinations)
+                        startCarNavigation(plan.destinations, snapshot.language)
                     }
                     .build()
             )
         } else {
             listBuilder.addItem(
                 Row.Builder()
-                    .setTitle("有効な旅行プランがありません")
-                    .addText("スマホ側で新しい家族旅行プランを作成してください")
+                    .setTitle(strings.extra.carNoTrip)
+                    .addText(strings.extra.carDrivingRestrictedHint)
                     .build()
             )
         }
 
         listBuilder.addItem(
             Row.Builder()
-                .setTitle("タイムライン行程 (${snapshot.timeline.size}件)")
+                .setTitle("${strings.itinerary.subTabTimeline} (${snapshot.timeline.size})")
                 .addText(
-                    snapshot.timeline.firstOrNull()?.let { "次: Day${it.day} ${it.time} ${it.activity}" }
-                        ?: "予定はまだ登録されていません"
+                    snapshot.timeline.firstOrNull()?.let {
+                        strings.extra.carNextStopFmt.format("Day${it.day} ${it.time}", it.activity)
+                    } ?: strings.extra.carNoNextStop
                 )
                 .setBrowsable(true)
                 .setOnClickListener {
-                    screenManager.push(CarItineraryScreen(carContext, snapshot.plan, snapshot.timeline))
+                    screenManager.push(
+                        CarItineraryScreen(carContext, snapshot.plan, snapshot.timeline, snapshot.language)
+                    )
                 }
                 .build()
         )
 
         listBuilder.addItem(
             Row.Builder()
-                .setTitle("家族集合・安心スポット (${snapshot.spots.size}件)")
-                .addText("ワンタップでカーナビ案内を開始")
+                .setTitle("${strings.extra.carRendezvousTitle} (${snapshot.spots.size})")
+                .addText(strings.extra.carDriveHudSub)
                 .setBrowsable(true)
                 .setOnClickListener {
-                    screenManager.push(CarRendezvousScreen(carContext, snapshot.spots))
+                    screenManager.push(CarRendezvousScreen(carContext, snapshot.spots, snapshot.language))
                 }
                 .build()
         )
 
         val header = Header.Builder()
-            .setTitle("家族旅行プランナー")
+            .setTitle(strings.appTitle)
             .setStartHeaderAction(Action.APP_ICON)
             .addEndHeaderAction(
                 Action.Builder()
-                    .setTitle("再読込")
+                    .setTitle(strings.extra.carRefreshAction)
                     .setOnClickListener { loadData() }
                     .build()
             )
@@ -183,8 +196,9 @@ class CarTripOverviewScreen(carContext: CarContext) : Screen(carContext) {
             .build()
     }
 
-    private fun startCarNavigation(destination: String) {
-        val query = Uri.encode(destination.ifBlank { "東京駅" })
+    private fun startCarNavigation(destination: String, language: AppLanguage) {
+        val fallback = if (AppLanguage.resolveEffective(language) == AppLanguage.JA) "東京駅" else "Tokyo"
+        val query = Uri.encode(destination.ifBlank { fallback })
         val navIntent = Intent(CarContext.ACTION_NAVIGATE, Uri.parse("geo:0,0?q=$query"))
         runCatching { carContext.startCarApp(navIntent) }
     }
@@ -193,16 +207,18 @@ class CarTripOverviewScreen(carContext: CarContext) : Screen(carContext) {
 class CarItineraryScreen(
     carContext: CarContext,
     private val plan: TravelPlan?,
-    private val timeline: List<TimelineItem>
+    private val timeline: List<TimelineItem>,
+    private val language: AppLanguage = AppLanguage.SYSTEM
 ) : Screen(carContext) {
 
     override fun onGetTemplate(): Template {
+        val strings = AppLocalization.stringsFor(language)
         if (timeline.isEmpty()) {
             val emptyHeader = Header.Builder()
-                .setTitle(plan?.title ?: "行程タイムライン")
+                .setTitle(plan?.title ?: strings.itinerary.subTabTimeline)
                 .setStartHeaderAction(Action.BACK)
                 .build()
-            return MessageTemplate.Builder("この旅行プランのタイムライン予定はまだありません。")
+            return MessageTemplate.Builder(strings.extra.carNoNextStop)
                 .setHeader(emptyHeader)
                 .build()
         }
@@ -212,16 +228,16 @@ class CarItineraryScreen(
             listBuilder.addItem(
                 Row.Builder()
                     .setTitle("Day${item.day} ${item.time}  ${item.activity}")
-                    .addText(item.note.ifBlank { "家族スケジュール" })
+                    .addText(item.note.ifBlank { strings.extra.carDriveHudTitle })
                     .setOnClickListener {
-                        screenManager.push(CarScheduleDetailScreen(carContext, item))
+                        screenManager.push(CarScheduleDetailScreen(carContext, item, language))
                     }
                     .build()
             )
         }
 
         val header = Header.Builder()
-            .setTitle("${plan?.title ?: "旅行"} 行程")
+            .setTitle("${plan?.title ?: strings.appTitle} - ${strings.itinerary.subTabTimeline}")
             .setStartHeaderAction(Action.BACK)
             .build()
 
@@ -234,10 +250,12 @@ class CarItineraryScreen(
 
 class CarScheduleDetailScreen(
     carContext: CarContext,
-    private val item: TimelineItem
+    private val item: TimelineItem,
+    private val language: AppLanguage = AppLanguage.SYSTEM
 ) : Screen(carContext) {
 
     override fun onGetTemplate(): Template {
+        val strings = AppLocalization.stringsFor(language)
         val pane = Pane.Builder()
             .addRow(
                 Row.Builder()
@@ -247,13 +265,13 @@ class CarScheduleDetailScreen(
             )
             .addRow(
                 Row.Builder()
-                    .setTitle("メモ・集合情報")
-                    .addText(item.note.ifBlank { "メモなし" })
+                    .setTitle(strings.extra.printColNote)
+                    .addText(item.note.ifBlank { strings.care.noneLabel })
                     .build()
             )
             .addAction(
                 Action.Builder()
-                    .setTitle("ここへナビ開始")
+                    .setTitle(strings.toolsGames.hudOpenNavBtn)
                     .setBackgroundColor(CarColor.PRIMARY)
                     .setOnClickListener {
                         val q = Uri.encode(item.activity)
@@ -278,15 +296,18 @@ class CarScheduleDetailScreen(
 
 class CarRendezvousScreen(
     carContext: CarContext,
-    private val spots: List<RendezvousSpot>
+    private val spots: List<RendezvousSpot>,
+    private val language: AppLanguage = AppLanguage.SYSTEM
 ) : Screen(carContext) {
 
     override fun onGetTemplate(): Template {
+        val strings = AppLocalization.stringsFor(language)
         val listBuilder = ItemList.Builder()
         spots.take(8).forEach { spot ->
+            val category = strings.localizeCrowdSpotCategory(spot.category)
             listBuilder.addItem(
                 Row.Builder()
-                    .setTitle("${spot.name} [${spot.category}]")
+                    .setTitle(strings.extra.carRendezvousSubFmt.format(spot.name, category))
                     .addText(spot.note)
                     .setBrowsable(true)
                     .setOnClickListener {
@@ -297,7 +318,7 @@ class CarRendezvousScreen(
             )
         }
         val header = Header.Builder()
-            .setTitle("集合・救護スポット案内")
+            .setTitle(strings.extra.carRendezvousTitle)
             .setStartHeaderAction(Action.BACK)
             .build()
 

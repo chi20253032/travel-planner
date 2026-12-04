@@ -66,6 +66,8 @@ import com.example.core.designsystem.LiquidGlassCard
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.haptics.AppHapticsManager
 import com.example.core.haptics.HapticPattern
+import com.example.core.i18n.CatalogTranslationsC
+import com.example.core.i18n.LocalAppStrings
 import com.example.data.catalog.TravelCatalogs
 import com.example.service.LocationService
 import com.example.ui.viewmodel.TravelViewModel
@@ -79,6 +81,7 @@ fun CrowdGuardianModal(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val userLoc by viewModel.userLocation.collectAsStateWithLifecycle()
     val tokens = LocalLiquidGlassTokens.current
+    val strings = LocalAppStrings.current
     val context = LocalContext.current
 
     var selectedSpotId by remember { mutableStateOf(TravelCatalogs.defaultCrowdRendezvousSpots.first().id) }
@@ -86,33 +89,36 @@ fun CrowdGuardianModal(
     var sosAudioActive by remember { mutableStateOf(false) }
     var strobeActive by remember { mutableStateOf(false) }
 
-    val allSpots = remember(state.prefs.customRendezvousSpots) {
-        state.prefs.customRendezvousSpots + TravelCatalogs.defaultCrowdRendezvousSpots
+    val allSpots = remember(state.prefs.customRendezvousSpots, strings.language) {
+        state.prefs.customRendezvousSpots + CatalogTranslationsC.localizedRendezvousSpots(
+            TravelCatalogs.defaultCrowdRendezvousSpots,
+            strings.language
+        )
     }
     val currentSpot = allSpots.find { it.id == selectedSpotId } ?: allSpots.first()
 
     // Real Network Congestion Check
-    var netLabel by remember { mutableStateOf("検出中...") }
+    var netLabel by remember(strings.language) { mutableStateOf(strings.services.syncInProgress) }
     var netGlyph by remember { mutableStateOf("sync") }
     var netColor by remember { mutableStateOf(tokens.warningColor) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(strings.language) {
         val cap = runCatching {
             val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             cm?.getNetworkCapabilities(cm.activeNetwork)
         }.getOrNull()
         when {
             cap == null -> {
-                netLabel = "完全オフライン（混雑時モード単独稼働中）"
+                netLabel = strings.extra.netOfflineChip
                 netGlyph = "alert_red"
                 netColor = tokens.dangerColor
             }
             !cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) -> {
-                netLabel = "電波輻輳検知（混雑エリア・大型イベント等の高負荷状態）"
+                netLabel = strings.extra.netCellularSlowChip
                 netGlyph = "warn_amber"
                 netColor = tokens.warningColor
             }
             else -> {
-                netLabel = "オンライン（オフラインキャッシュ待機中）"
+                netLabel = strings.extra.netCellularOkChip
                 netGlyph = "check_green"
                 netColor = tokens.successColor
             }
@@ -184,8 +190,8 @@ fun CrowdGuardianModal(
     )
 
     ExpressiveDialogShell(
-        title = "混雑時モード",
-        subtitle = "圏外・通信制限・人混みでもGPS×磁気センサーで合流誘導",
+        title = strings.toolsGames.crowdTitle,
+        subtitle = strings.toolsGames.crowdSub,
         emoji = "shield",
         onDismiss = onDismiss
     ) {
@@ -207,7 +213,7 @@ fun CrowdGuardianModal(
                     horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)
                 ) {
                     CustomGlyphIcon(glyph = "flashlight", size = 28.dp, tintOverride = Color.Black)
-                    Text("迷子合図ストロボ発光中！頭上に掲げてください", color = Color.Black, style = MaterialTheme.typography.titleMedium)
+                    Text(strings.care.sirenActiveBadge, color = Color.Black, style = MaterialTheme.typography.titleMedium)
                 }
             }
 
@@ -217,7 +223,7 @@ fun CrowdGuardianModal(
             Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 allSpots.forEach { spot ->
                     ExpressiveBadgeChip(
-                        text = spot.name.take(12),
+                        text = spot.name.take(14),
                         glyph = spot.iconEmoji,
                         selected = spot.id == selectedSpotId,
                         onClick = {
@@ -236,7 +242,7 @@ fun CrowdGuardianModal(
                         Text(currentSpot.name, style = MaterialTheme.typography.titleMedium)
                     }
                     Text(
-                        "距離: 約 ${(distanceKm * 1000).roundToInt()} m (${"%.2f".format(distanceKm)} km) ｜ 方位 ${bearingToTarget.roundToInt()}°",
+                        "${strings.extra.modalHudDistanceKmFmt.format(distanceKm)} (${(distanceKm * 1000).roundToInt()} m) · ${strings.toolsGames.vrAzimuthFmt.format(bearingToTarget)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -259,7 +265,7 @@ fun CrowdGuardianModal(
                         }
                     }
                     Text(
-                        text = if (hasSensor) "赤い矢印が集合場所の方向です（端末向き連動）" else "※磁気センサー非搭載環境のため北基準方位(${bearingToTarget.roundToInt()}°)表示",
+                        text = if (hasSensor) strings.toolsGames.vrSensorBadge else strings.toolsGames.vrSensorWaiting,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -273,20 +279,25 @@ fun CrowdGuardianModal(
                 OutlinedTextField(
                     value = customSpotName,
                     onValueChange = { customSpotName = it },
-                    label = { Text("現在地を集合場所登録 (例: 駅改札外・案内所前)") },
+                    label = { Text(strings.toolsGames.crowdCustomNameHint) },
                     singleLine = true,
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier.weight(1f)
                 )
                 ExpressiveTonalButton(
-                    text = "保存",
+                    text = strings.save,
                     icon = Icons.Default.AddLocationAlt,
                     onClick = {
                         if (customSpotName.isNotBlank()) {
-                            viewModel.addCustomRendezvousSpot(customSpotName, userLoc.latitude, userLoc.longitude, "オフラインGPS登録")
+                            viewModel.addCustomRendezvousSpot(
+                                customSpotName,
+                                userLoc.latitude,
+                                userLoc.longitude,
+                                strings.services.defaultCustomSpotNote
+                            )
                             customSpotName = ""
                         } else {
-                            viewModel.showToast("集合場所の名前を入力してください")
+                            viewModel.showToast(strings.toolsGames.crowdCustomNameHint)
                         }
                     }
                 )
@@ -295,7 +306,7 @@ fun CrowdGuardianModal(
             // Emergency SOS Whistle & Strobe & GPS Refresh
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ExpressiveGradientButton(
-                    text = if (sosAudioActive) "SOS音 停止" else "SOS大音量笛",
+                    text = if (sosAudioActive) strings.care.emergencySirenStop else strings.care.whistleBtn,
                     icon = Icons.AutoMirrored.Filled.VolumeUp,
                     gradientColors = listOf(tokens.dangerColor, tokens.warningColor),
                     onClick = {
@@ -305,7 +316,7 @@ fun CrowdGuardianModal(
                     modifier = Modifier.weight(1f)
                 )
                 ExpressiveTonalButton(
-                    text = if (strobeActive) "光停止" else "光合図",
+                    text = if (strobeActive) strings.care.flashOff else strings.care.flashOn,
                     icon = Icons.Default.FlashlightOn,
                     tint = tokens.warningColor,
                     onClick = {
@@ -314,7 +325,7 @@ fun CrowdGuardianModal(
                     }
                 )
                 ExpressiveTonalButton(
-                    text = "GPS更新",
+                    text = strings.toolsGames.mapGpsRefreshBtn,
                     icon = Icons.Default.MyLocation,
                     onClick = {
                         AppHapticsManager.play(context, HapticPattern.TICK)

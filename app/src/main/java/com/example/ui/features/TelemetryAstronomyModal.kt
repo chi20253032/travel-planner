@@ -36,6 +36,7 @@ import com.example.core.designsystem.ExpressiveShapeMedallion
 import com.example.core.designsystem.ExpressiveTonalButton
 import com.example.core.designsystem.ExpressiveWaveProgressBar
 import com.example.core.designsystem.LiquidGlassCard
+import com.example.core.i18n.LocalAppStrings
 import com.example.service.DeviceTelemetryAndAstronomyEngine
 import com.example.service.MoonAndSkyReport
 import com.example.ui.viewmodel.TravelViewModel
@@ -47,19 +48,22 @@ fun TelemetryAstronomyModal(
     onDismiss: () -> Unit
 ) {
     val userLoc by viewModel.userLocation.collectAsStateWithLifecycle()
+    val strings = LocalAppStrings.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var telemetry by remember { mutableStateOf(DeviceTelemetryAndAstronomyEngine.collectDeviceTelemetry(context)) }
+    var telemetry by remember(strings.language) {
+        mutableStateOf(DeviceTelemetryAndAstronomyEngine.collectDeviceTelemetry(context, strings.language))
+    }
     var skyReport by remember { mutableStateOf<MoonAndSkyReport?>(null) }
 
-    LaunchedEffect(userLoc.latitude, userLoc.longitude) {
-        skyReport = DeviceTelemetryAndAstronomyEngine.fetchSkyReport(userLoc.latitude, userLoc.longitude)
+    LaunchedEffect(userLoc.latitude, userLoc.longitude, strings.language) {
+        skyReport = DeviceTelemetryAndAstronomyEngine.fetchSkyReport(userLoc.latitude, userLoc.longitude, strings.language)
     }
 
     ExpressiveDialogShell(
-        title = "実機OS診断＆天体・月齢モニター",
-        subtitle = "ハードウェア実数値＋ユリウス日計算＋Open-Meteo天体予報",
+        title = strings.toolsGames.astroTitle,
+        subtitle = strings.toolsGames.astroSub,
         emoji = "telescope",
         onDismiss = onDismiss
     ) {
@@ -83,22 +87,37 @@ fun TelemetryAstronomyModal(
                         Spacer(Modifier.width(10.dp))
                         CustomGlyphIcon(glyph = "device", size = 20.dp)
                         Spacer(Modifier.width(6.dp))
-                        Text("端末ハードウェア実測", style = MaterialTheme.typography.titleMedium)
+                        Text(strings.toolsGames.astroDeviceSection, style = MaterialTheme.typography.titleMedium)
                     }
-                    ExpressiveBadgeChip("実測値", selected = true)
+                    ExpressiveBadgeChip(
+                        if (telemetry.isCharging) "LIVE · AC" else "LIVE",
+                        selected = true
+                    )
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "バッテリー: ${telemetry.batteryPercent}% ${if (telemetry.isCharging) "(充電中)" else ""} ｜ 電池温度 ${"%.1f".format(telemetry.batteryTempCelsius)}°C",
+                    "${strings.toolsGames.astroBatteryFmt.format(telemetry.batteryPercent)} | ${strings.extra.modalAstroTempFmt.format(telemetry.batteryTempCelsius)}",
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Spacer(Modifier.height(6.dp))
                 ExpressiveWaveProgressBar(progress = (telemetry.batteryPercent / 100f).coerceIn(0f, 1f), height = 12.dp)
                 Spacer(Modifier.height(8.dp))
-                Text("通信状態: ${telemetry.networkLabel} (${"%.1f".format(telemetry.networkDownstreamMbps)} Mbps)", style = MaterialTheme.typography.bodySmall)
-                Text("JVMヒープ: ${"%.1f".format(telemetry.jvmUsedMb)} / ${"%.0f".format(telemetry.jvmMaxMb)} MB ｜ Native: ${"%.1f".format(telemetry.nativeHeapMb)} MB", style = MaterialTheme.typography.bodySmall)
-                Text("内蔵ストレージ空き: ${"%.2f".format(telemetry.internalFreeGb)} GB", style = MaterialTheme.typography.bodySmall)
-                Text("アプリ通信量: 受信 ${"%.2f".format(telemetry.rxTotalMb)} MB / 送信 ${"%.2f".format(telemetry.txTotalMb)} MB", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "${strings.toolsGames.astroNetworkLabel}: ${telemetry.networkLabel} (${"%.1f".format(telemetry.networkDownstreamMbps)} Mbps)",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    "RAM: ${strings.extra.modalAstroMemoryFmt.format(telemetry.jvmUsedMb, telemetry.jvmMaxMb)} | Native: ${"%.1f".format(telemetry.nativeHeapMb)} MB",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    strings.extra.modalAstroStorageFmt.format(telemetry.internalFreeGb),
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    strings.extra.modalAstroTrafficFmt.format(telemetry.rxTotalMb, telemetry.txTotalMb),
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
 
             skyReport?.let { sky ->
@@ -111,22 +130,34 @@ fun TelemetryAstronomyModal(
                             size = 44.dp
                         )
                         Spacer(Modifier.width(10.dp))
-                        Text("今夜の星空・月齢＆日照レポート", style = MaterialTheme.typography.titleMedium)
+                        Text(strings.toolsGames.astroMoonSection, style = MaterialTheme.typography.titleMedium)
                     }
                     Spacer(Modifier.height(6.dp))
-                    Text("月齢: ${"%.1f".format(sky.moonAgeDays)}日 (${sky.phaseName}) ｜ 輝面率 ${sky.illuminationPercent}%", style = MaterialTheme.typography.bodyMedium)
-                    Text("日の出: ${sky.sunriseTime} ｜ 日の入: ${sky.sunsetTime}", style = MaterialTheme.typography.bodySmall)
-                    Text("雲量: ${sky.cloudCoverPercent?.let { "$it%" } ?: "圏外"} ｜ 星空適性: ${sky.stargazingScore}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        "${strings.toolsGames.astroMoonAgeFmt.format(sky.moonAgeDays, sky.illuminationPercent)} (${sky.phaseName})",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        strings.extra.modalAstroSunTimesFmt.format(sky.sunriseTime, sky.sunsetTime),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    val cloudLabel = sky.cloudCoverPercent?.let { strings.extra.modalAstroCloudCoverFmt.format(it) }
+                        ?: strings.services.networkOffline
+                    Text(
+                        "$cloudLabel | ${strings.toolsGames.astroStargazingScore}: ${sky.stargazingScore}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
             }
 
             ExpressiveTonalButton(
-                text = "実機メトリクス＆天体データを再計測",
+                text = strings.collab.diagnosticsTitle,
                 icon = Icons.Default.Refresh,
                 onClick = {
-                    telemetry = DeviceTelemetryAndAstronomyEngine.collectDeviceTelemetry(context)
+                    telemetry = DeviceTelemetryAndAstronomyEngine.collectDeviceTelemetry(context, strings.language)
                     scope.launch {
-                        skyReport = DeviceTelemetryAndAstronomyEngine.fetchSkyReport(userLoc.latitude, userLoc.longitude)
+                        skyReport = DeviceTelemetryAndAstronomyEngine.fetchSkyReport(userLoc.latitude, userLoc.longitude, strings.language)
                     }
                 },
                 modifier = Modifier.fillMaxWidth()

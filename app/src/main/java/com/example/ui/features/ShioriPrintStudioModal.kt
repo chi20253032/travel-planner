@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -78,6 +77,9 @@ import com.example.core.designsystem.ExpressiveStatPill
 import com.example.core.designsystem.ExpressiveTonalButton
 import com.example.core.designsystem.LiquidGlassCard
 import com.example.core.designsystem.LocalLiquidGlassTokens
+import com.example.core.i18n.CatalogTranslations
+import com.example.core.i18n.LocalAppStrings
+import com.example.core.i18n.bcp47Locale
 import com.example.service.GeminiService
 import com.example.service.shiori.ShioriBookletTemplate
 import com.example.service.shiori.ShioriHtmlSanitizer
@@ -89,17 +91,16 @@ import com.example.ui.viewmodel.TravelViewModel
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 
-private data class AccentSwatch(val name: String, val hex: String, val color: Color)
+private data class AccentSwatch(val hex: String, val color: Color)
 
 private val SHIORI_ACCENT_SWATCHES = listOf(
-    AccentSwatch("インディゴ", "#4F46E5", Color(0xFF4F46E5)),
-    AccentSwatch("茜レッド", "#BE123C", Color(0xFFBE123C)),
-    AccentSwatch("サンセット", "#EA580C", Color(0xFFEA580C)),
-    AccentSwatch("抹茶グリーン", "#2F6F4E", Color(0xFF2F6F4E)),
-    AccentSwatch("スカイシアン", "#0284C7", Color(0xFF0284C7)),
-    AccentSwatch("モノクロ墨", "#1E293B", Color(0xFF1E293B))
+    AccentSwatch("#4F46E5", Color(0xFF4F46E5)),
+    AccentSwatch("#BE123C", Color(0xFFBE123C)),
+    AccentSwatch("#EA580C", Color(0xFFEA580C)),
+    AccentSwatch("#2F6F4E", Color(0xFF2F6F4E)),
+    AccentSwatch("#0284C7", Color(0xFF0284C7)),
+    AccentSwatch("#1E293B", Color(0xFF1E293B))
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -112,6 +113,7 @@ fun ShioriPrintStudioModal(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val isGeneratingAi by viewModel.isGeneratingAiShiori.collectAsStateWithLifecycle()
     val tokens = LocalLiquidGlassTokens.current
+    val strings = LocalAppStrings.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -133,12 +135,9 @@ fun ShioriPrintStudioModal(
         viewModel.buildActiveShioriSnapshot()
     }
 
-    // 0 = Template Studio, 1 = AI Code Shiori Studio, 2 = Preview / Code / Saved Library
     var activeTab by remember { mutableIntStateOf(if (initialAiMode) 1 else 0) }
-    // Sub-tab inside Tab 2: 0 = Live Print Preview, 1 = HTML/CSS/SVG Code Inspector, 2 = Saved Library
     var previewSubTab by remember { mutableIntStateOf(0) }
 
-    // Template options
     var selectedTemplate by remember { mutableStateOf(ShioriBookletTemplate.MAGAZINE_A4) }
     var paperSize by remember { mutableStateOf(ShioriPaperSize.A4_PORTRAIT) }
     var accentHex by remember { mutableStateOf(selectedTemplate.defaultAccentHex) }
@@ -169,7 +168,8 @@ fun ShioriPrintStudioModal(
         incBudget,
         incCrowdSafety,
         incMembers,
-        incMemoBingo
+        incMemoBingo,
+        strings.language
     ) {
         ShioriPrintBookletEngine.generateHtml(
             snapshot = snapshot,
@@ -187,22 +187,25 @@ fun ShioriPrintStudioModal(
                 includeCrowdSafetySpots = incCrowdSafety,
                 includeMembersAndRooms = incMembers,
                 includeMemoAndBingo = incMemoBingo
-            )
+            ),
+            language = strings.language
         )
     }
 
-    // Active HTML state (can be template-built, AI-coded, manually edited, or loaded from library)
-    var currentMode by remember { mutableStateOf("TEMPLATE") } // "TEMPLATE" or "AI_CODED"
+    var currentMode by remember { mutableStateOf("TEMPLATE") }
     var currentHtml by remember { mutableStateOf(templateHtml) }
     var codeEditorBuffer by remember { mutableStateOf(templateHtml) }
     var statusNotice by remember { mutableStateOf<String?>(null) }
 
-    // Revision history for Undo / Redo (especially handy for AI-coded iterations & manual edits)
     val undoStack = remember { mutableStateListOf<String>() }
     val redoStack = remember { mutableStateListOf<String>() }
 
     fun pushHtmlUpdate(newHtml: String, mode: String, notice: String? = null) {
-        val safe = ShioriHtmlSanitizer.sanitize(newHtml, customCoverTitle.ifBlank { snapshot.plan.title })
+        val safe = ShioriHtmlSanitizer.sanitize(
+            rawInput = newHtml,
+            fallbackTitle = customCoverTitle.ifBlank { snapshot.plan.title },
+            language = strings.language
+        )
         if (currentHtml.isNotBlank() && currentHtml != safe) {
             undoStack.add(currentHtml)
             if (undoStack.size > 16) undoStack.removeAt(0)
@@ -214,7 +217,6 @@ fun ShioriPrintStudioModal(
         statusNotice = notice
     }
 
-    // Keep template HTML live when in TEMPLATE mode
     LaunchedEffect(templateHtml, currentMode) {
         if (currentMode == "TEMPLATE") {
             currentHtml = templateHtml
@@ -222,21 +224,32 @@ fun ShioriPrintStudioModal(
         }
     }
 
-    // AI Code Studio state
-    var selectedAiPresetId by remember { mutableStateOf(GeminiService.AI_SHIORI_STYLE_PRESETS.first().id) }
-    var aiStylePrompt by remember { mutableStateOf(GeminiService.AI_SHIORI_STYLE_PRESETS.first().prompt) }
+    val localizedPresets = remember(strings.language) {
+        CatalogTranslations.localizedAiShioriStylePresets(strings.language)
+    }
+    var selectedAiPresetId by remember { mutableStateOf(localizedPresets.first().id) }
+    var hasEditedAiPrompt by remember { mutableStateOf(false) }
+    var aiStylePrompt by remember { mutableStateOf(localizedPresets.first().prompt) }
+    LaunchedEffect(strings.language) {
+        if (!hasEditedAiPrompt) {
+            aiStylePrompt = localizedPresets.firstOrNull { it.id == selectedAiPresetId }?.prompt
+                ?: localizedPresets.first().prompt
+        }
+    }
     var aiRefinePrompt by remember { mutableStateOf("") }
     var aiErrorMessage by remember { mutableStateOf<String?>(null) }
 
     val codeStats = remember(currentHtml) { ShioriHtmlSanitizer.inspectStats(currentHtml) }
     val activeTitle = customCoverTitle.ifBlank { snapshot.plan.title }
+    val localizedTemplateTitle = CatalogTranslations.localizedShioriTemplateTitle(selectedTemplate.id, strings.language)
+    val localizedPaperTitle = CatalogTranslations.localizedShioriPaperLabel(paperSize.id, strings.language)
 
     ExpressiveDialogShell(
-        title = "しおり印刷・AIコード製本スタジオ",
+        title = strings.modals.shioriStudioTitle,
         subtitle = if (currentMode == "AI_CODED") {
-            "AIコード設計モード | ${codeStats.lineCount}行 / SVG ${codeStats.svgCount}点"
+            strings.modals.shioriStudioAiSubFmt.format(codeStats.lineCount, codeStats.svgCount)
         } else {
-            "${selectedTemplate.title} | ${paperSize.label} | ${codeStats.lineCount}行"
+            strings.modals.shioriStudioTplSubFmt.format(localizedTemplateTitle, localizedPaperTitle, codeStats.lineCount)
         },
         emoji = if (activeTab == 1) "code_spark" else "printer",
         onDismiss = onDismiss
@@ -247,16 +260,18 @@ fun ShioriPrintStudioModal(
                 .heightIn(max = 600.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Top Studio Mode Switcher
             ExpressiveSegmentedGroup(
-                options = listOf("テンプレート製本", "AIコードしおり", "プレビュー・保存庫"),
+                options = listOf(
+                    strings.modals.shioriTabTemplate,
+                    strings.modals.shioriTabAiCode,
+                    strings.modals.shioriTabPreview
+                ),
                 selectedIndex = activeTab,
                 onSelect = { activeTab = it },
                 scrollable = false,
                 modifier = Modifier.testTag("shiori_studio_tabs")
             )
 
-            // Scrollable Studio Body
             Column(
                 modifier = Modifier
                     .weight(1f, fill = false)
@@ -286,9 +301,6 @@ fun ShioriPrintStudioModal(
                 }
 
                 when (activeTab) {
-                    // =========================================================
-                    // TAB 0: 6-Template Offline Booklet Print Studio
-                    // =========================================================
                     0 -> {
                         LiquidGlassCard(cornerRadius = 24.dp, strong = true, modifier = Modifier.testTag("shiori_studio_mode_template")) {
                             Row(
@@ -296,16 +308,16 @@ fun ShioriPrintStudioModal(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("デザインテンプレート (6種・オフライン即時生成)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text(strings.modals.shioriTemplateSection, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                 if (currentMode != "TEMPLATE") {
                                     ExpressiveBadgeChip(
-                                        text = "テンプレに戻す",
+                                        text = strings.modals.shioriBackToTemplate,
                                         selected = true,
                                         onClick = {
                                             currentMode = "TEMPLATE"
                                             currentHtml = templateHtml
                                             codeEditorBuffer = templateHtml
-                                            statusNotice = "テンプレート製本に切り替えました"
+                                            statusNotice = strings.modals.shioriModeTpl
                                         }
                                     )
                                 }
@@ -317,6 +329,8 @@ fun ShioriPrintStudioModal(
                             ) {
                                 ShioriBookletTemplate.entries.forEach { tpl ->
                                     val selected = tpl == selectedTemplate && currentMode == "TEMPLATE"
+                                    val tplTitle = CatalogTranslations.localizedShioriTemplateTitle(tpl.id, strings.language)
+                                    val tplSub = CatalogTranslations.localizedShioriTemplateSubtitle(tpl.id, strings.language)
                                     Surface(
                                         modifier = Modifier
                                             .fillMaxWidth(0.48f)
@@ -330,7 +344,7 @@ fun ShioriPrintStudioModal(
                                                     paperSize = ShioriPaperSize.A5_BOOKLET
                                                 }
                                                 currentMode = "TEMPLATE"
-                                                statusNotice = "「${tpl.title}」レイアウトを適用しました"
+                                                statusNotice = tplTitle
                                             }
                                             .testTag("shiori_template_${tpl.id}"),
                                         shape = RoundedCornerShape(18.dp),
@@ -348,14 +362,14 @@ fun ShioriPrintStudioModal(
                                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 CustomGlyphIcon(glyph = tpl.badgeGlyph, size = 18.dp)
                                                 Text(
-                                                    text = tpl.title,
+                                                    text = tplTitle,
                                                     style = MaterialTheme.typography.labelLarge,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
                                             }
                                             Text(
-                                                text = tpl.subtitle,
+                                                text = tplSub,
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 2,
@@ -368,7 +382,7 @@ fun ShioriPrintStudioModal(
                         }
 
                         LiquidGlassCard(cornerRadius = 24.dp) {
-                            Text("用紙サイズ・印刷モード・表紙カスタマイズ", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text(strings.modals.shioriPaperSection, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(8.dp))
                             Row(
                                 modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -376,7 +390,7 @@ fun ShioriPrintStudioModal(
                             ) {
                                 ShioriPaperSize.entries.forEach { size ->
                                     ExpressiveBadgeChip(
-                                        text = size.label,
+                                        text = CatalogTranslations.localizedShioriPaperLabel(size.id, strings.language),
                                         glyph = "printer",
                                         selected = paperSize == size,
                                         onClick = {
@@ -394,8 +408,8 @@ fun ShioriPrintStudioModal(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("省インク・モノクロ印刷最適モード", style = MaterialTheme.typography.titleSmall)
-                                    Text("背景の濃い塗りを抑え、白黒プリンタでもくっきり印刷", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(strings.modals.shioriInkSaverTitle, style = MaterialTheme.typography.titleSmall)
+                                    Text(strings.modals.shioriInkSaverSub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 Switch(
                                     checked = inkSaver,
@@ -407,10 +421,10 @@ fun ShioriPrintStudioModal(
                                 )
                             }
                             Spacer(Modifier.height(8.dp))
-                            Text("表紙アクセントカラー", style = MaterialTheme.typography.labelMedium)
+                            Text(strings.modals.shioriAccentLabel, style = MaterialTheme.typography.labelMedium)
                             Spacer(Modifier.height(6.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                SHIORI_ACCENT_SWATCHES.forEach { swatch ->
+                                SHIORI_ACCENT_SWATCHES.forEachIndexed { idx, swatch ->
                                     val picked = accentHex.equals(swatch.hex, ignoreCase = true)
                                     Box(
                                         modifier = Modifier
@@ -420,6 +434,7 @@ fun ShioriPrintStudioModal(
                                             .clickable {
                                                 accentHex = swatch.hex
                                                 currentMode = "TEMPLATE"
+                                                strings.modals.shioriSwatches.getOrNull(idx)?.let { statusNotice = it }
                                             },
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -441,7 +456,8 @@ fun ShioriPrintStudioModal(
                                     customCoverTitle = it
                                     currentMode = "TEMPLATE"
                                 },
-                                label = { Text("表紙タイトル (空欄時はプラン名)") },
+                                label = { Text(strings.modals.shioriCoverTitleHint) },
+                                placeholder = { Text(strings.extra.modalShioriTitlePlaceholder) },
                                 singleLine = true,
                                 shape = RoundedCornerShape(16.dp),
                                 modifier = Modifier.fillMaxWidth().testTag("shiori_cover_title_input")
@@ -453,7 +469,8 @@ fun ShioriPrintStudioModal(
                                     customTagline = it
                                     currentMode = "TEMPLATE"
                                 },
-                                label = { Text("サブタイトル / ひとこと (任意)") },
+                                label = { Text(strings.modals.shioriTaglineHint) },
+                                placeholder = { Text(strings.extra.modalShioriTaglinePlaceholder) },
                                 singleLine = true,
                                 shape = RoundedCornerShape(16.dp),
                                 modifier = Modifier.fillMaxWidth()
@@ -461,20 +478,20 @@ fun ShioriPrintStudioModal(
                         }
 
                         LiquidGlassCard(cornerRadius = 24.dp) {
-                            Text("しおりに含めるセクション", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text(strings.modals.shioriIncludeSections, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(8.dp))
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                ExpressiveBadgeChip("行程表 (${snapshot.timeline.size})", glyph = "calendar", selected = incTimeline, onClick = { incTimeline = !incTimeline; currentMode = "TEMPLATE" })
-                                ExpressiveBadgeChip("グルメ・アレルギー (${snapshot.foodPlans.size})", glyph = "food_bento", selected = incFood, onClick = { incFood = !incFood; currentMode = "TEMPLATE" })
-                                ExpressiveBadgeChip("持ち物 (${snapshot.checklist.size})", glyph = "backpack", selected = incPacking, onClick = { incPacking = !incPacking; currentMode = "TEMPLATE" })
-                                ExpressiveBadgeChip("予算・割り勘", glyph = "wallet", selected = incBudget, onClick = { incBudget = !incBudget; currentMode = "TEMPLATE" })
-                                ExpressiveBadgeChip("混雑時合流スポット", glyph = "shield", selected = incCrowdSafety, onClick = { incCrowdSafety = !incCrowdSafety; currentMode = "TEMPLATE" })
-                                ExpressiveBadgeChip("メンバー・部屋割り", glyph = "avatar_family", selected = incMembers, onClick = { incMembers = !incMembers; currentMode = "TEMPLATE" })
-                                ExpressiveBadgeChip("付箋メモ＆ビンゴ", glyph = "bingo", selected = incMemoBingo, onClick = { incMemoBingo = !incMemoBingo; currentMode = "TEMPLATE" })
+                                ExpressiveBadgeChip("${strings.extra.modalShioriSecTimeline} (${snapshot.timeline.size})", glyph = "calendar", selected = incTimeline, onClick = { incTimeline = !incTimeline; currentMode = "TEMPLATE" })
+                                ExpressiveBadgeChip("${strings.extra.modalShioriSecFood} (${snapshot.foodPlans.size})", glyph = "food_bento", selected = incFood, onClick = { incFood = !incFood; currentMode = "TEMPLATE" })
+                                ExpressiveBadgeChip("${strings.extra.modalShioriSecChecklist} (${snapshot.checklist.size})", glyph = "backpack", selected = incPacking, onClick = { incPacking = !incPacking; currentMode = "TEMPLATE" })
+                                ExpressiveBadgeChip(strings.extra.modalShioriSecBudget, glyph = "wallet", selected = incBudget, onClick = { incBudget = !incBudget; currentMode = "TEMPLATE" })
+                                ExpressiveBadgeChip(strings.extra.modalShioriSecEmergency, glyph = "shield", selected = incCrowdSafety, onClick = { incCrowdSafety = !incCrowdSafety; currentMode = "TEMPLATE" })
+                                ExpressiveBadgeChip(strings.collab.subTabFamily, glyph = "avatar_family", selected = incMembers, onClick = { incMembers = !incMembers; currentMode = "TEMPLATE" })
+                                ExpressiveBadgeChip(strings.wallet.bingoTitle, glyph = "bingo", selected = incMemoBingo, onClick = { incMemoBingo = !incMemoBingo; currentMode = "TEMPLATE" })
                             }
                             Spacer(Modifier.height(10.dp))
                             ExpressiveTonalButton(
-                                text = "印刷プレビューを確認する",
+                                text = strings.modals.shioriCheckPreviewBtn,
                                 icon = Icons.Default.Visibility,
                                 onClick = {
                                     previewSubTab = 0
@@ -485,9 +502,6 @@ fun ShioriPrintStudioModal(
                         }
                     }
 
-                    // =========================================================
-                    // TAB 1: AI-Coded Shiori Studio (HTML5 + CSS3 + inline SVG)
-                    // =========================================================
                     1 -> {
                         LiquidGlassCard(
                             cornerRadius = 26.dp,
@@ -498,9 +512,9 @@ fun ShioriPrintStudioModal(
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 CustomGlyphIcon(glyph = "code_spark", size = 26.dp)
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("AIコード生成しおり工房 (画像生成ではなくHTML/CSS/SVG)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                    Text(strings.modals.shioriAiStudioTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                     Text(
-                                        "${GeminiService.MODEL_DISPLAY_NAME} が実データを組み込んだ印刷用HTML5 + @media print CSS + インラインSVGコードを直接コーディングします。文字が潰れず、PDF印刷・HTML保存・コード編集が可能です。",
+                                        strings.modals.shioriAiStudioSubFmt.format(GeminiService.MODEL_DISPLAY_NAME),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -509,31 +523,31 @@ fun ShioriPrintStudioModal(
                             Spacer(Modifier.height(10.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 ExpressiveStatPill(
-                                    label = "コード行数",
-                                    value = "${codeStats.lineCount}行",
+                                    label = strings.modals.shioriStatLines,
+                                    value = strings.modals.shioriStatLinesFmt.format(codeStats.lineCount),
                                     glyph = "code_spark",
                                     modifier = Modifier.weight(1f)
                                 )
                                 ExpressiveStatPill(
-                                    label = "SVG図版",
-                                    value = "${codeStats.svgCount}点",
+                                    label = strings.modals.shioriStatSvg,
+                                    value = strings.modals.shioriStatSvgFmt.format(codeStats.svgCount),
                                     accent = MaterialTheme.colorScheme.secondary,
                                     glyph = "palette",
                                     modifier = Modifier.weight(1f)
                                 )
                                 ExpressiveStatPill(
-                                    label = "印刷CSS",
-                                    value = if (codeStats.hasPrintMediaCss) "最適化済" else "標準",
+                                    label = strings.modals.shioriStatCss,
+                                    value = if (codeStats.hasPrintMediaCss) strings.modals.shioriStatCssOpt else strings.modals.shioriStatCssStd,
                                     accent = tokens.successColor,
                                     glyph = "check_shield",
                                     modifier = Modifier.weight(1f)
                                 )
                             }
                             Spacer(Modifier.height(10.dp))
-                            Text("スタイルプリセットを選択 (タップで指示文に反映)", style = MaterialTheme.typography.labelMedium)
+                            Text(strings.modals.shioriPresetTitle, style = MaterialTheme.typography.labelMedium)
                             Spacer(Modifier.height(6.dp))
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                GeminiService.AI_SHIORI_STYLE_PRESETS.forEach { preset ->
+                                localizedPresets.forEach { preset ->
                                     ExpressiveBadgeChip(
                                         text = "${preset.label} [${preset.badge}]",
                                         glyph = "sparkles",
@@ -541,6 +555,7 @@ fun ShioriPrintStudioModal(
                                         onClick = {
                                             selectedAiPresetId = preset.id
                                             aiStylePrompt = preset.prompt
+                                            hasEditedAiPrompt = false
                                         },
                                         modifier = Modifier.testTag("ai_shiori_preset_${preset.id}")
                                     )
@@ -549,8 +564,11 @@ fun ShioriPrintStudioModal(
                             Spacer(Modifier.height(10.dp))
                             OutlinedTextField(
                                 value = aiStylePrompt,
-                                onValueChange = { aiStylePrompt = it },
-                                label = { Text("AIへのデザイン・組版・SVGコード指示") },
+                                onValueChange = {
+                                    aiStylePrompt = it
+                                    hasEditedAiPrompt = true
+                                },
+                                label = { Text(strings.modals.shioriPromptLabel) },
                                 minLines = 3,
                                 maxLines = 5,
                                 shape = RoundedCornerShape(18.dp),
@@ -564,13 +582,13 @@ fun ShioriPrintStudioModal(
                             ) {
                                 ShioriPaperSize.entries.forEach { size ->
                                     ExpressiveBadgeChip(
-                                        text = size.label,
+                                        text = CatalogTranslations.localizedShioriPaperLabel(size.id, strings.language),
                                         selected = paperSize == size,
                                         onClick = { paperSize = size }
                                     )
                                 }
                                 ExpressiveBadgeChip(
-                                    text = if (inkSaver) "省インクON" else "カラー版",
+                                    text = if (inkSaver) strings.modals.shioriInkSaverOn else strings.modals.shioriInkSaverColor,
                                     selected = inkSaver,
                                     onClick = { inkSaver = !inkSaver }
                                 )
@@ -578,7 +596,7 @@ fun ShioriPrintStudioModal(
                             Spacer(Modifier.height(10.dp))
 
                             if (isGeneratingAi) {
-                                ExpressiveLoadingPulse("${GeminiService.MODEL_DISPLAY_NAME} がHTML5 / CSS3 / SVGしおりをコーディング中...")
+                                ExpressiveLoadingPulse(strings.modals.shioriGenerating)
                             }
 
                             if (!aiErrorMessage.isNullOrBlank()) {
@@ -598,7 +616,7 @@ fun ShioriPrintStudioModal(
                             }
 
                             ExpressiveGradientButton(
-                                text = if (isGeneratingAi) "コード生成中..." else "AIにコードでしおりを書かせる",
+                                text = if (isGeneratingAi) strings.modals.shioriGenerating else strings.modals.shioriGenerateBtn,
                                 icon = Icons.Default.AutoAwesome,
                                 enabled = !isGeneratingAi,
                                 onClick = {
@@ -622,14 +640,13 @@ fun ShioriPrintStudioModal(
                             )
                         }
 
-                        // Iterative AI Code Refinement + Undo/Redo Card
                         LiquidGlassCard(cornerRadius = 24.dp) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("さらにAIでコード修正 (リファイン)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text(strings.modals.shioriRefineTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                 Row {
                                     IconButton(
                                         onClick = {
@@ -638,13 +655,13 @@ fun ShioriPrintStudioModal(
                                                 redoStack.add(currentHtml)
                                                 currentHtml = prev
                                                 codeEditorBuffer = prev
-                                                statusNotice = "ひとつ前のしおりコードへ戻しました"
+                                                statusNotice = strings.undoDesc
                                             }
                                         },
                                         enabled = undoStack.isNotEmpty(),
                                         modifier = Modifier.size(48.dp)
                                     ) {
-                                        Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "コードを元に戻す")
+                                        Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = strings.undoDesc)
                                     }
                                     IconButton(
                                         onClick = {
@@ -653,29 +670,24 @@ fun ShioriPrintStudioModal(
                                                 undoStack.add(currentHtml)
                                                 currentHtml = next
                                                 codeEditorBuffer = next
-                                                statusNotice = "しおりコードをやり直しました"
+                                                statusNotice = strings.redoDesc
                                             }
                                         },
                                         enabled = redoStack.isNotEmpty(),
                                         modifier = Modifier.size(48.dp)
                                     ) {
-                                        Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "コードをやり直す")
+                                        Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = strings.redoDesc)
                                     }
                                 }
                             }
                             Text(
-                                "現在プレビュー中のHTML/CSS/SVGコードを元に、色味・文字サイズ・SVG図解・段組みをAIがピンポイント修正します。",
+                                strings.modals.shioriRefineSub,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Spacer(Modifier.height(8.dp))
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf(
-                                    "文字を全体的に15%大きくしてシニアも見やすく",
-                                    "表紙に季節感あるSVGイラストを追加して豪華に",
-                                    "2ページ以内に収まるようコンパクト2段組に調整",
-                                    "緊急連絡カードと集合スポットを一番目立つ枠にして"
-                                ).forEach { quickRefine ->
+                                strings.modals.shioriQuickRefines.forEach { quickRefine ->
                                     ExpressiveBadgeChip(
                                         text = quickRefine,
                                         onClick = { aiRefinePrompt = quickRefine }
@@ -687,13 +699,13 @@ fun ShioriPrintStudioModal(
                                 OutlinedTextField(
                                     value = aiRefinePrompt,
                                     onValueChange = { aiRefinePrompt = it },
-                                    label = { Text("修正したい点を入力...") },
+                                    label = { Text(strings.modals.shioriRefineHint) },
                                     singleLine = true,
                                     shape = RoundedCornerShape(16.dp),
                                     modifier = Modifier.weight(1f).testTag("shiori_ai_refine_input")
                                 )
                                 ExpressiveTonalButton(
-                                    text = if (isGeneratingAi) "修正中..." else "AI修正",
+                                    text = if (isGeneratingAi) strings.modals.shioriRefining else strings.modals.shioriRefineBtn,
                                     icon = Icons.Default.Code,
                                     enabled = !isGeneratingAi,
                                     onClick = {
@@ -716,9 +728,6 @@ fun ShioriPrintStudioModal(
                         }
                     }
 
-                    // =========================================================
-                    // TAB 2: Live Sandboxed Preview / Code Editor / Saved Library
-                    // =========================================================
                     else -> {
                         Column(
                             modifier = Modifier.fillMaxWidth().testTag("shiori_studio_mode_preview"),
@@ -726,9 +735,9 @@ fun ShioriPrintStudioModal(
                         ) {
                             ExpressiveSegmentedGroup(
                                 options = listOf(
-                                    "印刷プレビュー",
-                                    "HTML/SVGコード",
-                                    "保存庫 (${state.prefs.savedShioriEditions.size})"
+                                    strings.modals.shioriSubPreview,
+                                    strings.modals.shioriSubCode,
+                                    strings.modals.shioriSubSavedFmt.format(state.prefs.savedShioriEditions.size)
                                 ),
                                 selectedIndex = previewSubTab,
                                 onSelect = { previewSubTab = it },
@@ -746,7 +755,7 @@ fun ShioriPrintStudioModal(
                                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 CustomGlyphIcon(glyph = "check_shield", size = 16.dp)
                                                 Text(
-                                                    text = "安全サンドボックス表示 (JS/外部通信遮断済)",
+                                                    text = strings.modals.shioriSandboxBadge,
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = tokens.successColor
                                                 )
@@ -760,6 +769,8 @@ fun ShioriPrintStudioModal(
                                         Spacer(Modifier.height(6.dp))
                                         SandboxedShioriPreviewWebView(
                                             html = currentHtml,
+                                            unavailableMessage = strings.modals.shioriWebViewUnavailable,
+                                            language = strings.language,
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .height(340.dp)
@@ -775,12 +786,12 @@ fun ShioriPrintStudioModal(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text("HTML5 / CSS3 / SVG ソースコード", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                            Text(strings.modals.shioriCodeEditorTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                             ExpressiveBadgeChip(
-                                                text = "コピー",
+                                                text = strings.copy,
                                                 onClick = {
-                                                    ClipboardUtils.copyText(context, "しおりHTMLコード", codeEditorBuffer)
-                                                    viewModel.showToast("しおりHTMLコードをコピーしました")
+                                                    ClipboardUtils.copyText(context, strings.modals.shioriCodeEditorTitle, codeEditorBuffer)
+                                                    viewModel.showToast(strings.modals.btToastCopiedCode)
                                                 }
                                             )
                                         }
@@ -801,20 +812,20 @@ fun ShioriPrintStudioModal(
                                         Spacer(Modifier.height(8.dp))
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             ExpressiveGradientButton(
-                                                text = "編集コードをプレビューへ反映",
+                                                text = strings.modals.shioriApplyCodeBtn,
                                                 icon = Icons.Default.Visibility,
                                                 onClick = {
-                                                    pushHtmlUpdate(codeEditorBuffer, "AI_CODED", "手編集コードをサニタイズして反映しました")
+                                                    pushHtmlUpdate(codeEditorBuffer, "AI_CODED", strings.modals.shioriApplyCodeBtn)
                                                     previewSubTab = 0
                                                 },
                                                 modifier = Modifier.weight(1f)
                                             )
                                             ExpressiveTonalButton(
-                                                text = "コピー",
+                                                text = strings.copy,
                                                 icon = Icons.Default.ContentCopy,
                                                 onClick = {
-                                                    ClipboardUtils.copyText(context, "しおりHTML", codeEditorBuffer)
-                                                    viewModel.showToast("HTMLコードをコピーしました")
+                                                    ClipboardUtils.copyText(context, strings.modals.shioriCodeEditorTitle, codeEditorBuffer)
+                                                    viewModel.showToast(strings.modals.btToastCopiedCode)
                                                 }
                                             )
                                         }
@@ -825,11 +836,11 @@ fun ShioriPrintStudioModal(
                                     if (state.prefs.savedShioriEditions.isEmpty()) {
                                         ExpressiveEmptyState(
                                             glyph = "book_open",
-                                            title = "保存済みのしおりはまだありません",
-                                            subtitle = "下の「保存」ボタンから、お気に入りのテンプレート版やAIコード設計しおりをいつでも再利用できるよう保管できます。"
+                                            title = strings.modals.shioriSavedEmptyTitle,
+                                            subtitle = strings.modals.shioriSavedEmptySub
                                         )
                                     } else {
-                                        val fmt = remember { SimpleDateFormat("MM/dd HH:mm", Locale.JAPAN) }
+                                        val fmt = remember(strings.language) { SimpleDateFormat("MM/dd HH:mm", strings.bcp47Locale()) }
                                         state.prefs.savedShioriEditions.forEach { edition ->
                                             LiquidGlassCard(cornerRadius = 22.dp, contentPadding = PaddingValues(12.dp)) {
                                                 Row(
@@ -852,17 +863,17 @@ fun ShioriPrintStudioModal(
                                                             )
                                                         }
                                                         Text(
-                                                            text = "${if (edition.mode == "AI_CODED") "AIコード設計" else "テンプレート製本"} | ${fmt.format(Date(edition.updatedAt))}",
+                                                            text = "${if (edition.mode == "AI_CODED") strings.modals.shioriModeAi else strings.modals.shioriModeTpl} | ${fmt.format(Date(edition.updatedAt))}",
                                                             style = MaterialTheme.typography.bodySmall,
                                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                                         )
                                                     }
                                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                                         ExpressiveBadgeChip(
-                                                            text = "開く",
+                                                            text = strings.modals.shioriOpenBtn,
                                                             selected = true,
                                                             onClick = {
-                                                                pushHtmlUpdate(edition.htmlContent, edition.mode, "保存済み「${edition.title}」を読み込みました")
+                                                                pushHtmlUpdate(edition.htmlContent, edition.mode, edition.title)
                                                                 previewSubTab = 0
                                                             }
                                                         )
@@ -870,7 +881,7 @@ fun ShioriPrintStudioModal(
                                                             onClick = { viewModel.deleteShioriEdition(edition.id) },
                                                             modifier = Modifier.size(48.dp)
                                                         ) {
-                                                            Icon(Icons.Default.Delete, contentDescription = "保存しおり削除", tint = tokens.dangerColor)
+                                                            Icon(Icons.Default.Delete, contentDescription = strings.home.deleteDesc, tint = tokens.dangerColor)
                                                         }
                                                     }
                                                 }
@@ -884,14 +895,13 @@ fun ShioriPrintStudioModal(
                 }
             }
 
-            // Persistent Bottom Print / Share / Save Action Bar
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ExpressiveGradientButton(
-                    text = "印刷 / PDF",
+                    text = strings.modals.shioriPrintBtn,
                     icon = Icons.Default.Print,
                     onClick = {
                         ShioriPrintManager.printHtmlBooklet(
@@ -900,33 +910,35 @@ fun ShioriPrintStudioModal(
                             rawHtml = currentHtml,
                             paperSize = paperSize,
                             monochrome = inkSaver,
+                            language = strings.language,
                             onStatus = { msg -> viewModel.showToast(msg) }
                         )
                     },
                     modifier = Modifier.weight(1.25f).testTag("shiori_print_button")
                 )
                 ExpressiveTonalButton(
-                    text = "HTML共有",
+                    text = strings.modals.shioriShareHtmlBtn,
                     icon = Icons.Default.Share,
                     onClick = {
                         ShioriPrintManager.shareHtmlBookletFile(
                             context = context,
                             title = activeTitle,
                             rawHtml = currentHtml,
+                            language = strings.language,
                             onStatus = { msg -> viewModel.showToast(msg) }
                         )
                     },
                     modifier = Modifier.weight(1f).testTag("shiori_share_html_button")
                 )
                 ExpressiveTonalButton(
-                    text = "保存",
+                    text = strings.modals.shioriSaveBtn,
                     icon = Icons.Default.BookmarkAdd,
                     tint = tokens.successColor,
                     onClick = {
                         viewModel.saveShioriEdition(
                             title = activeTitle,
                             mode = currentMode,
-                            stylePrompt = if (currentMode == "AI_CODED") aiStylePrompt else selectedTemplate.title,
+                            stylePrompt = if (currentMode == "AI_CODED") aiStylePrompt else localizedTemplateTitle,
                             htmlContent = currentHtml
                         )
                     },
@@ -940,9 +952,13 @@ fun ShioriPrintStudioModal(
 @Composable
 private fun SandboxedShioriPreviewWebView(
     html: String,
+    unavailableMessage: String,
+    language: com.example.core.i18n.AppLanguage,
     modifier: Modifier = Modifier
 ) {
-    val safeHtml = remember(html) { ShioriHtmlSanitizer.sanitize(html) }
+    val safeHtml = remember(html, language) {
+        ShioriHtmlSanitizer.sanitize(html, language = language)
+    }
     var initError by remember { mutableStateOf<String?>(null) }
 
     if (initError != null) {
@@ -953,7 +969,7 @@ private fun SandboxedShioriPreviewWebView(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "この環境ではWebViewプレビューを表示できません（印刷・HTML共有・コード表示は利用可能です）。",
+                text = unavailableMessage,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -976,7 +992,7 @@ private fun SandboxedShioriPreviewWebView(
                         }
                     }
                 }.getOrElse { err ->
-                    initError = err.localizedMessage ?: "プレビュー初期化不可"
+                    initError = err.localizedMessage ?: unavailableMessage
                     android.widget.FrameLayout(ctx)
                 }
             },

@@ -45,12 +45,28 @@ import com.example.core.designsystem.ExpressiveTonalButton
 import com.example.core.designsystem.LiquidGlassCard
 import com.example.core.haptics.AppHapticsManager
 import com.example.core.haptics.HapticPattern
+import com.example.core.i18n.LocalAppStrings
 import kotlinx.coroutines.delay
 import kotlin.math.abs
+
+private enum class BedwarsLogKey {
+    START,
+    ENEMY_BROKE_BLUE,
+    RESPAWN,
+    ENEMY_BED_BROKEN,
+    ENEMY_HIT,
+    APPROACH_ENEMY,
+    SHIELD_UP,
+    REPAIRED,
+    NEED_RESOURCES,
+    RESET
+}
 
 @Composable
 fun BedwarsGameCanvas(onBack: () -> Unit) {
     val context = LocalContext.current
+    val strings = LocalAppStrings.current
+
     var playerX by remember { mutableFloatStateOf(0.15f) }
     var playerY by remember { mutableFloatStateOf(0.50f) }
     var enemyX by remember { mutableFloatStateOf(0.82f) }
@@ -64,18 +80,19 @@ fun BedwarsGameCanvas(onBack: () -> Unit) {
     var emeralds by remember { mutableIntStateOf(0) }
     var blocksCount by remember { mutableIntStateOf(6) }
     var bedShieldTicks by remember { mutableIntStateOf(0) }
-    var gameLog by remember { mutableStateOf("鉄とエメラルドを集めて敵の赤いベッドを破壊しよう！") }
-    var victoryState by remember { mutableStateOf<String?>(null) }
+    var turns by remember { mutableIntStateOf(1) }
+    var logKey by remember { mutableStateOf(BedwarsLogKey.START) }
+    // null = ongoing, true = Blue wins, false = Red wins
+    var blueWon by remember { mutableStateOf<Boolean?>(null) }
 
-    LaunchedEffect(victoryState) {
-        while (victoryState == null) {
+    LaunchedEffect(blueWon) {
+        while (blueWon == null) {
             delay(300L)
             irons += 1
             if (bedShieldTicks > 0) bedShieldTicks -= 1
             if (abs(playerX - 0.5f) < 0.12f && abs(playerY - 0.5f) < 0.16f) {
                 emeralds += 1
             }
-            // Enemy chase & bed-raiding AI
             if (enemyHp > 0) {
                 val dx = playerX - enemyX
                 val dy = playerY - enemyY
@@ -90,7 +107,7 @@ fun BedwarsGameCanvas(onBack: () -> Unit) {
                     enemyY = (enemyY + (0.50f - enemyY) * 0.15f).coerceIn(0.15f, 0.85f)
                     if (abs(enemyX - 0.08f) < 0.05f && bedShieldTicks == 0) {
                         playerBedAlive = false
-                        gameLog = "注意: 敵が自陣の青いベッドを破壊しました！！"
+                        logKey = BedwarsLogKey.ENEMY_BROKE_BLUE
                         AppHapticsManager.play(context, HapticPattern.WARNING)
                     }
                 } else {
@@ -102,17 +119,30 @@ fun BedwarsGameCanvas(onBack: () -> Unit) {
                     playerHp = 100
                     playerX = 0.15f
                     playerY = 0.50f
-                    gameLog = "自陣ベッドでリスポーン！"
+                    logKey = BedwarsLogKey.RESPAWN
                 } else {
-                    victoryState = "敗北… 自陣ベッドが破壊された後に倒されました"
+                    blueWon = false
                     AppHapticsManager.play(context, HapticPattern.WARNING)
                 }
             }
             if (!enemyBedAlive && enemyHp <= 0) {
-                victoryState = "VICTORY! 敵のベッド破壊＆制圧完了！"
+                blueWon = true
                 AppHapticsManager.play(context, HapticPattern.CELEBRATE)
             }
         }
+    }
+
+    val gameLog = when (logKey) {
+        BedwarsLogKey.START -> strings.extra.bedwarsMsgStart
+        BedwarsLogKey.ENEMY_BROKE_BLUE -> strings.extra.bedwarsMsgAiAttackBreak
+        BedwarsLogKey.RESPAWN -> strings.extra.bedwarsMsgAiAttackHit
+        BedwarsLogKey.ENEMY_BED_BROKEN -> strings.extra.bedwarsMsgAttackWinFmt.format(turns)
+        BedwarsLogKey.ENEMY_HIT -> "${strings.extra.bedwarsMsgAttackBlocked} (HP:$enemyHp)"
+        BedwarsLogKey.APPROACH_ENEMY -> strings.extra.bedwarsMsgNoGoldAttack
+        BedwarsLogKey.SHIELD_UP -> strings.extra.bedwarsMsgBuildOk
+        BedwarsLogKey.REPAIRED -> strings.extra.bedwarsMsgRepairOk
+        BedwarsLogKey.NEED_RESOURCES -> strings.extra.bedwarsMsgNoGoldBuild
+        BedwarsLogKey.RESET -> strings.extra.bedwarsMsgReset
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -126,10 +156,10 @@ fun BedwarsGameCanvas(onBack: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    CustomGlyphIcon(glyph = "sword", size = 20.dp, contentDescription = "バトル")
-                    Text("2D Hive Bedwars", style = MaterialTheme.typography.titleMedium)
+                    CustomGlyphIcon(glyph = "sword", size = 20.dp, contentDescription = strings.toolsGames.gameTabBedwars)
+                    Text(strings.toolsGames.bedwarsTitle, style = MaterialTheme.typography.titleMedium)
                 }
-                ExpressiveBadgeChip("戻る", onClick = onBack, modifier = Modifier.testTag("bedwars_back_button"))
+                ExpressiveBadgeChip(strings.back, onClick = onBack, modifier = Modifier.testTag("bedwars_back_button"))
             }
             Spacer(Modifier.height(6.dp))
             Row(
@@ -138,9 +168,22 @@ fun BedwarsGameCanvas(onBack: () -> Unit) {
             ) {
                 CustomGlyphIcon(glyph = "coin", size = 16.dp)
                 Text(
-                    "HP:$playerHp | 鉄:$irons | エメラルド:$emeralds | 防壁:$blocksCount",
+                    "HP:$playerHp | ${strings.extra.bedwarsGoldFmt.format(irons)} (+$emeralds) | $blocksCount",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "${strings.toolsGames.bedwarsBlueBed}: ${if (playerBedAlive) strings.toolsGames.bedwarsAlive else strings.toolsGames.bedwarsBroken}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    "${strings.toolsGames.bedwarsRedBed}: ${if (enemyBedAlive) strings.toolsGames.bedwarsAlive else strings.toolsGames.bedwarsBroken}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             Spacer(Modifier.height(4.dp))
@@ -174,29 +217,34 @@ fun BedwarsGameCanvas(onBack: () -> Unit) {
                 }
             }
 
-            victoryState?.let { msg ->
+            blueWon?.let { won ->
                 Box(
                     modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.7f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(16.dp)) {
                         CustomGlyphIcon(
-                            glyph = if (msg.startsWith("VICTORY")) "trophy" else "alert_red",
+                            glyph = if (won) "trophy" else "alert_red",
                             size = 36.dp
                         )
                         Spacer(Modifier.height(6.dp))
-                        Text(msg, color = Color.White, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            if (won) strings.extra.bedwarsPhaseWinBlue else strings.extra.bedwarsPhaseWinRed,
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleMedium
+                        )
                         Spacer(Modifier.height(10.dp))
                         ExpressiveGradientButton(
-                            text = "もう一度遊ぶ",
+                            text = strings.toolsGames.bedwarsResetBtn,
                             onClick = {
                                 playerHp = 100; enemyHp = 100
                                 playerBedAlive = true; enemyBedAlive = true
                                 playerX = 0.15f; playerY = 0.50f
                                 enemyX = 0.82f; enemyY = 0.50f
                                 irons = 8; emeralds = 0; blocksCount = 6; bedShieldTicks = 0
-                                victoryState = null
-                                gameLog = "新マッチ開始！"
+                                turns = 1
+                                blueWon = null
+                                logKey = BedwarsLogKey.RESET
                             }
                         )
                     }
@@ -204,28 +252,27 @@ fun BedwarsGameCanvas(onBack: () -> Unit) {
             }
         }
 
-        // Directional D-Pad Controls
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             ExpressiveTonalButton(
-                text = "左",
+                text = "←",
                 icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                 onClick = { playerX = (playerX - 0.10f).coerceAtLeast(0.06f) },
                 modifier = Modifier.weight(1f).testTag("bedwars_left")
             )
             ExpressiveTonalButton(
-                text = "上",
+                text = "↑",
                 icon = Icons.Default.KeyboardArrowUp,
                 onClick = { playerY = (playerY - 0.10f).coerceAtLeast(0.18f) },
                 modifier = Modifier.weight(1f).testTag("bedwars_up")
             )
             ExpressiveTonalButton(
-                text = "下",
+                text = "↓",
                 icon = Icons.Default.KeyboardArrowDown,
                 onClick = { playerY = (playerY + 0.10f).coerceAtMost(0.82f) },
                 modifier = Modifier.weight(1f).testTag("bedwars_down")
             )
             ExpressiveTonalButton(
-                text = "右",
+                text = "→",
                 icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 onClick = { playerX = (playerX + 0.10f).coerceAtMost(0.94f) },
                 modifier = Modifier.weight(1f).testTag("bedwars_right")
@@ -233,39 +280,41 @@ fun BedwarsGameCanvas(onBack: () -> Unit) {
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ExpressiveGradientButton(
-                text = "攻撃/ベッド破壊",
+                text = strings.toolsGames.bedwarsAttackBtn,
                 onClick = {
+                    turns += 1
                     if (abs(playerX - 0.89f) < 0.12f && enemyBedAlive) {
                         enemyBedAlive = false
-                        gameLog = "敵の赤ベッドを破壊しました！！"
+                        logKey = BedwarsLogKey.ENEMY_BED_BROKEN
                         AppHapticsManager.play(context, HapticPattern.HEAVY)
                     } else if (abs(playerX - enemyX) < 0.15f && enemyHp > 0) {
                         enemyHp = (enemyHp - 35).coerceAtLeast(0)
-                        gameLog = if (enemyHp == 0) "敵を撃破！ (ベッド状態: ${if (enemyBedAlive) "残存" else "破壊済"})" else "敵に35ダメージ！残HP:$enemyHp"
+                        logKey = BedwarsLogKey.ENEMY_HIT
                         AppHapticsManager.play(context, if (enemyHp == 0) HapticPattern.SUCCESS else HapticPattern.HEAVY)
                     } else {
-                        gameLog = "敵または赤ベッドに近づいて攻撃してください！"
+                        logKey = BedwarsLogKey.APPROACH_ENEMY
                     }
                 },
                 modifier = Modifier.weight(1.3f).testTag("bedwars_attack")
             )
             ExpressiveTonalButton(
-                text = "防衛/回復",
+                text = strings.toolsGames.bedwarsBuildBtn,
                 icon = Icons.Default.Shield,
                 onClick = {
+                    turns += 1
                     if (blocksCount >= 4 && playerBedAlive && bedShieldTicks == 0) {
                         blocksCount -= 4
                         bedShieldTicks = 15
-                        gameLog = "ウールで自陣ベッドを防衛バリア展開！"
+                        logKey = BedwarsLogKey.SHIELD_UP
                         AppHapticsManager.play(context, HapticPattern.SUCCESS)
                     } else if (irons >= 10) {
                         irons -= 10
                         playerHp = (playerHp + 40).coerceAtMost(100)
                         blocksCount += 4
-                        gameLog = "HP回復＆ウール補給！"
+                        logKey = BedwarsLogKey.REPAIRED
                         AppHapticsManager.play(context, HapticPattern.SUCCESS)
                     } else {
-                        gameLog = "ウール4個または鉄10個が必要です"
+                        logKey = BedwarsLogKey.NEED_RESOURCES
                     }
                 },
                 modifier = Modifier.weight(1f).testTag("bedwars_defend")

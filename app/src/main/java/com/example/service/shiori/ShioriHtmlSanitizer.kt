@@ -1,5 +1,9 @@
 package com.example.service.shiori
 
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.AppLocalization
+import com.example.core.i18n.bcp47Locale
+
 /**
  * Security sanitizer and print-readiness normalizer for AI-generated and user-edited Shiori HTML/CSS/SVG.
  *
@@ -104,10 +108,17 @@ object ShioriHtmlSanitizer {
         return trimmed
     }
 
-    fun sanitize(rawInput: String, fallbackTitle: String = "旅のしおり"): String {
+    fun sanitize(
+        rawInput: String,
+        fallbackTitle: String = "",
+        language: AppLanguage = AppLanguage.JA
+    ): String {
+        val strings = AppLocalization.stringsFor(language)
+        val resolvedTitle = fallbackTitle.ifBlank { strings.appTitle }
+        val langTag = strings.bcp47Locale().toLanguageTag()
         var html = extractHtmlFromModelOutput(rawInput)
         if (html.isBlank()) {
-            return wrapBareFragment("<p>しおりコンテンツが空です。</p>", fallbackTitle)
+            return wrapBareFragment("<p>${strings.services.shioriEmptyErr}</p>", resolvedTitle, langTag)
         }
 
         // Remove XML processing instructions and dangerous paired/standalone tags
@@ -138,7 +149,7 @@ object ShioriHtmlSanitizer {
 
         val hasHtmlRoot = html.contains("<html", ignoreCase = true)
         if (!hasHtmlRoot) {
-            html = wrapBareFragment(html, fallbackTitle)
+            html = wrapBareFragment(html, resolvedTitle, langTag)
         }
 
         val hasPrintMedia = html.contains("@media print", ignoreCase = true)
@@ -161,7 +172,7 @@ object ShioriHtmlSanitizer {
             if (htmlMatch != null) {
                 html.replaceRange(htmlMatch.range, "${htmlMatch.value}\n<head>$headInject</head>")
             } else {
-                wrapBareFragment(html, fallbackTitle)
+                wrapBareFragment(html, resolvedTitle, langTag)
             }
         }
 
@@ -202,14 +213,14 @@ object ShioriHtmlSanitizer {
         return sb.toString()
     }
 
-    private fun wrapBareFragment(bodyFragment: String, title: String): String {
+    private fun wrapBareFragment(bodyFragment: String, title: String, langTag: String = "ja"): String {
         val safeTitle = title
             .replace("&", "&amp;")
             .replace("<", "&lt;")
             .replace(">", "&gt;")
         return """
             <!DOCTYPE html>
-            <html lang="ja">
+            <html lang="$langTag">
             <head>
               <meta charset="UTF-8">
               <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -219,7 +230,7 @@ object ShioriHtmlSanitizer {
                 body {
                   margin: 0;
                   padding: 24px;
-                  font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif;
+                  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans JP", "Noto Sans SC", "Noto Sans TC", "Noto Sans KR", sans-serif;
                   color: #0f172a;
                   background: #ffffff;
                   line-height: 1.65;

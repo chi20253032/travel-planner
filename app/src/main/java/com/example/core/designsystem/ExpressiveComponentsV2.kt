@@ -10,6 +10,7 @@ import com.example.core.uikit.AdaptiveBentoPair as UiKitAdaptiveBentoPair
 import com.example.core.uikit.AnimatedCounterText as UiKitAnimatedCounterText
 import com.example.core.uikit.BudgetBreakdownBar as UiKitBudgetBreakdownBar
 import com.example.core.uikit.ExpressiveQuickSearchBar as UiKitExpressiveQuickSearchBar
+import com.example.core.uikit.ExpressiveTripProgressStrip as UiKitExpressiveTripProgressStrip
 import com.example.core.uikit.TimelineSpineNode as UiKitTimelineSpineNode
 import com.example.core.uikit.TripHealthDiagnosticsCard as UiKitTripHealthDiagnosticsCard
 import com.example.domain.BudgetCategorySegment
@@ -98,4 +99,23 @@ fun AdaptiveBentoPair(
     secondWeight = secondWeight,
     first = first,
     second = second
+)
+
+@Composable
+fun ExpressiveTripProgressStrip(
+    readinessScore: Int,
+    readinessGrade: String,
+    packingDone: Int,
+    packingTotal: Int,
+    alertCount: Int,
+    onAiOptimizeClick: () -> Unit,
+    modifier: Modifier = Modifier
+) = UiKitExpressiveTripProgressStrip(
+    readinessScore = readinessScore,
+    readinessGrade = readinessGrade,
+    packingDone = packingDone,
+    packingTotal = packingTotal,
+    alertCount = alertCount,
+    onAiOptimizeClick = onAiOptimizeClick,
+    modifier = modifier
 )

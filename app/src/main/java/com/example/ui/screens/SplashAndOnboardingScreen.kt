@@ -74,7 +74,9 @@ import com.example.core.designsystem.CustomGlyphId
 import com.example.core.designsystem.CustomGlyphs
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.CatalogTranslations
 import com.example.core.i18n.LocalAppStrings
+import com.example.core.i18n.localizeRole
 import com.example.core.uikit.AuroraFlowBackground
 import com.example.core.uikit.ExpressiveBadgeChip
 import com.example.core.uikit.ExpressiveDirectionalTabContent
@@ -251,7 +253,7 @@ fun UnifiedOnboardingScreen(
     val scroll = rememberScrollState()
 
     val avatars = CustomGlyphs.avatarKeys
-    val roles = listOf("パパ", "ママ", "子ども", "祖父母", "友人・同行者")
+    val roles = listOf("パパ", "ママ", "子ども", "祖父母", "友人")
 
     AuroraFlowBackground {
         Box(
@@ -303,11 +305,11 @@ fun UnifiedOnboardingScreen(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    ExpressiveBadgeChip("FAM Sync", glyph = "weather_cloud")
-                                    ExpressiveBadgeChip("GPS & Map", glyph = "map")
-                                    ExpressiveBadgeChip("SOS Guardian", glyph = "shield")
-                                    ExpressiveBadgeChip("Gemini AI", glyph = "sparkles")
-                                    ExpressiveBadgeChip("LAN Shiori", glyph = "globe")
+                                    ExpressiveBadgeChip(strings.setupFamSync, glyph = "weather_cloud")
+                                    ExpressiveBadgeChip(strings.toolsGames.mapTitle, glyph = "map")
+                                    ExpressiveBadgeChip(strings.toolsGames.crowdSosTitle, glyph = "shield")
+                                    ExpressiveBadgeChip(strings.tabAiConcierge, glyph = "sparkles")
+                                    ExpressiveBadgeChip(strings.aiCodedShiori, glyph = "globe")
                                 }
                             }
 
@@ -349,7 +351,7 @@ fun UnifiedOnboardingScreen(
                                             CustomGlyphIcon(
                                                 glyph = glyphKey,
                                                 size = 30.dp,
-                                                contentDescription = info.label
+                                                contentDescription = CatalogTranslations.localizedGlyphLabel(glyphKey, strings.language)
                                             )
                                         }
                                     }
@@ -358,7 +360,7 @@ fun UnifiedOnboardingScreen(
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     roles.forEach { r ->
                                         ExpressiveBadgeChip(
-                                            text = r,
+                                            text = strings.localizeRole(r),
                                             selected = role == r,
                                             onClick = { role = r }
                                         )
@@ -392,8 +394,8 @@ fun UnifiedOnboardingScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
-                                                Text(id.displayName, style = MaterialTheme.typography.titleMedium)
-                                                Text(id.tagline, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(CatalogTranslations.localizedThemeName(id, strings.language), style = MaterialTheme.typography.titleMedium)
+                                                Text(CatalogTranslations.localizedThemeTagline(id, strings.language), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                             if (selected) {
                                                 IconBoxCheck()
@@ -434,7 +436,7 @@ fun UnifiedOnboardingScreen(
                             ExpressiveGradientButton(
                                 text = strings.startTrip,
                                 icon = Icons.Default.Check,
-                                onClick = { onComplete(name.ifBlank { "メンバー代表" }, role, avatar, prefText) },
+                                onClick = { onComplete(name.ifBlank { strings.collab.defaultRole }, role, avatar, prefText) },
                                 modifier = Modifier.testTag("onboarding_finish_button")
                             )
                         }
@@ -447,6 +449,7 @@ fun UnifiedOnboardingScreen(
 
 @Composable
 private fun IconBoxCheck() {
+    val strings = LocalAppStrings.current
     Box(
         modifier = Modifier
             .size(32.dp)
@@ -456,7 +459,7 @@ private fun IconBoxCheck() {
     ) {
         Icon(
             Icons.Default.Check,
-            contentDescription = "Selected",
+            contentDescription = strings.home.liveProgressOn,
             tint = Color.White,
             modifier = Modifier.size(18.dp)
         )

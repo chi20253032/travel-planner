@@ -49,6 +49,8 @@ import com.example.core.designsystem.ExpressiveGradientButton
 import com.example.core.designsystem.ExpressiveTonalButton
 import com.example.core.designsystem.LiquidGlassCard
 import com.example.core.designsystem.LocalLiquidGlassTokens
+import com.example.core.i18n.LocalAppStrings
+import com.example.core.i18n.localizeOsmCategory
 import com.example.service.LocationService
 import com.example.service.OfficialTravelApisService
 import com.example.ui.viewmodel.TravelViewModel
@@ -68,6 +70,7 @@ fun InteractiveMapModal(
     val userLoc by viewModel.userLocation.collectAsStateWithLifecycle()
     val pois by viewModel.nearbyPois.collectAsStateWithLifecycle()
     val tokens = LocalLiquidGlassTokens.current
+    val strings = LocalAppStrings.current
     val context = LocalContext.current
 
     var centerLat by remember { mutableDoubleStateOf(userLoc.latitude) }
@@ -85,10 +88,10 @@ fun InteractiveMapModal(
         }
     }
 
-    LaunchedEffect(state.activePlan?.destinations) {
+    LaunchedEffect(state.activePlan?.destinations, strings.language) {
         val destName = state.activePlan?.destinations?.trim().orEmpty()
         if (destName.isNotBlank()) {
-            OfficialTravelApisService.geocodePlaceNominatim(destName).onSuccess { (lat, lon) ->
+            OfficialTravelApisService.geocodePlaceNominatim(destName, strings.language).onSuccess { (lat, lon) ->
                 destLat = lat
                 destLon = lon
                 if (!userLoc.isLiveGps) {
@@ -114,8 +117,8 @@ fun InteractiveMapModal(
     } else null
 
     ExpressiveDialogShell(
-        title = "リアル地図・ルート＆周辺スポット",
-        subtitle = "OpenStreetMap 実タイル＋Overpass実データ＋GPS",
+        title = strings.toolsGames.mapTitle,
+        subtitle = strings.toolsGames.mapSub,
         emoji = "map",
         onDismiss = onDismiss
     ) {
@@ -168,7 +171,7 @@ fun InteractiveMapModal(
                 }
 
                 ExpressiveBadgeChip(
-                    text = if (userLoc.isLiveGps) "GPS測位済" else "地域中心表示",
+                    text = if (userLoc.isLiveGps) strings.extra.modalHudGpsPermGranted else strings.extra.modalMapCenterBtn,
                     glyph = if (userLoc.isLiveGps) "sync" else "pin",
                     color = if (userLoc.isLiveGps) tokens.successColor else tokens.warningColor,
                     selected = true,
@@ -177,18 +180,23 @@ fun InteractiveMapModal(
             }
 
             LiquidGlassCard(cornerRadius = 22.dp) {
-                Text("現在地: ${userLoc.addressName}", style = MaterialTheme.typography.titleSmall)
+                Text(userLoc.addressName, style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "緯度 ${"%.4f".format(centerLat)} / 経度 ${"%.4f".format(centerLon)}" +
-                        (distToDestKm?.let { " ｜ 目的地まで約 ${"%.1f".format(it)} km" } ?: ""),
+                    strings.toolsGames.mapCoordsFmt.format(centerLat, centerLon) +
+                        (distToDestKm?.let { " · ${strings.extra.modalHudDistanceKmFmt.format(it)}" } ?: ""),
                     style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    strings.extra.modalMapOsmAttribution,
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ExpressiveTonalButton(
-                    text = "GPS再測位",
+                    text = strings.toolsGames.mapGpsRefreshBtn,
                     icon = Icons.Default.MyLocation,
                     onClick = {
                         followGps = true
@@ -199,15 +207,15 @@ fun InteractiveMapModal(
                     modifier = Modifier.weight(1f)
                 )
                 ExpressiveGradientButton(
-                    text = "Googleマップで案内",
+                    text = strings.extra.modalMapOpenExternalNavBtn,
                     icon = Icons.Default.Navigation,
                     onClick = {
-                        val destQuery = Uri.encode(state.activePlan?.destinations ?: "箱根")
+                        val destQuery = Uri.encode(state.activePlan?.destinations ?: strings.extra.modalWikiDefaultQuery)
                         runCatching {
                             val uri = Uri.parse("geo:$centerLat,$centerLon?q=$destQuery")
                             context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         }.onFailure {
-                            viewModel.showToast("地図アプリを起動できませんでした")
+                            viewModel.showToast(strings.toolsGames.hudNoNavApp)
                         }
                     },
                     modifier = Modifier.weight(1.2f)
@@ -215,7 +223,11 @@ fun InteractiveMapModal(
             }
 
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("all" to "周辺すべて", "food" to "飲食店", "care" to "トイレ・薬局・おむつ台").forEach { (key, label) ->
+                listOf(
+                    "all" to strings.toolsGames.mapFilterAll,
+                    "food" to strings.toolsGames.mapFilterFood,
+                    "care" to strings.toolsGames.mapFilterShop
+                ).forEach { (key, label) ->
                     ExpressiveBadgeChip(
                         text = label,
                         selected = poiCategory == key,
@@ -228,7 +240,7 @@ fun InteractiveMapModal(
             }
 
             ExpressiveTonalButton(
-                text = "周辺スポットを最新取得 (Overpass API)",
+                text = strings.toolsGames.mapOsmTitle,
                 icon = Icons.Default.Search,
                 onClick = { viewModel.searchNearbyPois(poiCategory) },
                 modifier = Modifier.fillMaxWidth()
@@ -243,12 +255,12 @@ fun InteractiveMapModal(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("${poi.name} [${poi.category}]", style = MaterialTheme.typography.titleSmall)
-                            Text("${poi.addressOrNote} (約${"%.2f".format(dKm)}km)", style = MaterialTheme.typography.bodySmall)
+                            Text("${poi.name} [${strings.localizeOsmCategory(poi.category)}]", style = MaterialTheme.typography.titleSmall)
+                            Text("${poi.addressOrNote} (${strings.extra.modalHudDistanceKmFmt.format(dKm)})", style = MaterialTheme.typography.bodySmall)
                         }
-                        ExpressiveBadgeChip("+行きたい", onClick = {
+                        ExpressiveBadgeChip(strings.itinerary.addToWishBtn, onClick = {
                             viewModel.addWishPlace(poi.name, "観光", state.activePlan?.destinations ?: "", 3, poi.addressOrNote)
-                            viewModel.showToast("「${poi.name}」を追加しました")
+                            viewModel.showToast(strings.extra.modalCrowdAddedToastFmt.format(poi.name))
                         })
                     }
                 }
@@ -260,16 +272,17 @@ fun InteractiveMapModal(
 @Composable
 private fun OsmTileImage(x: Int, y: Int, z: Int, modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val strings = LocalAppStrings.current
     val request = remember(x, y, z) {
         ImageRequest.Builder(context)
             .data("https://tile.openstreetmap.org/$z/$x/$y.png")
-            .addHeader("User-Agent", "FamilyTravelPlanner/5.0 (Android Compose)")
+            .addHeader("User-Agent", "FamilyTravelPlanner/6.0 (Android Compose)")
             .crossfade(true)
             .build()
     }
     AsyncImage(
         model = request,
-        contentDescription = "OpenStreetMapタイル",
+        contentDescription = strings.toolsGames.mapTitle,
         contentScale = ContentScale.Crop,
         modifier = modifier
     )
