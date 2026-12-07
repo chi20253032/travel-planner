@@ -32,30 +32,6 @@ import kotlinx.coroutines.withTimeout
 import rikka.shizuku.Shizuku
 import java.io.File
 
-sealed interface ShizukuConnectionState {
-    data object NotInstalled : ShizukuConnectionState
-    data object NotRunning : ShizukuConnectionState
-    data class PermissionRequired(val shizukuVersion: Int) : ShizukuConnectionState
-    data class Connected(
-        val uid: Int,
-        val shizukuVersion: Int,
-        val privilegeLabel: String
-    ) : ShizukuConnectionState
-    data class Unsupported(val reason: String) : ShizukuConnectionState
-}
-
-data class ShizukuDiagnosticsSnapshot(
-    val serviceUid: Int = -1,
-    val selinuxMode: String = "-",
-    val batteryWhitelisted: Boolean = false,
-    val installerPackage: String = "-",
-    val dexCompileStatus: String = "-",
-    val standbyBucket: String = "unknown",
-    val grantedPermissionsCount: Int = 0,
-    val totalPermissionsCount: Int = 6,
-    val updatedAtMs: Long = 0L
-)
-
 /**
  * Full Shizuku v13.1.5 Power Suite manager.
  * Provides mutex-serialized UserService execution for:

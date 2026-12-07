@@ -1,0 +1,156 @@
+package com.example.core.platform
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import com.example.core.i18n.AppLanguage
+import com.example.service.RealDeviceTelemetry
+import com.example.service.shiori.ShioriPaperSize
+import com.example.ui.state.TravelPlannerController
+
+data class PickedMediaResult(
+    val uriString: String,
+    val base64Data: String? = null
+)
+
+data class PlatformTtsPlayer(
+    val isReady: Boolean,
+    val speak: (text: String, rate: Float) -> Boolean,
+    val stop: () -> Unit
+)
+
+@Composable
+expect fun PlatformBackHandler(enabled: Boolean = true, onBack: () -> Unit)
+
+@Composable
+expect fun PlatformSplashEmblem(modifier: Modifier = Modifier)
+
+@Composable
+expect fun PlatformHeroBannerImage(
+    contentDescription: String,
+    modifier: Modifier = Modifier
+)
+
+@Composable
+expect fun rememberPlatformImagePicker(
+    maxItems: Int = 8,
+    includeBase64: Boolean = false,
+    onPicked: (List<PickedMediaResult>) -> Unit
+): () -> Unit
+
+@Composable
+expect fun PlatformPhotoImage(
+    uriString: String,
+    contentDescription: String?,
+    modifier: Modifier = Modifier
+)
+
+@Composable
+expect fun PlatformOsmTileImage(
+    x: Int,
+    y: Int,
+    z: Int,
+    contentDescription: String,
+    modifier: Modifier = Modifier
+)
+
+@Composable
+expect fun PlatformHtmlPreviewBox(
+    html: String,
+    unavailableMessage: String,
+    language: AppLanguage,
+    modifier: Modifier = Modifier
+)
+
+@Composable
+expect fun PlatformWebBrowserContent(
+    url: String,
+    fallbackMessage: String,
+    modifier: Modifier = Modifier
+)
+
+@Composable
+expect fun rememberPlatformTtsPlayer(
+    language: AppLanguage,
+    onError: (String) -> Unit
+): PlatformTtsPlayer
+
+@Composable
+expect fun rememberPlatformRotationSensor(
+    highRate: Boolean = false
+): Pair<Pair<Float, Float>, Boolean>
+
+@Composable
+expect fun PlatformEmergencyToneEffect(active: Boolean)
+
+expect fun platformCheckNetworkStatus(language: AppLanguage): Triple<String, String, String>
+
+expect fun platformCollectDeviceTelemetry(language: AppLanguage): RealDeviceTelemetry
+
+expect fun platformShareMarkdownText(
+    title: String,
+    markdown: String,
+    chooserTitle: String,
+    onDone: () -> Unit,
+    onError: () -> Unit
+)
+
+@Composable
+expect fun rememberPlatformJsonExporter(
+    onResult: (ok: Boolean, errorMessage: String?) -> Unit
+): (defaultFileName: String, jsonContent: String) -> Unit
+
+@Composable
+expect fun rememberPlatformJsonImporter(
+    onLoaded: (String) -> Unit,
+    onError: (String) -> Unit
+): () -> Unit
+
+expect fun platformPrintShioriHtml(
+    jobName: String,
+    rawHtml: String,
+    paperSize: ShioriPaperSize,
+    monochrome: Boolean,
+    language: AppLanguage,
+    onStatus: (String) -> Unit
+)
+
+expect fun platformShareShioriHtml(
+    title: String,
+    rawHtml: String,
+    language: AppLanguage,
+    onStatus: (String) -> Unit
+)
+
+expect fun platformCallEmergencyPhone(
+    phoneNumber: String,
+    onUnavailable: () -> Unit
+)
+
+@Composable
+expect fun PlatformBluetoothSyncSection(
+    controller: TravelPlannerController,
+    selectedPlanIds: List<Int>,
+    modifier: Modifier = Modifier
+)
+
+@Composable
+expect fun PlatformKeepAndroidOpenBanner(
+    onShowToast: (String) -> Unit,
+    modifier: Modifier = Modifier
+)
+
+@Composable
+expect fun PlatformKeepAndroidOpenCard(
+    onShowToast: (String) -> Unit,
+    modifier: Modifier = Modifier
+)
+
+@Composable
+expect fun PlatformShizukuUpdaterSection(
+    controller: TravelPlannerController,
+    modifier: Modifier = Modifier
+)
+
+expect fun platformIsPromotedLiveUpdatesSupported(): Boolean
+
+expect fun platformOpenPromotedNotificationSettings()

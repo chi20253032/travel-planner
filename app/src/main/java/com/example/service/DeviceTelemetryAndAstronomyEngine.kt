@@ -20,34 +20,7 @@ import org.json.JSONObject
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.concurrent.TimeUnit
-import kotlin.math.floor
 import kotlin.math.roundToInt
-
-data class RealDeviceTelemetry(
-    val batteryPercent: Int,
-    val isCharging: Boolean,
-    val batteryTempCelsius: Float,
-    val networkLabel: String,
-    val networkDownstreamMbps: Float,
-    val jvmUsedMb: Float,
-    val jvmMaxMb: Float,
-    val nativeHeapMb: Float,
-    val internalFreeGb: Float,
-    val rxTotalMb: Float,
-    val txTotalMb: Float
-)
-
-data class MoonAndSkyReport(
-    val moonAgeDays: Double,
-    val illuminationPercent: Int,
-    val phaseName: String,
-    val phaseEmoji: String,
-    val sunriseTime: String,
-    val sunsetTime: String,
-    val cloudCoverPercent: Int?,
-    val stargazingScore: String,
-    val isFromNetwork: Boolean
-)
 
 object DeviceTelemetryAndAstronomyEngine {
 
@@ -124,46 +97,13 @@ object DeviceTelemetryAndAstronomyEngine {
         )
     }
 
-    fun calculateMoonPhase(date: LocalDate = LocalDate.now(ZoneOffset.UTC)): Pair<Double, Int> {
-        val year = date.year
-        val month = date.monthValue
-        val day = date.dayOfMonth
-
-        var y = year
-        var m = month
-        if (m <= 2) {
-            y -= 1
-            m += 12
-        }
-        val a = floor(y / 100.0)
-        val b = 2 - a + floor(a / 4.0)
-        val jd = floor(365.25 * (y + 4716)) + floor(30.6001 * (m + 1)) + day + b - 1524.5
-
-        val synodicMonth = 29.53058867
-        val refNewMoonJd = 2451550.1
-        val cycles = (jd - refNewMoonJd) / synodicMonth
-        val fraction = cycles - floor(cycles)
-        val moonAge = fraction * synodicMonth
-        val illumination = ((1.0 - kotlin.math.cos(2.0 * Math.PI * fraction)) * 50.0).roundToInt().coerceIn(0, 100)
-        return moonAge to illumination
-    }
+    fun calculateMoonPhase(date: LocalDate = LocalDate.now(ZoneOffset.UTC)): Pair<Double, Int> =
+        SharedAstronomyEngine.calculateMoonPhase(date.toString())
 
     fun describeMoonPhase(
         moonAge: Double,
         language: AppLanguage = AppLanguage.JA
-    ): Pair<String, String> {
-        val s = AppLocalization.stringsFor(language).services
-        return when {
-            moonAge < 1.8 -> s.moonNew to "moon_new"
-            moonAge < 6.4 -> s.moonCrescent to "moon_crescent"
-            moonAge < 8.4 -> s.moonFirstQuarter to "moon_first_quarter"
-            moonAge < 13.8 -> s.moonWaxingGibbous to "moon_waxing_gibbous"
-            moonAge < 15.8 -> s.moonFull to "moon_full"
-            moonAge < 21.2 -> s.moonWaningGibbous to "moon_waning_gibbous"
-            moonAge < 23.2 -> s.moonLastQuarter to "moon_last_quarter"
-            else -> s.moonWaningCrescent to "moon_waning_crescent"
-        }
-    }
+    ): Pair<String, String> = SharedAstronomyEngine.describeMoonPhase(moonAge, language)
 
     suspend fun fetchSkyReport(
         lat: Double,

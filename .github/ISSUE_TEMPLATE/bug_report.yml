@@ -12,8 +12,8 @@ body:
     id: app_version
     attributes:
       label: App Version
-      description: Found in Settings or About (e.g., v6.0.0).
-      placeholder: "v6.0.0"
+      description: Found in Settings or About (e.g., v6.3.0).
+      placeholder: "v6.3.0"
     validations:
       required: true
 

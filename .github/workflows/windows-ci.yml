@@ -5,14 +5,20 @@ on:
     branches:
       - main
     paths:
+      - "shared/**"
+      - "desktopApp/**"
       - "desktop/**"
+      - "gradle/**"
       - ".github/workflows/windows-ci.yml"
       - ".github/workflows/android-release.yml"
   pull_request:
     branches:
       - main
     paths:
+      - "shared/**"
+      - "desktopApp/**"
       - "desktop/**"
+      - "gradle/**"
   workflow_dispatch:
 
 permissions:
@@ -24,7 +30,7 @@ concurrency:
 
 jobs:
   build_windows:
-    name: Test & Package Windows Desktop (.exe)
+    name: Test & Package CMP Windows Desktop (.exe)
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -36,6 +42,12 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+          cache: gradle
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -50,11 +62,11 @@ jobs:
           if ($raw -match 'versionName\s*=\s*"([^"]+)"') {
             $ver = $Matches[1].Trim()
           } else {
-            $ver = "6.2.1"
+            $ver = "6.3.0"
           }
           "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
-      - name: Generate Windows icon, run DesktopSelfTest & build Setup EXE
+      - name: Generate Windows icon, run CMP desktop tests & build Setup EXE
         shell: pwsh
         run: |
           python desktop/scripts/generate_ico.py

@@ -1,0 +1,385 @@
+package com.example.domain
+
+import androidx.compose.runtime.Immutable
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.AppLocalization
+import com.example.core.platform.fmt
+import com.example.data.models.ChecklistItem
+import com.example.data.models.ExpenseRecord
+import com.example.data.models.FoodPlan
+import com.example.data.models.Member
+import com.example.data.models.TimelineItem
+import com.example.data.models.TravelBudget
+import com.example.data.models.TravelPlan
+
+enum class AlertSeverity {
+    INFO,
+    WARNING,
+    ACTION_REQUIRED
+}
+
+@Immutable
+data class TripHealthAlert(
+    val id: String,
+    val severity: AlertSeverity,
+    val title: String,
+    val detail: String,
+    val actionLabel: String,
+    val targetTabRoute: String,
+    val glyph: String
+)
+
+@Immutable
+data class TimelineConflictIssue(
+    val day: Int,
+    val firstId: Int,
+    val secondId: Int,
+    val firstLabel: String,
+    val secondLabel: String,
+    val gapMinutes: Int,
+    val isExactCollision: Boolean
+)
+
+@Immutable
+data class BudgetCategorySegment(
+    val key: String,
+    val label: String,
+    val amount: Long,
+    val ratio: Float,
+    val colorHex: Long
+)
+
+@Immutable
+data class TripHealthReport(
+    val readinessScore: Int = 0,
+    val readinessGrade: String = "C",
+    val readinessSummary: String = "",
+    val timelineCount: Int = 0,
+    val daysCovered: Int = 0,
+    val isChronologicallySorted: Boolean = true,
+    val overlapIssues: List<TimelineConflictIssue> = emptyList(),
+    val nextEvent: TimelineItem? = null,
+    val packingTotal: Int = 0,
+    val packingDone: Int = 0,
+    val packingPercent: Int = 0,
+    val plannedBudgetTotal: Long = 0L,
+    val actualExpenseTotal: Long = 0L,
+    val budgetBurnRatio: Float = 0f,
+    val isOverBudget: Boolean = false,
+    val budgetSegments: List<BudgetCategorySegment> = emptyList(),
+    val unreservedMealCount: Int = 0,
+    val memberCount: Int = 0,
+    val savedShioriCount: Int = 0,
+    val alerts: List<TripHealthAlert> = emptyList()
+)
+
+object TripAnalyticsEngine {
+
+    private val timeRegex = Regex("""(\d{1,2})\s*[:：]\s*(\d{2})""")
+
+    fun parseTimeMinutes(raw: String): Int? {
+        val m = timeRegex.find(raw.trim()) ?: return null
+        val h = m.groupValues[1].toIntOrNull() ?: return null
+        val min = m.groupValues[2].toIntOrNull() ?: return null
+        if (h !in 0..29 || min !in 0..59) return null
+        return h * 60 + min
+    }
+
+    fun sortTimelineChronologically(items: List<TimelineItem>): List<TimelineItem> {
+        return items.sortedWith(
+            compareBy<TimelineItem>(
+                { it.day },
+                { parseTimeMinutes(it.time) ?: Int.MAX_VALUE },
+                { it.time },
+                { it.id }
+            )
+        )
+    }
+
+    fun isTimelineChronologicallySorted(items: List<TimelineItem>): Boolean {
+        if (items.size <= 1) return true
+        val sorted = sortTimelineChronologically(items)
+        return items.zip(sorted).all { (a, b) -> a.id == b.id && a.day == b.day && a.time == b.time }
+    }
+
+    fun detectTimelineIssues(items: List<TimelineItem>): List<TimelineConflictIssue> {
+        val issues = mutableListOf<TimelineConflictIssue>()
+        val byDay = items.groupBy { it.day }
+        byDay.entries.sortedBy { it.key }.forEach { (day, dayItems) ->
+            val timed = dayItems.mapNotNull { item ->
+                parseTimeMinutes(item.time)?.let { mins -> item to mins }
+            }.sortedBy { it.second }
+
+            for (i in 0 until timed.size - 1) {
+                val (a, aMin) = timed[i]
+                val (b, bMin) = timed[i + 1]
+                val gap = bMin - aMin
+                if (gap == 0) {
+                    issues.add(
+                        TimelineConflictIssue(
+                            day = day,
+                            firstId = a.id,
+                            secondId = b.id,
+                            firstLabel = "${a.time} ${a.activity}",
+                            secondLabel = "${b.time} ${b.activity}",
+                            gapMinutes = 0,
+                            isExactCollision = true
+                        )
+                    )
+                } else if (gap in 1..14) {
+                    issues.add(
+                        TimelineConflictIssue(
+                            day = day,
+                            firstId = a.id,
+                            secondId = b.id,
+                            firstLabel = "${a.time} ${a.activity}",
+                            secondLabel = "${b.time} ${b.activity}",
+                            gapMinutes = gap,
+                            isExactCollision = false
+                        )
+                    )
+                }
+            }
+        }
+        return issues
+    }
+
+    private fun localizedOtherLabel(language: AppLanguage): String =
+        when (AppLanguage.resolveEffective(language)) {
+            AppLanguage.JA -> "その他"
+            AppLanguage.ZH_CN, AppLanguage.ZH_TW -> "其他"
+            AppLanguage.KO -> "기타"
+            AppLanguage.ES -> "Otros"
+            AppLanguage.FR -> "Autres"
+            AppLanguage.DE -> "Sonstiges"
+            AppLanguage.PT -> "Outros"
+            else -> "Other"
+        }
+
+    fun buildBudgetSegments(
+        budget: TravelBudget?,
+        language: AppLanguage = AppLanguage.JA
+    ): List<BudgetCategorySegment> {
+        if (budget == null) return emptyList()
+        val strings = AppLocalization.stringsFor(language)
+        val raw = listOf(
+            Triple("transport", strings.wallet.expCatTransport, budget.transportCost to 0xFF6366F1L),
+            Triple("accommodation", strings.wallet.expCatLodging, budget.accommodationCost to 0xFFEC4899L),
+            Triple("food", strings.wallet.expCatFood, budget.foodCost to 0xFFF59E0BL),
+            Triple("souvenir", strings.wallet.expCatSouvenir, budget.souvenirCost to 0xFF10B981L),
+            Triple("other", localizedOtherLabel(language), budget.otherCost to 0xFF06B6D4L)
+        ).filter { it.third.first > 0L }
+        val total = raw.sumOf { it.third.first }.coerceAtLeast(1L)
+        return raw.map { (key, label, pair) ->
+            BudgetCategorySegment(
+                key = key,
+                label = label,
+                amount = pair.first,
+                ratio = (pair.first.toFloat() / total.toFloat()).coerceIn(0f, 1f),
+                colorHex = pair.second
+            )
+        }
+    }
+
+    fun analyze(
+        activePlan: TravelPlan?,
+        timeline: List<TimelineItem>,
+        checklist: List<ChecklistItem>,
+        foodPlans: List<FoodPlan>,
+        budget: TravelBudget?,
+        expenses: List<ExpenseRecord>,
+        members: List<Member>,
+        savedShioriCount: Int,
+        language: AppLanguage = AppLanguage.JA
+    ): TripHealthReport {
+        val strings = AppLocalization.stringsFor(language)
+        val sortedTimeline = sortTimelineChronologically(timeline)
+        val isSorted = isTimelineChronologicallySorted(timeline)
+        val issues = detectTimelineIssues(timeline)
+        val daysCovered = timeline.map { it.day }.distinct().size
+        val nextEvent = sortedTimeline.firstOrNull()
+
+        val packingTotal = checklist.size
+        val packingDone = checklist.count { it.isChecked }
+        val packingPercent = if (packingTotal > 0) ((packingDone * 100f) / packingTotal).toInt().coerceIn(0, 100) else 0
+
+        val plannedBudgetTotal = budget?.let {
+            it.transportCost + it.accommodationCost + it.foodCost + it.souvenirCost + it.otherCost
+        } ?: 0L
+        val actualExpenseTotal = expenses.sumOf { it.amount }
+        val budgetBurnRatio = if (plannedBudgetTotal > 0L) {
+            actualExpenseTotal.toFloat() / plannedBudgetTotal.toFloat()
+        } else 0f
+        val isOverBudget = plannedBudgetTotal > 0L && actualExpenseTotal > plannedBudgetTotal
+        val budgetSegments = buildBudgetSegments(budget, language)
+        val unreservedMealCount = foodPlans.count { !it.isReserved }
+
+        var score = 0
+        if (activePlan != null) score += 10
+        if (timeline.isNotEmpty()) score += if (timeline.size >= 3) 22 else 14
+        if (packingTotal > 0) {
+            score += (8 + (packingPercent * 0.17f).toInt())
+        }
+        if (plannedBudgetTotal > 0L) score += 15
+        if (members.isNotEmpty()) score += 15
+        if (savedShioriCount > 0) score += 13
+        if (issues.any { it.isExactCollision }) score -= 6
+        if (isOverBudget) score -= 5
+        val clampedScore = score.coerceIn(0, 100)
+
+        val grade = when {
+            clampedScore >= 90 -> "S"
+            clampedScore >= 75 -> "A"
+            clampedScore >= 50 -> "B"
+            else -> "C"
+        }
+
+        val summary = when {
+            activePlan == null -> strings.extra.analyticsScoreNeedsWork
+            clampedScore >= 90 -> strings.extra.analyticsScoreGreat
+            clampedScore >= 75 -> strings.extra.analyticsScoreGood
+            clampedScore >= 45 -> strings.extra.analyticsScoreFair
+            else -> strings.extra.analyticsScoreNeedsWork
+        }
+
+        val alerts = mutableListOf<TripHealthAlert>()
+        if (timeline.isEmpty()) {
+            alerts.add(
+                TripHealthAlert(
+                    id = "timeline_empty",
+                    severity = AlertSeverity.INFO,
+                    title = strings.extra.analyticsAlertNoTimelineTitle,
+                    detail = strings.extra.analyticsAlertNoTimelineDesc,
+                    actionLabel = strings.tabItineraryShort,
+                    targetTabRoute = "itinerary",
+                    glyph = "calendar"
+                )
+            )
+        }
+        if (issues.isNotEmpty()) {
+            val collisionCount = issues.count { it.isExactCollision }
+            val tightCount = issues.count { !it.isExactCollision }
+            alerts.add(
+                TripHealthAlert(
+                    id = "timeline_overlap",
+                    severity = if (collisionCount > 0) AlertSeverity.ACTION_REQUIRED else AlertSeverity.WARNING,
+                    title = if (collisionCount > 0) {
+                        strings.extra.analyticsAlertConflictTitle
+                    } else {
+                        strings.extra.analyticsAlertTightTitle
+                    },
+                    detail = if (collisionCount > 0) {
+                        strings.extra.analyticsAlertConflictDescFmt.fmt(collisionCount)
+                    } else {
+                        strings.extra.analyticsAlertTightDescFmt.fmt(tightCount)
+                    },
+                    actionLabel = strings.tabItineraryShort,
+                    targetTabRoute = "itinerary",
+                    glyph = "warn_amber"
+                )
+            )
+        }
+        if (!isSorted && timeline.size > 1) {
+            alerts.add(
+                TripHealthAlert(
+                    id = "timeline_unsorted",
+                    severity = AlertSeverity.INFO,
+                    title = strings.extra.itSortChronoBtn,
+                    detail = strings.itinerary.sortChronoBtn,
+                    actionLabel = strings.extra.itSortNowBtn,
+                    targetTabRoute = "itinerary",
+                    glyph = "calendar"
+                )
+            )
+        }
+        if (isOverBudget) {
+            val over = actualExpenseTotal - plannedBudgetTotal
+            alerts.add(
+                TripHealthAlert(
+                    id = "budget_overspend",
+                    severity = AlertSeverity.ACTION_REQUIRED,
+                    title = strings.extra.analyticsAlertOverBudgetTitle,
+                    detail = strings.extra.analyticsAlertOverBudgetDescFmt.fmt(over),
+                    actionLabel = strings.tabWalletLogShort,
+                    targetTabRoute = "wallet_log",
+                    glyph = "wallet"
+                )
+            )
+        }
+        if (unreservedMealCount > 0) {
+            alerts.add(
+                TripHealthAlert(
+                    id = "unreserved_meals",
+                    severity = AlertSeverity.WARNING,
+                    title = strings.extra.analyticsAlertUnbookedTitle,
+                    detail = strings.extra.analyticsAlertUnbookedDescFmt.fmt(unreservedMealCount),
+                    actionLabel = strings.tabFoodGoodsShort,
+                    targetTabRoute = "food_goods",
+                    glyph = "food_bento"
+                )
+            )
+        }
+        if (packingTotal > 0 && packingPercent < 100) {
+            alerts.add(
+                TripHealthAlert(
+                    id = "packing_remaining",
+                    severity = AlertSeverity.INFO,
+                    title = strings.extra.analyticsAlertUnpackedTitle,
+                    detail = strings.extra.analyticsAlertUnpackedDescFmt.fmt(packingTotal - packingDone),
+                    actionLabel = strings.tabFoodGoodsShort,
+                    targetTabRoute = "food_goods",
+                    glyph = "backpack"
+                )
+            )
+        }
+        if (members.isEmpty()) {
+            alerts.add(
+                TripHealthAlert(
+                    id = "zero_members",
+                    severity = AlertSeverity.INFO,
+                    title = strings.extra.analyticsAlertZeroMembersTitle,
+                    detail = strings.extra.analyticsAlertZeroMembersDesc,
+                    actionLabel = strings.tabCareShort,
+                    targetTabRoute = "care",
+                    glyph = "avatar_family"
+                )
+            )
+        }
+        if (activePlan != null && savedShioriCount == 0 && timeline.isNotEmpty()) {
+            alerts.add(
+                TripHealthAlert(
+                    id = "shiori_not_printed",
+                    severity = AlertSeverity.INFO,
+                    title = strings.modals.shioriSavedEmptyTitle,
+                    detail = strings.home.tilePrintShioriSub,
+                    actionLabel = strings.home.tilePrintShioriTitle,
+                    targetTabRoute = "shiori_studio",
+                    glyph = "printer"
+                )
+            )
+        }
+
+        return TripHealthReport(
+            readinessScore = clampedScore,
+            readinessGrade = grade,
+            readinessSummary = summary,
+            timelineCount = timeline.size,
+            daysCovered = daysCovered,
+            isChronologicallySorted = isSorted,
+            overlapIssues = issues,
+            nextEvent = nextEvent,
+            packingTotal = packingTotal,
+            packingDone = packingDone,
+            packingPercent = packingPercent,
+            plannedBudgetTotal = plannedBudgetTotal,
+            actualExpenseTotal = actualExpenseTotal,
+            budgetBurnRatio = budgetBurnRatio,
+            isOverBudget = isOverBudget,
+            budgetSegments = budgetSegments,
+            unreservedMealCount = unreservedMealCount,
+            memberCount = members.size,
+            savedShioriCount = savedShioriCount,
+            alerts = alerts
+        )
+    }
+}

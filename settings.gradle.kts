@@ -25,3 +25,5 @@ dependencyResolutionManagement {
 rootProject.name = "FamilyOutingTravelPlanner"
 
 include(":app")
+include(":shared")
+include(":desktopApp")

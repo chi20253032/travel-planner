@@ -1,0 +1,219 @@
+package com.example.service
+
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.AppLocalization
+import com.example.core.i18n.localizeMealType
+import com.example.core.i18n.localizeReservationStatus
+import com.example.core.platform.fmt
+import com.example.core.platform.platformBase64Decode
+import com.example.core.platform.platformBase64Encode
+import com.example.core.platform.platformGzipCompress
+import com.example.core.platform.platformGzipDecompress
+import com.example.core.platform.platformHttpGetText
+import com.example.core.platform.platformHttpPostText
+import com.example.data.models.ChecklistItem
+import com.example.data.models.FoodPlan
+import com.example.data.models.TimelineItem
+import com.example.data.models.TravelBudget
+import com.example.data.models.TravelPlan
+import com.example.data.models.WishPlace
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+@Serializable
+data class ShioriPortableBundle(
+    val version: Int = 3,
+    val plan: TravelPlan,
+    val timeline: List<TimelineItem> = emptyList(),
+    val checklist: List<ChecklistItem> = emptyList(),
+    val foodPlans: List<FoodPlan> = emptyList(),
+    val wishPlaces: List<WishPlace> = emptyList(),
+    val budget: TravelBudget? = null
+)
+
+@Serializable
+data class ShioriMultiPortableBundle(
+    val version: Int = 3,
+    val plans: List<ShioriPortableBundle> = emptyList()
+)
+
+object CloudShareCodeManager {
+
+    const val PREFIX = "SHIORI3:"
+    const val MULTI_PREFIX = "SHIORI_MULTI3:"
+
+    private val compactJson = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+    private val prettyJson = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        prettyPrint = true
+    }
+
+    fun encodeToShareString(bundle: ShioriPortableBundle): String {
+        val json = compactJson.encodeToString(bundle)
+        val compressed = platformGzipCompress(json.encodeToByteArray())
+        val b64 = platformBase64Encode(compressed, noWrap = true)
+        return "$PREFIX$b64"
+    }
+
+    fun encodeMultiToShareString(bundles: List<ShioriPortableBundle>): String {
+        if (bundles.size == 1) return encodeToShareString(bundles.first())
+        val json = compactJson.encodeToString(ShioriMultiPortableBundle(plans = bundles))
+        val compressed = platformGzipCompress(json.encodeToByteArray())
+        val b64 = platformBase64Encode(compressed, noWrap = true)
+        return "$MULTI_PREFIX$b64"
+    }
+
+    fun decodeFromShareString(
+        input: String,
+        language: AppLanguage = AppLanguage.JA
+    ): Result<ShioriPortableBundle> = runCatching {
+        val strings = AppLocalization.stringsFor(language)
+        val trimmed = input.trim()
+        require(trimmed.startsWith(PREFIX)) { strings.extra.shareErrInvalidPrefixFmt.fmt(PREFIX) }
+        val b64 = trimmed.removePrefix(PREFIX)
+        val compressed = platformBase64Decode(b64)
+        val json = platformGzipDecompress(compressed).decodeToString()
+        compactJson.decodeFromString<ShioriPortableBundle>(json)
+    }
+
+    fun decodeAnyFromShareString(
+        input: String,
+        language: AppLanguage = AppLanguage.JA
+    ): Result<List<ShioriPortableBundle>> = runCatching {
+        val strings = AppLocalization.stringsFor(language)
+        val trimmed = input.trim()
+        when {
+            trimmed.startsWith(MULTI_PREFIX) -> {
+                val b64 = trimmed.removePrefix(MULTI_PREFIX)
+                val compressed = platformBase64Decode(b64)
+                val json = platformGzipDecompress(compressed).decodeToString()
+                val multi = compactJson.decodeFromString<ShioriMultiPortableBundle>(json)
+                require(multi.plans.isNotEmpty()) { strings.extra.shareErrEmptyPlans }
+                multi.plans
+            }
+            trimmed.startsWith(PREFIX) -> {
+                listOf(decodeFromShareString(trimmed, language).getOrThrow())
+            }
+            else -> error(strings.extra.shareErrInvalidPrefixFmt.fmt("$PREFIX / $MULTI_PREFIX"))
+        }
+    }
+
+    fun exportToJson(bundle: ShioriPortableBundle): String = prettyJson.encodeToString(bundle)
+
+    fun exportMultiToJson(bundles: List<ShioriPortableBundle>): String =
+        if (bundles.size == 1) exportToJson(bundles.first())
+        else prettyJson.encodeToString(ShioriMultiPortableBundle(plans = bundles))
+
+    fun importFromJson(
+        json: String,
+        language: AppLanguage = AppLanguage.JA
+    ): Result<ShioriPortableBundle> = runCatching {
+        val strings = AppLocalization.stringsFor(language)
+        runCatching { compactJson.decodeFromString<ShioriPortableBundle>(json) }
+            .getOrElse { error(strings.extra.shareErrBadJson) }
+    }
+
+    fun importAnyFromJson(
+        json: String,
+        language: AppLanguage = AppLanguage.JA
+    ): Result<List<ShioriPortableBundle>> = runCatching {
+        val strings = AppLocalization.stringsFor(language)
+        val trimmed = json.trim()
+        val multi = runCatching { compactJson.decodeFromString<ShioriMultiPortableBundle>(trimmed) }.getOrNull()
+        if (multi != null && multi.plans.isNotEmpty()) {
+            multi.plans
+        } else {
+            val single = runCatching { compactJson.decodeFromString<ShioriPortableBundle>(trimmed) }
+                .getOrElse { error(strings.extra.shareErrBadJson) }
+            listOf(single)
+        }
+    }
+
+    fun exportToMarkdown(
+        bundle: ShioriPortableBundle,
+        language: AppLanguage = AppLanguage.JA
+    ): String = buildString {
+        val strings = AppLocalization.stringsFor(language)
+        appendLine("# ${bundle.plan.title}")
+        appendLine("- ${strings.extra.shareMdDest}: ${bundle.plan.destinations}")
+        appendLine("- ${strings.extra.shareMdDates}: ${bundle.plan.startDateString.ifBlank { bundle.plan.year }} (${bundle.plan.days})")
+        appendLine("- ${strings.extra.shareMdTransport}: ${bundle.plan.transport}")
+        appendLine("- ${strings.extra.shareMdLodging}: ${bundle.plan.accommodation} (${strings.localizeReservationStatus(bundle.plan.reservationStatus)})")
+        if (bundle.plan.memo.isNotBlank()) appendLine("- ${strings.extra.shareMdMemo}: ${bundle.plan.memo}")
+        appendLine()
+        appendLine("## ${strings.extra.shareMdTimeline}")
+        bundle.timeline.groupBy { it.day }.entries.sortedBy { it.key }.forEach { (day, items) ->
+            appendLine("### Day $day")
+            items.forEach { appendLine("- **${it.time}** ${it.activity} ${if (it.note.isNotBlank()) "(${it.note})" else ""}") }
+        }
+        appendLine()
+        appendLine("## ${strings.extra.shareMdChecklist}")
+        bundle.checklist.forEach { appendLine("- [${if (it.isChecked) "x" else " "}] ${it.name}") }
+        if (bundle.foodPlans.isNotEmpty()) {
+            appendLine()
+            appendLine("## ${strings.extra.shareMdFood}")
+            bundle.foodPlans.forEach { appendLine("- Day${it.day} ${strings.localizeMealType(it.mealType)}: ${it.restaurantName}") }
+        }
+    }
+
+    fun exportMultiToMarkdown(
+        bundles: List<ShioriPortableBundle>,
+        language: AppLanguage = AppLanguage.JA
+    ): String = bundles.joinToString("\n\n---\n\n") { exportToMarkdown(it, language) }
+
+    suspend fun uploadToCloudRelay(
+        bundle: ShioriPortableBundle,
+        language: AppLanguage = AppLanguage.JA
+    ): Result<String> = uploadMultiToCloudRelay(listOf(bundle), language)
+
+    suspend fun uploadMultiToCloudRelay(
+        bundles: List<ShioriPortableBundle>,
+        language: AppLanguage = AppLanguage.JA
+    ): Result<String> {
+        val strings = AppLocalization.stringsFor(language)
+        return runCatching {
+            val payload = encodeMultiToShareString(bundles)
+            val (code, body) = platformHttpPostText(
+                url = "https://paste.rs/",
+                body = payload,
+                userAgent = "FamilyTravelPlanner/6.3.0"
+            ).getOrThrow()
+            if (code !in 200..299) error(strings.extra.shareErrUploadFmt.fmt(code))
+            val url = body.trim()
+            require(url.startsWith("http")) { "Unexpected response: $url" }
+            url
+        }
+    }
+
+    suspend fun downloadFromCloudRelay(
+        urlOrCode: String,
+        language: AppLanguage = AppLanguage.JA
+    ): Result<ShioriPortableBundle> =
+        downloadAnyFromCloudRelay(urlOrCode, language).map { it.first() }
+
+    suspend fun downloadAnyFromCloudRelay(
+        urlOrCode: String,
+        language: AppLanguage = AppLanguage.JA
+    ): Result<List<ShioriPortableBundle>> {
+        val strings = AppLocalization.stringsFor(language)
+        val trimmed = urlOrCode.trim()
+        if (trimmed.startsWith(PREFIX) || trimmed.startsWith(MULTI_PREFIX)) {
+            return decodeAnyFromShareString(trimmed, language)
+        }
+        return runCatching {
+            val targetUrl = if (trimmed.startsWith("http")) trimmed else "https://paste.rs/$trimmed"
+            val (code, body) = platformHttpGetText(
+                url = targetUrl,
+                userAgent = "FamilyTravelPlanner/6.3.0"
+            ).getOrThrow()
+            if (code !in 200..299) error(strings.extra.shareErrDownloadFmt.fmt(code))
+            decodeAnyFromShareString(body, language).getOrThrow()
+        }
+    }
+}

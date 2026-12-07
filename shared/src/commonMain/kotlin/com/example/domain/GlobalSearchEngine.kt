@@ -1,0 +1,353 @@
+package com.example.domain
+
+import androidx.compose.runtime.Immutable
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.AppLocalization
+import com.example.core.i18n.localizeMealType
+import com.example.core.platform.fmt
+import com.example.data.models.ChecklistItem
+import com.example.data.models.ExpenseRecord
+import com.example.data.models.FoodPlan
+import com.example.data.models.Member
+import com.example.data.models.StickyNote
+import com.example.data.models.TimelineItem
+import com.example.data.models.TravelPlan
+import com.example.data.models.WishPlace
+import com.example.data.prefs.SavedShioriEdition
+
+sealed interface GlobalSearchAction {
+    data class NavigateTab(val route: String) : GlobalSearchAction
+    data class OpenModalKey(val modalKey: String) : GlobalSearchAction
+    data class SelectPlan(val planId: Int) : GlobalSearchAction
+    data class QuickCommand(val commandId: String) : GlobalSearchAction
+}
+
+@Immutable
+data class GlobalSearchHit(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val category: String,
+    val glyph: String,
+    val score: Int,
+    val action: GlobalSearchAction
+)
+
+object GlobalSearchEngine {
+
+    private data class CommandTemplate(
+        val id: String,
+        val title: String,
+        val subtitle: String,
+        val keywords: String,
+        val glyph: String,
+        val action: GlobalSearchAction
+    )
+
+    private fun buildCommands(language: AppLanguage): List<CommandTemplate> {
+        val strings = AppLocalization.stringsFor(language)
+        return listOf(
+            CommandTemplate(
+                id = "cmd_shiori_print",
+                title = strings.extra.searchCmdShioriPrint,
+                subtitle = strings.modals.shioriSubPreview,
+                keywords = "印刷 プリント pdf しおり booklet print shiori 书签 手册 인쇄 folleto livret heft livreto",
+                glyph = "printer",
+                action = GlobalSearchAction.OpenModalKey("shiori_print")
+            ),
+            CommandTemplate(
+                id = "cmd_shiori_ai",
+                title = strings.extra.searchCmdShioriAi,
+                subtitle = strings.modals.shioriAiStudioTitle,
+                keywords = "ai コード しおり html css svg gemini booklet code",
+                glyph = "code_spark",
+                action = GlobalSearchAction.OpenModalKey("shiori_ai")
+            ),
+            CommandTemplate(
+                id = "cmd_sort_timeline",
+                title = strings.extra.itSortChronoBtn,
+                subtitle = strings.itinerary.sortChronoBtn,
+                keywords = "整列 ソート sort timeline schedule タイムライン 時刻 行程",
+                glyph = "calendar",
+                action = GlobalSearchAction.QuickCommand("sort_timeline")
+            ),
+            CommandTemplate(
+                id = "cmd_rainy_reroute",
+                title = strings.extra.itRainyRerouteBtn,
+                subtitle = strings.itinerary.rainyRerouteBtn,
+                keywords = "雨 雨天 屋内 rain indoor reroute weather",
+                glyph = "weather_rain",
+                action = GlobalSearchAction.QuickCommand("rainy_reroute")
+            ),
+            CommandTemplate(
+                id = "cmd_crowd_mode",
+                title = strings.extra.searchCmdCrowd,
+                subtitle = strings.toolsGames.crowdSub,
+                keywords = "混雑 迷子 合流 sos radar crowd meetup",
+                glyph = "shield",
+                action = GlobalSearchAction.OpenModalKey("crowd_guardian")
+            ),
+            CommandTemplate(
+                id = "cmd_map",
+                title = strings.extra.searchCmdMap,
+                subtitle = strings.toolsGames.mapSub,
+                keywords = "地図 マップ map route osm gps",
+                glyph = "map",
+                action = GlobalSearchAction.OpenModalKey("map")
+            ),
+            CommandTemplate(
+                id = "cmd_new_trip",
+                title = strings.extra.searchCmdNewPlan,
+                subtitle = strings.modals.tripSub,
+                keywords = "新規 作成 旅行 プラン trip new plan",
+                glyph = "travel_plane",
+                action = GlobalSearchAction.OpenModalKey("new_trip")
+            ),
+            CommandTemplate(
+                id = "cmd_theme_settings",
+                title = strings.extra.searchCmdSettings,
+                subtitle = strings.settingsSubtitle,
+                keywords = "テーマ 設定 ダーク oled theme settings language 言語 语言 언어",
+                glyph = "palette",
+                action = GlobalSearchAction.OpenModalKey("theme_settings")
+            ),
+            CommandTemplate(
+                id = "cmd_dedup",
+                title = strings.collab.deduplicateBtn,
+                subtitle = strings.itinerary.deduplicateBtn,
+                keywords = "重複 整理 clean dedup deduplicate",
+                glyph = "check_shield",
+                action = GlobalSearchAction.QuickCommand("deduplicate")
+            ),
+            CommandTemplate(
+                id = "cmd_sync",
+                title = strings.syncNow,
+                subtitle = strings.collab.syncNowBtn,
+                keywords = "同期 sync cloud fam family クラウド 家族",
+                glyph = "sync",
+                action = GlobalSearchAction.QuickCommand("sync_now")
+            )
+        )
+    }
+
+    fun search(
+        query: String,
+        plans: List<TravelPlan>,
+        timeline: List<TimelineItem>,
+        checklist: List<ChecklistItem>,
+        foodPlans: List<FoodPlan>,
+        wishPlaces: List<WishPlace>,
+        members: List<Member>,
+        stickyNotes: List<StickyNote>,
+        expenses: List<ExpenseRecord>,
+        savedShioris: List<SavedShioriEdition>,
+        maxResults: Int = 24,
+        language: AppLanguage = AppLanguage.JA
+    ): List<GlobalSearchHit> {
+        val strings = AppLocalization.stringsFor(language)
+        val commands = buildCommands(language)
+        val q = query.trim().lowercase()
+        if (q.isBlank()) {
+            return commands.take(8).mapIndexed { idx, cmd ->
+                GlobalSearchHit(
+                    id = cmd.id,
+                    title = cmd.title,
+                    subtitle = cmd.subtitle,
+                    category = strings.extra.searchTypeAction,
+                    glyph = cmd.glyph,
+                    score = 100 - idx,
+                    action = cmd.action
+                )
+            }
+        }
+
+        val hits = mutableListOf<GlobalSearchHit>()
+
+        fun matchScore(primary: String, secondary: String = ""): Int {
+            val p = primary.lowercase()
+            val s = secondary.lowercase()
+            return when {
+                p == q -> 120
+                p.startsWith(q) -> 95
+                p.contains(q) -> 75
+                s.contains(q) -> 50
+                else -> 0
+            }
+        }
+
+        commands.forEach { cmd ->
+            val sc = matchScore(cmd.title, "${cmd.subtitle} ${cmd.keywords}")
+            if (sc > 0) {
+                hits.add(
+                    GlobalSearchHit(
+                        id = cmd.id,
+                        title = cmd.title,
+                        subtitle = cmd.subtitle,
+                        category = strings.extra.searchTypeAction,
+                        glyph = cmd.glyph,
+                        score = sc + 10,
+                        action = cmd.action
+                    )
+                )
+            }
+        }
+
+        plans.forEach { plan ->
+            val sc = matchScore(plan.title, "${plan.destinations} ${plan.accommodation} ${plan.memo}")
+            if (sc > 0) {
+                hits.add(
+                    GlobalSearchHit(
+                        id = "plan_${plan.id}",
+                        title = plan.title,
+                        subtitle = "${plan.destinations.ifBlank { strings.services.defaultPlanUnset }} / ${plan.days}",
+                        category = strings.extra.searchTypePlan,
+                        glyph = "travel_plane",
+                        score = sc + 5,
+                        action = GlobalSearchAction.SelectPlan(plan.id)
+                    )
+                )
+            }
+        }
+
+        timeline.forEach { item ->
+            val sc = matchScore(item.activity, "Day${item.day} ${item.time} ${item.note}")
+            if (sc > 0) {
+                hits.add(
+                    GlobalSearchHit(
+                        id = "tl_${item.id}",
+                        title = item.activity,
+                        subtitle = "${strings.itinerary.dayLabelFmt.fmt(item.day)} ${item.time}${if (item.note.isNotBlank()) " — ${item.note}" else ""}",
+                        category = strings.extra.searchTypeTimeline,
+                        glyph = "calendar",
+                        score = sc,
+                        action = GlobalSearchAction.NavigateTab("itinerary")
+                    )
+                )
+            }
+        }
+
+        foodPlans.forEach { food ->
+            val mealLabel = strings.localizeMealType(food.mealType)
+            val statusLabel = if (food.isReserved) strings.extra.foodReservedChip else strings.extra.foodUnreservedChip
+            val sc = matchScore(food.restaurantName, "$mealLabel ${food.mealType} ${food.note}")
+            if (sc > 0) {
+                hits.add(
+                    GlobalSearchHit(
+                        id = "food_${food.id}",
+                        title = food.restaurantName,
+                        subtitle = "${strings.itinerary.dayLabelFmt.fmt(food.day)} $mealLabel ($statusLabel)",
+                        category = strings.extra.searchTypeFood,
+                        glyph = "food_bento",
+                        score = sc,
+                        action = GlobalSearchAction.NavigateTab("food_goods")
+                    )
+                )
+            }
+        }
+
+        checklist.forEach { item ->
+            val statusSub = if (item.isChecked) strings.extra.printDoneCheck else strings.extra.printTodoCheck
+            val sc = matchScore(item.name, "$statusSub ${strings.extra.searchTypeChecklist}")
+            if (sc > 0) {
+                hits.add(
+                    GlobalSearchHit(
+                        id = "chk_${item.id}",
+                        title = item.name,
+                        subtitle = statusSub,
+                        category = strings.extra.searchTypeChecklist,
+                        glyph = "backpack",
+                        score = sc,
+                        action = GlobalSearchAction.NavigateTab("food_goods")
+                    )
+                )
+            }
+        }
+
+        wishPlaces.forEach { wish ->
+            val sc = matchScore(wish.name, "${wish.category} ${wish.area} ${wish.note}")
+            if (sc > 0) {
+                hits.add(
+                    GlobalSearchHit(
+                        id = "wish_${wish.id}",
+                        title = wish.name,
+                        subtitle = "${wish.category} ${wish.area}".trim(),
+                        category = strings.extra.searchTypeWish,
+                        glyph = "pin",
+                        score = sc,
+                        action = GlobalSearchAction.NavigateTab("home")
+                    )
+                )
+            }
+        }
+
+        members.forEach { m ->
+            val sc = matchScore(m.name, m.role)
+            if (sc > 0) {
+                hits.add(
+                    GlobalSearchHit(
+                        id = "mem_${m.code}",
+                        title = m.name,
+                        subtitle = m.role,
+                        category = strings.extra.searchTypeMember,
+                        glyph = m.avatar,
+                        score = sc,
+                        action = GlobalSearchAction.NavigateTab("care")
+                    )
+                )
+            }
+        }
+
+        stickyNotes.forEach { note ->
+            val sc = matchScore(note.content, note.author)
+            if (sc > 0) {
+                hits.add(
+                    GlobalSearchHit(
+                        id = "sticky_${note.id}",
+                        title = note.content,
+                        subtitle = note.author,
+                        category = strings.extra.searchTypeSticky,
+                        glyph = "sticky",
+                        score = sc,
+                        action = GlobalSearchAction.NavigateTab("collab_tools")
+                    )
+                )
+            }
+        }
+
+        expenses.forEach { exp ->
+            val sc = matchScore(exp.title, "${exp.category} ${exp.paidByMember} ${exp.amount}")
+            if (sc > 0) {
+                hits.add(
+                    GlobalSearchHit(
+                        id = "exp_${exp.id}",
+                        title = exp.title,
+                        subtitle = strings.wallet.paidByFmt.fmt(exp.paidByMember, exp.amount),
+                        category = strings.extra.searchTypeExpense,
+                        glyph = "coin",
+                        score = sc,
+                        action = GlobalSearchAction.NavigateTab("wallet_log")
+                    )
+                )
+            }
+        }
+
+        savedShioris.forEach { sh ->
+            val sc = matchScore(sh.title, "${sh.mode} ${sh.stylePrompt}")
+            if (sc > 0) {
+                hits.add(
+                    GlobalSearchHit(
+                        id = "shiori_${sh.id}",
+                        title = sh.title,
+                        subtitle = if (sh.mode == "AI_CODED") strings.modals.shioriModeAi else strings.modals.shioriModeTpl,
+                        category = strings.extra.searchTypeShiori,
+                        glyph = "book_open",
+                        score = sc,
+                        action = GlobalSearchAction.OpenModalKey("shiori_print")
+                    )
+                )
+            }
+        }
+
+        return hits.sortedByDescending { it.score }.take(maxResults)
+    }
+}

@@ -1,0 +1,672 @@
+package com.example.core.platform
+
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import java.util.concurrent.atomic.AtomicBoolean
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.OpenInBrowser
+import androidx.compose.material.icons.filled.Print
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.core.designsystem.CustomGlyphIcon
+import com.example.core.designsystem.LocalLiquidGlassTokens
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.AppLocalization
+import com.example.core.i18n.LocalAppStrings
+import com.example.core.uikit.ExpressiveBadgeChip
+import com.example.core.uikit.ExpressiveGradientButton
+import com.example.core.uikit.ExpressiveTonalButton
+import com.example.core.uikit.LiquidGlassCard
+import com.example.service.RealDeviceTelemetry
+import com.example.service.shiori.ShioriHtmlSanitizer
+import com.example.service.shiori.ShioriPaperSize
+import com.example.ui.state.TravelPlannerController
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.jetbrains.skia.Image as SkiaImage
+import java.awt.FileDialog
+import java.awt.Frame
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.InetAddress
+import java.net.URL
+import java.util.Base64
+import java.util.Locale
+import javax.sound.sampled.AudioFormat
+import javax.sound.sampled.AudioSystem
+import kotlin.concurrent.thread
+import kotlin.math.sin
+
+private object DesktopResourceHelper
+
+@Composable
+actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) {
+    // Desktop window navigation relies on top bar/ESC/modals rather than Android system back gesture.
+}
+
+@Composable
+actual fun PlatformSplashEmblem(modifier: Modifier) {
+    val tokens = LocalLiquidGlassTokens.current
+    val inf = rememberInfiniteTransition(label = "desktop_splash_emblem")
+    val spin by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(7200, easing = LinearEasing), RepeatMode.Restart),
+        label = "desktop_compass_spin"
+    )
+    val pulse by inf.animateFloat(
+        initialValue = 0.88f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(tween(1400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "desktop_compass_pulse"
+    )
+
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            if (size.minDimension <= 2f) return@Canvas
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val radius = size.minDimension * 0.36f * pulse
+            drawCircle(
+                brush = Brush.radialGradient(tokens.accentGradient.map { it.copy(alpha = 0.25f) } + Color.Transparent),
+                radius = size.minDimension * 0.45f,
+                center = center
+            )
+            rotate(spin, pivot = center) {
+                drawArc(
+                    brush = Brush.sweepGradient(tokens.accentGradient + tokens.accentGradient.first()),
+                    startAngle = 0f,
+                    sweepAngle = 290f,
+                    useCenter = false,
+                    style = Stroke(width = 6f, cap = StrokeCap.Round),
+                    topLeft = Offset(center.x - radius, center.y - radius),
+                    size = androidx.compose.ui.geometry.Size(radius * 2f, radius * 2f)
+                )
+            }
+        }
+        CustomGlyphIcon(glyph = "travel_plane", size = 46.dp, tintOverride = Color.White)
+    }
+}
+
+@Composable
+actual fun PlatformHeroBannerImage(
+    contentDescription: String,
+    modifier: Modifier
+) {
+    val tokens = LocalLiquidGlassTokens.current
+    val heroBitmap = remember {
+        runCatching {
+            val cl = Thread.currentThread().contextClassLoader ?: DesktopResourceHelper::class.java.classLoader
+            cl?.getResourceAsStream("drawable/img_travel_banner.jpg")?.use { stream ->
+                SkiaImage.makeFromEncoded(stream.readBytes()).toComposeImageBitmap()
+            }
+        }.getOrNull()
+    }
+    if (heroBitmap != null) {
+        Image(
+            bitmap = heroBitmap,
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier
+        )
+    } else {
+        Box(
+            modifier = modifier.background(
+                Brush.linearGradient(tokens.accentGradient)
+            )
+        )
+    }
+}
+
+@Composable
+actual fun rememberPlatformImagePicker(
+    maxItems: Int,
+    includeBase64: Boolean,
+    onPicked: (List<PickedMediaResult>) -> Unit
+): () -> Unit {
+    val scope = rememberCoroutineScope()
+    return remember(maxItems, includeBase64) {
+        {
+            scope.launch(Dispatchers.IO) {
+                val results = runCatching {
+                    val dialog = FileDialog(null as Frame?, "Select Image", FileDialog.LOAD).apply {
+                        isMultipleMode = maxItems > 1
+                        setFilenameFilter { _, name ->
+                            val lower = name.lowercase(Locale.ROOT)
+                            lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".webp")
+                        }
+                        isVisible = true
+                    }
+                    dialog.files.take(maxItems).map { file ->
+                        val b64 = if (includeBase64) {
+                            runCatching { Base64.getEncoder().encodeToString(file.readBytes()) }.getOrNull()
+                        } else null
+                        PickedMediaResult(file.toURI().toString(), b64)
+                    }
+                }.getOrDefault(emptyList())
+                if (results.isNotEmpty()) {
+                    withContext(Dispatchers.Main) {
+                        onPicked(results)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+actual fun PlatformPhotoImage(
+    uriString: String,
+    contentDescription: String?,
+    modifier: Modifier
+) {
+    val bitmap by produceState<ImageBitmap?>(initialValue = null, uriString) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val bytes = when {
+                    uriString.startsWith("http://") || uriString.startsWith("https://") -> {
+                        val conn = (URL(uriString).openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 8000
+                            readTimeout = 8000
+                            setRequestProperty("User-Agent", "FamilyTravelPlanner/6.3.0")
+                        }
+                        conn.inputStream.use { it.readBytes() }
+                    }
+                    uriString.startsWith("file:") -> File(java.net.URI(uriString)).readBytes()
+                    else -> File(uriString).readBytes()
+                }
+                SkiaImage.makeFromEncoded(bytes).toComposeImageBitmap()
+            }.getOrNull()
+        }
+    }
+
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap!!,
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier
+        )
+    } else {
+        Box(
+            modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center
+        ) {
+            CustomGlyphIcon(glyph = "camera", size = 28.dp)
+        }
+    }
+}
+
+@Composable
+actual fun PlatformOsmTileImage(
+    x: Int,
+    y: Int,
+    z: Int,
+    contentDescription: String,
+    modifier: Modifier
+) {
+    val tileUrl = "https://tile.openstreetmap.org/$z/$x/$y.png"
+    PlatformPhotoImage(uriString = tileUrl, contentDescription = contentDescription, modifier = modifier)
+}
+
+@Composable
+actual fun PlatformHtmlPreviewBox(
+    html: String,
+    unavailableMessage: String,
+    language: AppLanguage,
+    modifier: Modifier
+) {
+    val strings = LocalAppStrings.current
+    val tokens = LocalLiquidGlassTokens.current
+    val safeHtml = remember(html, language) { ShioriHtmlSanitizer.sanitize(html, language = language) }
+    val stats = remember(safeHtml) { ShioriHtmlSanitizer.inspectStats(safeHtml) }
+    val extractedTitle = remember(safeHtml) {
+        Regex("""<title>(.*?)</title>""", RegexOption.IGNORE_CASE).find(safeHtml)?.groupValues?.getOrNull(1)
+            ?.ifBlank { strings.modals.shioriStudioTitle } ?: strings.modals.shioriStudioTitle
+    }
+    val plainExcerpt = remember(safeHtml) {
+        safeHtml
+            .replace(Regex("""<style[\s\S]*?</style>""", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("""<svg[\s\S]*?</svg>""", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("""<[^>]+>"""), " ")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+            .take(500)
+    }
+
+    LiquidGlassCard(
+        modifier = modifier,
+        cornerRadius = 20.dp,
+        strong = true,
+        contentPadding = PaddingValues(16.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = extractedTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                ExpressiveBadgeChip(
+                    text = "HTML ${stats.lineCount}L · ${stats.svgCount} SVG",
+                    selected = true
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.White.copy(alpha = if (tokens.isDark) 0.08f else 0.72f))
+                    .border(1.dp, tokens.glassBorderStart.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                    .padding(14.dp)
+            ) {
+                Text(
+                    text = plainExcerpt.ifBlank { unavailableMessage },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            ExpressiveGradientButton(
+                text = strings.modals.shioriPrintBtn,
+                icon = Icons.Default.Print,
+                onClick = {
+                    val temp = File(System.getProperty("java.io.tmpdir"), "family_shiori_preview.html")
+                    runCatching {
+                        temp.writeText(safeHtml, Charsets.UTF_8)
+                        platformOpenExternalUrl(temp.toURI().toString())
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+actual fun PlatformWebBrowserContent(
+    url: String,
+    fallbackMessage: String,
+    modifier: Modifier
+) {
+    val strings = LocalAppStrings.current
+    LiquidGlassCard(modifier = modifier, cornerRadius = 22.dp, strong = true) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(16.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            CustomGlyphIcon(glyph = "globe", size = 40.dp)
+            Spacer(Modifier.height(10.dp))
+            Text(url, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(12.dp))
+            ExpressiveGradientButton(
+                text = strings.modals.browserOpenExternalBtn,
+                icon = Icons.Default.OpenInBrowser,
+                onClick = { platformOpenExternalUrl(url) }
+            )
+        }
+    }
+}
+
+@Composable
+actual fun rememberPlatformTtsPlayer(
+    language: AppLanguage,
+    onError: (String) -> Unit
+): PlatformTtsPlayer {
+    val speechHolder = remember { arrayOfNulls<Process>(1) }
+    DisposableEffect(Unit) {
+        onDispose { runCatching { speechHolder[0]?.destroyForcibly() } }
+    }
+    val isWindows = remember { System.getProperty("os.name").orEmpty().lowercase(Locale.ROOT).contains("win") }
+    return remember(language, isWindows) {
+        PlatformTtsPlayer(
+            isReady = true,
+            speak = { text, rate ->
+                if (isWindows) {
+                    runCatching {
+                        speechHolder[0]?.destroyForcibly()
+                        val safe = text.replace("'", "''").take(600)
+                        val sapiRate = ((rate - 1.0f) * 5f).toInt().coerceIn(-6, 6)
+                        val cmd = "Add-Type -AssemblyName System.Speech; " +
+                            "\$s=New-Object System.Speech.Synthesis.SpeechSynthesizer; " +
+                            "\$s.Rate=$sapiRate; \$s.Speak('$safe')"
+                        speechHolder[0] = ProcessBuilder("powershell.exe", "-NoProfile", "-Command", cmd).start()
+                        true
+                    }.getOrElse {
+                        onError(it.localizedMessage ?: "TTS")
+                        false
+                    }
+                } else {
+                    true
+                }
+            },
+            stop = {
+                runCatching { speechHolder[0]?.destroyForcibly() }
+                speechHolder[0] = null
+            }
+        )
+    }
+}
+
+@Composable
+actual fun rememberPlatformRotationSensor(highRate: Boolean): Pair<Pair<Float, Float>, Boolean> {
+    return (0f to 0f) to false
+}
+
+@Composable
+actual fun PlatformEmergencyToneEffect(active: Boolean) {
+    DisposableEffect(active) {
+        val running = AtomicBoolean(active)
+        var bgThread: Thread? = null
+        if (active) {
+            bgThread = thread(isDaemon = true, name = "sos-tone-desktop") {
+                runCatching {
+                    val sampleRate = 22050f
+                    val format = AudioFormat(sampleRate, 8, 1, true, false)
+                    val line = AudioSystem.getSourceDataLine(format)
+                    line.open(format)
+                    line.start()
+                    val buf = ByteArray(1024)
+                    var phase = 0.0
+                    while (running.get()) {
+                        for (i in buf.indices) {
+                            val freq = if ((System.currentTimeMillis() / 350L) % 2L == 0L) 1900.0 else 1450.0
+                            phase += 2.0 * Math.PI * freq / sampleRate
+                            buf[i] = (sin(phase) * 90.0).toInt().toByte()
+                        }
+                        line.write(buf, 0, buf.size)
+                    }
+                    line.stop()
+                    line.close()
+                }
+            }
+        }
+        onDispose {
+            running.set(false)
+            bgThread?.interrupt()
+        }
+    }
+}
+
+actual fun platformCheckNetworkStatus(language: AppLanguage): Triple<String, String, String> {
+    val strings = AppLocalization.stringsFor(language)
+    val online = runCatching { InetAddress.getByName("open-meteo.com") != null }.getOrDefault(true)
+    return if (online) {
+        Triple(strings.extra.netEthernetChip, "check_green", "success")
+    } else {
+        Triple(strings.extra.netOfflineChip, "alert_red", "danger")
+    }
+}
+
+actual fun platformCollectDeviceTelemetry(language: AppLanguage): RealDeviceTelemetry {
+    val strings = AppLocalization.stringsFor(language)
+    val rt = Runtime.getRuntime()
+    val usedMb = (rt.totalMemory() - rt.freeMemory()) / (1024f * 1024f)
+    val maxMb = rt.maxMemory() / (1024f * 1024f)
+    val homeDir = File(System.getProperty("user.home", "."))
+    val freeGb = (homeDir.usableSpace.toDouble() / (1024.0 * 1024.0 * 1024.0)).toFloat()
+    return RealDeviceTelemetry(
+        batteryPercent = 100,
+        isCharging = true,
+        batteryTempCelsius = 36.0f,
+        networkLabel = strings.extra.netEthernetChip,
+        networkDownstreamMbps = 100f,
+        jvmUsedMb = usedMb,
+        jvmMaxMb = maxMb,
+        nativeHeapMb = 0f,
+        internalFreeGb = freeGb,
+        rxTotalMb = 0f,
+        txTotalMb = 0f
+    )
+}
+
+actual fun platformShareMarkdownText(
+    title: String,
+    markdown: String,
+    chooserTitle: String,
+    onDone: () -> Unit,
+    onError: () -> Unit
+) {
+    platformCopyToClipboard(title, markdown)
+    onDone()
+}
+
+@Composable
+actual fun rememberPlatformJsonExporter(
+    onResult: (ok: Boolean, errorMessage: String?) -> Unit
+): (defaultFileName: String, jsonContent: String) -> Unit {
+    val scope = rememberCoroutineScope()
+    return remember {
+        { defaultFileName, jsonContent ->
+            scope.launch(Dispatchers.IO) {
+                val res = runCatching {
+                    val dialog = FileDialog(null as Frame?, defaultFileName, FileDialog.SAVE).apply {
+                        file = defaultFileName
+                        isVisible = true
+                    }
+                    val chosen = dialog.file ?: return@runCatching false
+                    val outFile = File(dialog.directory, chosen)
+                    outFile.writeText(jsonContent, Charsets.UTF_8)
+                    true
+                }
+                withContext(Dispatchers.Main) {
+                    res.onSuccess { if (it) onResult(true, null) }
+                        .onFailure { onResult(false, it.localizedMessage) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+actual fun rememberPlatformJsonImporter(
+    onLoaded: (String) -> Unit,
+    onError: (String) -> Unit
+): () -> Unit {
+    val scope = rememberCoroutineScope()
+    return remember {
+        {
+            scope.launch(Dispatchers.IO) {
+                val res = runCatching {
+                    val dialog = FileDialog(null as Frame?, "Import JSON", FileDialog.LOAD).apply {
+                        isVisible = true
+                    }
+                    val chosen = dialog.file ?: return@runCatching null
+                    File(dialog.directory, chosen).readText(Charsets.UTF_8)
+                }
+                withContext(Dispatchers.Main) {
+                    res.onSuccess { text -> if (text != null) onLoaded(text) }
+                        .onFailure { onError(it.localizedMessage ?: "Import error") }
+                }
+            }
+        }
+    }
+}
+
+actual fun platformPrintShioriHtml(
+    jobName: String,
+    rawHtml: String,
+    paperSize: ShioriPaperSize,
+    monochrome: Boolean,
+    language: AppLanguage,
+    onStatus: (String) -> Unit
+) {
+    val strings = AppLocalization.stringsFor(language)
+    val safeHtml = ShioriHtmlSanitizer.sanitize(rawHtml, jobName, language)
+    runCatching {
+        val dir = File(System.getProperty("java.home").let { System.getProperty("user.home") }, ".family_travel_planner/exports").apply { mkdirs() }
+        val safeName = jobName.replace(Regex("""[^\p{L}\p{N}_-]+"""), "_").trim('_').ifBlank { "travel_shiori" }.take(40)
+        val outFile = File(dir, "$safeName.html")
+        outFile.writeText(safeHtml, Charsets.UTF_8)
+        platformOpenExternalUrl(outFile.toURI().toString())
+        onStatus(strings.extra.modalShioriPrintedToast)
+    }.onFailure { err ->
+        onStatus(strings.extra.modalShioriPrintErrorFmt.fmt(err.localizedMessage ?: "Print"))
+    }
+}
+
+actual fun platformShareShioriHtml(
+    title: String,
+    rawHtml: String,
+    language: AppLanguage,
+    onStatus: (String) -> Unit
+) {
+    val strings = AppLocalization.stringsFor(language)
+    val safeHtml = ShioriHtmlSanitizer.sanitize(rawHtml, title, language)
+    runCatching {
+        val dir = File(System.getProperty("user.home"), ".family_travel_planner/exports").apply { mkdirs() }
+        val safeName = title.replace(Regex("""[^\p{L}\p{N}_-]+"""), "_").trim('_').ifBlank { "travel_shiori" }.take(40)
+        val outFile = File(dir, "$safeName.html")
+        outFile.writeText(safeHtml, Charsets.UTF_8)
+        platformCopyToClipboard(title, outFile.absolutePath)
+        platformOpenExternalUrl(dir.toURI().toString())
+        onStatus(strings.extra.modalShioriSavedToast)
+    }.onFailure { err ->
+        onStatus(strings.extra.modalShioriPrintErrorFmt.fmt(err.localizedMessage ?: "Export"))
+    }
+}
+
+actual fun platformCallEmergencyPhone(phoneNumber: String, onUnavailable: () -> Unit) {
+    platformCopyToClipboard("Emergency $phoneNumber", phoneNumber)
+    onUnavailable()
+}
+
+@Composable
+actual fun PlatformBluetoothSyncSection(
+    controller: TravelPlannerController,
+    selectedPlanIds: List<Int>,
+    modifier: Modifier
+) {
+    val strings = LocalAppStrings.current
+    LiquidGlassCard(cornerRadius = 24.dp, strong = true, modifier = modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CustomGlyphIcon(glyph = "bluetooth", size = 20.dp)
+            Text(strings.modals.btTabNearby, style = MaterialTheme.typography.titleMedium)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = strings.collab.lanServerSub,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(8.dp))
+        ExpressiveTonalButton(
+            text = strings.collab.startServerBtn,
+            onClick = { controller.toggleShioriServer() },
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+actual fun PlatformKeepAndroidOpenBanner(
+    onShowToast: (String) -> Unit,
+    modifier: Modifier
+) {
+    val strings = LocalAppStrings.current
+    LiquidGlassCard(
+        cornerRadius = 24.dp,
+        modifier = modifier,
+        onClick = { platformOpenExternalUrl("https://keepandroidopen.org") }
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+                CustomGlyphIcon(glyph = "globe", size = 20.dp)
+                Text(strings.kaoTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            }
+            ExpressiveBadgeChip("keepandroidopen.org", selected = true)
+        }
+    }
+}
+
+@Composable
+actual fun PlatformKeepAndroidOpenCard(
+    onShowToast: (String) -> Unit,
+    modifier: Modifier
+) {
+    val strings = LocalAppStrings.current
+    LiquidGlassCard(cornerRadius = 26.dp, modifier = modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CustomGlyphIcon(glyph = "globe", size = 22.dp)
+            Text(strings.kaoCardTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(strings.kaoBannerBody, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(6.dp))
+        Text(strings.kaoWhyBody, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(8.dp))
+        ExpressiveTonalButton(
+            text = strings.kaoOpenSiteBtn,
+            icon = Icons.Default.OpenInBrowser,
+            onClick = { platformOpenExternalUrl("https://keepandroidopen.org") },
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+actual fun PlatformShizukuUpdaterSection(
+    controller: TravelPlannerController,
+    modifier: Modifier
+) {
+    // Desktop updates use GitHub Releases via standard Windows installer/UberJar instead of Android Shizuku binder.
+}
+
+actual fun platformIsPromotedLiveUpdatesSupported(): Boolean = false
+
+actual fun platformOpenPromotedNotificationSettings() {
+    // Promoted Live Updates are Android 16+ specific.
+}

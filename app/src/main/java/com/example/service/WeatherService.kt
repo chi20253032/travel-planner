@@ -17,19 +17,6 @@ import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
-data class WeatherForecastData(
-    val locationName: String,
-    val temperatureCelsius: Double,
-    val maxTempCelsius: Double,
-    val minTempCelsius: Double,
-    val precipitationProbPercent: Int,
-    val weatherCode: Int,
-    val description: String,
-    val emoji: String,
-    val updatedAtEpochMs: Long = System.currentTimeMillis(),
-    val isFromCache: Boolean = false
-)
-
 object WeatherService {
 
     private val client = OkHttpClient.Builder()

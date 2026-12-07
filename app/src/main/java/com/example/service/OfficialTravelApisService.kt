@@ -14,30 +14,6 @@ import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
-data class WikipediaSummary(
-    val title: String,
-    val extract: String,
-    val pageUrl: String,
-    val thumbnailUrl: String = ""
-)
-
-data class OsmPoiResult(
-    val name: String,
-    val category: String,
-    val latitude: Double,
-    val longitude: Double,
-    val addressOrNote: String
-)
-
-data class CurrencyRates(
-    val base: String = "JPY",
-    val usdRate: Double,
-    val eurRate: Double,
-    val krwRate: Double,
-    val twdRate: Double,
-    val date: String
-)
-
 object OfficialTravelApisService {
 
     private val client = OkHttpClient.Builder()

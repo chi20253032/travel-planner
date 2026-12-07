@@ -1,0 +1,519 @@
+package com.example.ui.screens
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.core.designsystem.CustomGlyphIcon
+import com.example.core.designsystem.LocalLiquidGlassTokens
+import com.example.core.i18n.LocalAppStrings
+import com.example.core.i18n.weatherForCode
+import com.example.core.platform.PlatformBackHandler
+import com.example.core.platform.fmt
+import com.example.core.platform.formatDecimal
+import com.example.core.platform.platformCopyToClipboard
+import com.example.core.platform.platformDaysBetweenIsoDate
+import com.example.core.uikit.AuroraFlowBackground
+import com.example.core.uikit.DynamicLiquidTopIsland
+import com.example.core.uikit.ExpressiveBadgeChip
+import com.example.core.uikit.ExpressiveConfirmDialog
+import com.example.core.uikit.ExpressiveDirectionalTabContent
+import com.example.core.uikit.ExpressiveGlassSnackbarHost
+import com.example.core.uikit.ExpressiveGradientButton
+import com.example.core.uikit.ExpressiveNavigationRail
+import com.example.core.uikit.ExpressiveTonalButton
+import com.example.core.uikit.HapticUtils
+import com.example.core.uikit.LiquidGlassBottomDock
+import com.example.ui.features.BluetoothAndShareModal
+import com.example.ui.features.CrowdGuardianModal
+import com.example.ui.features.DriverHudModal
+import com.example.ui.features.FeatureCatalogModal
+import com.example.ui.features.GlobalCommandPaletteModal
+import com.example.ui.features.InAppBrowserModal
+import com.example.ui.features.InteractiveMapModal
+import com.example.ui.features.MiniGamesHubModal
+import com.example.ui.features.ShioriPrintStudioModal
+import com.example.ui.features.TaxiDispatchModal
+import com.example.ui.features.TelemetryAstronomyModal
+import com.example.ui.features.ThemeSettingsModal
+import com.example.ui.features.TripEditorModal
+import com.example.ui.features.VrPanoramaModal
+import com.example.ui.features.WikipediaAudioGuideModal
+import com.example.ui.navigation.MainTab
+import com.example.ui.navigation.ModalFeature
+import com.example.ui.state.PlannerWidthClass
+import com.example.ui.state.SyncConflictUi
+import com.example.ui.state.TravelPlannerController
+
+@Composable
+fun MainShellScreen(
+    controller: TravelPlannerController,
+    widthClass: PlannerWidthClass,
+    isBookPosture: Boolean = false
+) {
+    val state by controller.uiState.collectAsState()
+    val homeWeather by controller.homeWeather.collectAsState()
+    val destWeather by controller.destWeather.collectAsState()
+    val userLocation by controller.userLocation.collectAsState()
+    val toastMsg by controller.toastEvent.collectAsState()
+    val canUndo by controller.canUndoTimeline.collectAsState()
+    val canRedo by controller.canRedoTimeline.collectAsState()
+    val activeFamilyGroup by controller.activeFamilyGroup.collectAsState()
+    val syncStatusLabel by controller.syncStatusLabel.collectAsState()
+    val serverRunning by controller.isShioriServerRunning.collectAsState()
+    val serverUrl by controller.shioriServerUrl.collectAsState()
+    val pendingConflicts by controller.pendingSyncConflicts.collectAsState()
+    val strings = LocalAppStrings.current
+    val tokens = LocalLiquidGlassTokens.current
+
+    var currentTab by remember { mutableStateOf(MainTab.HOME) }
+    var activeModal by remember { mutableStateOf<ModalFeature?>(null) }
+    var activeConflictForDialog by remember { mutableStateOf<SyncConflictUi?>(null) }
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    val haptic = LocalHapticFeedback.current
+
+    LaunchedEffect(toastMsg) {
+        toastMsg?.let {
+            snackbarHostState.showSnackbar(it)
+            controller.consumeToast()
+        }
+    }
+
+    PlatformBackHandler(enabled = activeModal != null || state.prefs.dynamicIslandExpanded || currentTab != MainTab.HOME) {
+        when {
+            activeModal != null -> activeModal = null
+            state.prefs.dynamicIslandExpanded -> controller.setDynamicIslandExpanded(false)
+            currentTab != MainTab.HOME -> currentTab = MainTab.HOME
+        }
+    }
+
+    val useRail = widthClass != PlannerWidthClass.COMPACT || isBookPosture
+
+    val openUrlRespectingPrefs: (String, String) -> Unit = { title, url ->
+        controller.openInRespectingBrowser(title, url) { safeTitle, safeUrl ->
+            activeModal = ModalFeature.InAppBrowser(safeTitle, safeUrl)
+        }
+    }
+
+    val daysBadge = remember(state.activePlan?.startDateString, strings.language) {
+        val s = state.activePlan?.startDateString.orEmpty()
+        val days = platformDaysBetweenIsoDate(s)
+        if (days != null) {
+            when {
+                days > 0 -> strings.daysLeftTemplate.fmt(days.toInt())
+                days == 0L -> strings.departingToday
+                else -> strings.memoriesBadge
+            }
+        } else {
+            null
+        }
+    }
+
+    AuroraFlowBackground {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                if (useRail) {
+                    ExpressiveNavigationRail(
+                        currentTab = currentTab,
+                        readinessScore = state.healthReport.readinessScore,
+                        onOpenCommandPalette = {
+                            HapticUtils.performClick(haptic)
+                            activeModal = ModalFeature.CommandPalette
+                        },
+                        onSelectTab = {
+                            HapticUtils.performClick(haptic)
+                            currentTab = it
+                        }
+                    )
+                }
+
+                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                    ) {
+                        val weatherGlyphKey = destWeather?.emoji ?: homeWeather?.emoji ?: "pin"
+                        val weatherBadgeText = destWeather?.let { "${it.temperatureCelsius.formatDecimal(0)}°C ${strings.weatherForCode(it.weatherCode)}" }
+                            ?: homeWeather?.let { "${it.temperatureCelsius.formatDecimal(0)}°C ${strings.weatherForCode(it.weatherCode)}" }
+                            ?: userLocation.addressName.take(10)
+
+                        DynamicLiquidTopIsland(
+                            tripTitle = state.activePlan?.title ?: strings.tripNotCreated,
+                            weatherGlyph = weatherGlyphKey,
+                            weatherBadge = weatherBadgeText,
+                            daysBadge = daysBadge,
+                            famCode = activeFamilyGroup?.inviteCode ?: state.prefs.activeFamilyGroupCode,
+                            syncStatusLabel = syncStatusLabel,
+                            serverRunning = serverRunning,
+                            serverUrl = serverUrl,
+                            hydrationMl = state.prefs.hydrationMl,
+                            hydrationTargetMl = state.prefs.hydrationTargetMl,
+                            plans = state.plans,
+                            activePlanId = state.activePlan?.id ?: -1,
+                            expanded = state.prefs.dynamicIslandExpanded,
+                            canUndo = canUndo,
+                            canRedo = canRedo,
+                            isDark = state.prefs.isDarkMode,
+                            conflictCount = pendingConflicts.size,
+                            readinessScore = state.healthReport.readinessScore,
+                            alertCount = state.healthReport.alerts.size,
+                            onOpenConflictDialog = { activeConflictForDialog = pendingConflicts.firstOrNull() },
+                            onOpenCommandPalette = {
+                                HapticUtils.performClick(haptic)
+                                activeModal = ModalFeature.CommandPalette
+                            },
+                            onToggleExpand = {
+                                HapticUtils.performClick(haptic)
+                                controller.setDynamicIslandExpanded(!state.prefs.dynamicIslandExpanded)
+                            },
+                            onUndo = {
+                                HapticUtils.performClick(haptic)
+                                controller.undoTimeline()
+                            },
+                            onRedo = {
+                                HapticUtils.performClick(haptic)
+                                controller.redoTimeline()
+                            },
+                            onSelectPlan = { controller.selectPlan(it) },
+                            onSyncNow = { controller.syncNow() },
+                            onCopyFamCode = { code ->
+                                platformCopyToClipboard("FAM", code)
+                                controller.showToast("FAM: $code")
+                            },
+                            onToggleServer = { controller.toggleShioriServer() },
+                            onOpenServerBrowser = {
+                                if (serverUrl.isNotBlank()) openUrlRespectingPrefs("Web Shiori", serverUrl)
+                            },
+                            onHydrationBoost = { controller.addHydration(200) },
+                            onOpenMap = { activeModal = ModalFeature.InteractiveMap },
+                            onOpenShioriStudio = { aiMode -> activeModal = ModalFeature.ShioriStudio(initialAiMode = aiMode) },
+                            onOpenGuardian = { activeModal = ModalFeature.CrowdGuardian },
+                            onOpenCatalog = { activeModal = ModalFeature.FeatureCatalog },
+                            onOpenSettings = { activeModal = ModalFeature.ThemeSettings },
+                            onOpenFamilyCollab = { currentTab = MainTab.COLLAB_TOOLS },
+                            onToggleDark = { controller.setDarkMode(!state.prefs.isDarkMode) }
+                        )
+
+                        AnimatedVisibility(visible = pendingConflicts.isNotEmpty()) {
+                            val topConflict = pendingConflicts.firstOrNull()
+                            if (topConflict != null) {
+                                val bannerShape = RoundedCornerShape(18.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 4.dp)
+                                        .clip(bannerShape)
+                                        .background(tokens.warningColor.copy(alpha = 0.16f))
+                                        .border(1.dp, tokens.warningColor.copy(alpha = 0.55f), bannerShape)
+                                        .testTag("sync_conflict_banner")
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.weight(1f),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            CustomGlyphIcon(glyph = "sync", size = 18.dp)
+                                            Text(
+                                                text = strings.modals.conflictBannerFmt.fmt(topConflict.updatedByName),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        ExpressiveBadgeChip(
+                                            text = strings.modals.conflictResolveBtn,
+                                            color = tokens.warningColor,
+                                            selected = true,
+                                            onClick = { activeConflictForDialog = topConflict },
+                                            modifier = Modifier.testTag("resolve_conflict_button")
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            ExpressiveDirectionalTabContent(
+                                targetState = currentTab,
+                                indexOf = { it.ordinal },
+                                label = "main_tab_transition"
+                            ) { tab ->
+                                val bottomClearance = if (useRail) 24.dp else 108.dp
+                                val contentModifier = Modifier
+                                    .widthIn(max = 960.dp)
+                                    .fillMaxSize()
+                                when (tab) {
+                                    MainTab.HOME -> HomeDashboardScreen(
+                                        modifier = contentModifier,
+                                        bottomPadding = bottomClearance,
+                                        controller = controller,
+                                        onNavigateTab = { currentTab = it },
+                                        onOpenModal = { activeModal = it }
+                                    )
+                                    MainTab.ITINERARY -> ItineraryScreen(
+                                        modifier = contentModifier,
+                                        bottomPadding = bottomClearance,
+                                        controller = controller,
+                                        onOpenModal = { activeModal = it }
+                                    )
+                                    MainTab.CARE -> CareAndSafetyScreen(
+                                        modifier = contentModifier,
+                                        bottomPadding = bottomClearance,
+                                        controller = controller,
+                                        onOpenModal = { activeModal = it }
+                                    )
+                                    MainTab.FOOD_GOODS -> FoodAndShoppingScreen(
+                                        modifier = contentModifier,
+                                        bottomPadding = bottomClearance,
+                                        controller = controller,
+                                        onOpenModal = { modal ->
+                                            if (modal is ModalFeature.InAppBrowser) {
+                                                openUrlRespectingPrefs(modal.title, modal.url)
+                                            } else {
+                                                activeModal = modal
+                                            }
+                                        }
+                                    )
+                                    MainTab.WALLET_LOG -> WalletAndMemoriesScreen(
+                                        modifier = contentModifier,
+                                        bottomPadding = bottomClearance,
+                                        controller = controller
+                                    )
+                                    MainTab.COLLAB_TOOLS -> CollabAndToolsScreen(
+                                        modifier = contentModifier,
+                                        bottomPadding = bottomClearance,
+                                        controller = controller,
+                                        onOpenModal = { modal ->
+                                            if (modal is ModalFeature.InAppBrowser) {
+                                                openUrlRespectingPrefs(modal.title, modal.url)
+                                            } else {
+                                                activeModal = modal
+                                            }
+                                        }
+                                    )
+                                    MainTab.AI_CONCIERGE -> AiConciergeScreen(
+                                        modifier = contentModifier,
+                                        bottomPadding = bottomClearance,
+                                        controller = controller,
+                                        onOpenShioriStudio = { activeModal = ModalFeature.ShioriStudio(initialAiMode = true) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (!useRail) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            LiquidGlassBottomDock(
+                                currentTab = currentTab,
+                                onSelectTab = {
+                                    HapticUtils.performClick(haptic)
+                                    currentTab = it
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = if (useRail) 12.dp else 94.dp)
+            ) {
+                ExpressiveGlassSnackbarHost(hostState = snackbarHostState)
+            }
+
+            activeModal?.let { modal ->
+                when (modal) {
+                    ModalFeature.InteractiveMap -> InteractiveMapModal(
+                        controller = controller,
+                        onDismiss = { activeModal = null }
+                    )
+                    ModalFeature.TaxiDispatch -> TaxiDispatchModal(
+                        controller = controller,
+                        onDismiss = { activeModal = null }
+                    )
+                    ModalFeature.CrowdGuardian -> CrowdGuardianModal(
+                        controller = controller,
+                        onDismiss = { activeModal = null }
+                    )
+                    ModalFeature.VrPanorama -> VrPanoramaModal(
+                        onDismiss = { activeModal = null }
+                    )
+                    ModalFeature.DriverHud -> DriverHudModal(
+                        controller = controller,
+                        onDismiss = { activeModal = null }
+                    )
+                    ModalFeature.TelemetryAstronomy -> TelemetryAstronomyModal(
+                        controller = controller,
+                        onDismiss = { activeModal = null }
+                    )
+                    ModalFeature.WikipediaAudioGuide -> WikipediaAudioGuideModal(
+                        controller = controller,
+                        onOpenBrowser = { title, url ->
+                            openUrlRespectingPrefs(title, url)
+                        },
+                        onDismiss = { activeModal = null }
+                    )
+                    ModalFeature.BluetoothAndShare -> BluetoothAndShareModal(
+                        controller = controller,
+                        onDismiss = { activeModal = null }
+                    )
+                    ModalFeature.MiniGamesHub -> MiniGamesHubModal(
+                        onDismiss = { activeModal = null }
+                    )
+                    ModalFeature.FeatureCatalog -> FeatureCatalogModal(
+                        onNavigateTab = {
+                            currentTab = it
+                            activeModal = null
+                        },
+                        onOpenModal = { next ->
+                            if (next is ModalFeature.InAppBrowser) {
+                                activeModal = null
+                                openUrlRespectingPrefs(next.title, next.url)
+                            } else {
+                                activeModal = next
+                            }
+                        },
+                        onDismiss = { activeModal = null }
+                    )
+                    ModalFeature.ThemeSettings -> ThemeSettingsModal(
+                        controller = controller,
+                        onDismiss = { activeModal = null }
+                    )
+                    ModalFeature.CommandPalette -> GlobalCommandPaletteModal(
+                        controller = controller,
+                        onNavigateTab = { currentTab = it },
+                        onOpenModal = { next -> activeModal = next },
+                        onDismiss = { activeModal = null }
+                    )
+                    is ModalFeature.ShioriStudio -> ShioriPrintStudioModal(
+                        controller = controller,
+                        initialAiMode = modal.initialAiMode,
+                        onDismiss = { activeModal = null }
+                    )
+                    is ModalFeature.TripEditor -> TripEditorModal(
+                        controller = controller,
+                        isEditExisting = modal.isEditExisting,
+                        onDismiss = { activeModal = null }
+                    )
+                    is ModalFeature.InAppBrowser -> {
+                        if (state.prefs.disableInAppBrowser || state.prefs.useDefaultExternalBrowser) {
+                            LaunchedEffect(modal.url) {
+                                openUrlRespectingPrefs(modal.title, modal.url)
+                                activeModal = null
+                            }
+                        } else {
+                            InAppBrowserModal(
+                                title = modal.title,
+                                url = modal.url,
+                                onDismiss = { activeModal = null }
+                            )
+                        }
+                    }
+                }
+            }
+
+            activeConflictForDialog?.let { conflict ->
+                ExpressiveConfirmDialog(
+                    onDismissRequest = {
+                        controller.dismissSyncConflict(conflict)
+                        activeConflictForDialog = null
+                    },
+                    emoji = "sync",
+                    accentColor = tokens.warningColor,
+                    title = { Text(strings.modals.conflictDialogTitle) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(strings.modals.conflictDialogBodyFmt.fmt(conflict.updatedByName, conflict.planTitle, conflict.remoteVersion))
+                            Text(strings.modals.conflictDialogHint, style = MaterialTheme.typography.bodySmall)
+                            ExpressiveTonalButton(
+                                text = strings.modals.conflictKeepLocalLong,
+                                onClick = {
+                                    controller.resolveSyncConflictKeepLocal(conflict)
+                                    activeConflictForDialog = null
+                                },
+                                modifier = Modifier.fillMaxWidth().testTag("conflict_keep_local")
+                            )
+                            ExpressiveTonalButton(
+                                text = strings.modals.conflictDuplicateLong,
+                                onClick = {
+                                    controller.resolveSyncConflictDuplicate(conflict)
+                                    activeConflictForDialog = null
+                                },
+                                modifier = Modifier.fillMaxWidth().testTag("conflict_duplicate")
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        ExpressiveGradientButton(
+                            text = strings.modals.conflictApplyRemoteLong,
+                            onClick = {
+                                controller.resolveSyncConflictApplyRemote(conflict)
+                                activeConflictForDialog = null
+                            },
+                            modifier = Modifier.testTag("conflict_apply_remote")
+                        )
+                    },
+                    dismissButton = {
+                        ExpressiveTonalButton(
+                            text = strings.modals.conflictDecideLater,
+                            onClick = {
+                                controller.dismissSyncConflict(conflict)
+                                activeConflictForDialog = null
+                            }
+                        )
+                    }
+                )
+            }
+        }
+    }
+}

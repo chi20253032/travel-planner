@@ -1,0 +1,43 @@
+import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+plugins {
+    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.compose.multiplatform)
+    alias(libs.plugins.kotlin.compose)
+}
+
+dependencies {
+    implementation(project(":shared"))
+    implementation(compose.desktop.currentOs)
+    implementation(libs.okhttp)
+    testImplementation(libs.junit)
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_11
+    targetCompatibility = JavaVersion.VERSION_11
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_11)
+    }
+}
+
+compose.desktop {
+    application {
+        mainClass = "com.example.desktop.MainKt"
+        nativeDistributions {
+            targetFormats(TargetFormat.Exe, TargetFormat.Msi)
+            packageName = "FamilyTravelPlanner"
+            packageVersion = "6.3.0"
+            description = "Family Outing Travel Planner — Compose Multiplatform M3E"
+            vendor = "chi20253032"
+            windows {
+                iconFile.set(project.file("../desktop/assets/app.ico"))
+            }
+        }
+    }
+}

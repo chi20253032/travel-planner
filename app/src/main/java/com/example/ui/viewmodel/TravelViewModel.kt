@@ -2,6 +2,8 @@ package com.example.ui.viewmodel
 
 import android.app.Application
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -15,6 +17,7 @@ import com.example.core.i18n.AppLocalization
 import com.example.core.i18n.AppStrings
 import com.example.core.i18n.LocaleSyncHelper
 import com.example.core.i18n.V61Translations
+import com.example.core.platform.PlatformAndroidBridge
 import com.example.domain.GlobalSearchEngine
 import com.example.domain.GlobalSearchHit
 import com.example.domain.TripAnalyticsEngine
@@ -61,8 +64,13 @@ import com.example.service.AppNotificationHelper
 import com.example.service.AppUpdateManager
 import com.example.service.AppUpdateUiState
 import com.example.service.AutoUpdateDecision
+import com.example.service.CalendarIntegrationHelper
 import com.example.service.CloudShareCodeManager
 import com.example.service.CurrencyRates
+import com.example.service.ExternalBrowserHelper
+import com.example.service.FamilyChatEntryUi
+import com.example.service.FamilyGroupMemberUi
+import com.example.service.FamilyGroupUi
 import com.example.service.GeminiService
 import com.example.service.GitHubReleaseInfo
 import com.example.service.ObtainiumStatus
@@ -72,6 +80,7 @@ import com.example.service.LocationService
 import com.example.service.OfficialTravelApisService
 import com.example.service.OsmPoiResult
 import com.example.service.ShioriPortableBundle
+import com.example.service.ShioriServerService
 import com.example.service.ShizukuConnectionState
 import com.example.service.ShizukuDiagnosticsSnapshot
 import com.example.service.ShizukuManager
@@ -85,6 +94,11 @@ import com.example.service.shiori.ShioriPaperSize
 import com.example.service.shiori.ShioriPrintBookletEngine
 import com.example.service.shiori.ShioriTripSnapshot
 import com.example.service.web.ShioriSyncBridge
+import com.example.ui.state.AiChatBubble
+import com.example.ui.state.GoogleAuthUiState
+import com.example.ui.state.SyncConflictUi
+import com.example.ui.state.TravelPlannerController
+import com.example.ui.state.TravelUiState
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.squareup.moshi.Moshi
@@ -113,27 +127,6 @@ import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 
-private val aiBubbleIdGen = AtomicLong(1L)
-
-@Immutable
-data class AiChatBubble(
-    val id: Long = aiBubbleIdGen.getAndIncrement(),
-    val isUser: Boolean,
-    val text: String,
-    val isLiveApi: Boolean = true,
-    val proposals: List<AiActionProposal> = emptyList()
-)
-
-@Immutable
-data class GoogleAuthUiState(
-    val isAvailable: Boolean = false,
-    val isSignedIn: Boolean = false,
-    val uid: String = "",
-    val displayName: String = "",
-    val email: String = "",
-    val isBusy: Boolean = false
-)
-
 @Immutable
 data class SyncConflict(
     val docId: String,
@@ -144,7 +137,17 @@ data class SyncConflict(
     val payload: FamilySyncTripPayload,
     val isCurrentlyOpen: Boolean,
     val signature: String = ""
-)
+) {
+    fun toUi(): SyncConflictUi = SyncConflictUi(
+        docId = docId,
+        planSyncId = planSyncId,
+        planTitle = planTitle,
+        updatedByName = updatedByName,
+        remoteVersion = remoteVersion,
+        isCurrentlyOpen = isCurrentlyOpen,
+        signature = signature
+    )
+}
 
 data class FullCloudBackupBundle(
     val schemaVersion: Int = 1,
@@ -170,35 +173,8 @@ data class FullCloudBackupBundle(
     val preferencesJson: String = "{}"
 )
 
-@Immutable
-data class TravelUiState(
-    val prefs: AppPreferencesState = AppPreferencesState(),
-    val plans: List<TravelPlan> = emptyList(),
-    val activePlan: TravelPlan? = null,
-    val members: List<Member> = emptyList(),
-    val accounts: List<UserAccount> = emptyList(),
-    val activeAccount: UserAccount? = null,
-    val invites: List<GroupShareInvite> = emptyList(),
-    val timeline: List<TimelineItem> = emptyList(),
-    val checklist: List<ChecklistItem> = emptyList(),
-    val budget: TravelBudget? = null,
-    val foodPlans: List<FoodPlan> = emptyList(),
-    val stickyNotes: List<StickyNote> = emptyList(),
-    val roomAllocations: List<RoomAllocation> = emptyList(),
-    val chatMessages: List<GroupChatMessage> = emptyList(),
-    val wishPlaces: List<WishPlace> = emptyList(),
-    val stamps: List<TravelStamp> = emptyList(),
-    val expenses: List<ExpenseRecord> = emptyList(),
-    val onsenPlans: List<OnsenPlan> = emptyList(),
-    val photos: List<TravelPhoto> = emptyList(),
-    val taxiBookings: List<TaxiBooking> = emptyList(),
-    val agentMemories: List<AiAgentMemory> = emptyList(),
-    val settlementSummary: SettlementSummary = SettlementSummary(),
-    val healthReport: TripHealthReport = TripHealthReport()
-)
-
 @OptIn(ExperimentalCoroutinesApi::class)
-class TravelViewModel(application: Application) : AndroidViewModel(application) {
+class TravelViewModel(application: Application) : AndroidViewModel(application), TravelPlannerController {
 
     private val appContext: Context get() = getApplication<Application>().applicationContext
     private val db = AppDatabase.getDatabase(appContext)
@@ -230,8 +206,8 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     private val _isAiThinking = MutableStateFlow(false)
     private val _isGeneratingAiShiori = MutableStateFlow(false)
     private val _pendingAiProposals = MutableStateFlow<List<AiActionProposal>>(emptyList())
-    val isGeneratingAiShiori: StateFlow<Boolean> = _isGeneratingAiShiori.asStateFlow()
-    val diagnosticsLog: StateFlow<List<DiagnosticEntry>> = AppDiagnosticsLog.entries
+    override val isGeneratingAiShiori: StateFlow<Boolean> = _isGeneratingAiShiori.asStateFlow()
+    override val diagnosticsLog: StateFlow<List<DiagnosticEntry>> = AppDiagnosticsLog.entries
 
     private val timelineMutex = Mutex()
     private val syncApplyMutex = Mutex()
@@ -358,33 +334,74 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                 ShioriSyncBridge.isConflictSignatureAcknowledged(appContext, sig)
             )
 
-    val homeWeather: StateFlow<WeatherForecastData?> = _homeWeather.asStateFlow()
-    val destWeather: StateFlow<WeatherForecastData?> = _destWeather.asStateFlow()
-    val weatherError: StateFlow<String?> = _weatherError.asStateFlow()
-    val userLocation: StateFlow<UserLocationData> = _userLocation.asStateFlow()
-    val currencyRates: StateFlow<CurrencyRates?> = _currencyRates.asStateFlow()
-    val nearbyPois: StateFlow<List<OsmPoiResult>> = _nearbyPois.asStateFlow()
-    val isLoadingApis: StateFlow<Boolean> = _isLoadingApis.asStateFlow()
-    val aiMessages: StateFlow<List<AiChatBubble>> = _aiMessages.asStateFlow()
-    val isAiThinking: StateFlow<Boolean> = _isAiThinking.asStateFlow()
-    val pendingAiProposals: StateFlow<List<AiActionProposal>> = _pendingAiProposals.asStateFlow()
-    val toastEvent: StateFlow<String?> = _toastEvent.asStateFlow()
-    val liveNotificationEnabled: StateFlow<Boolean> = LiveUpdatesManager.isLiveUpdateActive
-    val liveUpdatePromoted: StateFlow<Boolean> = LiveUpdatesManager.isPromotedEligible
-    val canPostPromotedLiveUpdates: StateFlow<Boolean> = LiveUpdatesManager.canPostPromoted
-    val shizukuState: StateFlow<ShizukuConnectionState> = ShizukuManager.state
-    val shizukuDiagnostics: StateFlow<ShizukuDiagnosticsSnapshot?> = ShizukuManager.diagnostics
-    val isShizukuToolBusy: StateFlow<Boolean> = ShizukuManager.isToolBusy
-    val appUpdateState: StateFlow<AppUpdateUiState> = AppUpdateManager.updateState
-    val obtainiumStatus: StateFlow<ObtainiumStatus> = AppUpdateManager.obtainiumStatus
-    val googleAuthState: StateFlow<GoogleAuthUiState> = _googleAuthState.asStateFlow()
-    val activeFamilyGroup: StateFlow<FamilyGroupDoc?> = _activeFamilyGroup.asStateFlow()
-    val myFamilyGroups: StateFlow<List<FamilyGroupDoc>> = _myFamilyGroups.asStateFlow()
-    val familyChatMessages: StateFlow<List<FamilyChatMessageDoc>> = _familyChatMessages.asStateFlow()
-    val syncStatusLabel: StateFlow<String> = _syncStatusLabel.asStateFlow()
-    val isFamilySyncBusy: StateFlow<Boolean> = _isFamilySyncBusy.asStateFlow()
-    val isCloudBackupBusy: StateFlow<Boolean> = _isCloudBackupBusy.asStateFlow()
-    val pendingSyncConflicts: StateFlow<List<SyncConflict>> = _pendingSyncConflicts.asStateFlow()
+    override val homeWeather: StateFlow<WeatherForecastData?> = _homeWeather.asStateFlow()
+    override val destWeather: StateFlow<WeatherForecastData?> = _destWeather.asStateFlow()
+    override val weatherError: StateFlow<String?> = _weatherError.asStateFlow()
+    override val userLocation: StateFlow<UserLocationData> = _userLocation.asStateFlow()
+    override val currencyRates: StateFlow<CurrencyRates?> = _currencyRates.asStateFlow()
+    override val nearbyPois: StateFlow<List<OsmPoiResult>> = _nearbyPois.asStateFlow()
+    override val isLoadingApis: StateFlow<Boolean> = _isLoadingApis.asStateFlow()
+    override val aiMessages: StateFlow<List<AiChatBubble>> = _aiMessages.asStateFlow()
+    override val isAiThinking: StateFlow<Boolean> = _isAiThinking.asStateFlow()
+    override val pendingAiProposals: StateFlow<List<AiActionProposal>> = _pendingAiProposals.asStateFlow()
+    override val toastEvent: StateFlow<String?> = _toastEvent.asStateFlow()
+    override val liveNotificationEnabled: StateFlow<Boolean> = LiveUpdatesManager.isLiveUpdateActive
+    override val liveUpdatePromoted: StateFlow<Boolean> = LiveUpdatesManager.isPromotedEligible
+    override val canPostPromotedLiveUpdates: StateFlow<Boolean> = LiveUpdatesManager.canPostPromoted
+    override val isShioriServerRunning: StateFlow<Boolean> = ShioriServerService.isServiceRunning
+    override val shioriServerUrl: StateFlow<String> = ShioriServerService.serverUrl
+    override val shizukuState: StateFlow<ShizukuConnectionState> = ShizukuManager.state
+    override val shizukuDiagnostics: StateFlow<ShizukuDiagnosticsSnapshot?> = ShizukuManager.diagnostics
+    override val isShizukuToolBusy: StateFlow<Boolean> = ShizukuManager.isToolBusy
+    override val appUpdateState: StateFlow<AppUpdateUiState> = AppUpdateManager.updateState
+    override val obtainiumStatus: StateFlow<ObtainiumStatus> = AppUpdateManager.obtainiumStatus
+    override val googleAuthState: StateFlow<GoogleAuthUiState> = _googleAuthState.asStateFlow()
+    override val activeFamilyGroup: StateFlow<FamilyGroupUi?> = _activeFamilyGroup
+        .map { doc ->
+            doc?.let {
+                FamilyGroupUi(
+                    id = it.id,
+                    inviteCode = it.inviteCode,
+                    name = it.name,
+                    members = FirestoreFamilySyncRepository.parseMembersMeta(it.membersJson).map { m ->
+                        FamilyGroupMemberUi(uid = m.uid, name = m.name, role = m.role, avatar = m.avatar)
+                    }
+                )
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    override val myFamilyGroups: StateFlow<List<FamilyGroupUi>> = _myFamilyGroups
+        .map { list ->
+            list.map { doc ->
+                FamilyGroupUi(
+                    id = doc.id,
+                    inviteCode = doc.inviteCode,
+                    name = doc.name,
+                    members = FirestoreFamilySyncRepository.parseMembersMeta(doc.membersJson).map { m ->
+                        FamilyGroupMemberUi(uid = m.uid, name = m.name, role = m.role, avatar = m.avatar)
+                    }
+                )
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    override val familyChatMessages: StateFlow<List<FamilyChatEntryUi>> = _familyChatMessages
+        .map { msgs ->
+            msgs.map { m ->
+                FamilyChatEntryUi(
+                    id = m.id,
+                    senderName = m.senderName,
+                    text = m.text,
+                    isImportant = m.isImportant
+                )
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    override val syncStatusLabel: StateFlow<String> = _syncStatusLabel.asStateFlow()
+    override val isFamilySyncBusy: StateFlow<Boolean> = _isFamilySyncBusy.asStateFlow()
+    override val isCloudBackupBusy: StateFlow<Boolean> = _isCloudBackupBusy.asStateFlow()
+    override val pendingSyncConflicts: StateFlow<List<SyncConflictUi>> = _pendingSyncConflicts
+        .map { list -> list.map { it.toUi() } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val dirtyPlanSyncIds: StateFlow<Set<String>> = _dirtyPlanSyncIds.asStateFlow()
 
     private val coreStream = combine(
@@ -415,11 +432,11 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    val canUndoTimeline: StateFlow<Boolean> = combine(activeIdStream, ShioriSyncBridge.timelineHistoryRevision) { id, _ ->
+    override val canUndoTimeline: StateFlow<Boolean> = combine(activeIdStream, ShioriSyncBridge.timelineHistoryRevision) { id, _ ->
         ShioriSyncBridge.canUndo(id)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
-    val canRedoTimeline: StateFlow<Boolean> = combine(activeIdStream, ShioriSyncBridge.timelineHistoryRevision) { id, _ ->
+    override val canRedoTimeline: StateFlow<Boolean> = combine(activeIdStream, ShioriSyncBridge.timelineHistoryRevision) { id, _ ->
         ShioriSyncBridge.canRedo(id)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
@@ -469,7 +486,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    val uiState: StateFlow<TravelUiState> = combine(coreStream, activeIdStream, tripDetailA, tripDetailB) { core, activeId, partA, partB ->
+    override val uiState: StateFlow<TravelUiState> = combine(coreStream, activeIdStream, tripDetailA, tripDetailB) { core, activeId, partA, partB ->
         val activePlan = core.plans.find { it.id == activeId } ?: core.plans.firstOrNull()
         val activeAccount = core.accounts.find { it.id == core.prefs.selectedAccountId } ?: core.accounts.firstOrNull()
         val settlement = TravelRepository.calculateSettlement(partB.expenses, core.members)
@@ -1208,43 +1225,54 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         scheduleFullCloudAutoBackup()
     }
 
-    fun dismissSyncConflict(conflict: SyncConflict) {
-        if (conflict.signature.isNotBlank()) {
-            rememberAcknowledgedConflict(conflict.signature)
+    override fun dismissSyncConflict(conflict: SyncConflictUi) {
+        val internal = _pendingSyncConflicts.value.find {
+            it.planSyncId == conflict.planSyncId && it.docId == conflict.docId
+        }
+        val sig = internal?.signature?.ifBlank { conflict.signature } ?: conflict.signature
+        if (sig.isNotBlank()) {
+            rememberAcknowledgedConflict(sig)
         }
         _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == conflict.planSyncId }
     }
 
-    fun resolveSyncConflictApplyRemote(conflict: SyncConflict) {
-        if (conflict.signature.isNotBlank()) rememberAcknowledgedConflict(conflict.signature)
+    override fun resolveSyncConflictApplyRemote(conflict: SyncConflictUi) {
+        val internal = _pendingSyncConflicts.value.find {
+            it.planSyncId == conflict.planSyncId && it.docId == conflict.docId
+        } ?: return
+        if (internal.signature.isNotBlank()) rememberAcknowledgedConflict(internal.signature)
         viewModelScope.launch {
             val s = currentStrings()
             val existingPlans = repo.allTravelPlans.first()
-            val matchPlan = existingPlans.find { it.syncId == conflict.planSyncId }
+            val matchPlan = existingPlans.find { it.syncId == internal.planSyncId }
                 ?: existingPlans.find {
-                    it.title == conflict.payload.plan.title &&
-                        it.startDateString == conflict.payload.plan.startDateString
+                    it.title == internal.payload.plan.title &&
+                        it.startDateString == internal.payload.plan.startDateString
                 }
-            val rawJson = FirestoreFamilySyncRepository.encodeSyncPayload(conflict.payload)
-            val msg = s.services.toastConflictsApplyRemoteFmt.format(conflict.planTitle, conflict.updatedByName)
+            val rawJson = FirestoreFamilySyncRepository.encodeSyncPayload(internal.payload)
+            val msg = s.services.toastConflictsApplyRemoteFmt.format(internal.planTitle, internal.updatedByName)
             applyPayloadToDatabase(
-                payload = conflict.payload,
+                payload = internal.payload,
                 existingMatch = matchPlan,
-                syncIdKey = conflict.planSyncId,
-                version = conflict.remoteVersion,
+                syncIdKey = internal.planSyncId,
+                version = internal.remoteVersion,
                 rawJson = rawJson,
                 switchSelectionIfNone = false,
                 statusMessage = msg,
                 groupCode = _activeFamilyGroup.value?.inviteCode.orEmpty()
             )
-            _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == conflict.planSyncId }
+            _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == internal.planSyncId }
             AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
             showToast(msg)
         }
     }
 
-    fun resolveSyncConflictKeepLocal(conflict: SyncConflict) {
-        if (conflict.signature.isNotBlank()) rememberAcknowledgedConflict(conflict.signature)
+    override fun resolveSyncConflictKeepLocal(conflict: SyncConflictUi) {
+        val internal = _pendingSyncConflicts.value.find {
+            it.planSyncId == conflict.planSyncId && it.docId == conflict.docId
+        }
+        val sig = internal?.signature?.ifBlank { conflict.signature } ?: conflict.signature
+        if (sig.isNotBlank()) rememberAcknowledgedConflict(sig)
         viewModelScope.launch {
             val s = currentStrings()
             _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == conflict.planSyncId }
@@ -1258,18 +1286,21 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun resolveSyncConflictDuplicate(conflict: SyncConflict) {
-        if (conflict.signature.isNotBlank()) rememberAcknowledgedConflict(conflict.signature)
+    override fun resolveSyncConflictDuplicate(conflict: SyncConflictUi) {
+        val internal = _pendingSyncConflicts.value.find {
+            it.planSyncId == conflict.planSyncId && it.docId == conflict.docId
+        } ?: return
+        if (internal.signature.isNotBlank()) rememberAcknowledgedConflict(internal.signature)
         viewModelScope.launch {
             val lang = currentLanguage()
             val s = currentStrings(lang)
             val newSyncId = UUID.randomUUID().toString()
-            val clonedPlan = conflict.payload.plan.copy(
+            val clonedPlan = internal.payload.plan.copy(
                 id = 0,
                 syncId = newSyncId,
-                title = "${conflict.payload.plan.title} ${sharedCopySuffix(lang)}"
+                title = "${internal.payload.plan.title} ${sharedCopySuffix(lang)}"
             )
-            val clonedPayload = conflict.payload.copy(plan = clonedPlan)
+            val clonedPayload = internal.payload.copy(plan = clonedPlan)
             val rawJson = FirestoreFamilySyncRepository.encodeSyncPayload(clonedPayload)
             val msg = s.services.toastConflictsDuplicateFmt.format(clonedPlan.title)
             applyPayloadToDatabase(
@@ -1281,7 +1312,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                 switchSelectionIfNone = false,
                 statusMessage = msg
             )
-            _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == conflict.planSyncId }
+            _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == internal.planSyncId }
             AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
             showToast(msg)
         }
@@ -1336,7 +1367,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun setFullCloudAutoSaveEnabled(enabled: Boolean) {
+    override fun setFullCloudAutoSaveEnabled(enabled: Boolean) {
         viewModelScope.launch {
             settings.setFullCloudAutoSaveEnabled(enabled)
             if (enabled) scheduleFullCloudAutoBackup()
@@ -1345,7 +1376,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun backupAllToCloudNow() {
+    override fun backupAllToCloudNow() {
         if (!_googleAuthState.value.isSignedIn) {
             showToast(currentStrings().services.toastBackupNeedAuth)
             return
@@ -1418,7 +1449,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun restoreAllFromCloudNow() {
+    override fun restoreAllFromCloudNow() {
         val s = currentStrings()
         if (!_googleAuthState.value.isSignedIn) {
             showToast(s.services.toastRestoreNeedAuth)
@@ -1617,7 +1648,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun syncSelectedPlansNow(planIds: List<Int>) {
+    override fun syncSelectedPlansNow(planIds: List<Int>) {
         val s = currentStrings()
         val group = _activeFamilyGroup.value
         if (!_googleAuthState.value.isSignedIn || group == null) {
@@ -1642,7 +1673,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    suspend fun buildPortableBundlesForPlans(planIds: List<Int>): List<ShioriPortableBundle> {
+    override suspend fun buildPortableBundlesForPlans(planIds: List<Int>): List<ShioriPortableBundle> {
         val allPlans = repo.allTravelPlans.first()
         val targets = allPlans.filter { it.id in planIds }
         return targets.map { plan ->
@@ -1655,6 +1686,10 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                 budget = repo.getBudget(plan.id).first()
             )
         }
+    }
+
+    override fun requestGoogleSignIn() {
+        PlatformAndroidBridge.googleSignInHandler?.invoke()
     }
 
     fun signInWithGoogle(activityContext: Context) {
@@ -1676,7 +1711,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun signOutFromGoogle() {
+    override fun signOutFromGoogle() {
         viewModelScope.launch {
             GoogleAuthAndCredHelper.signOut(appContext)
             settings.setActiveFamilyGroupCode("")
@@ -1685,7 +1720,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun createFamilyGroup(groupName: String) {
+    override fun createFamilyGroup(groupName: String) {
         val s = currentStrings()
         if (!_googleAuthState.value.isSignedIn) {
             showToast(s.services.toastCreateGroupNeedAuth)
@@ -1765,7 +1800,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun selectFamilyGroup(code: String) {
+    override fun selectFamilyGroup(code: String) {
         if (!FirestoreFamilySyncRepository.isValidFamCode(code)) return
         viewModelScope.launch {
             lastKnownVersionBySyncId.clear()
@@ -1780,7 +1815,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun leaveActiveFamilyGroup() {
+    override fun leaveActiveFamilyGroup() {
         viewModelScope.launch {
             val s = currentStrings()
             stopGroupObservers()
@@ -1794,7 +1829,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun syncNow() {
+    override fun syncNow() {
         val group = _activeFamilyGroup.value
         if (!_googleAuthState.value.isSignedIn || group == null) {
             showToast(currentStrings().services.toastNeedAuthAndGroup)
@@ -1805,7 +1840,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun sendFamilyGroupChat(text: String, isImportant: Boolean = false) {
+    override fun sendFamilyGroupChat(text: String, isImportant: Boolean) {
         val cleaned = text.trim()
         if (cleaned.isBlank()) return
         val sender = resolveDefaultActorName()
@@ -1843,11 +1878,11 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         super.onCleared()
     }
 
-    fun consumeToast() {
+    override fun consumeToast() {
         _toastEvent.value = null
     }
 
-    fun showToast(msg: String) {
+    override fun showToast(msg: String) {
         _toastEvent.value = msg
     }
 
@@ -1855,7 +1890,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         AppHapticsManager.play(appContext, pattern)
     }
 
-    fun setHapticsEnabled(enabled: Boolean) {
+    override fun setHapticsEnabled(enabled: Boolean) {
         AppHapticsManager.syncEnabled(enabled)
         if (enabled) AppHapticsManager.play(appContext, HapticPattern.TICK)
         viewModelScope.launch {
@@ -1865,7 +1900,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun selectPlan(planId: Int) {
+    override fun selectPlan(planId: Int) {
         _selectedTravelId.value = planId
         viewModelScope.launch {
             ShioriSyncBridge.clearHistory(planId)
@@ -1877,75 +1912,95 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     // Settings & Account System
-    fun setTheme(id: ExpressiveThemeId) = viewModelScope.launch {
-        settings.setTheme(id)
-        ShioriSyncBridge.notifyAppRevision()
-        scheduleFullCloudAutoBackup()
-    }
-    fun setDarkMode(dark: Boolean) = viewModelScope.launch {
-        settings.setDarkMode(dark)
-        ShioriSyncBridge.notifyAppRevision()
-        scheduleFullCloudAutoBackup()
-    }
-    fun setOledBlack(oled: Boolean) = viewModelScope.launch {
-        settings.setOledBlack(oled)
-        ShioriSyncBridge.notifyAppRevision()
-        scheduleFullCloudAutoBackup()
-    }
-    fun setFontScale(scale: Float) = viewModelScope.launch {
-        settings.setFontScale(scale)
-        ShioriSyncBridge.notifyAppRevision()
-        scheduleFullCloudAutoBackup()
-    }
-    fun setDisableInAppBrowser(disabled: Boolean) = viewModelScope.launch {
-        settings.setDisableInAppBrowser(disabled)
-        scheduleFullCloudAutoBackup()
-    }
-    fun setUseDefaultExternalBrowser(useExternal: Boolean) = viewModelScope.launch {
-        settings.setUseDefaultExternalBrowser(useExternal)
-        scheduleFullCloudAutoBackup()
-    }
-    fun setFlowingGradients(enabled: Boolean, speed: Float) = viewModelScope.launch {
-        settings.setFlowingGradients(enabled, speed)
-        ShioriSyncBridge.notifyAppRevision()
-        scheduleFullCloudAutoBackup()
-    }
-    fun setDynamicIslandExpanded(expanded: Boolean) = viewModelScope.launch {
-        settings.setDynamicIslandExpanded(expanded)
-    }
-    fun setAppLanguage(language: AppLanguage, applySystemLocale: Boolean = true) = viewModelScope.launch {
-        settings.setAppLanguage(language.code)
-        if (applySystemLocale) {
-            LocaleSyncHelper.applyAppLocale(appContext, language)
+    override fun setTheme(id: ExpressiveThemeId) {
+        viewModelScope.launch {
+            settings.setTheme(id)
+            ShioriSyncBridge.notifyAppRevision()
+            scheduleFullCloudAutoBackup()
         }
-        val s = AppLocalization.stringsFor(language)
-        if (_aiMessages.value.size == 1 && !_aiMessages.value.first().isUser) {
-            _aiMessages.value = listOf(
-                AiChatBubble(
-                    isUser = false,
-                    text = s.services.greetingAiChat,
-                    isLiveApi = GeminiService.hasValidApiKey()
+    }
+    override fun setDarkMode(dark: Boolean) {
+        viewModelScope.launch {
+            settings.setDarkMode(dark)
+            ShioriSyncBridge.notifyAppRevision()
+            scheduleFullCloudAutoBackup()
+        }
+    }
+    override fun setOledBlack(oled: Boolean) {
+        viewModelScope.launch {
+            settings.setOledBlack(oled)
+            ShioriSyncBridge.notifyAppRevision()
+            scheduleFullCloudAutoBackup()
+        }
+    }
+    override fun setFontScale(scale: Float) {
+        viewModelScope.launch {
+            settings.setFontScale(scale)
+            ShioriSyncBridge.notifyAppRevision()
+            scheduleFullCloudAutoBackup()
+        }
+    }
+    override fun setDisableInAppBrowser(disabled: Boolean) {
+        viewModelScope.launch {
+            settings.setDisableInAppBrowser(disabled)
+            scheduleFullCloudAutoBackup()
+        }
+    }
+    override fun setUseDefaultExternalBrowser(useExternal: Boolean) {
+        viewModelScope.launch {
+            settings.setUseDefaultExternalBrowser(useExternal)
+            scheduleFullCloudAutoBackup()
+        }
+    }
+    override fun setFlowingGradients(enabled: Boolean, speed: Float) {
+        viewModelScope.launch {
+            settings.setFlowingGradients(enabled, speed)
+            ShioriSyncBridge.notifyAppRevision()
+            scheduleFullCloudAutoBackup()
+        }
+    }
+    override fun setDynamicIslandExpanded(expanded: Boolean) {
+        viewModelScope.launch {
+            settings.setDynamicIslandExpanded(expanded)
+        }
+    }
+    override fun setAppLanguage(language: AppLanguage, applySystemLocale: Boolean) {
+        viewModelScope.launch {
+            settings.setAppLanguage(language.code)
+            if (applySystemLocale) {
+                LocaleSyncHelper.applyAppLocale(appContext, language)
+            }
+            val s = AppLocalization.stringsFor(language)
+            if (_aiMessages.value.size == 1 && !_aiMessages.value.first().isUser) {
+                _aiMessages.value = listOf(
+                    AiChatBubble(
+                        isUser = false,
+                        text = s.services.greetingAiChat,
+                        isLiveApi = GeminiService.hasValidApiKey()
+                    )
                 )
-            )
+            }
+            val activeGroup = _activeFamilyGroup.value
+            _syncStatusLabel.value = when {
+                activeGroup != null && _googleAuthState.value.isSignedIn -> s.services.syncRealtimeActiveFmt.format(activeGroup.inviteCode)
+                _googleAuthState.value.isSignedIn -> s.services.syncSignedInNoGroup
+                familySyncRepo.isAvailable() -> s.services.syncSignInHint
+                else -> s.services.syncLocalOnly
+            }
+            AppHapticsManager.play(appContext, HapticPattern.TICK)
+            ShizukuManager.refreshStatus(appContext, language)
+            ShioriSyncBridge.notifyAppRevision()
+            refreshLocation(language)
+            refreshWeather(language)
+            refreshLiveNotificationIfActive(languageOverride = language)
+            scheduleFullCloudAutoBackup()
         }
-        val activeGroup = _activeFamilyGroup.value
-        _syncStatusLabel.value = when {
-            activeGroup != null && _googleAuthState.value.isSignedIn -> s.services.syncRealtimeActiveFmt.format(activeGroup.inviteCode)
-            _googleAuthState.value.isSignedIn -> s.services.syncSignedInNoGroup
-            familySyncRepo.isAvailable() -> s.services.syncSignInHint
-            else -> s.services.syncLocalOnly
-        }
-        AppHapticsManager.play(appContext, HapticPattern.TICK)
-        ShizukuManager.refreshStatus(appContext, language)
-        ShioriSyncBridge.notifyAppRevision()
-        refreshLocation(language)
-        refreshWeather(language)
-        refreshLiveNotificationIfActive(languageOverride = language)
-        scheduleFullCloudAutoBackup()
     }
-    fun setShizukuAutoCheckUpdates(enabled: Boolean) = viewModelScope.launch {
-        settings.setShizukuAutoCheckUpdates(enabled)
-        scheduleFullCloudAutoBackup()
+    override fun setShizukuAutoCheckUpdates(enabled: Boolean) {
+        viewModelScope.launch {
+            settings.setShizukuAutoCheckUpdates(enabled)
+            scheduleFullCloudAutoBackup()
+        }
     }
 
     fun completeOnboarding(
@@ -1991,12 +2046,12 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             } else if (firstTripTitle.isNotBlank() || firstTripDest.isNotBlank()) {
                 createTravelPlan(
                     title = firstTripTitle.trim(),
-                    destination = firstTripDest.trim(),
+                    destinations = firstTripDest.trim(),
                     days = s.services.defaultPlanDays,
                     transport = "",
                     accommodation = "",
-                    status = "",
-                    startDate = "",
+                    reservationStatus = "",
+                    startDateString = "",
                     homeLocation = "",
                     memo = preferences.trim()
                 )
@@ -2021,7 +2076,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun switchActiveAccount(accountId: String) {
+    override fun switchActiveAccount(accountId: String) {
         viewModelScope.launch {
             val target = repo.allUserAccounts.first().find { it.id == accountId } ?: return@launch
             settings.setSelectedAccountId(accountId)
@@ -2045,7 +2100,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun addOrUpdateAccount(
+    override fun addOrUpdateAccount(
         id: String?,
         username: String,
         familyRole: String,
@@ -2097,7 +2152,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun deleteLocalAccount(accountId: String) {
+    override fun deleteLocalAccount(accountId: String) {
         viewModelScope.launch {
             val s = currentStrings()
             val all = repo.allUserAccounts.first()
@@ -2118,22 +2173,32 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     // Location & Weather
-    fun refreshLocation(language: AppLanguage = currentLanguage()) {
+    override fun refreshLocation(language: AppLanguage) {
+        val targetLang = if (language == AppLanguage.SYSTEM && currentLanguage() != AppLanguage.SYSTEM) {
+            currentLanguage()
+        } else {
+            language
+        }
         viewModelScope.launch {
-            _userLocation.value = LocationService.getCurrentLocation(appContext, language)
+            _userLocation.value = LocationService.getCurrentLocation(appContext, targetLang)
         }
     }
 
-    fun refreshWeather(language: AppLanguage = currentLanguage()) {
+    override fun refreshWeather(language: AppLanguage) {
+        val targetLang = if (language == AppLanguage.SYSTEM && currentLanguage() != AppLanguage.SYSTEM) {
+            currentLanguage()
+        } else {
+            language
+        }
         viewModelScope.launch {
-            val s = AppLocalization.stringsFor(language)
-            val fallbackCity = defaultCityQuery(language)
+            val s = AppLocalization.stringsFor(targetLang)
+            val fallbackCity = defaultCityQuery(targetLang)
             val plan = uiState.value.activePlan
             val homeName = plan?.homeLocation?.ifBlank { fallbackCity } ?: fallbackCity
             val destName = plan?.destinations?.ifBlank { fallbackCity } ?: fallbackCity
 
-            val hRes = WeatherService.fetchWeatherForLocation(appContext, homeName, 35.6812, 139.7671, language)
-            val dRes = WeatherService.fetchWeatherForLocation(appContext, destName, 35.6812, 139.7671, language)
+            val hRes = WeatherService.fetchWeatherForLocation(appContext, homeName, 35.6812, 139.7671, targetLang)
+            val dRes = WeatherService.fetchWeatherForLocation(appContext, destName, 35.6812, 139.7671, targetLang)
             hRes.onSuccess { _homeWeather.value = it }
             dRes.onSuccess { _destWeather.value = it }
             if (hRes.isFailure && dRes.isFailure) {
@@ -2144,7 +2209,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun refreshCurrencyRates() {
+    override fun refreshCurrencyRates() {
         val lang = currentLanguage()
         val s = currentStrings(lang)
         viewModelScope.launch {
@@ -2156,7 +2221,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun searchNearbyPois(category: String = "all") {
+    override fun searchNearbyPois(category: String) {
         val lang = currentLanguage()
         val s = currentStrings(lang)
         viewModelScope.launch {
@@ -2181,14 +2246,14 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     // Travel Plan CRUD
-    fun createTravelPlan(
+    override fun createTravelPlan(
         title: String,
-        destination: String,
+        destinations: String,
         days: String,
         transport: String,
         accommodation: String,
-        status: String,
-        startDate: String,
+        reservationStatus: String,
+        startDateString: String,
         homeLocation: String,
         memo: String
     ) {
@@ -2198,14 +2263,14 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             val newId = repo.dao.insertTravelPlan(
                 TravelPlan(
                     title = title.ifBlank { s.services.defaultPlanTitle },
-                    destinations = destination.ifBlank { s.services.defaultPlanDest },
-                    year = startDate.take(4).ifBlank { java.time.LocalDate.now().year.toString() },
+                    destinations = destinations.ifBlank { s.services.defaultPlanDest },
+                    year = startDateString.take(4).ifBlank { java.time.LocalDate.now().year.toString() },
                     days = days.ifBlank { s.services.defaultPlanDays },
                     transport = transport.ifBlank { s.services.defaultPlanUnset },
                     accommodation = accommodation.ifBlank { s.services.defaultPlanUnset },
-                    reservationStatus = status,
+                    reservationStatus = reservationStatus,
                     memo = memo,
-                    startDateString = startDate,
+                    startDateString = startDateString,
                     homeLocation = homeLocation.ifBlank { defaultStationName(lang) }
                 )
             ).toInt()
@@ -2217,7 +2282,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun updateTravelPlan(plan: TravelPlan) {
+    override fun updateTravelPlan(plan: TravelPlan) {
         markPlanDirty(plan.id)
         viewModelScope.launch {
             repo.dao.updateTravelPlan(plan.copy(updatedAt = System.currentTimeMillis()))
@@ -2228,7 +2293,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun updateShinkansenSeats(seats: Map<String, String>) {
+    override fun updateShinkansenSeats(seats: Map<String, String>) {
         val plan = uiState.value.activePlan ?: return
         val updatedRouteJson = ShioriSyncBridge.withShinkansenSeats(plan.routeJson, seats)
         if (updatedRouteJson == plan.routeJson) return
@@ -2240,7 +2305,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun createPlanFromBlueprint(bp: TripBlueprint) {
+    override fun createPlanFromBlueprint(bp: TripBlueprint) {
         val lang = currentLanguage()
         val s = currentStrings(lang)
         viewModelScope.launch {
@@ -2253,7 +2318,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun deleteTravelPlan(plan: TravelPlan) {
+    override fun deleteTravelPlan(plan: TravelPlan) {
         viewModelScope.launch {
             repo.deleteTravelPlanCascade(plan)
             val remaining = repo.ensureSeededDefaults()
@@ -2272,7 +2337,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     // Timeline with Editing + Undo/Redo & Rainy-Day Reroute
-    fun addTimelineItem(day: Int, time: String, activity: String, note: String) {
+    override fun addTimelineItem(day: Int, time: String, activity: String, note: String) {
         val s = currentStrings()
         if (activity.isBlank()) {
             showToast(s.services.toastEnterActivityTitle)
@@ -2304,7 +2369,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun updateTimelineItem(updated: TimelineItem) {
+    override fun updateTimelineItem(updated: TimelineItem) {
         val s = currentStrings()
         if (updated.activity.isBlank()) {
             showToast(s.services.toastEnterActivityTitle)
@@ -2333,7 +2398,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun deleteTimelineItem(item: TimelineItem) {
+    override fun deleteTimelineItem(item: TimelineItem) {
         val travelId = item.travelId.takeIf { it > 0 } ?: resolveActiveTravelId() ?: return
         markPlanDirty(travelId)
         viewModelScope.launch {
@@ -2349,7 +2414,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun undoTimeline() {
+    override fun undoTimeline() {
         val travelId = resolveActiveTravelId() ?: return
         markPlanDirty(travelId)
         viewModelScope.launch {
@@ -2370,7 +2435,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun redoTimeline() {
+    override fun redoTimeline() {
         val travelId = resolveActiveTravelId() ?: return
         markPlanDirty(travelId)
         viewModelScope.launch {
@@ -2391,7 +2456,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun applyRainyDayReroute() {
+    override fun applyRainyDayReroute() {
         val travelId = resolveActiveTravelId() ?: return
         val s = currentStrings()
         markPlanDirty(travelId)
@@ -2434,7 +2499,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun autoSortTimelineChronologically() {
+    override fun autoSortTimelineChronologically() {
         val travelId = resolveActiveTravelId() ?: return
         val s = currentStrings()
         markPlanDirty(travelId)
@@ -2467,7 +2532,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun searchEverything(query: String): List<GlobalSearchHit> {
+    override fun searchEverything(query: String): List<GlobalSearchHit> {
         val s = uiState.value
         val lang = AppLanguage.fromCode(s.prefs.appLanguageCode)
         return GlobalSearchEngine.search(
@@ -2485,12 +2550,12 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         )
     }
 
-    fun clearDiagnosticsLog() {
+    override fun clearDiagnosticsLog() {
         AppDiagnosticsLog.clear()
         showToast(currentStrings().services.toastDiagnosticsCleared)
     }
 
-    fun toggleLiveNotification() {
+    override fun toggleLiveNotification() {
         val s = currentStrings()
         val next = !LiveUpdatesManager.isLiveUpdateActive.value
         if (next) {
@@ -2509,6 +2574,14 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         } else {
             LiveUpdatesManager.cancelTripLiveUpdate(appContext)
             showToast(s.services.toastLiveUpdatesStopped)
+        }
+    }
+
+    override fun toggleShioriServer() {
+        if (ShioriServerService.isServiceRunning.value) {
+            ShioriServerService.stop(appContext)
+        } else {
+            ShioriServerService.start(appContext)
         }
     }
 
@@ -2723,7 +2796,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         return ShizukuManager.formatDiagnosticsReport(snap, com.example.BuildConfig.VERSION_NAME)
     }
 
-    fun checkForAppUpdate(forceIgnoreObtainium: Boolean = false) {
+    override fun checkForAppUpdate(forceIgnoreObtainium: Boolean) {
         val lang = currentLanguage()
         val s = currentStrings(lang)
         viewModelScope.launch {
@@ -2742,11 +2815,21 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    override fun openObtainiumApp() = openObtainiumApp(appContext)
+
     fun openObtainiumApp(context: Context = appContext) {
         val opened = AppUpdateManager.openObtainiumApp(context)
         if (!opened) {
             showToast(V61Translations.obtainiumManagedTitle(currentLanguage()))
         }
+    }
+
+    override fun installAppUpdate(release: GitHubReleaseInfo) {
+        installAppUpdateViaShizuku(release)
+    }
+
+    override fun openUpdateReleasePage(release: GitHubReleaseInfo) {
+        ExternalBrowserHelper.launchSystemBrowser(appContext, release.htmlUrl)
     }
 
     fun installAppUpdateViaShizuku(release: GitHubReleaseInfo) {
@@ -2776,7 +2859,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     // Members, Dynamic Onsen, Checklist, Budget, Expenses, Food, Wish, Notes, Rooms, Chat, Photos, Stamps
-    fun addMember(name: String, role: String, avatar: String, colorHex: String) {
+    override fun addMember(name: String, role: String, avatar: String, colorHex: String) {
         val s = currentStrings()
         if (name.isBlank()) {
             showToast(s.care.toastEnterMemberName)
@@ -2800,11 +2883,13 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun deleteMember(member: Member) = viewModelScope.launch {
-        repo.dao.deleteOnsenPlansForMember(member.code)
-        repo.dao.deleteMember(member)
-        ShioriSyncBridge.notifyAppRevision()
-        scheduleFullCloudAutoBackup()
+    override fun deleteMember(member: Member) {
+        viewModelScope.launch {
+            repo.dao.deleteOnsenPlansForMember(member.code)
+            repo.dao.deleteMember(member)
+            ShioriSyncBridge.notifyAppRevision()
+            scheduleFullCloudAutoBackup()
+        }
     }
 
     fun incrementOnsen(memberCode: String, typeA: Boolean) {
@@ -2813,7 +2898,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         adjustOnsenCount(memberCode, targetType, +1)
     }
 
-    fun adjustOnsenCount(memberCode: String, bathType: String, delta: Int) {
+    override fun adjustOnsenCount(memberCode: String, bathType: String, delta: Int) {
         val travelId = resolveActiveTravelId() ?: return
         val bathTypes = uiState.value.prefs.customBathTypes.ifEmpty { listOf("内湯", "露天") }
         viewModelScope.launch {
@@ -2833,7 +2918,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun addBathType(rawName: String) {
+    override fun addBathType(rawName: String) {
         val s = currentStrings()
         val cleaned = rawName.trim()
         if (cleaned.isBlank()) {
@@ -2854,7 +2939,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun deleteBathType(bathType: String) {
+    override fun deleteBathType(bathType: String) {
         val s = currentStrings()
         val current = uiState.value.prefs.customBathTypes
         if (current.size <= 1) {
@@ -2876,7 +2961,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun addChecklistItem(name: String) {
+    override fun addChecklistItem(name: String) {
         val s = currentStrings()
         if (name.isBlank()) {
             showToast(s.itinerary.toastEnterItemName)
@@ -2896,7 +2981,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun toggleChecklistItem(item: ChecklistItem) {
+    override fun toggleChecklistItem(item: ChecklistItem) {
         markPlanDirty(item.travelId)
         viewModelScope.launch {
             repo.dao.updateChecklistItem(item.copy(isChecked = !item.isChecked))
@@ -2907,7 +2992,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun deleteChecklistItem(item: ChecklistItem) {
+    override fun deleteChecklistItem(item: ChecklistItem) {
         markPlanDirty(item.travelId)
         viewModelScope.launch {
             repo.dao.deleteChecklistItem(item)
@@ -2917,7 +3002,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun generateSmartChecklistTemplate(preset: String) {
+    override fun generateSmartChecklistTemplate(preset: String) {
         val s = currentStrings()
         val travelId = resolveActiveTravelId() ?: run {
             showToast(s.services.toastNeedPlanFirst)
@@ -2943,7 +3028,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun updateBudget(budget: TravelBudget) {
+    override fun updateBudget(budget: TravelBudget) {
         val syncTarget = if (budget.travelId > 0) budget.travelId else resolveActiveTravelId()
         if (syncTarget != null) markPlanDirty(syncTarget)
         viewModelScope.launch {
@@ -2956,7 +3041,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun addExpense(title: String, amount: Long, paidBy: String, splitFor: String, category: String) {
+    override fun addExpense(title: String, amount: Long, paidBy: String, splitFor: String, category: String) {
         val s = currentStrings()
         if (title.isBlank() || amount <= 0L) {
             showToast(s.wallet.toastEnterExpense)
@@ -2986,7 +3071,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun deleteExpense(record: ExpenseRecord) {
+    override fun deleteExpense(record: ExpenseRecord) {
         markPlanDirty(record.travelId)
         viewModelScope.launch {
             repo.dao.deleteExpense(record)
@@ -2995,7 +3080,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun addFoodPlan(day: Int, mealType: String, restaurant: String, time: String, reserved: Boolean, note: String, cost: Long) {
+    override fun addFoodPlan(day: Int, mealType: String, restaurant: String, time: String, reserved: Boolean, note: String, cost: Long) {
         val s = currentStrings()
         if (restaurant.isBlank()) {
             showToast(s.food.toastEnterVenue)
@@ -3025,7 +3110,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun toggleFoodReserved(food: FoodPlan) {
+    override fun toggleFoodReserved(food: FoodPlan) {
         markPlanDirty(food.travelId)
         viewModelScope.launch {
             repo.dao.updateFoodPlan(food.copy(isReserved = !food.isReserved))
@@ -3035,7 +3120,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun deleteFoodPlan(food: FoodPlan) {
+    override fun deleteFoodPlan(food: FoodPlan) {
         markPlanDirty(food.travelId)
         viewModelScope.launch {
             repo.dao.deleteFoodPlan(food)
@@ -3044,7 +3129,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun addWishPlace(name: String, category: String, area: String, priority: Int, note: String) {
+    override fun addWishPlace(name: String, category: String, area: String, priority: Int, note: String) {
         val s = currentStrings()
         if (name.isBlank()) {
             showToast(s.wallet.toastEnterStampSpot)
@@ -3065,7 +3150,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun toggleWishVisited(place: WishPlace) {
+    override fun toggleWishVisited(place: WishPlace) {
         markPlanDirty(place.travelId)
         viewModelScope.launch {
             repo.dao.updateWishPlace(place.copy(isVisited = !place.isVisited))
@@ -3075,7 +3160,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun deleteWishPlace(place: WishPlace) {
+    override fun deleteWishPlace(place: WishPlace) {
         markPlanDirty(place.travelId)
         viewModelScope.launch {
             repo.dao.deleteWishPlace(place)
@@ -3084,7 +3169,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun addStickyNote(author: String, content: String, colorHex: String, emoji: String) {
+    override fun addStickyNote(author: String, content: String, colorHex: String, emoji: String) {
         val s = currentStrings()
         if (content.isBlank()) {
             showToast(s.collab.toastEnterSticky)
@@ -3111,7 +3196,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun deleteStickyNote(note: StickyNote) {
+    override fun deleteStickyNote(note: StickyNote) {
         markPlanDirty(note.travelId)
         viewModelScope.launch {
             repo.dao.deleteStickyNote(note)
@@ -3120,7 +3205,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun addRoomAllocation(roomNum: String, roomName: String, members: String, note: String) {
+    override fun addRoomAllocation(roomNum: String, roomName: String, members: String, note: String) {
         val s = currentStrings()
         if (roomNum.isBlank() || members.isBlank()) {
             showToast(s.collab.toastEnterRoomMembers)
@@ -3136,7 +3221,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun deleteRoomAllocation(room: RoomAllocation) {
+    override fun deleteRoomAllocation(room: RoomAllocation) {
         markPlanDirty(room.travelId)
         viewModelScope.launch {
             repo.dao.deleteRoomAllocation(room)
@@ -3145,7 +3230,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun sendChatMessage(sender: String, text: String) {
+    override fun sendChatMessage(sender: String, text: String) {
         if (text.isBlank()) return
         val travelId = resolveActiveTravelId() ?: return
         viewModelScope.launch {
@@ -3161,7 +3246,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun addInvite(contact: String, role: String, permission: String) {
+    override fun addInvite(contact: String, role: String, permission: String) {
         val lang = currentLanguage()
         val s = currentStrings(lang)
         if (contact.isBlank()) {
@@ -3186,7 +3271,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun redeemInviteCode(rawCode: String) {
+    override fun redeemInviteCode(rawCode: String) {
         val lang = currentLanguage()
         val s = currentStrings(lang)
         val normalized = FirestoreFamilySyncRepository.normalizeFamCode(rawCode)
@@ -3228,13 +3313,15 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun deleteInvite(invite: GroupShareInvite) = viewModelScope.launch {
-        repo.dao.deleteGroupShareInvite(invite)
-        ShioriSyncBridge.notifyAppRevision()
-        scheduleFullCloudAutoBackup()
+    override fun deleteInvite(invite: GroupShareInvite) {
+        viewModelScope.launch {
+            repo.dao.deleteGroupShareInvite(invite)
+            ShioriSyncBridge.notifyAppRevision()
+            scheduleFullCloudAutoBackup()
+        }
     }
 
-    fun addStamp(title: String, category: String, icon: String, byName: String, memo: String) {
+    override fun addStamp(title: String, category: String, icon: String, byName: String, memo: String) {
         val s = currentStrings()
         if (title.isBlank()) {
             showToast(s.wallet.toastEnterStampSpot)
@@ -3262,13 +3349,15 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun deleteStamp(stamp: TravelStamp) = viewModelScope.launch {
-        repo.dao.deleteStamp(stamp)
-        ShioriSyncBridge.notifyAppRevision()
-        scheduleFullCloudAutoBackup()
+    override fun deleteStamp(stamp: TravelStamp) {
+        viewModelScope.launch {
+            repo.dao.deleteStamp(stamp)
+            ShioriSyncBridge.notifyAppRevision()
+            scheduleFullCloudAutoBackup()
+        }
     }
 
-    fun addPhotoUri(uriString: String) {
+    override fun addPhotoUri(uriString: String) {
         val travelId = resolveActiveTravelId() ?: return
         viewModelScope.launch {
             repo.dao.insertPhoto(TravelPhoto(travelId = travelId, photoUri = uriString))
@@ -3277,13 +3366,30 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun deletePhoto(photo: TravelPhoto) = viewModelScope.launch {
-        repo.dao.deletePhoto(photo)
-        ShioriSyncBridge.notifyAppRevision()
-        scheduleFullCloudAutoBackup()
+    override fun deletePhoto(photo: TravelPhoto) {
+        viewModelScope.launch {
+            repo.dao.deletePhoto(photo)
+            ShioriSyncBridge.notifyAppRevision()
+            scheduleFullCloudAutoBackup()
+        }
     }
 
-    fun recordTaxiBooking(quote: TaxiProviderQuote, origin: String, destination: String, hasChildSeat: Boolean) {
+    override fun buildTaxiQuotes(
+        origin: String,
+        destination: String,
+        distanceKm: Double,
+        hasChildSeat: Boolean,
+        language: AppLanguage
+    ): List<TaxiProviderQuote> = TaxiDispatchService.buildQuotes(
+        context = appContext,
+        origin = origin,
+        destination = destination,
+        distanceKm = distanceKm,
+        hasChildSeat = hasChildSeat,
+        language = language
+    )
+
+    override fun recordTaxiBooking(quote: TaxiProviderQuote, origin: String, destination: String, hasChildSeat: Boolean) {
         val travelId = resolveActiveTravelId() ?: return
         val s = currentStrings()
         viewModelScope.launch {
@@ -3310,7 +3416,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     // Care, Hydration, Health Passport, Capsules, Bingo, Crowd Spots, Extensions
-    fun addHydration(deltaMl: Int) {
+    override fun addHydration(deltaMl: Int) {
         val lang = currentLanguage()
         viewModelScope.launch {
             val next = (uiState.value.prefs.hydrationMl + deltaMl).coerceAtLeast(0)
@@ -3326,13 +3432,15 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun resetHydration() = viewModelScope.launch {
-        settings.setHydration(0)
-        ShioriSyncBridge.notifyAppRevision()
-        scheduleFullCloudAutoBackup()
+    override fun resetHydration() {
+        viewModelScope.launch {
+            settings.setHydration(0)
+            ShioriSyncBridge.notifyAppRevision()
+            scheduleFullCloudAutoBackup()
+        }
     }
 
-    fun updateChildTemp(memberName: String, newTemp: Float) {
+    override fun updateChildTemp(memberName: String, newTemp: Float) {
         viewModelScope.launch {
             val updated = uiState.value.prefs.childPassports.map {
                 if (it.memberName == memberName) it.copy(latestTempC = newTemp) else it
@@ -3343,7 +3451,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun addChildPassport(passport: ChildHealthPassport) {
+    override fun addChildPassport(passport: ChildHealthPassport) {
         viewModelScope.launch {
             val updated = uiState.value.prefs.childPassports + passport
             settings.saveChildPassports(updated)
@@ -3353,7 +3461,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun addTimeCapsule(title: String, openYear: Int, author: String, message: String) {
+    override fun addTimeCapsule(title: String, openYear: Int, author: String, message: String) {
         val s = currentStrings()
         if (title.isBlank() || message.isBlank()) {
             showToast(s.wallet.toastEnterCapsule)
@@ -3377,7 +3485,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun toggleBingoCell(index: Int) {
+    override fun toggleBingoCell(index: Int) {
         viewModelScope.launch {
             val updated = uiState.value.prefs.bingoItems.map {
                 if (it.index == index) it.copy(isCompleted = !it.isCompleted) else it
@@ -3390,7 +3498,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun addCustomRendezvousSpot(name: String, lat: Double, lon: Double, note: String) {
+    override fun addCustomRendezvousSpot(name: String, lat: Double, lon: Double, note: String) {
         val s = currentStrings()
         if (name.isBlank()) {
             showToast(s.wallet.toastEnterStampSpot)
@@ -3414,7 +3522,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun toggleExtension(id: String) {
+    override fun toggleExtension(id: String) {
         viewModelScope.launch {
             val cur = uiState.value.prefs.enabledExtensions.toMutableSet()
             if (cur.contains(id)) cur.remove(id) else cur.add(id)
@@ -3425,7 +3533,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun addCustomSticker(sticker: String) {
+    override fun addCustomSticker(sticker: String) {
         if (sticker.isBlank()) {
             showToast(currentStrings().collab.toastEnterSticker)
             return
@@ -3438,7 +3546,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun updateShioriConfig(templateId: Int, color: String, customTitle: String, stickersCsv: String) {
+    override fun updateShioriConfig(templateId: Int, color: String, customTitle: String, stickersCsv: String) {
         viewModelScope.launch {
             settings.setShioriConfig(templateId, color, customTitle, stickersCsv)
             ShioriSyncBridge.notifyAppRevision()
@@ -3449,20 +3557,20 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     // Real Gemini AI Chat & Memory (Fixed to Gemini 4 Hydrogen via Firebase AI Logic)
-    fun updateAiConfig(
-        @Suppress("UNUSED_PARAMETER") model: String = GeminiService.DEFAULT_MODEL,
+    override fun updateAiConfig(
+        @Suppress("UNUSED_PARAMETER") model: String,
         persona: String,
-        temp: Float,
+        temperature: Float,
         killSwitch: Boolean
     ) {
         viewModelScope.launch {
-            settings.setAiConfig(GeminiService.DEFAULT_MODEL, persona, temp.coerceIn(0f, 1.3f), killSwitch)
+            settings.setAiConfig(GeminiService.DEFAULT_MODEL, persona, temperature.coerceIn(0f, 1.3f), killSwitch)
             ShioriSyncBridge.notifyAppRevision()
             scheduleFullCloudAutoBackup()
         }
     }
 
-    fun addAgentMemory(category: String, key: String, value: String) {
+    override fun addAgentMemory(category: String, key: String, value: String) {
         if (key.isBlank() || value.isBlank()) {
             showToast(agentMemoryInputRequiredToast(currentLanguage()))
             return
@@ -3474,13 +3582,15 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun deleteAgentMemory(memory: AiAgentMemory) = viewModelScope.launch {
-        repo.dao.deleteAgentMemory(memory)
-        ShioriSyncBridge.notifyAppRevision()
-        scheduleFullCloudAutoBackup()
+    override fun deleteAgentMemory(memory: AiAgentMemory) {
+        viewModelScope.launch {
+            repo.dao.deleteAgentMemory(memory)
+            ShioriSyncBridge.notifyAppRevision()
+            scheduleFullCloudAutoBackup()
+        }
     }
 
-    fun clearAiChatHistory() {
+    override fun clearAiChatHistory() {
         val s = currentStrings()
         _pendingAiProposals.value = emptyList()
         _aiMessages.value = listOf(
@@ -3493,7 +3603,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         showToast(s.services.toastAiReset)
     }
 
-    fun requestAiReadinessOptimization() {
+    override fun requestAiReadinessOptimization() {
         val state = uiState.value
         val lang = AppLanguage.fromCode(state.prefs.appLanguageCode)
         val tripTitle = state.activePlan?.title ?: currentStrings(lang).appTitle
@@ -3510,7 +3620,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         sendAiPrompt(prompt)
     }
 
-    fun sendAiPrompt(prompt: String, imageBase64: String? = null) {
+    override fun sendAiPrompt(prompt: String, imageBase64: String?) {
         val state = uiState.value
         val lang = AppLanguage.fromCode(state.prefs.appLanguageCode)
         val s = currentStrings(lang)
@@ -3622,7 +3732,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun dismissPendingProposals() {
+    override fun dismissPendingProposals() {
         _pendingAiProposals.value = emptyList()
     }
 
@@ -3684,7 +3794,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun applySingleAiProposal(proposal: AiActionProposal) {
+    override fun applySingleAiProposal(proposal: AiActionProposal) {
         val travelId = uiState.value.activePlan?.id ?: return
         val s = currentStrings()
         viewModelScope.launch {
@@ -3700,7 +3810,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun applyAiProposals(proposals: List<AiActionProposal>) {
+    override fun applyAiProposals(proposals: List<AiActionProposal>) {
         val travelId = uiState.value.activePlan?.id ?: return
         val s = currentStrings()
         viewModelScope.launch {
@@ -3734,7 +3844,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         importPortableBundles(listOf(bundle))
     }
 
-    fun importPortableBundles(bundles: List<ShioriPortableBundle>) {
+    override fun importPortableBundles(bundles: List<ShioriPortableBundle>) {
         if (bundles.isEmpty()) return
         val lang = currentLanguage()
         viewModelScope.launch {
@@ -3764,7 +3874,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun deduplicateCurrentTrip() {
+    override fun deduplicateCurrentTrip() {
         val travelId = uiState.value.activePlan?.id ?: return
         val s = currentStrings()
         viewModelScope.launch {
@@ -3781,7 +3891,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
     // =========================================================================
     // Shiori Print Booklet & AI-Coded Shiori Studio
     // =========================================================================
-    fun buildActiveShioriSnapshot(): ShioriTripSnapshot {
+    override fun buildActiveShioriSnapshot(): ShioriTripSnapshot {
         val state = uiState.value
         val lang = AppLanguage.fromCode(state.prefs.appLanguageCode)
         val s = AppLocalization.stringsFor(lang)
@@ -3820,7 +3930,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         )
     }
 
-    suspend fun generateAiCodedShiori(
+    override suspend fun generateAiCodedShiori(
         stylePrompt: String,
         paperSize: ShioriPaperSize,
         inkSaver: Boolean
@@ -3867,9 +3977,9 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    suspend fun refineAiCodedShiori(
+    override suspend fun refineAiCodedShiori(
         currentHtml: String,
-        refinementPrompt: String
+        instruction: String
     ): AiCodedShioriResult {
         val state = uiState.value
         val lang = AppLanguage.fromCode(state.prefs.appLanguageCode)
@@ -3882,7 +3992,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
                 errorMessage = s.services.toastAiKillSwitch
             )
         }
-        if (refinementPrompt.isBlank()) {
+        if (instruction.isBlank()) {
             return AiCodedShioriResult(
                 html = "",
                 summary = "",
@@ -3905,7 +4015,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             val tripContext = ShioriPrintBookletEngine.buildAiPromptDataContext(snapshot, lang)
             val result = GeminiService.refineCodedShioriHtml(
                 currentHtml = currentHtml,
-                refinementPrompt = refinementPrompt,
+                refinementPrompt = instruction,
                 tripContext = tripContext,
                 modelName = GeminiService.DEFAULT_MODEL,
                 temperature = (state.prefs.aiTemperature * 0.85f).coerceIn(0.2f, 1.0f),
@@ -3920,7 +4030,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun saveShioriEdition(
+    override fun saveShioriEdition(
         title: String,
         mode: String,
         stylePrompt: String,
@@ -3952,7 +4062,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun deleteShioriEdition(id: String) {
+    override fun deleteShioriEdition(id: String) {
         viewModelScope.launch {
             val updated = uiState.value.prefs.savedShioriEditions.filterNot { it.id == id }
             settings.saveShioriEditions(updated)
@@ -3960,6 +4070,62 @@ class TravelViewModel(application: Application) : AndroidViewModel(application) 
             scheduleFullCloudAutoBackup()
             showToast(currentStrings().services.toastShioriDeleted)
         }
+    }
+
+    override fun addTripToCalendar(plan: TravelPlan): Boolean {
+        return CalendarIntegrationHelper.launchAddToGoogleCalendar(appContext, plan, currentLanguage())
+    }
+
+    override fun launchExternalMapNavigation(
+        lat: Double,
+        lon: Double,
+        destinationQuery: String,
+        turnByTurn: Boolean
+    ): Boolean {
+        val encoded = Uri.encode(destinationQuery.ifBlank { "$lat,$lon" })
+        if (turnByTurn) {
+            val navOk = runCatching {
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$encoded")).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                appContext.startActivity(intent)
+                true
+            }.getOrDefault(false)
+            if (navOk) return true
+        }
+        val geoOk = runCatching {
+            val geoUri = if (lat != 0.0 || lon != 0.0) {
+                Uri.parse("geo:$lat,$lon?q=$encoded")
+            } else {
+                Uri.parse("geo:0,0?q=$encoded")
+            }
+            val intent = Intent(Intent.ACTION_VIEW, geoUri).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            appContext.startActivity(intent)
+            true
+        }.getOrDefault(false)
+        if (geoOk) return true
+        return ExternalBrowserHelper.launchSystemBrowser(
+            appContext,
+            "https://www.google.com/maps/search/?api=1&query=$encoded"
+        )
+    }
+
+    override fun openInRespectingBrowser(
+        title: String,
+        url: String,
+        onOpenInApp: (String, String) -> Unit
+    ) {
+        ExternalBrowserHelper.openUrl(
+            context = appContext,
+            title = title,
+            url = url,
+            prefs = uiState.value.prefs,
+            onOpenInApp = onOpenInApp,
+            onFeedback = { msg -> showToast(msg) },
+            language = currentLanguage()
+        )
     }
 
     private fun currentLanguage(): AppLanguage =

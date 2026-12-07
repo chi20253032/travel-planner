@@ -69,11 +69,11 @@ import com.example.ui.features.ThemeSettingsModal
 import com.example.ui.features.TripEditorModal
 import com.example.ui.features.VrPanoramaModal
 import com.example.ui.features.WikipediaAudioGuideModal
-import com.example.ui.foldable.DevicePosture
 import com.example.ui.navigation.MainTab
 import com.example.ui.screens.AnimatedIntroSplash
 import com.example.ui.screens.MainShellScreen
 import com.example.ui.screens.UnifiedOnboardingScreen
+import com.example.ui.state.PlannerWidthClass
 import com.example.ui.viewmodel.FullCloudBackupBundle
 import com.example.ui.viewmodel.TravelViewModel
 import com.squareup.moshi.Moshi
@@ -97,7 +97,7 @@ import org.robolectric.shadows.ShadowLooper
 import java.time.LocalDate
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w411dp-h915dp-xxhdpi")
+@Config(sdk = [36], qualifiers = "ja-rJP-w411dp-h915dp-xxhdpi")
 class FamilyTravelPlannerTest {
 
     @get:Rule
@@ -769,9 +769,9 @@ class FamilyTravelPlannerTest {
                 fontScale = 1.0f
             ) {
                 MainShellScreen(
-                    viewModel = vm,
-                    widthSizeClass = WindowWidthSizeClass.Compact,
-                    posture = DevicePosture.FLAT
+                    controller = vm,
+                    widthClass = PlannerWidthClass.COMPACT,
+                    isBookPosture = false
                 )
             }
         }
@@ -794,9 +794,9 @@ class FamilyTravelPlannerTest {
                 fontScale = 1.0f
             ) {
                 MainShellScreen(
-                    viewModel = vm,
-                    widthSizeClass = WindowWidthSizeClass.Expanded,
-                    posture = DevicePosture.FLAT
+                    controller = vm,
+                    widthClass = PlannerWidthClass.EXPANDED,
+                    isBookPosture = false
                 )
             }
         }
@@ -819,9 +819,9 @@ class FamilyTravelPlannerTest {
                 fontScale = 1.0f
             ) {
                 MainShellScreen(
-                    viewModel = vm,
-                    widthSizeClass = WindowWidthSizeClass.Compact,
-                    posture = DevicePosture.FLAT
+                    controller = vm,
+                    widthClass = PlannerWidthClass.COMPACT,
+                    isBookPosture = false
                 )
             }
         }
@@ -881,7 +881,7 @@ class FamilyTravelPlannerTest {
                 oledBlack = false,
                 fontScale = 1.0f
             ) {
-                TripEditorModal(viewModel = vm, isEditExisting = true, onDismiss = {})
+                TripEditorModal(controller = vm, isEditExisting = true, onDismiss = {})
             }
         }
         composeRule.waitForIdle()
@@ -921,16 +921,16 @@ class FamilyTravelPlannerTest {
                 fontScale = 1.0f
             ) {
                 when (currentCase) {
-                    "InteractiveMap" -> InteractiveMapModal(viewModel = vm, onDismiss = { dismissCount++; currentCase = null })
-                    "CrowdGuardian" -> CrowdGuardianModal(viewModel = vm, onDismiss = { dismissCount++; currentCase = null })
-                    "DriverHud" -> DriverHudModal(viewModel = vm, onDismiss = { dismissCount++; currentCase = null })
-                    "TelemetryAstronomy" -> TelemetryAstronomyModal(viewModel = vm, onDismiss = { dismissCount++; currentCase = null })
+                    "InteractiveMap" -> InteractiveMapModal(controller = vm, onDismiss = { dismissCount++; currentCase = null })
+                    "CrowdGuardian" -> CrowdGuardianModal(controller = vm, onDismiss = { dismissCount++; currentCase = null })
+                    "DriverHud" -> DriverHudModal(controller = vm, onDismiss = { dismissCount++; currentCase = null })
+                    "TelemetryAstronomy" -> TelemetryAstronomyModal(controller = vm, onDismiss = { dismissCount++; currentCase = null })
                     "VrPanorama" -> VrPanoramaModal(onDismiss = { dismissCount++; currentCase = null })
-                    "TaxiDispatch" -> TaxiDispatchModal(viewModel = vm, onDismiss = { dismissCount++; currentCase = null })
-                    "WikipediaAudioGuide" -> WikipediaAudioGuideModal(viewModel = vm, onOpenBrowser = { _, _ -> }, onDismiss = { dismissCount++; currentCase = null })
-                    "BluetoothAndShare" -> BluetoothAndShareModal(viewModel = vm, onDismiss = { dismissCount++; currentCase = null })
-                    "TripEditor" -> TripEditorModal(viewModel = vm, isEditExisting = true, onDismiss = { dismissCount++; currentCase = null })
-                    "ThemeSettings" -> ThemeSettingsModal(viewModel = vm, onDismiss = { dismissCount++; currentCase = null })
+                    "TaxiDispatch" -> TaxiDispatchModal(controller = vm, onDismiss = { dismissCount++; currentCase = null })
+                    "WikipediaAudioGuide" -> WikipediaAudioGuideModal(controller = vm, onOpenBrowser = { _, _ -> }, onDismiss = { dismissCount++; currentCase = null })
+                    "BluetoothAndShare" -> BluetoothAndShareModal(controller = vm, onDismiss = { dismissCount++; currentCase = null })
+                    "TripEditor" -> TripEditorModal(controller = vm, isEditExisting = true, onDismiss = { dismissCount++; currentCase = null })
+                    "ThemeSettings" -> ThemeSettingsModal(controller = vm, onDismiss = { dismissCount++; currentCase = null })
                     "FeatureCatalog" -> FeatureCatalogModal(onNavigateTab = {}, onOpenModal = {}, onDismiss = { dismissCount++; currentCase = null })
                     "MiniGamesHub" -> MiniGamesHubModal(onDismiss = { dismissCount++; currentCase = null })
                 }
@@ -943,7 +943,7 @@ class FamilyTravelPlannerTest {
                 composeRule.waitForIdle()
                 composeRule.mainClock.autoAdvance = false
                 try {
-                    composeRule.onNodeWithText("2D Hive Bedwars (ベッド防衛バトル)").performClick()
+                    composeRule.onNodeWithText("トラベル・ベッドウォーズ (オフライン戦術バトル)").performClick()
                     repeat(3) { composeRule.mainClock.advanceTimeByFrame() }
                     composeRule.onNodeWithTag("dialog_close_button").performClick()
                     repeat(2) { composeRule.mainClock.advanceTimeByFrame() }
@@ -961,7 +961,7 @@ class FamilyTravelPlannerTest {
     }
 
     @Test
-    @Config(sdk = [36], qualifiers = "w360dp-h780dp-xxhdpi")
+    @Config(sdk = [36], qualifiers = "ja-rJP-w360dp-h780dp-xxhdpi")
     fun `narrow screen with max font scale renders shell without constraint crashes`() {
         val app = ApplicationProvider.getApplicationContext<android.app.Application>()
         val vm = TravelViewModel(app)
@@ -973,9 +973,9 @@ class FamilyTravelPlannerTest {
                 fontScale = 1.35f
             ) {
                 MainShellScreen(
-                    viewModel = vm,
-                    widthSizeClass = WindowWidthSizeClass.Compact,
-                    posture = DevicePosture.FLAT
+                    controller = vm,
+                    widthClass = PlannerWidthClass.COMPACT,
+                    isBookPosture = false
                 )
             }
         }
@@ -1020,9 +1020,9 @@ class FamilyTravelPlannerTest {
                 fontScale = 1.0f
             ) {
                 MainShellScreen(
-                    viewModel = vm,
-                    widthSizeClass = WindowWidthSizeClass.Compact,
-                    posture = DevicePosture.FLAT
+                    controller = vm,
+                    widthClass = PlannerWidthClass.COMPACT,
+                    isBookPosture = false
                 )
             }
         }
@@ -1744,9 +1744,9 @@ class FamilyTravelPlannerTest {
                 fontScale = 1.0f
             ) {
                 MainShellScreen(
-                    viewModel = vm,
-                    widthSizeClass = WindowWidthSizeClass.Compact,
-                    posture = DevicePosture.FLAT
+                    controller = vm,
+                    widthClass = PlannerWidthClass.COMPACT,
+                    isBookPosture = false
                 )
             }
         }
@@ -1767,7 +1767,7 @@ class FamilyTravelPlannerTest {
                 fontScale = 1.0f
             ) {
                 ShioriPrintStudioModal(
-                    viewModel = vm,
+                    controller = vm,
                     initialAiMode = false,
                     onDismiss = { dismissed = true }
                 )

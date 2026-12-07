@@ -1,6 +1,6 @@
 {
   "name": "家族お出かけ・旅行プランナー",
-  "description": "v6.0.0 — Unified Liquid Glass x Material 3 Expressive UI Kit, global 9-language localization, multi-turn Gemini 4 Hydrogen AI concierge, expanded Shizuku v13.1.5 Power Suite with gated in-app GitHub Releases updater, Android 16 Live Updates, printable travel booklets, and Keep Android Open advocacy.",
+  "description": "v6.3.0 — Kotlin & Compose Multiplatform (Android + Windows Desktop) with Unified Liquid Glass x Material 3 Expressive UI, global 9-language localization, Gemini AI concierge, Shizuku Power Suite with GitHub Releases updater, printable travel booklets, and Keep Android Open advocacy.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

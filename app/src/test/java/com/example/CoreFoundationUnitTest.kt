@@ -421,16 +421,16 @@ class CoreFoundationUnitTest {
             assertTrue("kaoShareBtn blank for $lang", strings.kaoShareBtn.isNotBlank())
         }
 
-        assertEquals(AppLanguage.JA, AppLanguage.resolveEffective(AppLanguage.SYSTEM, Locale.JAPAN))
-        assertEquals(AppLanguage.EN, AppLanguage.resolveEffective(AppLanguage.SYSTEM, Locale.US))
-        assertEquals(AppLanguage.ZH_CN, AppLanguage.resolveEffective(AppLanguage.SYSTEM, Locale.SIMPLIFIED_CHINESE))
-        assertEquals(AppLanguage.ZH_TW, AppLanguage.resolveEffective(AppLanguage.SYSTEM, Locale.TRADITIONAL_CHINESE))
-        assertEquals(AppLanguage.KO, AppLanguage.resolveEffective(AppLanguage.SYSTEM, Locale.KOREA))
-        assertEquals(AppLanguage.ES, AppLanguage.resolveEffective(AppLanguage.SYSTEM, Locale("es", "ES")))
-        assertEquals(AppLanguage.FR, AppLanguage.resolveEffective(AppLanguage.SYSTEM, Locale.FRANCE))
-        assertEquals(AppLanguage.DE, AppLanguage.resolveEffective(AppLanguage.SYSTEM, Locale.GERMANY))
-        assertEquals(AppLanguage.PT, AppLanguage.resolveEffective(AppLanguage.SYSTEM, Locale("pt", "BR")))
-        assertEquals(AppLanguage.EN, AppLanguage.resolveEffective(AppLanguage.SYSTEM, Locale("ar", "EG")))
+        assertEquals(AppLanguage.JA, AppLanguage.resolveEffectiveByTag(AppLanguage.SYSTEM, Locale.JAPAN.toLanguageTag()))
+        assertEquals(AppLanguage.EN, AppLanguage.resolveEffectiveByTag(AppLanguage.SYSTEM, Locale.US.toLanguageTag()))
+        assertEquals(AppLanguage.ZH_CN, AppLanguage.resolveEffectiveByTag(AppLanguage.SYSTEM, Locale.SIMPLIFIED_CHINESE.toLanguageTag()))
+        assertEquals(AppLanguage.ZH_TW, AppLanguage.resolveEffectiveByTag(AppLanguage.SYSTEM, Locale.TRADITIONAL_CHINESE.toLanguageTag()))
+        assertEquals(AppLanguage.KO, AppLanguage.resolveEffectiveByTag(AppLanguage.SYSTEM, Locale.KOREA.toLanguageTag()))
+        assertEquals(AppLanguage.ES, AppLanguage.resolveEffectiveByTag(AppLanguage.SYSTEM, Locale("es", "ES").toLanguageTag()))
+        assertEquals(AppLanguage.FR, AppLanguage.resolveEffectiveByTag(AppLanguage.SYSTEM, Locale.FRANCE.toLanguageTag()))
+        assertEquals(AppLanguage.DE, AppLanguage.resolveEffectiveByTag(AppLanguage.SYSTEM, Locale.GERMANY.toLanguageTag()))
+        assertEquals(AppLanguage.PT, AppLanguage.resolveEffectiveByTag(AppLanguage.SYSTEM, Locale("pt", "BR").toLanguageTag()))
+        assertEquals(AppLanguage.EN, AppLanguage.resolveEffectiveByTag(AppLanguage.SYSTEM, Locale("ar", "EG").toLanguageTag()))
     }
 
     @Test

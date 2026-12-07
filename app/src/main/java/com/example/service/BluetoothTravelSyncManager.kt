@@ -25,21 +25,6 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.util.UUID
 
-data class BtPeerDevice(
-    val name: String,
-    val address: String,
-    val isBonded: Boolean
-)
-
-sealed interface BtSyncStatus {
-    data object Idle : BtSyncStatus
-    data object Scanning : BtSyncStatus
-    data object HostingServer : BtSyncStatus
-    data class Transferring(val peerName: String) : BtSyncStatus
-    data class Success(val message: String, val receivedPayload: String? = null) : BtSyncStatus
-    data class Error(val message: String) : BtSyncStatus
-}
-
 class BluetoothTravelSyncManager(private val context: Context) {
 
     companion object {

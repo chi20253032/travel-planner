@@ -2,8 +2,8 @@ package com.example.core.uikit
 
 import android.content.Context
 import android.content.Intent
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -243,11 +242,13 @@ fun KeepAndroidOpenCard(
 
         Spacer(Modifier.height(10.dp))
 
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
-            border = BorderStroke(1.dp, tokens.successColor.copy(alpha = 0.30f)),
-            modifier = Modifier.fillMaxWidth()
+        val whyShape = RoundedCornerShape(16.dp)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(whyShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f), whyShape)
+                .border(1.dp, tokens.successColor.copy(alpha = 0.30f), whyShape)
         ) {
             Column(
                 modifier = Modifier.padding(12.dp),

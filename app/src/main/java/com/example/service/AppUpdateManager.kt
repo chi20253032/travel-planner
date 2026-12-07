@@ -28,67 +28,6 @@ import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
-data class GitHubReleaseInfo(
-    val tagName: String,
-    val versionName: String,
-    val releaseTitle: String,
-    val releaseNotes: String,
-    val htmlUrl: String,
-    val publishedAt: String,
-    val apkDownloadUrl: String,
-    val apkFileName: String,
-    val apkSizeBytes: Long,
-    val sha256DownloadUrl: String?
-)
-
-data class ObtainiumStatus(
-    val isInstalled: Boolean = false,
-    val packageName: String? = null,
-    val isInstallerSource: Boolean = false
-)
-
-enum class AutoUpdateDecision {
-    SKIP_MANAGED_BY_OBTAINIUM,
-    SKIP_PREF_DISABLED,
-    RUN_AUTO_CHECK
-}
-
-sealed interface AppUpdateUiState {
-    data object Idle : AppUpdateUiState
-    data object LockedRequiresShizuku : AppUpdateUiState
-    data class ManagedByObtainium(val packageName: String, val isInstallerSource: Boolean) : AppUpdateUiState
-    data object Checking : AppUpdateUiState
-    data class UpToDate(val currentVersion: String, val latestTag: String) : AppUpdateUiState
-    data class UpdateAvailable(val currentVersion: String, val release: GitHubReleaseInfo) : AppUpdateUiState
-    data class Downloading(val release: GitHubReleaseInfo, val progress: Float, val downloadedBytes: Long) : AppUpdateUiState
-    data class Verifying(val release: GitHubReleaseInfo) : AppUpdateUiState
-    data class InstallingViaShizuku(val release: GitHubReleaseInfo) : AppUpdateUiState
-    data class Installed(val release: GitHubReleaseInfo, val detail: String) : AppUpdateUiState
-    data class Error(val message: String) : AppUpdateUiState
-}
-
-object AppVersionComparator {
-    private val NON_NUMERIC_PREFIX = Regex("^[vV]+")
-
-    fun normalizeVersion(raw: String): String =
-        raw.trim().replace(NON_NUMERIC_PREFIX, "").substringBefore('-').substringBefore('+')
-
-    fun compare(versionA: String, versionB: String): Int {
-        val partsA = normalizeVersion(versionA).split('.').map { it.toIntOrNull() ?: 0 }
-        val partsB = normalizeVersion(versionB).split('.').map { it.toIntOrNull() ?: 0 }
-        val maxLen = maxOf(partsA.size, partsB.size)
-        for (i in 0 until maxLen) {
-            val a = partsA.getOrElse(i) { 0 }
-            val b = partsB.getOrElse(i) { 0 }
-            if (a != b) return a.compareTo(b)
-        }
-        return 0
-    }
-
-    fun isNewer(remoteVersionOrTag: String, currentVersion: String): Boolean =
-        compare(remoteVersionOrTag, currentVersion) > 0
-}
-
 /**
  * In-app updater backed by GitHub Releases API + SHA-256 verification.
  * - Automatically defers to Obtainium when installed to prevent update/installer conflicts.
@@ -326,8 +265,9 @@ object AppUpdateManager {
 
             _updateState.value = AppUpdateUiState.Verifying(release)
 
-            if (!release.sha256DownloadUrl.isNullOrBlank()) {
-                val shaText = fetchSmallText(release.sha256DownloadUrl)
+            val sha256Url = release.sha256DownloadUrl
+            if (!sha256Url.isNullOrBlank()) {
+                val shaText = fetchSmallText(sha256Url)
                 val expectedHash = extractSha256Hex(shaText)
                 if (expectedHash != null) {
                     val actualHash = computeSha256Hex(targetApk)

@@ -20,52 +20,8 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
-import kotlin.math.atan2
-import kotlin.math.cos
-import kotlin.math.pow
-import kotlin.math.sin
-import kotlin.math.sqrt
-
-data class UserLocationData(
-    val latitude: Double = 34.7172,
-    val longitude: Double = 135.4852,
-    val speedMetersPerSec: Float = 0f,
-    val bearingDegrees: Float = 0f,
-    val accuracyMeters: Float = 0f,
-    val addressName: String = "位置情報未取得",
-    val isLiveGps: Boolean = false,
-    val statusMessage: String = "GPS未取得"
-) {
-    val speedKmh: Float get() = (speedMetersPerSec * 3.6f).coerceAtLeast(0f)
-}
 
 object LocationService {
-
-    private data class OfflineLandmark(
-        val jaName: String,
-        val enName: String,
-        val lat: Double,
-        val lon: Double,
-        val radiusKm: Double
-    ) {
-        fun localized(language: AppLanguage): String =
-            if (AppLanguage.resolveEffective(language) == AppLanguage.JA) jaName else enName
-    }
-
-    private val offlineLandmarks = listOf(
-        OfflineLandmark("大阪市淀川区・淀川河川敷周辺", "Yodogawa Riverside, Osaka", 34.7172, 135.4852, 4.0),
-        OfflineLandmark("大阪市北区・梅田エリア", "Umeda, Kita-ku, Osaka", 34.7025, 135.4960, 4.5),
-        OfflineLandmark("大阪市中央区・難波エリア", "Namba, Chuo-ku, Osaka", 34.6669, 135.5003, 5.0),
-        OfflineLandmark("大阪市此花区・大阪ベイエリア", "Osaka Bay Area", 34.6654, 135.4323, 5.5),
-        OfflineLandmark("京都市下京区・京都駅周辺", "Kyoto Station Area", 34.9858, 135.7588, 7.0),
-        OfflineLandmark("東京都千代田区・東京駅周辺", "Tokyo Station Area", 35.6812, 139.7671, 8.0),
-        OfflineLandmark("東京都新宿区・新宿エリア", "Shinjuku, Tokyo", 35.6896, 139.7006, 7.0),
-        OfflineLandmark("神奈川県足柄下郡・箱根エリア", "Hakone, Kanagawa", 35.2324, 139.1069, 14.0),
-        OfflineLandmark("静岡県熱海市・熱海エリア", "Atami, Shizuoka", 35.0962, 139.0717, 10.0),
-        OfflineLandmark("千葉県浦安市・舞浜ベイエリア", "Maihama Bay, Chiba", 35.6329, 139.8804, 6.0),
-        OfflineLandmark("札幌市中央区・札幌駅周辺", "Sapporo Station Area", 43.0687, 141.3508, 12.0),
-        OfflineLandmark("福岡市博多区・博多駅周辺", "Hakata Station Area, Fukuoka", 33.5897, 130.4207, 10.0)
-    )
 
     fun hasLocationPermission(context: Context): Boolean {
         val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
@@ -169,14 +125,7 @@ object LocationService {
         lat: Double,
         lon: Double,
         language: AppLanguage = AppLanguage.JA
-    ): String {
-        val strings = AppLocalization.stringsFor(language)
-        val match = offlineLandmarks
-            .map { it to calculateDistanceKm(lat, lon, it.lat, it.lon) }
-            .filter { it.second <= it.first.radiusKm }
-            .minByOrNull { it.second }
-        return match?.first?.localized(language) ?: strings.extra.locLatLonFmt.format(lat, lon)
-    }
+    ): String = TravelGeoMath.offlineReverseGeocode(lat, lon, language)
 
     private suspend fun reverseGeocodeSafe(
         context: Context,
@@ -209,24 +158,9 @@ object LocationService {
         } ?: offlineFallback
     }
 
-    fun calculateDistanceKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
-        val earthRadiusKm = 6371.0
-        val dLat = Math.toRadians(lat2 - lat1)
-        val dLon = Math.toRadians(lon2 - lon1)
-        val a = (sin(dLat / 2).pow(2) +
-            cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) * sin(dLon / 2).pow(2))
-            .coerceIn(0.0, 1.0)
-        val c = 2 * atan2(sqrt(a), sqrt(1 - a))
-        return earthRadiusKm * c
-    }
+    fun calculateDistanceKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double =
+        TravelGeoMath.calculateDistanceKm(lat1, lon1, lat2, lon2)
 
-    fun calculateBearingDegrees(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Float {
-        val phi1 = Math.toRadians(lat1)
-        val phi2 = Math.toRadians(lat2)
-        val dLambda = Math.toRadians(lon2 - lon1)
-        val y = sin(dLambda) * cos(phi2)
-        val x = cos(phi1) * sin(phi2) - sin(phi1) * cos(phi2) * cos(dLambda)
-        val theta = Math.toDegrees(atan2(y, x))
-        return ((theta + 360.0) % 360.0).toFloat()
-    }
+    fun calculateBearingDegrees(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Float =
+        TravelGeoMath.calculateBearingDegrees(lat1, lon1, lat2, lon2)
 }

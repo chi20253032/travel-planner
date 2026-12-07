@@ -7,8 +7,8 @@
 
 A modern, family-first **Android & Windows Desktop** travel planning suite—bringing itinerary design, live trip readiness analytics, split-expense settlement, printable travel booklets ("Shiori"), multi-turn Gemini AI assistance, bidirectional Wi-Fi LAN sync, and Shizuku power tools together in one cohesive ecosystem.
 
-- **Latest Signed Android APK**: [`travel-planner.apk` on GitHub Releases (`v6.1.0`)](https://github.com/chi20253032/travel-planner/releases/latest)
-- **Latest Windows Installer**: [`FamilyTravelPlanner-Setup.exe` & Portable ZIP on GitHub Releases (`v6.1.0`)](https://github.com/chi20253032/travel-planner/releases/latest)
+- **Latest Signed Android APK**: [`travel-planner.apk` on GitHub Releases (`v6.3.0`)](https://github.com/chi20253032/travel-planner/releases/latest)
+- **Latest Windows Installer**: [`FamilyTravelPlanner-Setup.exe` & Portable ZIP on GitHub Releases (`v6.3.0`)](https://github.com/chi20253032/travel-planner/releases/latest)
 - **Platforms**: Android 13–16 QPR2 (`minSdk 33`, `targetSdk 36`) & Windows 10/11 64-bit (standalone installer with bundled runtime)
 - **Open Distribution**: Proud supporter of [**Keep Android Open (`https://keepandroidopen.org`)**](https://keepandroidopen.org)
 
@@ -22,20 +22,12 @@ A modern, family-first **Android & Windows Desktop** travel planning suite—bri
 
 ---
 
-## What's New in v6.1.0
+## What's New in v6.3.0
 
-### Android v6.1.0 (`versionCode = 9`) — Reliability, UI & Shizuku Upgrades
-- **Shizuku 1-Tap Full Tune-Up**: Combines Runtime Permission Grant + Doze Battery Whitelist + Standby Bucket Active Pin + ART `speed-profile` Compilation in a single button inside `ShizukuUiKit`, while preserving active UI language across Shizuku binder listeners.
-- **Pre-Download Storage Safety & Localized Updater**: Verifies free device space (`StatFs >= APK + 20 MB`) before downloading release APKs and propagates active display language through every update status dialog.
-- **Smarter LAN Server & Windows Companion Bridge**: Scores network interfaces to prefer active Wi-Fi/Ethernet IPv4 over cellular tunnels, adds CORS & `OPTIONS` preflight support, and exposes `/api/desktop-snapshot` JSON for instant Windows Desktop sync.
-- **Home Readiness Pulse Strip**: Compact Liquid Glass progress strip (`ExpressiveTripProgressStrip`) displaying Readiness Grade (`S`–`D`), packing percentage, active alerts, and a **1-Tap AI Quick Fix** action that injects live budget/packing/alert telemetry into Gemini.
-- **Multilingual Split Settlement & AI Resilience**: Supports all 9 languages (`All`, `Everyone`, `全員`, `全部`, `전체`, `Todos`, `Tous`, `Alle`) in shared-expense splitting, normalizes AI-proposed dining/wish/expense categories, and emits localized error recovery bubbles if AI streaming drops.
-
-### Windows Desktop Edition (`v6.1.0`) — Standalone `.exe` Installer
-- **Liquid Glass Desktop UI**: Matches all 7 Android color palettes + Light/Dark glass modes, HiDPI typography, and **9-language + System Auto** switching (`System Default`, `English`, `日本語`, `简体中文`, `繁體中文`, `한국어`, `Español`, `Français`, `Deutsch`, `Português`).
-- **Full Offline Itinerary Suite**: Dashboard with Readiness Ring & 30-step Undo/Redo, Chronological Timeline sorter & conflict checker, Packing Checklist & Dining/Wish Spots, Planned Budget vs. Actual Expense Split Settlement, Family Members & Sticky Notes, and Atomic UTF-8 local persistence (`%APPDATA%\FamilyTravelPlanner\trips.json`).
-- **Bidirectional Android LAN Sync**: Pull live trips/budgets/expenses/health from your phone via `/api/desktop-snapshot`, push desktop edits straight back via `/api/import-sharecode` (`SHIORI3:` / `SHIORI_MULTI3:`), or relay prompts to Android Gemini AI over local Wi-Fi.
-- **Print-Ready HTML5 Booklet ("Shiori") & GitHub Updater**: Generate printable A4 booklets opened directly in your default browser for Print-to-PDF, and check GitHub Releases for new `.exe` / `.apk` releases.
+### Unified Kotlin & Compose Multiplatform (`v6.3.0`, `versionCode = 12`)
+- **Identical UI & Feature Parity on Android and Windows Desktop**: Replaced the legacy Swing desktop frontend with a shared `:shared` (`commonMain`, `androidMain`, `desktopMain`) + `:desktopApp` Compose Multiplatform architecture—running the exact same Material 3 Expressive (`MotionScheme.expressive()`) + custom Liquid Glass UI kit, screens, dialogs, mini-games, and multi-language packs on both phone and PC.
+- **Full Material 3 Expressive + Liquid Glass Refactor**: Standardized every screen, modal, and setup wizard across Android and Desktop on `FamilyTravelExpressiveTheme`, `AuroraFlowBackground`, `LiquidGlassCard`, and expressive controls.
+- **CMP Windows Installer & Setup Wizard**: Rebuilt the Windows Setup/Uninstall wizard in Compose Multiplatform with 9-language switching, theme customization, per-user installation, and bundled runtime via `jpackage` + single-file SFX `.exe`.
 
 ---
 
@@ -63,21 +55,21 @@ A modern, family-first **Android & Windows Desktop** travel planning suite—bri
   gradle :app:testDebugUnitTest --tests "com.example.CoreFoundationUnitTest" --tests "com.example.ShioriPureUnitTest"
   ```
 
-### Windows Desktop (`/desktop`, JDK 21)
-- **Linux / CI self-test & JAR build**:
+### Windows Desktop (`/desktopApp`, Kotlin / Compose Multiplatform + JDK 21)
+- **Linux / CI test & CMP UberJar build**:
   ```bash
-  python3 desktop/scripts/generate_ico.py
+  gradle --no-daemon :shared:desktopTest :desktopApp:test :desktopApp:packageUberJarForCurrentOS
   bash desktop/scripts/build-jar.sh
   ```
-- **Windows standalone `.exe` Installer build** *(requires JDK 21 + built-in Windows .NET 4 `csc.exe`, zero Inno Setup required)*:
+- **Windows standalone `.exe` Installer build** *(requires JDK 21 + Gradle 9.3.1 + built-in Windows .NET 4 `csc.exe`, zero Inno Setup required)*:
   ```powershell
-  .\desktop\scripts\build-windows-installer.ps1 -Version "6.1.0"
+  .\desktop\scripts\build-windows-installer.ps1 -Version "6.3.0"
   ```
   Outputs `dist\FamilyTravelPlanner-Setup.exe`, `dist\FamilyTravelPlanner-Windows-Portable.zip`, and `.sha256` checksums.
 
 ### GitHub Actions Workflows
 - **`android-ci.yml`**: Builds Android debug APK and runs JVM unit tests on every push/PR to `main`.
-- **`windows-ci.yml`**: Generates the desktop icon, runs `DesktopSelfTest` + `--smoke-test`, and packages `FamilyTravelPlanner-Setup.exe` & Portable ZIP on `windows-latest`.
+- **`windows-ci.yml`**: Generates the desktop icon, runs `:shared:desktopTest`, `:desktopApp:test`, `--smoke-test`, and packages `FamilyTravelPlanner-Setup.exe` & Portable ZIP on `windows-latest`.
 - **`android-release.yml`**: Multi-platform release pipeline building and attaching both **Android (`travel-planner.apk`)** and **Windows (`FamilyTravelPlanner-Setup.exe` & Portable ZIP)** artifacts + SHA-256 checksums to GitHub Releases.
 
 ---

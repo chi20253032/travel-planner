@@ -2,8 +2,10 @@ package com.example.core.uikit
 
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -31,14 +33,13 @@ import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -192,12 +193,13 @@ fun ShizukuPowerUpdaterCard(
         Spacer(Modifier.height(12.dp))
 
         if (!isShizukuConnected) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            val lockedShape = RoundedCornerShape(16.dp)
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .clip(lockedShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f), lockedShape)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, lockedShape)
                     .testTag("inapp_updater_locked_banner")
             ) {
                 Row(
@@ -225,12 +227,13 @@ fun ShizukuPowerUpdaterCard(
                 }
             }
         } else {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
-                border = BorderStroke(1.dp, tokens.successColor.copy(alpha = 0.35f)),
+            val toolsShape = RoundedCornerShape(18.dp)
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .clip(toolsShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f), toolsShape)
+                    .border(1.dp, tokens.successColor.copy(alpha = 0.35f), toolsShape)
                     .testTag("shizuku_power_tools_panel")
             ) {
                 Column(
@@ -379,7 +382,7 @@ fun ShizukuPowerUpdaterCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f)
                         )
-                        Switch(
+                        ExpressiveGlassSwitch(
                             checked = uiState.prefs.shizukuAutoCheckUpdates,
                             onCheckedChange = { viewModel.setShizukuAutoCheckUpdates(it) },
                             modifier = Modifier.testTag("shizuku_auto_check_switch")
@@ -393,12 +396,13 @@ fun ShizukuPowerUpdaterCard(
 
         // App Updater section: Always available unless deferred to Obtainium (Conflict Guard)
         if (obtainiumStatus.isInstalled && updateState is AppUpdateUiState.ManagedByObtainium) {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f)),
+            val obtainiumShape = RoundedCornerShape(18.dp)
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .clip(obtainiumShape)
+                    .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f), obtainiumShape)
+                    .border(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f), obtainiumShape)
                     .testTag("obtainium_conflict_guard_card")
             ) {
                 Column(
@@ -448,12 +452,13 @@ fun ShizukuPowerUpdaterCard(
                 }
             }
         } else {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.45f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+            val updaterShape = RoundedCornerShape(18.dp)
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .clip(updaterShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.45f), updaterShape)
+                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f), updaterShape)
                     .testTag("app_auto_updater_panel")
             ) {
                 Column(
@@ -478,7 +483,7 @@ fun ShizukuPowerUpdaterCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f)
                         )
-                        Switch(
+                        ExpressiveGlassSwitch(
                             checked = uiState.prefs.shizukuAutoCheckUpdates,
                             onCheckedChange = { viewModel.setShizukuAutoCheckUpdates(it) },
                             modifier = Modifier.testTag("shizuku_auto_check_switch")
@@ -518,11 +523,13 @@ fun ShizukuPowerUpdaterCard(
                             )
                         }
                         is AppUpdateUiState.UpdateAvailable -> {
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                                modifier = Modifier.fillMaxWidth()
+                            val availShape = RoundedCornerShape(16.dp)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(availShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f), availShape)
+                                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), availShape)
                             ) {
                                 Column(
                                     modifier = Modifier.padding(12.dp),

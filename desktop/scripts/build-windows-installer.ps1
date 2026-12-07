@@ -1,5 +1,5 @@
 Param(
-    [string]$Version = "6.2.1"
+    [string]$Version = "6.3.0"
 )
 
 $ErrorActionPreference = "Stop"
@@ -9,11 +9,9 @@ $DesktopDir = Join-Path $RootDir "desktop"
 $BuildDir = Join-Path $DesktopDir "build"
 $DistDir = Join-Path $RootDir "dist"
 
-Write-Host "== Building Family Travel Planner Windows + Custom Liquid Glass Installer v$Version =="
+Write-Host "== Building Family Travel Planner CMP Windows + Liquid Glass M3E Installer v$Version =="
 
 if (Test-Path $BuildDir) { Remove-Item -Recurse -Force $BuildDir }
-New-Item -ItemType Directory -Force -Path (Join-Path $BuildDir "classes") | Out-Null
-New-Item -ItemType Directory -Force -Path (Join-Path $BuildDir "test-classes") | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $BuildDir "input") | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $BuildDir "app-image") | Out-Null
 New-Item -ItemType Directory -Force -Path $DistDir | Out-Null
@@ -24,32 +22,36 @@ if (-not (Test-Path $IconPath)) {
     if ($LASTEXITCODE -ne 0) { throw "generate_ico.py failed" }
 }
 
-$JavaSources = (Get-ChildItem (Join-Path $DesktopDir "src\com\example\desktop\*.java")).FullName
-& javac --release 21 -encoding UTF-8 -d (Join-Path $BuildDir "classes") $JavaSources
-if ($LASTEXITCODE -ne 0) { throw "javac compilation failed" }
+Write-Host "== Running KMP & Compose Multiplatform Desktop tests + packaging UberJar =="
+Push-Location $RootDir
+try {
+    & gradle --no-daemon :shared:desktopTest :desktopApp:test :desktopApp:packageUberJarForCurrentOS --console=plain
+    if ($LASTEXITCODE -ne 0) { throw "Gradle CMP desktop build/test failed" }
+} finally {
+    Pop-Location
+}
 
-& javac --release 21 -encoding UTF-8 -cp (Join-Path $BuildDir "classes") -d (Join-Path $BuildDir "test-classes") (Join-Path $DesktopDir "test\DesktopSelfTest.java")
-if ($LASTEXITCODE -ne 0) { throw "DesktopSelfTest compilation failed" }
-
-& java "-Djava.awt.headless=true" -cp "$($BuildDir)\classes;$($BuildDir)\test-classes" com.example.desktop.DesktopSelfTest
-if ($LASTEXITCODE -ne 0) { throw "DesktopSelfTest execution failed" }
+$UberJar = Get-ChildItem (Join-Path $RootDir "desktopApp\build\compose\jars\FamilyTravelPlanner-*.jar") | Select-Object -First 1
+if (-not $UberJar) {
+    throw "Compose Multiplatform UberJar not found under desktopApp\build\compose\jars"
+}
 
 $AppJar = Join-Path $BuildDir "input\app.jar"
-& jar --create --file $AppJar --main-class com.example.desktop.FamilyTravelDesktopApp -C (Join-Path $BuildDir "classes") .
-if ($LASTEXITCODE -ne 0) { throw "jar creation failed" }
+Copy-Item -Force $UberJar.FullName $AppJar
 
 & java "-Djava.awt.headless=true" -jar $AppJar --smoke-test
-if ($LASTEXITCODE -ne 0) { throw "App smoke test failed" }
+if ($LASTEXITCODE -ne 0) { throw "CMP Desktop smoke test failed" }
 
-& java "-Djava.awt.headless=true" -cp $AppJar com.example.desktop.ModernSetupApp --smoke-test
-if ($LASTEXITCODE -ne 0) { throw "ModernSetupApp smoke test failed" }
+& java "-Djava.awt.headless=true" -jar $AppJar --setup --smoke-test
+if ($LASTEXITCODE -ne 0) { throw "CMP Setup wizard smoke test failed" }
 
-Write-Host "== Creating standalone app-image + Liquid Glass Setup UI launcher via jpackage =="
+Write-Host "== Creating standalone app-image + Liquid Glass M3E Setup launcher via jpackage =="
 $LauncherProps = Join-Path $BuildDir "installer-launcher.properties"
 $IconForProps = $IconPath -replace '\\', '/'
 @(
-    "main-class=com.example.desktop.ModernSetupApp"
-    "description=Family Travel Planner Liquid Glass Installer"
+    "main-class=com.example.desktop.MainKt"
+    "arguments=--setup"
+    "description=Family Travel Planner Liquid Glass M3E Installer"
     "icon=$IconForProps"
 ) | Set-Content -Path $LauncherProps -Encoding ASCII
 
@@ -59,12 +61,12 @@ $NumericVer = ($Version -replace '[^0-9\.]', '')
     --name "FamilyTravelPlanner" `
     --app-version $NumericVer `
     --vendor "Family Travel Planner" `
-    --description "Family Travel Planner Windows Desktop Edition" `
+    --description "Family Travel Planner CMP Desktop Edition" `
     --input (Join-Path $BuildDir "input") `
     --main-jar "app.jar" `
-    --main-class "com.example.desktop.FamilyTravelDesktopApp" `
+    --main-class "com.example.desktop.MainKt" `
     --add-launcher "FamilyTravelPlannerSetup=$LauncherProps" `
-    --add-modules "java.base,java.desktop,java.logging,java.net.http,jdk.crypto.ec" `
+    --add-modules "java.base,java.desktop,java.logging,java.management,java.naming,java.net.http,java.sql,java.xml,jdk.crypto.ec,jdk.httpserver,jdk.unsupported" `
     --icon $IconPath `
     --dest (Join-Path $BuildDir "app-image") `
     --java-options "-Dsun.java2d.dpiaware=true"
@@ -124,7 +126,6 @@ try {
     $OutStream.Dispose()
 }
 
-# Verify embedded SFX footer integrity
 $SetupLen = (Get-Item $SetupExe).Length
 $VerifyStream = [System.IO.File]::OpenRead($SetupExe)
 try {
@@ -142,6 +143,6 @@ try {
 $ExeHash = (Get-FileHash -Path $SetupExe -Algorithm SHA256).Hash.ToLower()
 Set-Content -Path "$SetupExe.sha256" -Value "$ExeHash  FamilyTravelPlanner-Setup.exe" -NoNewline
 
-Write-Host "Built custom Liquid Glass Windows installer successfully ($SetupLen bytes):"
+Write-Host "Built CMP Liquid Glass Windows installer successfully ($SetupLen bytes):"
 Write-Host "  - $SetupExe ($ExeHash)"
 Write-Host "  - $PortableZip ($ZipHash)"

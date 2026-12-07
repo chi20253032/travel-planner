@@ -8,7 +8,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import org.json.JSONObject
 import java.util.UUID
 
 object ShioriSyncBridge {
@@ -278,39 +277,9 @@ object ShioriSyncBridge {
         return redoStacks[travelId]?.isNotEmpty() == true
     }
 
-    fun parseShinkansenSeats(routeJson: String): Map<String, String> {
-        val trimmed = routeJson.trim()
-        if (!trimmed.startsWith("{")) return emptyMap()
-        return runCatching {
-            val root = JSONObject(trimmed)
-            val seatsObj = root.optJSONObject("shinkansenSeats") ?: return@runCatching emptyMap()
-            val out = linkedMapOf<String, String>()
-            val keys = seatsObj.keys()
-            while (keys.hasNext()) {
-                val k = keys.next()
-                val v = seatsObj.optString(k, "").trim()
-                if (v.isNotEmpty()) out[k] = v
-            }
-            out
-        }.getOrDefault(emptyMap())
-    }
+    fun parseShinkansenSeats(routeJson: String): Map<String, String> =
+        ShinkansenSeatCodec.parseSeats(routeJson)
 
-    fun withShinkansenSeats(routeJson: String, seats: Map<String, String>): String {
-        val trimmed = routeJson.trim()
-        val root = if (trimmed.startsWith("{")) {
-            runCatching { JSONObject(trimmed) }.getOrElse { JSONObject() }
-        } else {
-            JSONObject().apply {
-                if (trimmed.isNotBlank()) put("legacyRoute", trimmed)
-            }
-        }
-        val seatsObj = JSONObject()
-        seats.forEach { (k, v) ->
-            if (k.isNotBlank() && v.isNotBlank()) {
-                seatsObj.put(k, v)
-            }
-        }
-        root.put("shinkansenSeats", seatsObj)
-        return root.toString()
-    }
+    fun withShinkansenSeats(routeJson: String, seats: Map<String, String>): String =
+        ShinkansenSeatCodec.withSeats(routeJson, seats)
 }

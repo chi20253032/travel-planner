@@ -1,0 +1,564 @@
+package com.example.core.platform
+
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.media.AudioManager
+import android.media.ToneGenerator
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.TrafficStats
+import android.net.Uri
+import android.os.BatteryManager
+import android.os.Debug
+import android.os.Environment
+import android.os.StatFs
+import android.speech.tts.TextToSpeech
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.AppLocalization
+import com.example.core.i18n.bcp47Locale
+import com.example.service.RealDeviceTelemetry
+import com.example.service.shiori.ShioriHtmlSanitizer
+import com.example.service.shiori.ShioriPaperSize
+import com.example.ui.state.TravelPlannerController
+import kotlin.math.PI
+import kotlin.math.roundToInt
+
+/**
+ * Callback registry populated by `:app`'s MainActivity so shared Compose Multiplatform
+ * screens in `:shared/commonMain` can trigger Android resources, Jetpack Activity launchers,
+ * Coil/Lottie, PrintManager, Shizuku UI, and Bluetooth SPP without coupling `:shared` to `:app`.
+ */
+object PlatformAndroidUiBridge {
+    var backHandlerProvider: (@Composable (enabled: Boolean, onBack: () -> Unit) -> Unit)? = null
+    var splashEmblemProvider: (@Composable (Modifier) -> Unit)? = null
+    var heroBannerProvider: (@Composable (String, Modifier) -> Unit)? = null
+    var imagePickerProvider: (@Composable (Int, Boolean, (List<PickedMediaResult>) -> Unit) -> () -> Unit)? = null
+    var photoImageProvider: (@Composable (String, String?, Modifier) -> Unit)? = null
+    var osmTileImageProvider: (@Composable (Int, Int, Int, String, Modifier) -> Unit)? = null
+    var jsonExporterProvider: (@Composable ((Boolean, String?) -> Unit) -> (String, String) -> Unit)? = null
+    var jsonImporterProvider: (@Composable ((String) -> Unit, (String) -> Unit) -> () -> Unit)? = null
+    var bluetoothSectionProvider: (@Composable (TravelPlannerController, List<Int>, Modifier) -> Unit)? = null
+    var keepAndroidOpenBannerProvider: (@Composable ((String) -> Unit, Modifier) -> Unit)? = null
+    var keepAndroidOpenCardProvider: (@Composable ((String) -> Unit, Modifier) -> Unit)? = null
+    var shizukuSectionProvider: (@Composable (TravelPlannerController, Modifier) -> Unit)? = null
+    var printShioriHandler: ((Context, String, String, ShioriPaperSize, Boolean, AppLanguage, (String) -> Unit) -> Unit)? = null
+    var shareShioriHandler: ((Context, String, String, AppLanguage, (String) -> Unit) -> Unit)? = null
+    var isPromotedLiveUpdatesSupportedProvider: (() -> Boolean)? = null
+    var openPromotedNotificationSettingsHandler: ((Context) -> Unit)? = null
+}
+
+@Composable
+actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) {
+    PlatformAndroidUiBridge.backHandlerProvider?.invoke(enabled, onBack)
+}
+
+@Composable
+actual fun PlatformSplashEmblem(modifier: Modifier) {
+    PlatformAndroidUiBridge.splashEmblemProvider?.invoke(modifier)
+}
+
+@Composable
+actual fun PlatformHeroBannerImage(contentDescription: String, modifier: Modifier) {
+    PlatformAndroidUiBridge.heroBannerProvider?.invoke(contentDescription, modifier)
+}
+
+@Composable
+actual fun rememberPlatformImagePicker(
+    maxItems: Int,
+    includeBase64: Boolean,
+    onPicked: (List<PickedMediaResult>) -> Unit
+): () -> Unit {
+    return PlatformAndroidUiBridge.imagePickerProvider?.invoke(maxItems, includeBase64, onPicked) ?: {}
+}
+
+@Composable
+actual fun PlatformPhotoImage(
+    uriString: String,
+    contentDescription: String?,
+    modifier: Modifier
+) {
+    val renderer = PlatformAndroidUiBridge.photoImageProvider
+    if (renderer != null) {
+        renderer(uriString, contentDescription, modifier)
+    } else {
+        Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant))
+    }
+}
+
+@Composable
+actual fun PlatformOsmTileImage(
+    x: Int,
+    y: Int,
+    z: Int,
+    contentDescription: String,
+    modifier: Modifier
+) {
+    val renderer = PlatformAndroidUiBridge.osmTileImageProvider
+    if (renderer != null) {
+        renderer(x, y, z, contentDescription, modifier)
+    } else {
+        Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant))
+    }
+}
+
+@Composable
+actual fun PlatformHtmlPreviewBox(
+    html: String,
+    unavailableMessage: String,
+    language: AppLanguage,
+    modifier: Modifier
+) {
+    val safeHtml = remember(html, language) {
+        ShioriHtmlSanitizer.sanitize(html, language = language)
+    }
+    var initError by remember { mutableStateOf<String?>(null) }
+
+    if (initError != null) {
+        Box(
+            modifier = modifier
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .padding(16.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = unavailableMessage,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    } else {
+        AndroidView(
+            factory = { ctx ->
+                runCatching {
+                    WebView(ctx).apply {
+                        settings.javaScriptEnabled = false
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
+                        settings.blockNetworkLoads = true
+                        settings.builtInZoomControls = true
+                        settings.displayZoomControls = false
+                        settings.loadWithOverviewMode = true
+                        settings.useWideViewPort = true
+                        webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = true
+                        }
+                    }
+                }.getOrElse { err ->
+                    initError = err.localizedMessage ?: unavailableMessage
+                    android.widget.FrameLayout(ctx)
+                }
+            },
+            update = { view ->
+                val webView = view as? WebView ?: return@AndroidView
+                if (webView.tag != safeHtml) {
+                    webView.tag = safeHtml
+                    webView.loadDataWithBaseURL("https://shiori.local/", safeHtml, "text/html", "UTF-8", null)
+                }
+            },
+            onRelease = { view ->
+                (view as? WebView)?.let { webView ->
+                    runCatching {
+                        webView.stopLoading()
+                        webView.destroy()
+                    }
+                }
+            },
+            modifier = modifier
+        )
+    }
+}
+
+private fun isAllowedBrowserUrl(rawUrl: String): Boolean {
+    val scheme = runCatching { Uri.parse(rawUrl).scheme?.lowercase() }.getOrNull()
+    return scheme == "https" || scheme == "http"
+}
+
+@Composable
+actual fun PlatformWebBrowserContent(
+    url: String,
+    fallbackMessage: String,
+    modifier: Modifier
+) {
+    val context = LocalContext.current
+    val isSafeUrl = remember(url) { isAllowedBrowserUrl(url) }
+    var webViewError by remember(url) {
+        mutableStateOf(if (isSafeUrl) null else fallbackMessage)
+    }
+    if (webViewError != null) {
+        Text(
+            text = "$webViewError ($fallbackMessage)",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+            modifier = modifier
+        )
+    } else {
+        val createdWebView = remember(url) {
+            runCatching {
+                WebView(context).apply {
+                    @Suppress("SetJavaScriptEnabled")
+                    settings.javaScriptEnabled = true
+                    settings.allowFileAccess = false
+                    settings.allowContentAccess = false
+                    settings.domStorageEnabled = false
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                            val target = request?.url?.toString().orEmpty()
+                            return !isAllowedBrowserUrl(target)
+                        }
+                    }
+                    loadUrl(url)
+                }
+            }.getOrElse { err ->
+                webViewError = err.localizedMessage ?: fallbackMessage
+                null
+            }
+        }
+        if (createdWebView != null) {
+            AndroidView(
+                factory = { createdWebView },
+                onRelease = { webView ->
+                    runCatching {
+                        webView.stopLoading()
+                        webView.destroy()
+                    }
+                },
+                modifier = modifier.clip(RoundedCornerShape(22.dp))
+            )
+        }
+    }
+}
+
+@Composable
+actual fun rememberPlatformTtsPlayer(
+    language: AppLanguage,
+    onError: (String) -> Unit
+): PlatformTtsPlayer {
+    val context = LocalContext.current
+    val locale = AppLocalization.stringsFor(language).bcp47Locale()
+    val currentOnError by rememberUpdatedState(onError)
+    var ttsReady by remember { mutableStateOf(false) }
+    var ttsEngine by remember { mutableStateOf<TextToSpeech?>(null) }
+
+    DisposableEffect(context) {
+        var disposed = false
+        var localEngine: TextToSpeech? = null
+        runCatching {
+            localEngine = TextToSpeech(context.applicationContext) { status ->
+                if (!disposed && status == TextToSpeech.SUCCESS) {
+                    runCatching { localEngine?.language = locale }
+                    ttsReady = true
+                }
+            }
+            ttsEngine = localEngine
+        }
+        onDispose {
+            disposed = true
+            ttsReady = false
+            runCatching {
+                localEngine?.stop()
+                localEngine?.shutdown()
+            }
+            if (ttsEngine === localEngine) ttsEngine = null
+        }
+    }
+
+    LaunchedEffect(locale, ttsReady) {
+        if (ttsReady) {
+            runCatching { ttsEngine?.language = locale }
+        }
+    }
+
+    return remember(ttsReady, locale) {
+        PlatformTtsPlayer(
+            isReady = ttsReady,
+            speak = { text, rate ->
+                val engine = ttsEngine
+                if (ttsReady && engine != null) {
+                    runCatching {
+                        engine.language = locale
+                        engine.setSpeechRate(rate)
+                        engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "travel_tts")
+                        true
+                    }.getOrElse {
+                        currentOnError(it.localizedMessage ?: "TTS")
+                        false
+                    }
+                } else {
+                    false
+                }
+            },
+            stop = { runCatching { ttsEngine?.stop() } }
+        )
+    }
+}
+
+@Composable
+actual fun rememberPlatformRotationSensor(highRate: Boolean): Pair<Pair<Float, Float>, Boolean> {
+    val context = LocalContext.current
+    var yawDeg by remember { mutableFloatStateOf(0f) }
+    var pitchDeg by remember { mutableFloatStateOf(0f) }
+    var hasSensor by remember { mutableStateOf(true) }
+
+    DisposableEffect(context, highRate) {
+        val sm = runCatching { context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager }.getOrNull()
+        val rot = runCatching { sm?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) }.getOrNull()
+        if (sm == null || rot == null) {
+            hasSensor = false
+            onDispose { }
+        } else {
+            val listener = object : SensorEventListener {
+                val rMat = FloatArray(9)
+                val orient = FloatArray(3)
+                override fun onSensorChanged(event: SensorEvent) {
+                    if (event.sensor.type == Sensor.TYPE_ROTATION_VECTOR) {
+                        runCatching {
+                            SensorManager.getRotationMatrixFromVector(rMat, event.values)
+                            SensorManager.getOrientation(rMat, orient)
+                            yawDeg = ((orient[0] * 180.0 / PI).toFloat() + 360f) % 360f
+                            pitchDeg = (orient[1] * 180.0 / PI).toFloat()
+                        }
+                    }
+                }
+                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+            }
+            val delay = if (highRate) SensorManager.SENSOR_DELAY_GAME else SensorManager.SENSOR_DELAY_UI
+            runCatching { sm.registerListener(listener, rot, delay) }
+                .onFailure { hasSensor = false }
+            onDispose { runCatching { sm.unregisterListener(listener) } }
+        }
+    }
+
+    return (yawDeg to pitchDeg) to hasSensor
+}
+
+@Composable
+actual fun PlatformEmergencyToneEffect(active: Boolean) {
+    DisposableEffect(active) {
+        var tone: ToneGenerator? = null
+        if (active) {
+            tone = runCatching { ToneGenerator(AudioManager.STREAM_ALARM, 100) }.getOrNull()
+            tone?.startTone(ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK, 4500)
+        }
+        onDispose {
+            runCatching {
+                tone?.stopTone()
+                tone?.release()
+            }
+        }
+    }
+}
+
+actual fun platformCheckNetworkStatus(language: AppLanguage): Triple<String, String, String> {
+    val strings = AppLocalization.stringsFor(language)
+    val ctx = PlatformAndroidBridge.contextOrNull() ?: return Triple(strings.extra.netOfflineChip, "alert_red", "danger")
+    val cap = runCatching {
+        val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        cm?.getNetworkCapabilities(cm.activeNetwork)
+    }.getOrNull()
+    return when {
+        cap == null -> Triple(strings.extra.netOfflineChip, "alert_red", "danger")
+        !cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) -> Triple(strings.extra.netCellularSlowChip, "warn_amber", "warn")
+        else -> Triple(strings.extra.netCellularOkChip, "check_green", "success")
+    }
+}
+
+actual fun platformCollectDeviceTelemetry(language: AppLanguage): RealDeviceTelemetry {
+    val strings = AppLocalization.stringsFor(language)
+    val ctx = PlatformAndroidBridge.contextOrNull()
+    val batteryIntent = ctx?.let {
+        runCatching { it.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) }.getOrNull()
+    }
+    val level = batteryIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+    val scale = batteryIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+    val batteryPct = if (level >= 0 && scale > 0) (level * 100f / scale).roundToInt().coerceIn(0, 100) else 0
+    val status = batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+    val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+    val tempC = (batteryIntent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10f
+
+    val cap = ctx?.let {
+        runCatching {
+            val cm = it.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            cm?.getNetworkCapabilities(cm.activeNetwork)
+        }.getOrNull()
+    }
+    val networkLabel = when {
+        cap == null -> strings.extra.netOfflineChip
+        cap.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> strings.extra.netWifiChip
+        cap.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> {
+            if (cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) strings.extra.netCellularOkChip else strings.extra.netCellularSlowChip
+        }
+        cap.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> strings.extra.netEthernetChip
+        else -> strings.extra.netOtherChip
+    }
+    val downstreamMbps = (cap?.linkDownstreamBandwidthKbps ?: 0) / 1000f
+
+    val runtime = Runtime.getRuntime()
+    val jvmUsedMb = (runtime.totalMemory() - runtime.freeMemory()) / (1024f * 1024f)
+    val jvmMaxMb = runtime.maxMemory() / (1024f * 1024f)
+    val nativeHeapMb = runCatching { Debug.getNativeHeapAllocatedSize() / (1024f * 1024f) }.getOrDefault(0f)
+    val freeGb = runCatching {
+        val statFs = StatFs(Environment.getDataDirectory().path)
+        (statFs.availableBytes.toDouble() / (1024.0 * 1024.0 * 1024.0)).toFloat()
+    }.getOrDefault(0f)
+    val uid = ctx?.applicationInfo?.uid ?: 0
+    val rxBytes = if (uid > 0) runCatching { TrafficStats.getUidRxBytes(uid).let { if (it == TrafficStats.UNSUPPORTED.toLong()) 0L else it } }.getOrDefault(0L) else 0L
+    val txBytes = if (uid > 0) runCatching { TrafficStats.getUidTxBytes(uid).let { if (it == TrafficStats.UNSUPPORTED.toLong()) 0L else it } }.getOrDefault(0L) else 0L
+
+    return RealDeviceTelemetry(
+        batteryPercent = batteryPct,
+        isCharging = isCharging,
+        batteryTempCelsius = tempC,
+        networkLabel = networkLabel,
+        networkDownstreamMbps = downstreamMbps,
+        jvmUsedMb = jvmUsedMb,
+        jvmMaxMb = jvmMaxMb,
+        nativeHeapMb = nativeHeapMb,
+        internalFreeGb = freeGb,
+        rxTotalMb = rxBytes / (1024f * 1024f),
+        txTotalMb = txBytes / (1024f * 1024f)
+    )
+}
+
+actual fun platformShareMarkdownText(
+    title: String,
+    markdown: String,
+    chooserTitle: String,
+    onDone: () -> Unit,
+    onError: () -> Unit
+) {
+    val ctx = PlatformAndroidBridge.contextOrNull()
+    if (ctx == null) {
+        onError()
+        return
+    }
+    runCatching {
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, title)
+            putExtra(Intent.EXTRA_TEXT, markdown)
+        }
+        ctx.startActivity(Intent.createChooser(sendIntent, chooserTitle).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        onDone()
+    }.onFailure { onError() }
+}
+
+@Composable
+actual fun rememberPlatformJsonExporter(
+    onResult: (ok: Boolean, errorMessage: String?) -> Unit
+): (defaultFileName: String, jsonContent: String) -> Unit {
+    return PlatformAndroidUiBridge.jsonExporterProvider?.invoke(onResult) ?: { _, _ -> onResult(false, "Unavailable") }
+}
+
+@Composable
+actual fun rememberPlatformJsonImporter(
+    onLoaded: (String) -> Unit,
+    onError: (String) -> Unit
+): () -> Unit {
+    return PlatformAndroidUiBridge.jsonImporterProvider?.invoke(onLoaded, onError) ?: {}
+}
+
+actual fun platformPrintShioriHtml(
+    jobName: String,
+    rawHtml: String,
+    paperSize: ShioriPaperSize,
+    monochrome: Boolean,
+    language: AppLanguage,
+    onStatus: (String) -> Unit
+) {
+    val ctx = PlatformAndroidBridge.contextOrNull() ?: return
+    PlatformAndroidUiBridge.printShioriHandler?.invoke(ctx, jobName, rawHtml, paperSize, monochrome, language, onStatus)
+}
+
+actual fun platformShareShioriHtml(
+    title: String,
+    rawHtml: String,
+    language: AppLanguage,
+    onStatus: (String) -> Unit
+) {
+    val ctx = PlatformAndroidBridge.contextOrNull() ?: return
+    PlatformAndroidUiBridge.shareShioriHandler?.invoke(ctx, title, rawHtml, language, onStatus)
+}
+
+actual fun platformCallEmergencyPhone(phoneNumber: String, onUnavailable: () -> Unit) {
+    val ctx = PlatformAndroidBridge.contextOrNull()
+    if (ctx == null) {
+        onUnavailable()
+        return
+    }
+    runCatching {
+        ctx.startActivity(
+            Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phoneNumber")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }.onFailure { onUnavailable() }
+}
+
+@Composable
+actual fun PlatformBluetoothSyncSection(
+    controller: TravelPlannerController,
+    selectedPlanIds: List<Int>,
+    modifier: Modifier
+) {
+    PlatformAndroidUiBridge.bluetoothSectionProvider?.invoke(controller, selectedPlanIds, modifier)
+}
+
+@Composable
+actual fun PlatformKeepAndroidOpenBanner(
+    onShowToast: (String) -> Unit,
+    modifier: Modifier
+) {
+    PlatformAndroidUiBridge.keepAndroidOpenBannerProvider?.invoke(onShowToast, modifier)
+}
+
+@Composable
+actual fun PlatformKeepAndroidOpenCard(
+    onShowToast: (String) -> Unit,
+    modifier: Modifier
+) {
+    PlatformAndroidUiBridge.keepAndroidOpenCardProvider?.invoke(onShowToast, modifier)
+}
+
+@Composable
+actual fun PlatformShizukuUpdaterSection(
+    controller: TravelPlannerController,
+    modifier: Modifier
+) {
+    PlatformAndroidUiBridge.shizukuSectionProvider?.invoke(controller, modifier)
+}
+
+actual fun platformIsPromotedLiveUpdatesSupported(): Boolean =
+    PlatformAndroidUiBridge.isPromotedLiveUpdatesSupportedProvider?.invoke() ?: false
+
+actual fun platformOpenPromotedNotificationSettings() {
+    val ctx = PlatformAndroidBridge.contextOrNull() ?: return
+    PlatformAndroidUiBridge.openPromotedNotificationSettingsHandler?.invoke(ctx)
+}
