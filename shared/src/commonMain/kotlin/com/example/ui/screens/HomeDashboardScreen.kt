@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -44,6 +45,7 @@ import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -93,8 +95,10 @@ import com.example.core.i18n.localizeWishCategory
 import com.example.core.i18n.weatherForCode
 import com.example.core.platform.PlatformHeroBannerImage
 import com.example.core.platform.PlatformKeepAndroidOpenBanner
+import com.example.core.platform.PlatformLazyVerticalScrollbar
 import com.example.core.platform.fmt
 import com.example.core.platform.formatDecimal
+import com.example.core.platform.platformClickableCursor
 import com.example.core.platform.platformDaysBetweenIsoDate
 import com.example.core.platform.platformIsPromotedLiveUpdatesSupported
 import com.example.core.platform.platformOpenExternalUrl
@@ -145,8 +149,10 @@ fun HomeDashboardScreen(
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val isWide = maxWidth >= 680.dp
+        val listState = rememberLazyListState()
 
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -348,58 +354,61 @@ fun HomeDashboardScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(modifier = Modifier.weight(1f)) {
-                                val splitBrush = Brush.horizontalGradient(tokens.accentGradient)
-                                val splitShape = RoundedCornerShape(26.dp)
-                                Row(
+                                Surface(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .heightIn(min = 48.dp)
-                                        .shadow(6.dp, splitShape)
-                                        .clip(splitShape)
-                                        .background(splitBrush)
-                                        .border(1.2.dp, Color.White.copy(alpha = 0.42f), splitShape),
-                                    verticalAlignment = Alignment.CenterVertically
+                                        .heightIn(min = 50.dp),
+                                    shape = RoundedCornerShape(28.dp),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                                    tonalElevation = 2.dp,
+                                    shadowElevation = 2.dp
                                 ) {
                                     Row(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clickable { onOpenModal(ModalFeature.TripEditor(isEditExisting = false)) }
-                                            .padding(horizontal = 14.dp, vertical = 12.dp)
-                                            .testTag("home_new_trip_button"),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.Center
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(Icons.Default.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(
-                                            text = strings.extra.homeNewPlanBtn,
-                                            color = Color.White,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                        Row(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .platformClickableCursor()
+                                                .clickable { onOpenModal(ModalFeature.TripEditor(isEditExisting = false)) }
+                                                .padding(horizontal = 16.dp, vertical = 13.dp)
+                                                .testTag("home_new_trip_button"),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center
+                                        ) {
+                                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(19.dp))
+                                            Spacer(Modifier.width(7.dp))
+                                            Text(
+                                                text = strings.extra.homeNewPlanBtn,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .width(1.dp)
+                                                .height(26.dp)
+                                                .background(MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.28f))
                                         )
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .width(1.dp)
-                                            .height(24.dp)
-                                            .background(Color.White.copy(alpha = 0.35f))
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .clickable { blueprintMenuOpen = !blueprintMenuOpen },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            Icons.Default.ExpandMore,
-                                            contentDescription = strings.extra.homeFromTemplateBtn,
-                                            tint = Color.White,
-                                            modifier = Modifier.graphicsLayer {
-                                                rotationZ = if (blueprintMenuOpen) 180f else 0f
-                                            }
-                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .size(50.dp)
+                                                .platformClickableCursor()
+                                                .clickable { blueprintMenuOpen = !blueprintMenuOpen },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                Icons.Default.ExpandMore,
+                                                contentDescription = strings.extra.homeFromTemplateBtn,
+                                                modifier = Modifier.graphicsLayer {
+                                                    rotationZ = if (blueprintMenuOpen) 180f else 0f
+                                                }
+                                            )
+                                        }
                                     }
                                 }
                                 ExpressiveGlassDropdownMenu(
@@ -986,6 +995,10 @@ fun HomeDashboardScreen(
                 )
             }
         }
+        PlatformLazyVerticalScrollbar(
+            state = listState,
+            modifier = Modifier.align(Alignment.CenterEnd)
+        )
     }
 }
 

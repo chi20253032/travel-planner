@@ -2,21 +2,12 @@ package com.example.core.uikit
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -33,12 +24,20 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularWavyProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,16 +47,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -67,14 +59,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.core.designsystem.CustomGlyphIcon
-import com.example.core.designsystem.LocalLiquidGlassTokens
-import com.example.core.designsystem.PureGlassMotion
 import com.example.core.i18n.LocalAppStrings
+import com.example.core.platform.platformClickableCursor
 import com.example.core.platform.platformPlayHaptic
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
+/**
+ * Primary Material 3 Expressive Filled Button with spring press-shape morphing
+ * (capsule `36.dp` -> squircle `14.dp`) and native Material ripple.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveGradientButton(
     text: String,
@@ -84,76 +77,75 @@ fun ExpressiveGradientButton(
     enabled: Boolean = true,
     gradientColors: List<Color>? = null
 ) {
-    val tokens = LocalLiquidGlassTokens.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 0.94f else 1f,
-        animationSpec = PureGlassMotion.fastSpatial(),
-        label = "uikit_btn_scale"
+        targetValue = if (isPressed && enabled) 0.96f else 1f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "m3e_btn_scale"
     )
     val cornerRadius by animateDpAsState(
-        targetValue = if (isPressed && enabled) 16.dp else 40.dp,
-        animationSpec = PureGlassMotion.fastSpatial(),
-        label = "uikit_btn_shape_morph"
+        targetValue = if (isPressed && enabled) 14.dp else 36.dp,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "m3e_btn_shape_morph"
     )
-    val colors = gradientColors ?: tokens.accentGradient
-    val flowingBrush = rememberFlowingGradientBrush(colors = colors, spanPx = 420f, verticalRatio = 0.15f)
-    val shape = RoundedCornerShape(cornerRadius.coerceAtLeast(0.dp))
+    val containerColor = gradientColors?.firstOrNull() ?: MaterialTheme.colorScheme.primary
+    val contentColor = if (gradientColors != null) {
+        if (containerColor.luminance() > 0.5f) Color(0xFF0F172A) else Color.White
+    } else {
+        MaterialTheme.colorScheme.onPrimary
+    }
+    val shape = RoundedCornerShape(cornerRadius.coerceAtLeast(8.dp))
 
-    Box(
+    Button(
+        onClick = {
+            platformPlayHaptic("CLICK")
+            onClick()
+        },
         modifier = modifier
             .heightIn(min = 50.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
-                alpha = if (enabled) 1f else 0.5f
             }
-            .shadow(
-                elevation = if (enabled) 9.dp else 0.dp,
-                shape = shape,
-                ambientColor = colors.first().copy(alpha = 0.36f),
-                spotColor = colors.last().copy(alpha = 0.36f)
-            )
-            .clip(shape)
-            .background(flowingBrush)
-            .border(1.1.dp, Color.White.copy(alpha = 0.42f), shape)
-            .clickable(
-                enabled = enabled,
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = {
-                    platformPlayHaptic("CLICK")
-                    onClick()
-                }
-            )
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-        contentAlignment = Alignment.Center
+            .platformClickableCursor(enabled = enabled),
+        enabled = enabled,
+        shape = shape,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = containerColor,
+            contentColor = contentColor,
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+        ),
+        elevation = ButtonDefaults.buttonElevation(
+            defaultElevation = 2.dp,
+            pressedElevation = 0.dp,
+            hoveredElevation = 4.dp
+        ),
+        contentPadding = PaddingValues(horizontal = 22.dp, vertical = 12.dp),
+        interactionSource = interactionSource
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(19.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-            }
-            Text(
-                text = text,
-                color = Color.White,
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(19.dp)
             )
+            Spacer(Modifier.width(8.dp))
         }
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
+/**
+ * Secondary Material 3 Expressive Tonal Button (`FilledTonalButton`) with shape morphing & ripple.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveTonalButton(
     text: String,
@@ -163,64 +155,70 @@ fun ExpressiveTonalButton(
     tint: Color = MaterialTheme.colorScheme.primary,
     enabled: Boolean = true
 ) {
-    val tokens = LocalLiquidGlassTokens.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 0.94f else 1f,
-        animationSpec = PureGlassMotion.fastSpatial(),
-        label = "uikit_tonal_scale"
+        targetValue = if (isPressed && enabled) 0.96f else 1f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "m3e_tonal_scale"
     )
     val corner by animateDpAsState(
-        targetValue = if (isPressed && enabled) 14.dp else 26.dp,
-        animationSpec = PureGlassMotion.fastSpatial(),
-        label = "uikit_tonal_corner"
+        targetValue = if (isPressed && enabled) 12.dp else 24.dp,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "m3e_tonal_corner"
     )
-    val shape = RoundedCornerShape(corner.coerceAtLeast(0.dp))
-    val containerColor = tint.copy(alpha = if (tokens.isDark) 0.22f else 0.13f)
+    val useSchemeSecondary = tint == MaterialTheme.colorScheme.primary
+    val containerColor = if (useSchemeSecondary) {
+        MaterialTheme.colorScheme.secondaryContainer
+    } else {
+        tint.copy(alpha = 0.14f)
+    }
+    val contentColor = if (useSchemeSecondary) {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    } else {
+        tint
+    }
 
-    Box(
+    FilledTonalButton(
+        onClick = {
+            platformPlayHaptic("TICK")
+            onClick()
+        },
         modifier = modifier
             .heightIn(min = 48.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
-                alpha = if (enabled) 1f else 0.45f
             }
-            .clip(shape)
-            .background(containerColor, shape)
-            .border(1.dp, tint.copy(alpha = 0.34f), shape)
-            .clickable(
-                enabled = enabled,
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = {
-                    platformPlayHaptic("TICK")
-                    onClick()
-                }
-            ),
-        contentAlignment = Alignment.Center
+            .platformClickableCursor(enabled = enabled),
+        enabled = enabled,
+        shape = RoundedCornerShape(corner.coerceAtLeast(8.dp)),
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = containerColor,
+            contentColor = contentColor
+        ),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+        interactionSource = interactionSource
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            if (icon != null) {
-                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-            }
-            Text(
-                text = text,
-                color = tint,
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+        if (icon != null) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(7.dp))
         }
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
+/**
+ * Material 3 Expressive Connected Button Group (`ButtonGroup` aesthetic):
+ * Outer corners stay round while unselected inner edges use tight `8.dp` connectors,
+ * and the selected item morphs into a bold contrasting full capsule (`24.dp`).
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveSegmentedGroup(
     options: List<String>,
@@ -229,27 +227,21 @@ fun ExpressiveSegmentedGroup(
     modifier: Modifier = Modifier,
     scrollable: Boolean = true
 ) {
-    val tokens = LocalLiquidGlassTokens.current
-    val activePillBrush = rememberFlowingGradientBrush(tokens.accentGradient, spanPx = 320f, verticalRatio = 0.25f)
-    val trackShape = RoundedCornerShape(24.dp)
-    val trackBg = if (tokens.isDark) tokens.glassContainer else Color.White.copy(alpha = 0.72f)
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(trackShape)
-            .background(trackBg, trackShape)
-            .border(1.1.dp, tokens.glassBorderStart.copy(alpha = 0.7f), trackShape)
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 1.dp
     ) {
         val rowMod = if (scrollable) {
             Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(4.dp)
+                .padding(5.dp)
         } else {
             Modifier
                 .fillMaxWidth()
-                .padding(4.dp)
+                .padding(5.dp)
         }
         Row(
             modifier = rowMod,
@@ -258,67 +250,100 @@ fun ExpressiveSegmentedGroup(
         ) {
             options.forEachIndexed { index, label ->
                 val isSelected = index == selectedIndex
+                val isFirst = index == 0
+                val isLast = index == options.lastIndex
                 val interactionSource = remember { MutableInteractionSource() }
                 val isPressed by interactionSource.collectIsPressedAsState()
-                val scale by animateFloatAsState(
-                    targetValue = if (isPressed) 0.96f else 1f,
-                    animationSpec = PureGlassMotion.fastSpatial(),
-                    label = "uikit_seg_scale_$index"
+
+                val topStart by animateDpAsState(
+                    targetValue = when {
+                        isPressed -> 12.dp
+                        isSelected || isFirst -> 24.dp
+                        else -> 8.dp
+                    },
+                    animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                    label = "m3e_seg_ts_$index"
                 )
-                val pillCorner by animateDpAsState(
-                    targetValue = if (isSelected) 20.dp else 14.dp,
-                    animationSpec = PureGlassMotion.fastSpatial(),
-                    label = "uikit_seg_corner_$index"
+                val bottomStart by animateDpAsState(
+                    targetValue = when {
+                        isPressed -> 12.dp
+                        isSelected || isFirst -> 24.dp
+                        else -> 8.dp
+                    },
+                    animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                    label = "m3e_seg_bs_$index"
                 )
-                val textColor by animateColorAsState(
-                    targetValue = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                    animationSpec = PureGlassMotion.fastEffects(),
-                    label = "uikit_seg_fg_$index"
+                val topEnd by animateDpAsState(
+                    targetValue = when {
+                        isPressed -> 12.dp
+                        isSelected || isLast -> 24.dp
+                        else -> 8.dp
+                    },
+                    animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                    label = "m3e_seg_te_$index"
                 )
-                val pillShape = RoundedCornerShape(pillCorner.coerceAtLeast(8.dp))
-                val itemModifier = (if (scrollable) Modifier else Modifier.weight(1f))
-                    .heightIn(min = 48.dp)
-                    .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
-                    }
-                    .clip(pillShape)
-                    .then(
-                        if (isSelected) {
-                            Modifier
-                                .background(activePillBrush)
-                                .border(1.dp, Color.White.copy(alpha = 0.42f), pillShape)
-                        } else {
-                            Modifier.background(Color.Transparent)
-                        }
-                    )
-                    .clickable(
-                        interactionSource = interactionSource,
-                        indication = null
-                    ) {
+                val bottomEnd by animateDpAsState(
+                    targetValue = when {
+                        isPressed -> 12.dp
+                        isSelected || isLast -> 24.dp
+                        else -> 8.dp
+                    },
+                    animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                    label = "m3e_seg_be_$index"
+                )
+                val itemBg by animateColorAsState(
+                    targetValue = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLowest,
+                    animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                    label = "m3e_seg_bg_$index"
+                )
+                val itemFg by animateColorAsState(
+                    targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                    label = "m3e_seg_fg_$index"
+                )
+                val itemShape = RoundedCornerShape(
+                    topStart = topStart.coerceAtLeast(6.dp),
+                    topEnd = topEnd.coerceAtLeast(6.dp),
+                    bottomEnd = bottomEnd.coerceAtLeast(6.dp),
+                    bottomStart = bottomStart.coerceAtLeast(6.dp)
+                )
+
+                Surface(
+                    onClick = {
                         platformPlayHaptic("TICK")
                         onSelect(index)
-                    }
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
-
-                Box(
-                    modifier = itemModifier,
-                    contentAlignment = Alignment.Center
+                    },
+                    modifier = (if (scrollable) Modifier else Modifier.weight(1f))
+                        .heightIn(min = 46.dp)
+                        .platformClickableCursor(),
+                    shape = itemShape,
+                    color = itemBg,
+                    contentColor = itemFg,
+                    tonalElevation = if (isSelected) 2.dp else 0.dp,
+                    interactionSource = interactionSource
                 ) {
-                    Text(
-                        text = label,
-                        color = textColor,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Box(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
     }
 }
 
+/**
+ * Material 3 Expressive Morphing Chip / Tonal Badge with shape transition and ripple.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveBadgeChip(
     text: String,
@@ -328,49 +353,32 @@ fun ExpressiveBadgeChip(
     glyph: String? = null,
     onClick: (() -> Unit)? = null
 ) {
-    val tokens = LocalLiquidGlassTokens.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val corner by animateDpAsState(
         targetValue = when {
             isPressed && onClick != null -> 10.dp
             selected -> 14.dp
-            else -> 32.dp
+            else -> 24.dp
         },
-        animationSpec = PureGlassMotion.fastSpatial(),
-        label = "uikit_badge_morph"
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "m3e_badge_morph"
     )
-    val shape = RoundedCornerShape(corner.coerceAtLeast(0.dp))
+    val shape = RoundedCornerShape(corner.coerceAtLeast(6.dp))
+    val usePrimaryDefault = color == MaterialTheme.colorScheme.primary
     val bg = when {
         selected -> color
-        tokens.isDark -> color.copy(alpha = 0.22f)
-        else -> color.copy(alpha = 0.13f)
+        usePrimaryDefault -> MaterialTheme.colorScheme.secondaryContainer
+        else -> color.copy(alpha = 0.14f)
     }
-    val fg = if (selected) Color.White else color
-    val borderColor = if (selected) Color.White.copy(alpha = 0.45f) else color.copy(alpha = 0.30f)
+    val fg = when {
+        selected -> if (color.luminance() > 0.55f) Color(0xFF0F172A) else Color.White
+        usePrimaryDefault -> MaterialTheme.colorScheme.onSecondaryContainer
+        else -> color
+    }
+    val border = if (selected) null else BorderStroke(0.9.dp, color.copy(alpha = 0.28f))
 
-    Box(
-        modifier = modifier
-            .then(if (onClick != null) Modifier.heightIn(min = 48.dp) else Modifier)
-            .clip(shape)
-            .background(bg, shape)
-            .border(1.dp, borderColor, shape)
-            .then(
-                if (onClick != null) {
-                    Modifier.clickable(
-                        interactionSource = interactionSource,
-                        indication = null,
-                        onClick = {
-                            platformPlayHaptic("TICK")
-                            onClick()
-                        }
-                    )
-                } else {
-                    Modifier
-                }
-            ),
-        contentAlignment = Alignment.Center
-    ) {
+    val chipContent: @Composable () -> Unit = {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -380,7 +388,7 @@ fun ExpressiveBadgeChip(
                 CustomGlyphIcon(
                     glyph = glyph,
                     size = 15.dp,
-                    tintOverride = if (selected) Color.White else null
+                    tintOverride = if (selected) fg else null
                 )
             }
             Text(
@@ -392,8 +400,39 @@ fun ExpressiveBadgeChip(
             )
         }
     }
+
+    if (onClick != null) {
+        Surface(
+            onClick = {
+                platformPlayHaptic("TICK")
+                onClick()
+            },
+            modifier = modifier
+                .heightIn(min = 44.dp)
+                .platformClickableCursor(),
+            shape = shape,
+            color = bg,
+            contentColor = fg,
+            border = border,
+            interactionSource = interactionSource,
+            content = chipContent
+        )
+    } else {
+        Surface(
+            modifier = modifier,
+            shape = shape,
+            color = bg,
+            contentColor = fg,
+            border = border,
+            content = chipContent
+        )
+    }
 }
 
+/**
+ * Signature Material 3 Expressive Wavy Linear Progress Indicator.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveWaveProgressBar(
     progress: Float,
@@ -401,66 +440,29 @@ fun ExpressiveWaveProgressBar(
     height: Dp = 14.dp,
     gradientColors: List<Color>? = null
 ) {
-    val tokens = LocalLiquidGlassTokens.current
     val clamped = progress.coerceIn(0f, 1f)
     val animProgress by animateFloatAsState(
         targetValue = clamped,
-        animationSpec = PureGlassMotion.defaultSpatial(),
-        label = "uikit_glass_wave_progress"
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "m3e_wavy_linear_progress"
     )
-    val phaseTransition = rememberInfiniteTransition(label = "uikit_wave_bar_shimmer")
-    val wavePhase by phaseTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart),
-        label = "uikit_wave_phase"
-    )
-    val fillColors = gradientColors ?: tokens.accentGradient
-    val safeColors = if (fillColors.size >= 2) fillColors else listOf(fillColors.first(), fillColors.first())
-    val trackColor = if (tokens.isDark) Color.White.copy(alpha = 0.12f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
-    val borderColor = tokens.glassBorderStart.copy(alpha = 0.55f)
+    val activeColor = gradientColors?.firstOrNull() ?: MaterialTheme.colorScheme.primary
+    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
 
-    Canvas(
+    LinearWavyProgressIndicator(
+        progress = { animProgress },
         modifier = modifier
             .fillMaxWidth()
-            .height(height.coerceAtLeast(10.dp))
-    ) {
-        val w = size.width
-        val h = size.height
-        if (w <= 2f || h <= 2f) return@Canvas
-        val radius = CornerRadius(h / 2f, h / 2f)
-        drawRoundRect(color = trackColor, size = Size(w, h), cornerRadius = radius)
-        drawRoundRect(color = borderColor, size = Size(w, h), cornerRadius = radius, style = Stroke(width = 1.dp.toPx()))
-
-        val fillW = (w * animProgress.coerceIn(0f, 1f))
-        if (fillW > 2f) {
-            val clampedFillW = fillW.coerceIn(h.coerceAtMost(w).coerceAtLeast(2f), w)
-            val activeBrush = Brush.horizontalGradient(colors = safeColors, startX = 0f, endX = clampedFillW.coerceAtLeast(2f))
-            drawRoundRect(
-                brush = activeBrush,
-                size = Size(clampedFillW, h),
-                cornerRadius = radius
-            )
-            val minCrest = minOf(h * 0.4f, clampedFillW * 0.5f)
-            val crestX = (clampedFillW * (0.5f + 0.35f * sin(wavePhase))).coerceIn(minCrest, clampedFillW)
-            val glintStart = (crestX - h * 2.2f).coerceAtLeast(0f)
-            val glintEnd = (crestX + h * 2.2f).coerceAtMost(clampedFillW)
-            if (glintEnd > glintStart + 1f) {
-                drawRoundRect(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.48f), Color.Transparent),
-                        startX = glintStart,
-                        endX = glintEnd
-                    ),
-                    topLeft = Offset(0f, 1f),
-                    size = Size(clampedFillW, (h * 0.44f).coerceAtLeast(2f)),
-                    cornerRadius = radius
-                )
-            }
-        }
-    }
+            .height(height.coerceAtLeast(10.dp)),
+        color = activeColor,
+        trackColor = trackColor
+    )
 }
 
+/**
+ * Signature Material 3 Expressive Wavy Circular Progress Indicator.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveCircularWavyProgress(
     progress: Float,
@@ -468,64 +470,25 @@ fun ExpressiveCircularWavyProgress(
     size: Dp = 58.dp,
     color: Color = MaterialTheme.colorScheme.primary
 ) {
-    val tokens = LocalLiquidGlassTokens.current
     val clamped = progress.coerceIn(0f, 1f)
     val animProgress by animateFloatAsState(
         targetValue = clamped,
-        animationSpec = PureGlassMotion.defaultSpatial(),
-        label = "uikit_glass_circular_ring"
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "m3e_wavy_circular_progress"
     )
-    val sweepColors = listOf(color, tokens.accentGradient.last())
 
-    Canvas(modifier = modifier.size(size)) {
-        if (this.size.width <= 4f || this.size.height <= 4f) return@Canvas
-        val minStroke = 4.dp.toPx()
-        val maxStroke = maxOf(minStroke, 8.dp.toPx())
-        val strokeWidth = (this.size.minDimension * 0.125f).coerceIn(minStroke, maxStroke)
-        val pad = strokeWidth / 2f + 1.5.dp.toPx()
-        val arcW = this.size.width - pad * 2f
-        val arcH = this.size.height - pad * 2f
-        if (arcW <= 2f || arcH <= 2f) return@Canvas
-        val arcSize = Size(arcW, arcH)
-        val topLeft = Offset(pad, pad)
-
-        drawArc(
-            color = color.copy(alpha = if (tokens.isDark) 0.22f else 0.14f),
-            startAngle = 0f,
-            sweepAngle = 360f,
-            useCenter = false,
-            topLeft = topLeft,
-            size = arcSize,
-            style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-        )
-        val sweep = 360f * animProgress.coerceIn(0f, 1f)
-        if (sweep > 1f) {
-            drawArc(
-                color = color.copy(alpha = 0.24f),
-                startAngle = -90f,
-                sweepAngle = sweep,
-                useCenter = false,
-                topLeft = topLeft,
-                size = arcSize,
-                style = Stroke(width = strokeWidth * 1.55f, cap = StrokeCap.Round)
-            )
-            drawArc(
-                brush = Brush.sweepGradient(sweepColors),
-                startAngle = -90f,
-                sweepAngle = sweep,
-                useCenter = false,
-                topLeft = topLeft,
-                size = arcSize,
-                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-            )
-            val endRad = ((-90f + sweep) * PI / 180.0)
-            val rx = topLeft.x + arcSize.width / 2f + (arcSize.width / 2f * cos(endRad)).toFloat()
-            val ry = topLeft.y + arcSize.height / 2f + (arcSize.height / 2f * sin(endRad)).toFloat()
-            drawCircle(color = Color.White.copy(alpha = 0.92f), radius = strokeWidth * 0.34f, center = Offset(rx, ry))
-        }
-    }
+    CircularWavyProgressIndicator(
+        progress = { animProgress },
+        modifier = modifier.size(size),
+        color = color,
+        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    )
 }
 
+/**
+ * Material 3 Expressive Dialog Shell built on genuine `Surface` (`surfaceContainerHigh`) with tonal elevation.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveDialogShell(
     title: String,
@@ -535,14 +498,12 @@ fun ExpressiveDialogShell(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val tokens = LocalLiquidGlassTokens.current
     val strings = LocalAppStrings.current
-    val headerBrush = rememberFlowingGradientBrush(colors = tokens.accentGradient, spanPx = 620f, verticalRatio = 0.25f)
     var entered by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { entered = true }
 
-    val scaleSpec = PureGlassMotion.defaultSpatial<Float>()
-    val fadeSpec = PureGlassMotion.defaultEffects<Float>()
+    val scaleSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    val fadeSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -550,7 +511,7 @@ fun ExpressiveDialogShell(
     ) {
         AnimatedVisibility(
             visible = entered,
-            enter = fadeIn(animationSpec = fadeSpec) + scaleIn(initialScale = 0.91f, animationSpec = scaleSpec),
+            enter = fadeIn(animationSpec = fadeSpec) + scaleIn(initialScale = 0.92f, animationSpec = scaleSpec),
             exit = fadeOut(animationSpec = fadeSpec)
         ) {
             Box(
@@ -559,78 +520,82 @@ fun ExpressiveDialogShell(
                     .padding(vertical = 18.dp),
                 contentAlignment = Alignment.Center
             ) {
-                LiquidGlassCard(
+                Surface(
                     modifier = modifier.fillMaxWidth(),
-                    cornerRadius = 34.dp,
-                    strong = true,
-                    glowAccent = true,
-                    contentPadding = PaddingValues(0.dp)
+                    shape = RoundedCornerShape(32.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    tonalElevation = 6.dp,
+                    shadowElevation = 12.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(headerBrush)
-                            .padding(horizontal = 20.dp, vertical = 16.dp)
-                    ) {
-                        Row(
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                         ) {
                             Row(
-                                modifier = Modifier.weight(1f),
-                                verticalAlignment = Alignment.CenterVertically
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                ExpressiveShapeMedallion(
-                                    emoji = emoji,
-                                    lobes = 7,
-                                    size = 48.dp,
-                                    containerColor = Color.White.copy(alpha = 0.24f)
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                Column {
-                                    Text(
-                                        text = title,
-                                        color = Color.White,
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    ExpressiveShapeMedallion(
+                                        emoji = emoji,
+                                        lobes = 7,
+                                        size = 46.dp,
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
                                     )
-                                    if (!subtitle.isNullOrBlank()) {
+                                    Spacer(Modifier.width(12.dp))
+                                    Column {
                                         Text(
-                                            text = subtitle,
-                                            color = Color.White.copy(alpha = 0.86f),
-                                            style = MaterialTheme.typography.bodySmall,
+                                            text = title,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.Bold,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
+                                        if (!subtitle.isNullOrBlank()) {
+                                            Text(
+                                                text = subtitle,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
                                 }
-                            }
-                            ExpressiveGlassIconButton(
-                                onClick = onDismiss,
-                                tint = Color.White,
-                                containerColor = Color.White.copy(alpha = 0.16f),
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("dialog_close_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = strings.close,
-                                    tint = Color.White
-                                )
+                                ExpressiveGlassIconButton(
+                                    onClick = onDismiss,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.72f),
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("dialog_close_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = strings.close
+                                    )
+                                }
                             }
                         }
-                    }
 
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(18.dp),
-                        content = content
-                    )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(18.dp),
+                            content = content
+                        )
+                    }
                 }
             }
         }

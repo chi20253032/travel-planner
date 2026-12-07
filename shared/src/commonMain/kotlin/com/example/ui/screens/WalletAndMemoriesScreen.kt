@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -69,9 +71,11 @@ import com.example.core.i18n.CatalogTranslations
 import com.example.core.i18n.CatalogTranslationsC
 import com.example.core.i18n.LocalAppStrings
 import com.example.core.i18n.localizeExpenseCategory
+import com.example.core.platform.PlatformLazyVerticalScrollbar
 import com.example.core.platform.PlatformPhotoImage
 import com.example.core.platform.fmt
 import com.example.core.platform.formatGrouped
+import com.example.core.platform.platformClickableCursor
 import com.example.core.platform.rememberPlatformImagePicker
 import com.example.data.models.ExpenseRecord
 import com.example.data.models.TravelBudget
@@ -156,11 +160,15 @@ fun WalletAndMemoriesScreen(
                 label = "wallet_memories_subtab"
             ) { tab ->
                 when (tab) {
-                    0 -> LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
+                    0 -> {
+                        val budgetScroll = rememberLazyListState()
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            LazyColumn(
+                                state = budgetScroll,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
                         item {
                             val plannedTotal = budget.transportCost + budget.accommodationCost + budget.foodCost + budget.souvenirCost + budget.otherCost
                             val actualTotal = state.settlementSummary.totalExpense
@@ -382,13 +390,23 @@ fun WalletAndMemoriesScreen(
                                 ExpenseItemCard(exp = exp, onDelete = { controller.deleteExpense(exp) }, modifier = Modifier.animateItem())
                             }
                         }
+                            }
+                            PlatformLazyVerticalScrollbar(
+                                state = budgetScroll,
+                                modifier = Modifier.align(Alignment.CenterEnd)
+                            )
+                        }
                     }
 
-                    1 -> LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
+                    1 -> {
+                        val photoScroll = rememberLazyListState()
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            LazyColumn(
+                                state = photoScroll,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
                         item {
                             LiquidGlassCard(cornerRadius = 28.dp) {
                                 ExpressiveSectionHeader(
@@ -453,13 +471,23 @@ fun WalletAndMemoriesScreen(
                                 }
                             }
                         }
+                            }
+                            PlatformLazyVerticalScrollbar(
+                                state = photoScroll,
+                                modifier = Modifier.align(Alignment.CenterEnd)
+                            )
+                        }
                     }
 
-                    2 -> LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
+                    2 -> {
+                        val bingoScroll = rememberLazyListState()
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            LazyColumn(
+                                state = bingoScroll,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
                         item {
                             val items = remember(state.prefs.bingoItems, strings.language) {
                                 CatalogTranslationsC.localizedBingoItems(state.prefs.bingoItems, strings.language)
@@ -485,27 +513,33 @@ fun WalletAndMemoriesScreen(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         row.forEach { cell ->
-                                            Box(
+                                            Surface(
+                                                onClick = { controller.toggleBingoCell(cell.index) },
+                                                shape = RoundedCornerShape(20.dp),
+                                                color = if (cell.isCompleted) {
+                                                    tokens.successColor.copy(alpha = 0.22f)
+                                                } else {
+                                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                                },
+                                                contentColor = MaterialTheme.colorScheme.onSurface,
                                                 modifier = Modifier
                                                     .weight(1f)
                                                     .height(96.dp)
-                                                    .clip(RoundedCornerShape(20.dp))
-                                                    .background(
-                                                        if (cell.isCompleted) tokens.successColor.copy(alpha = 0.24f)
-                                                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
-                                                    )
-                                                    .clickable { controller.toggleBingoCell(cell.index) }
-                                                    .padding(8.dp),
-                                                contentAlignment = Alignment.Center
+                                                    .platformClickableCursor()
                                             ) {
-                                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                    CustomGlyphIcon(glyph = cell.emoji, size = 28.dp)
-                                                    Text(
-                                                        cell.title,
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        textAlign = TextAlign.Center,
-                                                        maxLines = 2
-                                                    )
+                                                Box(
+                                                    modifier = Modifier.fillMaxSize().padding(8.dp),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                        CustomGlyphIcon(glyph = cell.emoji, size = 28.dp)
+                                                        Text(
+                                                            cell.title,
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            textAlign = TextAlign.Center,
+                                                            maxLines = 2
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -583,13 +617,23 @@ fun WalletAndMemoriesScreen(
                                 }
                             }
                         }
+                            }
+                            PlatformLazyVerticalScrollbar(
+                                state = bingoScroll,
+                                modifier = Modifier.align(Alignment.CenterEnd)
+                            )
+                        }
                     }
 
-                    else -> LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
+                    else -> {
+                        val capsuleScroll = rememberLazyListState()
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            LazyColumn(
+                                state = capsuleScroll,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
                         item {
                             LiquidGlassCard(cornerRadius = 28.dp) {
                                 ExpressiveSectionHeader(
@@ -661,6 +705,12 @@ fun WalletAndMemoriesScreen(
                                 Text(cap.message, style = MaterialTheme.typography.bodyMedium)
                                 Text("by ${cap.author} (${cap.createdAt})", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
+                        }
+                            }
+                            PlatformLazyVerticalScrollbar(
+                                state = capsuleScroll,
+                                modifier = Modifier.align(Alignment.CenterEnd)
+                            )
                         }
                     }
                 }

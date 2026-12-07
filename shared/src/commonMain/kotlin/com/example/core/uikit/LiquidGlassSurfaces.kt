@@ -17,9 +17,8 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -43,7 +42,9 @@ import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -52,14 +53,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -72,12 +70,12 @@ import androidx.compose.ui.unit.dp
 import com.example.core.designsystem.CustomGlyphIcon
 import com.example.core.designsystem.LocalFlowGradientConfig
 import com.example.core.designsystem.LocalLiquidGlassTokens
-import com.example.core.designsystem.PureGlassMotion
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.CatalogTranslations
 import com.example.core.i18n.LocalAppStrings
 import com.example.core.i18n.V61Translations
 import com.example.core.platform.fmt
+import com.example.core.platform.platformClickableCursor
 import com.example.core.platform.platformCopyToClipboard
 import kotlin.math.PI
 import kotlin.math.cos
@@ -104,7 +102,7 @@ object ClipboardUtils {
 }
 
 /**
- * Seamless, continuous flowing linear gradient using TileMode.Mirror and spatial translation.
+ * Retained helper for accent gradients in charts/hero cards while surfaces stay genuine M3E tonal containers.
  */
 @Composable
 fun rememberFlowingGradientBrush(
@@ -125,8 +123,8 @@ fun rememberFlowingGradientBrush(
         }
     }
 
-    val durationMs = (4200f / flowConfig.speedMultiplier.coerceIn(0.4f, 2.5f)).toInt().coerceIn(1400, 12000)
-    val transition = rememberInfiniteTransition(label = "uikit_flowing_gradient_brush")
+    val durationMs = (5400f / flowConfig.speedMultiplier.coerceIn(0.4f, 2.5f)).toInt().coerceIn(1800, 14000)
+    val transition = rememberInfiniteTransition(label = "uikit_m3e_gradient_brush")
     val shift by transition.animateFloat(
         initialValue = 0f,
         targetValue = spanPx * 2f,
@@ -144,6 +142,7 @@ fun rememberFlowingGradientBrush(
     )
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun <T> ExpressiveDirectionalTabContent(
     targetState: T,
@@ -152,9 +151,9 @@ fun <T> ExpressiveDirectionalTabContent(
     label: String = "expressive_tab_content",
     content: @Composable (T) -> Unit
 ) {
-    val spatialOffsetSpec = PureGlassMotion.defaultSpatial<IntOffset>()
-    val spatialFloatSpec = PureGlassMotion.defaultSpatial<Float>()
-    val effectsSpec = PureGlassMotion.defaultEffects<Float>()
+    val spatialOffsetSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
+    val spatialFloatSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
 
     AnimatedContent(
         targetState = targetState,
@@ -164,15 +163,15 @@ fun <T> ExpressiveDirectionalTabContent(
             val toIdx = indexOf(targetState)
             val direction = if (toIdx >= fromIdx) 1 else -1
             val enter = slideInHorizontally(animationSpec = spatialOffsetSpec) { fullWidth ->
-                direction * (fullWidth / 4)
+                direction * (fullWidth / 5)
             } + fadeIn(animationSpec = effectsSpec) + scaleIn(
-                initialScale = 0.968f,
+                initialScale = 0.972f,
                 animationSpec = spatialFloatSpec
             )
             val exit = slideOutHorizontally(animationSpec = spatialOffsetSpec) { fullWidth ->
-                -direction * (fullWidth / 5)
+                -direction * (fullWidth / 6)
             } + fadeOut(animationSpec = effectsSpec) + scaleOut(
-                targetScale = 0.975f,
+                targetScale = 0.98f,
                 animationSpec = spatialFloatSpec
             )
             (enter togetherWith exit).using(SizeTransform(clip = false))
@@ -184,7 +183,8 @@ fun <T> ExpressiveDirectionalTabContent(
 }
 
 /**
- * Multi-harmonic ambient aurora background paired with Liquid Glass × M3 Expressive surfaces.
+ * Clean Material 3 Expressive tonal canvas with subtle container atmospheric wash so
+ * `surfaceContainerLowest..Highest` cards pop with clear tonal depth.
  */
 @Composable
 fun AuroraFlowBackground(
@@ -192,34 +192,20 @@ fun AuroraFlowBackground(
     content: @Composable BoxScope.() -> Unit
 ) {
     val tokens = LocalLiquidGlassTokens.current
-    val flowConfig = LocalFlowGradientConfig.current
     val baseBg = MaterialTheme.colorScheme.background
-    val speed = flowConfig.speedMultiplier.coerceIn(0.4f, 2.5f)
-    val transition = rememberInfiniteTransition(label = "uikit_aurora_flow")
-
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(
-                durationMillis = (11500f / speed).toInt().coerceIn(3500, 26000),
-                easing = LinearEasing
-            ),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "uikit_aurora_phase"
+    val primaryWash = MaterialTheme.colorScheme.primaryContainer.copy(
+        alpha = when {
+            tokens.isOled -> 0.14f
+            tokens.isDark -> 0.32f
+            else -> 0.42f
+        }
     )
-    val flowNorm by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(
-                durationMillis = (9000f / speed).toInt().coerceIn(2800, 22000),
-                easing = LinearEasing
-            ),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "uikit_aurora_wave_norm"
+    val tertiaryWash = MaterialTheme.colorScheme.tertiaryContainer.copy(
+        alpha = when {
+            tokens.isOled -> 0.10f
+            tokens.isDark -> 0.24f
+            else -> 0.34f
+        }
     )
 
     Box(
@@ -227,71 +213,28 @@ fun AuroraFlowBackground(
             .fillMaxSize()
             .background(baseBg)
             .drawBehind {
-                if (size.width <= 2f || size.height <= 2f) return@drawBehind
-                val c0 = tokens.auroraColors.getOrElse(0) { baseBg }
-                val c1 = tokens.auroraColors.getOrElse(1) { c0 }
-                val c2 = tokens.auroraColors.getOrElse(2) { c1 }
-                val c3 = tokens.auroraColors.getOrElse(3) { c0 }
-                val activeNorm = if (flowConfig.enabled) flowNorm else 0f
-                val activePhase = if (flowConfig.enabled) phase else 0.7f
-
-                if (!tokens.isOled) {
-                    val vx = size.width * 0.92f
-                    val vy = size.height * 0.72f
-                    val offsetFactor = activeNorm * 2f
-                    drawRect(
-                        brush = Brush.linearGradient(
-                            colors = listOf(c0, c1.copy(alpha = 0.92f), c2.copy(alpha = 0.86f), c3),
-                            start = Offset((-1f + offsetFactor) * vx, (-1f + offsetFactor) * vy),
-                            end = Offset(offsetFactor * vx, offsetFactor * vy),
-                            tileMode = TileMode.Mirror
-                        )
-                    )
-                }
-
-                val orb1Center = Offset(
-                    x = size.width * (0.20f + 0.21f * cos(activePhase)),
-                    y = size.height * (0.16f + 0.14f * sin(activePhase))
-                )
-                val orb2Center = Offset(
-                    x = size.width * (0.78f - 0.18f * sin(activePhase)),
-                    y = size.height * (0.45f + 0.19f * cos(2f * activePhase))
-                )
-                val orb3Center = Offset(
-                    x = size.width * (0.38f + 0.22f * sin(2f * activePhase)),
-                    y = size.height * (0.85f - 0.14f * cos(activePhase))
-                )
-
-                val orbAlpha = if (tokens.isOled) 0.28f else if (tokens.isDark) 0.58f else 0.82f
-                val r1 = (size.maxDimension * 0.64f).coerceAtLeast(1f)
-                val r2 = (size.maxDimension * 0.68f).coerceAtLeast(1f)
-                val r3 = (size.maxDimension * 0.60f).coerceAtLeast(1f)
+                if (size.width <= 2f || size.height <= 2f || tokens.isOled) return@drawBehind
+                val topCenter = Offset(size.width * 0.85f, size.height * 0.08f)
+                val bottomCenter = Offset(size.width * 0.14f, size.height * 0.88f)
+                val rTop = (size.maxDimension * 0.55f).coerceAtLeast(1f)
+                val rBottom = (size.maxDimension * 0.52f).coerceAtLeast(1f)
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(c1.copy(alpha = orbAlpha), Color.Transparent),
-                        center = orb1Center,
-                        radius = r1
+                        colors = listOf(primaryWash, Color.Transparent),
+                        center = topCenter,
+                        radius = rTop
                     ),
-                    center = orb1Center,
-                    radius = r1
+                    center = topCenter,
+                    radius = rTop
                 )
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(c2.copy(alpha = orbAlpha), Color.Transparent),
-                        center = orb2Center,
-                        radius = r2
+                        colors = listOf(tertiaryWash, Color.Transparent),
+                        center = bottomCenter,
+                        radius = rBottom
                     ),
-                    center = orb2Center,
-                    radius = r2
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(tokens.accentGradient.first().copy(alpha = orbAlpha * 0.44f), Color.Transparent),
-                        center = orb3Center,
-                        radius = r3
-                    ),
-                    center = orb3Center,
-                    radius = r3
+                    center = bottomCenter,
+                    radius = rBottom
                 )
             },
         content = content
@@ -299,9 +242,10 @@ fun AuroraFlowBackground(
 }
 
 /**
- * Pure Custom Liquid Glass container card with dual-layer prismatic refraction,
- * specular top highlight, inner luminance wash, and spring-driven press corner morphing.
+ * Genuine Material 3 Expressive Tonal Card (`Surface`) with spring press-shape morphing,
+ * native M3 ripple, and clean `surfaceContainer*` hierarchy (no double glass borders).
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LiquidGlassCard(
     modifier: Modifier = Modifier,
@@ -317,125 +261,65 @@ fun LiquidGlassCard(
     val isPressed by interactionSource.collectIsPressedAsState()
 
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && onClick != null) 0.964f else 1f,
-        animationSpec = PureGlassMotion.fastSpatial(),
-        label = "uikit_card_scale"
+        targetValue = if (isPressed && onClick != null) 0.976f else 1f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "m3e_card_scale"
     )
     val morphedCorner by animateDpAsState(
         targetValue = if (isPressed && onClick != null) (cornerRadius - 10.dp).coerceAtLeast(14.dp) else cornerRadius,
-        animationSpec = PureGlassMotion.fastSpatial(),
-        label = "uikit_card_corner"
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "m3e_card_corner"
     )
+    val shape = RoundedCornerShape(morphedCorner.coerceAtLeast(4.dp))
 
-    val safeCorner = morphedCorner.coerceAtLeast(0.dp)
-    val shape = RoundedCornerShape(safeCorner)
-    val containerColor = if (strong) tokens.glassContainerStrong else tokens.glassContainer
-    val borderBrush = rememberFlowingGradientBrush(
-        colors = if (glowAccent) {
-            tokens.accentGradient + tokens.glassBorderStart
-        } else {
-            listOf(tokens.glassBorderStart, tokens.glassBorderEnd, tokens.glassBorderStart)
-        },
-        spanPx = 560f,
-        verticalRatio = 0.4f
-    )
-    val innerSheenColors = if (glowAccent) {
-        listOf(
-            Color.White.copy(alpha = if (tokens.isDark) 0.13f else 0.54f),
-            tokens.accentGradient.first().copy(alpha = if (tokens.isDark) 0.10f else 0.08f),
-            Color.Transparent
-        )
-    } else {
-        listOf(
-            Color.White.copy(alpha = if (tokens.isDark) 0.08f else 0.42f),
-            Color.Transparent
-        )
+    val containerColor = when {
+        glowAccent -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (tokens.isDark) 0.55f else 0.42f)
+        strong -> MaterialTheme.colorScheme.surfaceContainerLow
+        else -> MaterialTheme.colorScheme.surfaceContainerLowest
     }
+    val contentColor = MaterialTheme.colorScheme.onSurface
+    val border = when {
+        glowAccent -> BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+        tokens.isOled -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+        else -> BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (tokens.isDark) 0.45f else 0.55f))
+    }
+    val tonalElevation = if (strong) 2.dp else 1.dp
+    val shadowElevation = if (strong && !tokens.isOled) 3.dp else 0.dp
+    val scaledModifier = modifier
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .platformClickableCursor(enabled = onClick != null)
 
-    Box(
-        modifier = modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .shadow(
-                elevation = if (tokens.isDark) 8.dp else 12.dp,
-                shape = shape,
-                ambientColor = tokens.accentGradient.first().copy(alpha = 0.24f),
-                spotColor = tokens.accentGradient.last().copy(alpha = 0.20f)
+    if (onClick != null) {
+        Surface(
+            onClick = onClick,
+            modifier = scaledModifier,
+            shape = shape,
+            color = containerColor,
+            contentColor = contentColor,
+            tonalElevation = tonalElevation,
+            shadowElevation = shadowElevation,
+            border = border,
+            interactionSource = interactionSource
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(contentPadding),
+                content = content
             )
-            .clip(shape)
-            .background(containerColor, shape)
-            .border(
-                width = if (glowAccent) 1.75.dp else 1.25.dp,
-                brush = borderBrush,
-                shape = shape
-            )
-            .then(
-                if (onClick != null) {
-                    Modifier.clickable(
-                        interactionSource = interactionSource,
-                        indication = null,
-                        onClick = onClick
-                    )
-                } else {
-                    Modifier
-                }
-            )
-    ) {
-        Box(
-            modifier = Modifier
-                .background(
-                    rememberFlowingGradientBrush(
-                        colors = innerSheenColors,
-                        spanPx = 800f,
-                        verticalRatio = 0.72f
-                    )
-                )
-                .drawBehind {
-                    if (size.width <= 4f || size.height <= 4f) return@drawBehind
-                    val cornerPx = safeCorner.toPx()
-                    val innerInset = 2.dp.toPx()
-                    drawRoundRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = if (tokens.isDark) 0.12f else 0.46f),
-                                Color.Transparent,
-                                tokens.accentGradient.last().copy(alpha = if (tokens.isDark) 0.08f else 0.05f)
-                            )
-                        ),
-                        topLeft = Offset(innerInset, innerInset),
-                        size = size.copy(
-                            width = (size.width - innerInset * 2f).coerceAtLeast(0f),
-                            height = (size.height - innerInset * 2f).coerceAtLeast(0f)
-                        ),
-                        cornerRadius = CornerRadius((cornerPx - innerInset).coerceAtLeast(0f)),
-                        style = Stroke(width = 1.dp.toPx())
-                    )
-                    val sheenAlpha = when {
-                        tokens.isOled -> 0.16f
-                        tokens.isDark -> 0.20f
-                        else -> 0.72f
-                    }
-                    val startX = size.width * 0.09f
-                    val endX = size.width * 0.91f
-                    if (endX > startX + 1f) {
-                        drawLine(
-                            brush = Brush.horizontalGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    Color.White.copy(alpha = sheenAlpha),
-                                    Color.Transparent
-                                ),
-                                startX = startX,
-                                endX = endX
-                            ),
-                            start = Offset(startX, 1.5f),
-                            end = Offset(endX, 1.5f),
-                            strokeWidth = 2.4f
-                        )
-                    }
-                }
+        }
+    } else {
+        Surface(
+            modifier = scaledModifier,
+            shape = shape,
+            color = containerColor,
+            contentColor = contentColor,
+            tonalElevation = tonalElevation,
+            shadowElevation = shadowElevation,
+            border = border
         ) {
             Column(
                 modifier = Modifier
@@ -515,15 +399,16 @@ fun ExpressiveSectionHeader(
                 ExpressiveShapeMedallion(
                     emoji = emoji,
                     lobes = 9,
-                    size = 42.dp,
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.76f)
+                    size = 44.dp,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer
                 )
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(12.dp))
             }
             Column {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 if (!subtitle.isNullOrBlank()) {
@@ -542,7 +427,7 @@ fun ExpressiveSectionHeader(
 }
 
 /**
- * Reusable Liquid Glass × M3E multi-language picker card shared between Onboarding and Settings.
+ * Reusable Material 3 Expressive multi-language picker card shared between Onboarding and Settings.
  */
 @Composable
 fun LanguageSelectorCard(
@@ -598,7 +483,7 @@ fun LanguageSelectorCard(
 }
 
 /**
- * Liquid Glass × M3E readiness & packing progress strip with 1-tap AI optimization trigger.
+ * Material 3 Expressive readiness & packing progress strip with CircularWavy & LinearWavy indicators.
  */
 @Composable
 fun ExpressiveTripProgressStrip(
@@ -636,7 +521,7 @@ fun ExpressiveTripProgressStrip(
             Box(contentAlignment = Alignment.Center) {
                 ExpressiveCircularWavyProgress(
                     progress = safeScore / 100f,
-                    size = 52.dp,
+                    size = 56.dp,
                     color = scoreColor
                 )
                 Text(
@@ -648,7 +533,7 @@ fun ExpressiveTripProgressStrip(
             }
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Text(
                     text = "${V61Translations.progressStripTitle(strings.language)} · $safeScore%",
@@ -667,7 +552,7 @@ fun ExpressiveTripProgressStrip(
                 )
                 ExpressiveWaveProgressBar(
                     progress = (safeScore / 100f).coerceIn(0f, 1f),
-                    height = 10.dp
+                    height = 12.dp
                 )
             }
             ExpressiveGradientButton(

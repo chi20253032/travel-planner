@@ -126,10 +126,20 @@ namespace FamilyTravelPlanner.Bootstrapper
                     return 3;
                 }
 
+                StringBuilder argsBuilder = new StringBuilder();
+                argsBuilder.append("--source-dir \"").append(appDir).append("\"");
+                string[] rawArgs = Environment.GetCommandLineArgs();
+                for (int i = 1; i < rawArgs.Length; i++)
+                {
+                    string a = rawArgs[i];
+                    if (string.IsNullOrWhiteSpace(a)) continue;
+                    argsBuilder.append(" \"").append(a.Replace("\"", "\\\"")).append("\"");
+                }
+
                 ProcessStartInfo psi = new ProcessStartInfo
                 {
                     FileName = setupUiExe,
-                    Arguments = "--source-dir \"" + appDir + "\"",
+                    Arguments = argsBuilder.ToString(),
                     WorkingDirectory = appDir,
                     UseShellExecute = false
                 };
@@ -150,11 +160,21 @@ namespace FamilyTravelPlanner.Bootstrapper
             }
             finally
             {
-                try
+                for (int attempt = 0; attempt < 4; attempt++)
                 {
-                    if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, true);
+                    try
+                    {
+                        if (Directory.Exists(tempRoot))
+                        {
+                            Directory.Delete(tempRoot, true);
+                        }
+                        break;
+                    }
+                    catch
+                    {
+                        System.Threading.Thread.Sleep(250);
+                    }
                 }
-                catch {}
             }
         }
     }

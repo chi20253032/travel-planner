@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -66,6 +67,7 @@ import com.example.core.i18n.localizeAllergen
 import com.example.core.i18n.localizeChecklistPreset
 import com.example.core.i18n.localizeMealType
 import com.example.core.i18n.localizeRegion
+import com.example.core.platform.PlatformLazyVerticalScrollbar
 import com.example.core.platform.fmt
 import com.example.core.platform.formatGrouped
 import com.example.data.models.ChecklistItem
@@ -126,11 +128,15 @@ fun FoodAndShoppingScreen(
                 label = "food_goods_subtab"
             ) { tab ->
                 when (tab) {
-                    0 -> LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
+                    0 -> {
+                        val mealsScroll = rememberLazyListState()
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            LazyColumn(
+                                state = mealsScroll,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
                         item {
                             LiquidGlassCard(cornerRadius = 28.dp) {
                                 ExpressiveSectionHeader(
@@ -302,13 +308,23 @@ fun FoodAndShoppingScreen(
                                 )
                             }
                         }
+                            }
+                            PlatformLazyVerticalScrollbar(
+                                state = mealsScroll,
+                                modifier = Modifier.align(Alignment.CenterEnd)
+                            )
+                        }
                     }
 
-                    1 -> LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
+                    1 -> {
+                        val gourmetScroll = rememberLazyListState()
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            LazyColumn(
+                                state = gourmetScroll,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
                         item {
                             LiquidGlassCard(cornerRadius = 28.dp) {
                                 ExpressiveSectionHeader(
@@ -360,13 +376,23 @@ fun FoodAndShoppingScreen(
                                 )
                             }
                         }
+                            }
+                            PlatformLazyVerticalScrollbar(
+                                state = gourmetScroll,
+                                modifier = Modifier.align(Alignment.CenterEnd)
+                            )
+                        }
                     }
 
-                    else -> LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
+                    else -> {
+                        val packScroll = rememberLazyListState()
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            LazyColumn(
+                                state = packScroll,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
                         item {
                             val done = state.checklist.count { it.isChecked }
                             val total = state.checklist.size.coerceAtLeast(1)
@@ -471,6 +497,12 @@ fun FoodAndShoppingScreen(
                                     modifier = Modifier.animateItem()
                                 )
                             }
+                        }
+                            }
+                            PlatformLazyVerticalScrollbar(
+                                state = packScroll,
+                                modifier = Modifier.align(Alignment.CenterEnd)
+                            )
                         }
                     }
                 }

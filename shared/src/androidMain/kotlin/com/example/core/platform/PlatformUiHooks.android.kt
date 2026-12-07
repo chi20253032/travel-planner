@@ -562,3 +562,22 @@ actual fun platformOpenPromotedNotificationSettings() {
     val ctx = PlatformAndroidBridge.contextOrNull() ?: return
     PlatformAndroidUiBridge.openPromotedNotificationSettingsHandler?.invoke(ctx)
 }
+
+@Composable
+actual fun Modifier.platformClickableCursor(enabled: Boolean): Modifier = this
+
+@Composable
+actual fun PlatformLazyVerticalScrollbar(
+    state: androidx.compose.foundation.lazy.LazyListState,
+    modifier: Modifier
+) {
+    // Touch scrolling on Android uses native edge-glow and fast-scroll gestures.
+}
+
+@Composable
+actual fun PlatformVerticalScrollbar(
+    state: androidx.compose.foundation.ScrollState,
+    modifier: Modifier
+) {
+    // Touch scrolling on Android uses native edge-glow.
+}

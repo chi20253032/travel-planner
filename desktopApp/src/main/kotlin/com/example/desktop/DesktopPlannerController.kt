@@ -68,19 +68,25 @@ import com.example.ui.state.GoogleAuthUiState
 import com.example.ui.state.SyncConflictUi
 import com.example.ui.state.TravelPlannerController
 import com.example.ui.state.TravelUiState
+import com.example.data.prefs.PreferencesCloudBackupPayload
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.serialization.encodeToString
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 
 class DesktopPlannerController(
-    private val storagePath: Path = DesktopStorage.defaultStoragePath()
+    private val storagePath: Path = DesktopStorage.defaultStoragePath(),
+    private val syncService: DesktopFirebaseSyncService = DesktopFirebaseSyncService()
 ) : TravelPlannerController {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -177,20 +183,65 @@ class DesktopPlannerController(
 
     override val obtainiumStatus: StateFlow<ObtainiumStatus> = MutableStateFlow(ObtainiumStatus(false)).asStateFlow()
 
-    override val googleAuthState: StateFlow<GoogleAuthUiState> = MutableStateFlow(
-        GoogleAuthUiState(isAvailable = false, isSignedIn = false, displayName = currentActorName())
-    ).asStateFlow()
+    private val _googleAuthState = MutableStateFlow(
+        syncService.currentSession().let { sess ->
+            GoogleAuthUiState(
+                isAvailable = true,
+                isSignedIn = sess.isSignedIn,
+                uid = sess.uid,
+                displayName = sess.displayName.ifBlank { currentActorName() },
+                email = sess.email
+            )
+        }
+    )
+    override val googleAuthState: StateFlow<GoogleAuthUiState> = _googleAuthState.asStateFlow()
 
-    override val activeFamilyGroup: StateFlow<FamilyGroupUi?> = MutableStateFlow<FamilyGroupUi?>(null).asStateFlow()
-    override val myFamilyGroups: StateFlow<List<FamilyGroupUi>> = MutableStateFlow<List<FamilyGroupUi>>(emptyList()).asStateFlow()
-    override val familyChatMessages: StateFlow<List<FamilyChatEntryUi>> = MutableStateFlow<List<FamilyChatEntryUi>>(emptyList()).asStateFlow()
+    private val _showSignInDialog = MutableStateFlow(false)
+    val showSignInDialog: StateFlow<Boolean> = _showSignInDialog.asStateFlow()
 
-    private val _syncStatusLabel = MutableStateFlow(currentStrings().services.syncLocalOnly)
+    private val _signInError = MutableStateFlow<String?>(null)
+    val signInError: StateFlow<String?> = _signInError.asStateFlow()
+
+    private val _activeFamilyGroup = MutableStateFlow<FamilyGroupUi?>(null)
+    override val activeFamilyGroup: StateFlow<FamilyGroupUi?> = _activeFamilyGroup.asStateFlow()
+
+    private val _myFamilyGroups = MutableStateFlow<List<FamilyGroupUi>>(emptyList())
+    override val myFamilyGroups: StateFlow<List<FamilyGroupUi>> = _myFamilyGroups.asStateFlow()
+
+    private val _familyChatMessages = MutableStateFlow<List<FamilyChatEntryUi>>(emptyList())
+    override val familyChatMessages: StateFlow<List<FamilyChatEntryUi>> = _familyChatMessages.asStateFlow()
+
+    private val _syncStatusLabel = MutableStateFlow(
+        if (syncService.currentSession().isSignedIn) currentStrings().services.syncSignedInNoGroup
+        else currentStrings().services.syncSignInHint
+    )
     override val syncStatusLabel: StateFlow<String> = _syncStatusLabel.asStateFlow()
 
-    override val isFamilySyncBusy: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
-    override val isCloudBackupBusy: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
-    override val pendingSyncConflicts: StateFlow<List<SyncConflictUi>> = MutableStateFlow<List<SyncConflictUi>>(emptyList()).asStateFlow()
+    private val _isFamilySyncBusy = MutableStateFlow(false)
+    override val isFamilySyncBusy: StateFlow<Boolean> = _isFamilySyncBusy.asStateFlow()
+
+    private val _isCloudBackupBusy = MutableStateFlow(false)
+    override val isCloudBackupBusy: StateFlow<Boolean> = _isCloudBackupBusy.asStateFlow()
+
+    private val _pendingSyncConflicts = MutableStateFlow<List<SyncConflictUi>>(emptyList())
+    override val pendingSyncConflicts: StateFlow<List<SyncConflictUi>> = _pendingSyncConflicts.asStateFlow()
+
+    private val remoteGroupsByCode = mutableMapOf<String, DesktopRemoteGroupDoc>()
+    private val knownVersionBySyncId = mutableMapOf<String, Int>()
+    private val lastSyncedJsonBySyncId = mutableMapOf<String, String>()
+    private val dirtyPlanIds = mutableSetOf<Int>()
+    private val pendingConflictsMap = mutableMapOf<String, Pair<DesktopSyncTripPayload, DesktopRemoteSyncStateDoc>>()
+    private val deviceId: String = "desktop_${platformUuid().take(12)}"
+    private var suppressCloudHooks = false
+    private var autoSyncJob: Job? = null
+    private var autoBackupJob: Job? = null
+    private var pollingJob: Job? = null
+
+    init {
+        if (syncService.currentSession().isSignedIn) {
+            onSignedInSessionReady(syncService.currentSession(), quiet = true)
+        }
+    }
 
     private fun currentLanguage(): AppLanguage = AppLanguage.fromCode(store.prefs.appLanguageCode)
     private fun currentStrings() = AppLocalization.stringsFor(currentLanguage())
@@ -200,13 +251,24 @@ class DesktopPlannerController(
             ?: currentStrings().services.defaultRoleLeader
 
     private fun mutate(block: (DesktopPlannerState) -> DesktopPlannerState) {
+        var editedPlanId = -1
         synchronized(this) {
             store = DesktopStorage.ensureValidDefaults(block(store))
             DesktopStorage.save(store, storagePath)
             _uiState.value = buildUiState(store)
             val tid = store.prefs.activeTravelId
+            editedPlanId = tid
             _canUndoTimeline.value = !undoStacks[tid].isNullOrEmpty()
             _canRedoTimeline.value = !redoStacks[tid].isNullOrEmpty()
+        }
+        if (!suppressCloudHooks && syncService.currentSession().isSignedIn) {
+            if (editedPlanId > 0) {
+                synchronized(dirtyPlanIds) { dirtyPlanIds.add(editedPlanId) }
+                scheduleCloudAutoPush()
+            }
+            if (store.prefs.fullCloudAutoSaveEnabled) {
+                scheduleCloudAutoBackup()
+            }
         }
     }
 
@@ -830,7 +892,46 @@ class DesktopPlannerController(
     override fun redeemInviteCode(rawCode: String) {
         val clean = rawCode.trim()
         if (clean.isBlank()) return
-        mutate { st -> st.copy(invites = st.invites + GroupShareInvite(id = nextEntityId(), contactEmailOrPhone = currentActorName(), status = currentStrings().services.defaultInviteJoined, inviteCode = clean)) }
+        val famCode = DesktopFirebaseSyncService.normalizeFamCode(clean)
+        if (DesktopFirebaseSyncService.isValidFamCode(famCode) && syncService.currentSession().isSignedIn) {
+            scope.launch {
+                _isFamilySyncBusy.value = true
+                val acc = store.accounts.find { it.id == store.prefs.selectedAccountId } ?: store.accounts.firstOrNull()
+                syncService.joinFamilyGroupByCode(
+                    rawCode = famCode,
+                    memberName = currentActorName(),
+                    memberRole = acc?.familyRole ?: "家族",
+                    memberAvatar = acc?.avatarEmoji ?: "avatar_fox",
+                    language = currentLanguage()
+                ).onSuccess { grp ->
+                    remoteGroupsByCode[grp.inviteCode] = grp
+                    _activeFamilyGroup.value = grp.toUi()
+                    if (_myFamilyGroups.value.none { it.inviteCode == grp.inviteCode }) {
+                        _myFamilyGroups.value = _myFamilyGroups.value + grp.toUi()
+                    }
+                    suppressCloudHooks = true
+                    mutate { it.copy(prefs = it.prefs.copy(activeFamilyGroupCode = grp.inviteCode)) }
+                    suppressCloudHooks = false
+                    syncService.upsertUserProfile(
+                        displayName = currentActorName(),
+                        avatarEmoji = acc?.avatarEmoji ?: "avatar_fox",
+                        activeFamilyGroupCode = grp.inviteCode,
+                        familyRole = acc?.familyRole ?: "家族",
+                        preferences = acc?.preferences.orEmpty(),
+                        themeColorHex = acc?.themeColorHex ?: "#FF6F91"
+                    )
+                    pullGroupRemoteStateAndChat(grp.inviteCode)
+                    startCloudPollingLoop()
+                    _syncStatusLabel.value = currentStrings().services.syncRealtimeActiveFmt.fmt(grp.inviteCode)
+                    showToast(currentStrings().services.syncCompleteFmt.fmt(grp.inviteCode))
+                }.onFailure { err ->
+                    showToast(err.message ?: currentStrings().services.toastInvalidFamCode)
+                }
+                _isFamilySyncBusy.value = false
+            }
+        } else {
+            mutate { st -> st.copy(invites = st.invites + GroupShareInvite(id = nextEntityId(), contactEmailOrPhone = currentActorName(), status = currentStrings().services.defaultInviteJoined, inviteCode = clean)) }
+        }
     }
 
     override fun deleteInvite(invite: GroupShareInvite) = mutate { st -> st.copy(invites = st.invites.filterNot { it.id == invite.id }) }
@@ -1057,21 +1158,639 @@ class DesktopPlannerController(
         showToast(currentStrings().services.toastShioriDeleted)
     }
 
-    override fun requestGoogleSignIn() = showToast(currentStrings().services.syncLocalOnly)
-    override fun signOutFromGoogle() = showToast(currentStrings().services.toastSignedOut)
-    override fun createFamilyGroup(groupName: String) = showToast(currentStrings().services.toastCreateGroupNeedAuth)
-    override fun selectFamilyGroup(code: String) = showToast(currentStrings().services.syncLocalOnly)
-    override fun leaveActiveFamilyGroup() = showToast(currentStrings().services.toastStoppedGroupSync)
-    override fun syncNow() = showToast(currentStrings().services.syncLocalOnly)
-    override fun syncSelectedPlansNow(planIds: List<Int>) = showToast(currentStrings().services.syncLocalOnly)
-    override fun sendFamilyGroupChat(text: String, isImportant: Boolean) = sendChatMessage(currentActorName(), text)
-    override fun setFullCloudAutoSaveEnabled(enabled: Boolean) = mutate { it.copy(prefs = it.prefs.copy(fullCloudAutoSaveEnabled = enabled)) }
-    override fun backupAllToCloudNow() = showToast(currentStrings().services.toastBackupNeedAuth)
-    override fun restoreAllFromCloudNow() = showToast(currentStrings().services.toastRestoreNeedAuth)
-    override fun resolveSyncConflictApplyRemote(conflict: SyncConflictUi) {}
-    override fun resolveSyncConflictKeepLocal(conflict: SyncConflictUi) {}
-    override fun resolveSyncConflictDuplicate(conflict: SyncConflictUi) {}
-    override fun dismissSyncConflict(conflict: SyncConflictUi) {}
+    override fun requestGoogleSignIn() {
+        _signInError.value = null
+        _showSignInDialog.value = true
+    }
+
+    fun dismissSignInDialog() {
+        if (!_googleAuthState.value.isBusy) {
+            _showSignInDialog.value = false
+            _signInError.value = null
+        }
+    }
+
+    fun signInWithGoogleBrowser(clientId: String = "", clientSecret: String = "") {
+        scope.launch {
+            _signInError.value = null
+            _googleAuthState.value = _googleAuthState.value.copy(isBusy = true)
+            syncService.signInWithGoogleBrowserLoopback(clientId, clientSecret, currentLanguage())
+                .onSuccess { sess ->
+                    onSignedInSessionReady(sess, quiet = false)
+                    _showSignInDialog.value = false
+                }
+                .onFailure { err ->
+                    _googleAuthState.value = _googleAuthState.value.copy(isBusy = false)
+                    _signInError.value = err.message ?: "Google Sign-In failed"
+                }
+        }
+    }
+
+    fun signInWithEmail(email: String, password: String, createAccount: Boolean, displayNameHint: String = "") {
+        scope.launch {
+            _signInError.value = null
+            _googleAuthState.value = _googleAuthState.value.copy(isBusy = true)
+            syncService.signInWithEmailPassword(email, password, createAccount, displayNameHint)
+                .onSuccess { sess ->
+                    onSignedInSessionReady(sess, quiet = false)
+                    _showSignInDialog.value = false
+                }
+                .onFailure { err ->
+                    _googleAuthState.value = _googleAuthState.value.copy(isBusy = false)
+                    _signInError.value = err.message ?: "Authentication failed"
+                }
+        }
+    }
+
+    fun signInWithGoogleIdToken(rawIdToken: String) {
+        scope.launch {
+            _signInError.value = null
+            _googleAuthState.value = _googleAuthState.value.copy(isBusy = true)
+            syncService.signInWithGoogleIdTokenPaste(rawIdToken)
+                .onSuccess { sess ->
+                    onSignedInSessionReady(sess, quiet = false)
+                    _showSignInDialog.value = false
+                }
+                .onFailure { err ->
+                    _googleAuthState.value = _googleAuthState.value.copy(isBusy = false)
+                    _signInError.value = err.message ?: "ID token sign-in failed"
+                }
+        }
+    }
+
+    private fun onSignedInSessionReady(sess: DesktopAuthSession, quiet: Boolean) {
+        _googleAuthState.value = GoogleAuthUiState(
+            isAvailable = true,
+            isSignedIn = sess.isSignedIn,
+            uid = sess.uid,
+            displayName = sess.displayName.ifBlank { currentActorName() },
+            email = sess.email,
+            isBusy = false
+        )
+        _syncStatusLabel.value = currentStrings().services.syncSignedInNoGroup
+        if (!quiet) {
+            showToast(sess.displayName.ifBlank { sess.email })
+        }
+        scope.launch {
+            val acc = store.accounts.find { it.id == store.prefs.selectedAccountId } ?: store.accounts.firstOrNull()
+            syncService.upsertUserProfile(
+                displayName = sess.displayName.ifBlank { currentActorName() },
+                avatarEmoji = acc?.avatarEmoji ?: "avatar_fox",
+                activeFamilyGroupCode = store.prefs.activeFamilyGroupCode,
+                familyRole = acc?.familyRole ?: "代表",
+                preferences = acc?.preferences.orEmpty(),
+                themeColorHex = acc?.themeColorHex ?: "#FF6F91"
+            )
+            refreshCloudGroupsAndActiveGroup()
+            startCloudPollingLoop()
+        }
+    }
+
+    private suspend fun refreshCloudGroupsAndActiveGroup() {
+        syncService.listMyFamilyGroups()
+            .onSuccess { groups ->
+                groups.forEach { remoteGroupsByCode[it.inviteCode] = it }
+                _myFamilyGroups.value = groups.map { it.toUi() }
+                val activeCode = store.prefs.activeFamilyGroupCode.takeIf { DesktopFirebaseSyncService.isValidFamCode(it) }
+                    ?: groups.firstOrNull()?.inviteCode.orEmpty()
+                if (activeCode.isNotBlank()) {
+                    if (store.prefs.activeFamilyGroupCode != activeCode) {
+                        suppressCloudHooks = true
+                        mutate { it.copy(prefs = it.prefs.copy(activeFamilyGroupCode = activeCode)) }
+                        suppressCloudHooks = false
+                    }
+                    val activeGrp = remoteGroupsByCode[activeCode]
+                        ?: syncService.fetchFamilyGroup(activeCode).getOrNull()?.also { remoteGroupsByCode[activeCode] = it }
+                    _activeFamilyGroup.value = activeGrp?.toUi()
+                    if (activeGrp != null) {
+                        _syncStatusLabel.value = currentStrings().services.syncRealtimeActiveFmt.fmt(activeGrp.inviteCode)
+                        pullGroupRemoteStateAndChat(activeGrp.inviteCode)
+                    }
+                } else {
+                    _activeFamilyGroup.value = null
+                    _syncStatusLabel.value = currentStrings().services.syncSignedInNoGroup
+                }
+            }
+    }
+
+    override fun signOutFromGoogle() {
+        pollingJob?.cancel()
+        autoSyncJob?.cancel()
+        autoBackupJob?.cancel()
+        syncService.clearSession()
+        _googleAuthState.value = GoogleAuthUiState(isAvailable = true, isSignedIn = false, displayName = currentActorName())
+        _activeFamilyGroup.value = null
+        _myFamilyGroups.value = emptyList()
+        _familyChatMessages.value = emptyList()
+        _pendingSyncConflicts.value = emptyList()
+        pendingConflictsMap.clear()
+        _syncStatusLabel.value = currentStrings().services.syncSignInHint
+        showToast(currentStrings().services.toastSignedOut)
+    }
+
+    override fun createFamilyGroup(groupName: String) {
+        if (!syncService.currentSession().isSignedIn) {
+            requestGoogleSignIn()
+            showToast(currentStrings().services.toastCreateGroupNeedAuth)
+            return
+        }
+        scope.launch {
+            _isFamilySyncBusy.value = true
+            val acc = store.accounts.find { it.id == store.prefs.selectedAccountId } ?: store.accounts.firstOrNull()
+            syncService.createFamilyGroup(
+                groupName = groupName,
+                ownerName = _googleAuthState.value.displayName.ifBlank { currentActorName() },
+                ownerRole = acc?.familyRole ?: "代表",
+                ownerAvatar = acc?.avatarEmoji ?: "avatar_fox",
+                language = currentLanguage()
+            ).onSuccess { grp ->
+                remoteGroupsByCode[grp.inviteCode] = grp
+                _activeFamilyGroup.value = grp.toUi()
+                _myFamilyGroups.value = (_myFamilyGroups.value.filterNot { it.inviteCode == grp.inviteCode } + grp.toUi())
+                suppressCloudHooks = true
+                mutate { it.copy(prefs = it.prefs.copy(activeFamilyGroupCode = grp.inviteCode)) }
+                suppressCloudHooks = false
+                syncService.upsertUserProfile(
+                    displayName = _googleAuthState.value.displayName.ifBlank { currentActorName() },
+                    avatarEmoji = acc?.avatarEmoji ?: "avatar_fox",
+                    activeFamilyGroupCode = grp.inviteCode,
+                    familyRole = acc?.familyRole ?: "代表",
+                    preferences = acc?.preferences.orEmpty(),
+                    themeColorHex = acc?.themeColorHex ?: "#FF6F91"
+                )
+                pushActiveTripToGroup(grp, notifyOnSuccess = false)
+                startCloudPollingLoop()
+                _syncStatusLabel.value = currentStrings().services.syncRealtimeActiveFmt.fmt(grp.inviteCode)
+                showToast(currentStrings().services.syncCompleteFmt.fmt(grp.inviteCode))
+            }.onFailure { err ->
+                showToast(err.message ?: currentStrings().services.syncLoadGroupError)
+            }
+            _isFamilySyncBusy.value = false
+        }
+    }
+
+    override fun selectFamilyGroup(code: String) {
+        val clean = DesktopFirebaseSyncService.normalizeFamCode(code)
+        if (!DesktopFirebaseSyncService.isValidFamCode(clean)) return
+        suppressCloudHooks = true
+        mutate { it.copy(prefs = it.prefs.copy(activeFamilyGroupCode = clean)) }
+        suppressCloudHooks = false
+        scope.launch {
+            _isFamilySyncBusy.value = true
+            val grp = remoteGroupsByCode[clean] ?: syncService.fetchFamilyGroup(clean).getOrNull()
+            if (grp != null) {
+                remoteGroupsByCode[clean] = grp
+                _activeFamilyGroup.value = grp.toUi()
+                _syncStatusLabel.value = currentStrings().services.syncRealtimeActiveFmt.fmt(clean)
+                pullGroupRemoteStateAndChat(clean)
+                startCloudPollingLoop()
+            }
+            _isFamilySyncBusy.value = false
+        }
+    }
+
+    override fun leaveActiveFamilyGroup() {
+        pollingJob?.cancel()
+        _activeFamilyGroup.value = null
+        _familyChatMessages.value = emptyList()
+        _pendingSyncConflicts.value = emptyList()
+        pendingConflictsMap.clear()
+        suppressCloudHooks = true
+        mutate { it.copy(prefs = it.prefs.copy(activeFamilyGroupCode = "")) }
+        suppressCloudHooks = false
+        _syncStatusLabel.value = if (syncService.currentSession().isSignedIn) {
+            currentStrings().services.syncSignedInNoGroup
+        } else {
+            currentStrings().services.syncSignInHint
+        }
+        showToast(currentStrings().services.toastStoppedGroupSync)
+    }
+
+    override fun syncNow() {
+        if (!syncService.currentSession().isSignedIn) {
+            requestGoogleSignIn()
+            return
+        }
+        val groupCode = _activeFamilyGroup.value?.inviteCode ?: store.prefs.activeFamilyGroupCode
+        val grp = remoteGroupsByCode[groupCode]
+        if (grp == null) {
+            scope.launch { refreshCloudGroupsAndActiveGroup() }
+            return
+        }
+        scope.launch {
+            _isFamilySyncBusy.value = true
+            pushActiveTripToGroup(grp, notifyOnSuccess = true)
+            pullGroupRemoteStateAndChat(grp.inviteCode)
+            _isFamilySyncBusy.value = false
+        }
+    }
+
+    override fun syncSelectedPlansNow(planIds: List<Int>) {
+        if (!syncService.currentSession().isSignedIn) {
+            requestGoogleSignIn()
+            return
+        }
+        val groupCode = _activeFamilyGroup.value?.inviteCode ?: store.prefs.activeFamilyGroupCode
+        val grp = remoteGroupsByCode[groupCode] ?: return
+        scope.launch {
+            _isFamilySyncBusy.value = true
+            var count = 0
+            planIds.forEach { pid ->
+                val plan = store.plans.find { it.id == pid } ?: return@forEach
+                if (pushPlanPayloadToGroup(grp, plan)) count++
+            }
+            pullGroupRemoteStateAndChat(grp.inviteCode)
+            _isFamilySyncBusy.value = false
+            showToast(currentStrings().services.syncCompleteFmt.fmt("${grp.inviteCode} ($count)"))
+        }
+    }
+
+    override fun sendFamilyGroupChat(text: String, isImportant: Boolean) {
+        val clean = text.trim()
+        if (clean.isBlank()) return
+        val groupCode = _activeFamilyGroup.value?.inviteCode ?: store.prefs.activeFamilyGroupCode
+        val grp = remoteGroupsByCode[groupCode]
+        if (grp != null && syncService.currentSession().isSignedIn) {
+            scope.launch {
+                val acc = store.accounts.find { it.id == store.prefs.selectedAccountId } ?: store.accounts.firstOrNull()
+                syncService.sendFamilyChatMessage(
+                    group = grp,
+                    senderName = currentActorName(),
+                    senderAvatar = acc?.avatarEmoji ?: "chat",
+                    text = clean,
+                    isImportant = isImportant
+                ).onSuccess {
+                    syncService.listFamilyChat(grp.inviteCode).onSuccess { _familyChatMessages.value = it }
+                }.onFailure { err ->
+                    showToast(err.message ?: currentStrings().services.syncShioriError)
+                }
+            }
+        } else {
+            sendChatMessage(currentActorName(), clean)
+        }
+    }
+
+    override fun setFullCloudAutoSaveEnabled(enabled: Boolean) {
+        mutate { it.copy(prefs = it.prefs.copy(fullCloudAutoSaveEnabled = enabled)) }
+        val s = currentStrings().services
+        showToast(if (enabled) s.toastCloudAutoSaveOn else s.toastCloudAutoSaveOff)
+        if (enabled && syncService.currentSession().isSignedIn) {
+            scheduleCloudAutoBackup()
+        }
+    }
+
+    override fun backupAllToCloudNow() {
+        if (!syncService.currentSession().isSignedIn) {
+            requestGoogleSignIn()
+            showToast(currentStrings().services.toastBackupNeedAuth)
+            return
+        }
+        scope.launch {
+            performFullCloudBackup(notifyOnSuccess = true)
+        }
+    }
+
+    override fun restoreAllFromCloudNow() {
+        if (!syncService.currentSession().isSignedIn) {
+            requestGoogleSignIn()
+            showToast(currentStrings().services.toastRestoreNeedAuth)
+            return
+        }
+        scope.launch {
+            _isCloudBackupBusy.value = true
+            val s = currentStrings().services
+            syncService.fetchFullUserBackup()
+                .onFailure { err ->
+                    showToast(s.toastRestoreReadErrorFmt.fmt(err.message ?: ""))
+                }
+                .onSuccess { bundle ->
+                    if (bundle == null) {
+                        showToast(s.toastBackupNotFound)
+                        return@onSuccess
+                    }
+                    val restoredPrefs = runCatching {
+                        DesktopFirebaseSyncService.jsonCodec.decodeFromString<PreferencesCloudBackupPayload>(bundle.preferencesJson)
+                    }.getOrNull()
+                    suppressCloudHooks = true
+                    mutate { prev ->
+                        val nextPrefs = if (restoredPrefs != null) {
+                            prev.prefs.copy(
+                                themeId = runCatching { ExpressiveThemeId.valueOf(restoredPrefs.themeId) }.getOrDefault(prev.prefs.themeId),
+                                isDarkMode = restoredPrefs.isDarkMode,
+                                oledBlack = restoredPrefs.oledBlack,
+                                fontScale = restoredPrefs.fontScale,
+                                disableInAppBrowser = restoredPrefs.disableInAppBrowser,
+                                useDefaultExternalBrowser = restoredPrefs.useDefaultExternalBrowser,
+                                flowingGradientsEnabled = restoredPrefs.flowingGradientsEnabled,
+                                gradientFlowSpeed = restoredPrefs.gradientFlowSpeed,
+                                hapticsEnabled = restoredPrefs.hapticsEnabled,
+                                appLanguageCode = restoredPrefs.appLanguageCode.ifBlank { prev.prefs.appLanguageCode },
+                                activeFamilyGroupCode = restoredPrefs.activeFamilyGroupCode.ifBlank { prev.prefs.activeFamilyGroupCode },
+                                selectedAccountId = restoredPrefs.selectedAccountId.ifBlank { prev.prefs.selectedAccountId },
+                                activeTravelId = bundle.plans.firstOrNull()?.id ?: -1,
+                                hydrationMl = restoredPrefs.hydrationMl,
+                                hydrationTargetMl = restoredPrefs.hydrationTargetMl,
+                                customBathTypes = restoredPrefs.customBathTypes.ifEmpty { prev.prefs.customBathTypes },
+                                fullCloudAutoSaveEnabled = restoredPrefs.fullCloudAutoSaveEnabled,
+                                lastCloudBackupAt = bundle.backedUpAt.takeIf { it > 0L } ?: platformCurrentTimeMillis(),
+                                childPassports = restoredPrefs.childPassports,
+                                timeCapsules = restoredPrefs.timeCapsules,
+                                bingoItems = restoredPrefs.bingoItems.ifEmpty { prev.prefs.bingoItems },
+                                customRendezvousSpots = restoredPrefs.customRendezvousSpots,
+                                enabledExtensions = restoredPrefs.enabledExtensions.toSet().ifEmpty { prev.prefs.enabledExtensions },
+                                customStickers = restoredPrefs.customStickers.ifEmpty { prev.prefs.customStickers },
+                                savedShioriEditions = restoredPrefs.savedShioriEditions,
+                                onboardingCompleted = true
+                            )
+                        } else {
+                            prev.prefs.copy(
+                                activeTravelId = bundle.plans.firstOrNull()?.id ?: -1,
+                                lastCloudBackupAt = bundle.backedUpAt.takeIf { it > 0L } ?: platformCurrentTimeMillis(),
+                                onboardingCompleted = true
+                            )
+                        }
+                        DesktopPlannerState(
+                            prefs = nextPrefs,
+                            plans = bundle.plans,
+                            members = bundle.members,
+                            accounts = bundle.accounts,
+                            invites = bundle.invites,
+                            timeline = bundle.timelineItems,
+                            checklist = bundle.checklistItems,
+                            budgets = bundle.budgets,
+                            foodPlans = bundle.foodPlans,
+                            stickyNotes = bundle.stickyNotes,
+                            roomAllocations = bundle.roomAllocations,
+                            chatMessages = bundle.chatMessages,
+                            wishPlaces = bundle.wishPlaces,
+                            stamps = bundle.stamps,
+                            expenses = bundle.expenses,
+                            onsenPlans = bundle.onsenPlans,
+                            photos = bundle.photos,
+                            taxiBookings = bundle.taxiBookings,
+                            agentMemories = bundle.agentMemories,
+                            nextId = maxOf(
+                                prev.nextId,
+                                (bundle.plans.maxOfOrNull { it.id } ?: 100) + 100
+                            )
+                        )
+                    }
+                    suppressCloudHooks = false
+                    showToast(s.toastRestoreSuccessFmt.fmt(bundle.plans.size))
+                }
+            _isCloudBackupBusy.value = false
+        }
+    }
+
+    override fun resolveSyncConflictApplyRemote(conflict: SyncConflictUi) {
+        val entry = pendingConflictsMap[conflict.planSyncId] ?: return
+        applyRemotePayloadToStore(entry.first, entry.second.version, entry.second.payloadJson, entry.second.groupCode)
+        pendingConflictsMap.remove(conflict.planSyncId)
+        _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == conflict.planSyncId }
+        showToast(currentStrings().services.toastConflictsApplyRemoteFmt.fmt(conflict.planTitle, conflict.updatedByName))
+    }
+
+    override fun resolveSyncConflictKeepLocal(conflict: SyncConflictUi) {
+        pendingConflictsMap.remove(conflict.planSyncId)
+        _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == conflict.planSyncId }
+        val grp = remoteGroupsByCode[store.prefs.activeFamilyGroupCode]
+        val plan = store.plans.find { it.syncId == conflict.planSyncId }
+        if (grp != null && plan != null) {
+            scope.launch { pushPlanPayloadToGroup(grp, plan) }
+        }
+        showToast(currentStrings().services.toastConflictsKeepLocalFmt.fmt(conflict.planTitle))
+    }
+
+    override fun resolveSyncConflictDuplicate(conflict: SyncConflictUi) {
+        val entry = pendingConflictsMap[conflict.planSyncId] ?: return
+        val newSyncId = platformUuid()
+        val cloned = entry.first.copy(
+            plan = entry.first.plan.copy(
+                id = 0,
+                syncId = newSyncId,
+                title = "${entry.first.plan.title} (Copy)"
+            )
+        )
+        applyRemotePayloadToStore(cloned, 1, entry.second.payloadJson, entry.second.groupCode, forceNewPlan = true)
+        pendingConflictsMap.remove(conflict.planSyncId)
+        _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == conflict.planSyncId }
+        showToast(currentStrings().services.toastConflictsDuplicateFmt.fmt(cloned.plan.title))
+    }
+
+    override fun dismissSyncConflict(conflict: SyncConflictUi) {
+        pendingConflictsMap.remove(conflict.planSyncId)
+        _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == conflict.planSyncId }
+    }
+
+    private fun startCloudPollingLoop() {
+        pollingJob?.cancel()
+        if (!syncService.currentSession().isSignedIn) return
+        pollingJob = scope.launch {
+            while (isActive) {
+                delay(12_000L)
+                val code = store.prefs.activeFamilyGroupCode
+                if (syncService.currentSession().isSignedIn && DesktopFirebaseSyncService.isValidFamCode(code)) {
+                    syncService.fetchFamilyGroup(code).onSuccess { grp ->
+                        if (grp != null) {
+                            remoteGroupsByCode[code] = grp
+                            _activeFamilyGroup.value = grp.toUi()
+                        }
+                    }
+                    pullGroupRemoteStateAndChat(code)
+                }
+            }
+        }
+    }
+
+    private fun scheduleCloudAutoPush() {
+        val code = store.prefs.activeFamilyGroupCode
+        if (!DesktopFirebaseSyncService.isValidFamCode(code)) return
+        autoSyncJob?.cancel()
+        autoSyncJob = scope.launch {
+            delay(850L)
+            val grp = remoteGroupsByCode[code] ?: syncService.fetchFamilyGroup(code).getOrNull() ?: return@launch
+            val ids = synchronized(dirtyPlanIds) {
+                val c = dirtyPlanIds.toList()
+                dirtyPlanIds.clear()
+                c
+            }
+            ids.forEach { pid ->
+                val plan = store.plans.find { it.id == pid } ?: return@forEach
+                pushPlanPayloadToGroup(grp, plan)
+            }
+        }
+    }
+
+    private fun scheduleCloudAutoBackup() {
+        autoBackupJob?.cancel()
+        autoBackupJob = scope.launch {
+            delay(2_000L)
+            performFullCloudBackup(notifyOnSuccess = false)
+        }
+    }
+
+    private suspend fun performFullCloudBackup(notifyOnSuccess: Boolean) {
+        if (!syncService.currentSession().isSignedIn) return
+        _isCloudBackupBusy.value = true
+        val snapshot = store
+        val prefsJson = DesktopFirebaseSyncService.jsonCodec.encodeToString(
+            DesktopPreferencesSnapshotToPayload(snapshot.prefs)
+        )
+        val bundle = DesktopFullBackupBundle(
+            schemaVersion = 1,
+            backedUpAt = platformCurrentTimeMillis(),
+            plans = snapshot.plans,
+            members = snapshot.members,
+            accounts = snapshot.accounts,
+            invites = snapshot.invites,
+            onsenPlans = snapshot.onsenPlans,
+            checklistItems = snapshot.checklist,
+            budgets = snapshot.budgets,
+            photos = snapshot.photos,
+            timelineItems = snapshot.timeline,
+            chatMessages = snapshot.chatMessages,
+            stickyNotes = snapshot.stickyNotes,
+            roomAllocations = snapshot.roomAllocations,
+            foodPlans = snapshot.foodPlans,
+            wishPlaces = snapshot.wishPlaces,
+            stamps = snapshot.stamps,
+            expenses = snapshot.expenses,
+            taxiBookings = snapshot.taxiBookings,
+            agentMemories = snapshot.agentMemories,
+            preferencesJson = prefsJson
+        )
+        val s = currentStrings().services
+        syncService.saveFullUserBackup(bundle, AppBuildInfo.APP_VERSION_NAME)
+            .onSuccess {
+                suppressCloudHooks = true
+                mutate { it.copy(prefs = it.prefs.copy(lastCloudBackupAt = bundle.backedUpAt)) }
+                suppressCloudHooks = false
+                if (notifyOnSuccess) showToast(s.toastBackupSuccessFmt.fmt(bundle.plans.size))
+            }
+            .onFailure { err ->
+                if (notifyOnSuccess) showToast(s.toastBackupErrorFmt.fmt(err.message ?: ""))
+            }
+        _isCloudBackupBusy.value = false
+    }
+
+    private suspend fun pushActiveTripToGroup(grp: DesktopRemoteGroupDoc, notifyOnSuccess: Boolean) {
+        val active = uiState.value.activePlan ?: store.plans.firstOrNull() ?: return
+        val ok = pushPlanPayloadToGroup(grp, active)
+        if (ok && notifyOnSuccess) {
+            showToast(currentStrings().services.syncCompleteFmt.fmt(grp.inviteCode))
+        }
+    }
+
+    private suspend fun pushPlanPayloadToGroup(grp: DesktopRemoteGroupDoc, plan: TravelPlan): Boolean {
+        val st = store
+        val tid = plan.id
+        val payload = DesktopSyncTripPayload(
+            plan = plan,
+            timeline = st.timeline.filter { it.travelId == tid },
+            checklist = st.checklist.filter { it.travelId == tid },
+            foodPlans = st.foodPlans.filter { it.travelId == tid },
+            wishPlaces = st.wishPlaces.filter { it.travelId == tid },
+            stickyNotes = st.stickyNotes.filter { it.travelId == tid },
+            roomAllocations = st.roomAllocations.filter { it.travelId == tid },
+            expenses = st.expenses.filter { it.travelId == tid },
+            budget = st.budgets.find { it.travelId == tid },
+            clientDeviceId = deviceId,
+            mutationToken = platformUuid()
+        )
+        val prevVer = knownVersionBySyncId[plan.syncId] ?: 0
+        return syncService.pushSyncTripState(
+            group = grp,
+            payload = payload,
+            updatedByName = _googleAuthState.value.displayName.ifBlank { currentActorName() },
+            nextVersion = prevVer + 1
+        ).map { newVer ->
+            knownVersionBySyncId[plan.syncId] = newVer
+            lastSyncedJsonBySyncId[plan.syncId] = DesktopFirebaseSyncService.jsonCodec.encodeToString(payload)
+            _syncStatusLabel.value = currentStrings().services.syncCompleteFmt.fmt(grp.inviteCode)
+            true
+        }.onFailure { err ->
+            showToast(err.message ?: currentStrings().services.syncShioriError)
+        }.getOrDefault(false)
+    }
+
+    private suspend fun pullGroupRemoteStateAndChat(groupCode: String) {
+        syncService.listGroupSyncStates(groupCode).onSuccess { docs ->
+            val myUid = syncService.currentSession().uid
+            docs.forEach { doc ->
+                val payload = runCatching {
+                    DesktopFirebaseSyncService.jsonCodec.decodeFromString<DesktopSyncTripPayload>(doc.payloadJson)
+                }.getOrNull() ?: return@forEach
+                val remoteSyncId = payload.plan.syncId.ifBlank { doc.id }
+                val knownVer = knownVersionBySyncId[remoteSyncId] ?: 0
+                val knownJson = lastSyncedJsonBySyncId[remoteSyncId]
+                if (doc.version <= knownVer || doc.payloadJson == knownJson || payload.clientDeviceId == deviceId) {
+                    knownVersionBySyncId[remoteSyncId] = maxOf(knownVer, doc.version)
+                    return@forEach
+                }
+                val match = store.plans.find { it.syncId == remoteSyncId }
+                val isDirty = match != null && synchronized(dirtyPlanIds) { dirtyPlanIds.contains(match.id) }
+                if (isDirty && doc.updatedByUid.isNotBlank() && doc.updatedByUid != myUid) {
+                    pendingConflictsMap[remoteSyncId] = payload to doc
+                    val conflictUi = SyncConflictUi(
+                        docId = doc.id,
+                        planSyncId = remoteSyncId,
+                        planTitle = payload.plan.title,
+                        updatedByName = doc.updatedByName.ifBlank { currentStrings().services.defaultRoleFamily },
+                        remoteVersion = doc.version,
+                        isCurrentlyOpen = match.id == store.prefs.activeTravelId,
+                        signature = "$remoteSyncId:${doc.version}"
+                    )
+                    _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == remoteSyncId } + conflictUi
+                } else {
+                    applyRemotePayloadToStore(payload, doc.version, doc.payloadJson, doc.groupCode)
+                }
+            }
+        }
+        syncService.listFamilyChat(groupCode).onSuccess { msgs ->
+            _familyChatMessages.value = msgs
+        }
+    }
+
+    private fun applyRemotePayloadToStore(
+        payload: DesktopSyncTripPayload,
+        version: Int,
+        rawJson: String,
+        groupCode: String,
+        forceNewPlan: Boolean = false
+    ) {
+        val syncIdKey = payload.plan.syncId.ifBlank { platformUuid() }
+        knownVersionBySyncId[syncIdKey] = version
+        lastSyncedJsonBySyncId[syncIdKey] = rawJson
+        suppressCloudHooks = true
+        mutate { st ->
+            val match = if (forceNewPlan) null else st.plans.find { it.syncId == syncIdKey }
+            val targetId = match?.id ?: nextEntityId()
+            val normalizedPlan = payload.plan.copy(id = targetId, syncId = syncIdKey, updatedAt = platformCurrentTimeMillis())
+            val nextPlans = if (match != null) {
+                st.plans.map { if (it.id == targetId) normalizedPlan else it }
+            } else {
+                st.plans + normalizedPlan
+            }
+            val nextBudgets = st.budgets.filterNot { it.travelId == targetId } +
+                listOfNotNull(payload.budget?.copy(travelId = targetId))
+            st.copy(
+                plans = nextPlans,
+                timeline = st.timeline.filterNot { it.travelId == targetId } + payload.timeline.map { it.copy(id = nextEntityId(), travelId = targetId) },
+                checklist = st.checklist.filterNot { it.travelId == targetId } + payload.checklist.map { it.copy(id = nextEntityId(), travelId = targetId) },
+                foodPlans = st.foodPlans.filterNot { it.travelId == targetId } + payload.foodPlans.map { it.copy(id = nextEntityId(), travelId = targetId) },
+                wishPlaces = st.wishPlaces.filterNot { it.travelId == targetId } + payload.wishPlaces.map { it.copy(id = nextEntityId(), travelId = targetId) },
+                stickyNotes = st.stickyNotes.filterNot { it.travelId == targetId } + payload.stickyNotes.map { it.copy(id = nextEntityId(), travelId = targetId) },
+                roomAllocations = st.roomAllocations.filterNot { it.travelId == targetId } + payload.roomAllocations.map { it.copy(id = nextEntityId(), travelId = targetId) },
+                expenses = st.expenses.filterNot { it.travelId == targetId } + payload.expenses.map { it.copy(id = nextEntityId(), travelId = targetId) },
+                budgets = nextBudgets,
+                prefs = if (st.prefs.activeTravelId <= 0) st.prefs.copy(activeTravelId = targetId) else st.prefs
+            )
+        }
+        suppressCloudHooks = false
+        if (groupCode.isNotBlank()) {
+            _syncStatusLabel.value = currentStrings().services.syncCompleteFmt.fmt(groupCode)
+        }
+    }
 
     override fun checkForAppUpdate(forceIgnoreObtainium: Boolean) {
         scope.launch {

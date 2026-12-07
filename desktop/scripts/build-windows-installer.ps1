@@ -45,13 +45,15 @@ if ($LASTEXITCODE -ne 0) { throw "CMP Desktop smoke test failed" }
 & java "-Djava.awt.headless=true" -jar $AppJar --setup --smoke-test
 if ($LASTEXITCODE -ne 0) { throw "CMP Setup wizard smoke test failed" }
 
-Write-Host "== Creating standalone app-image + Liquid Glass M3E Setup launcher via jpackage =="
+& java "-Djava.awt.headless=true" -cp $AppJar com.example.desktop.SetupMainKt --smoke-test
+if ($LASTEXITCODE -ne 0) { throw "CMP SetupMainKt smoke test failed" }
+
+Write-Host "== Creating standalone app-image + M3E Setup launcher via jpackage =="
 $LauncherProps = Join-Path $BuildDir "installer-launcher.properties"
 $IconForProps = $IconPath -replace '\\', '/'
 @(
-    "main-class=com.example.desktop.MainKt"
-    "arguments=--setup"
-    "description=Family Travel Planner Liquid Glass M3E Installer"
+    "main-class=com.example.desktop.SetupMainKt"
+    "description=Family Travel Planner M3E Installer"
     "icon=$IconForProps"
 ) | Set-Content -Path $LauncherProps -Encoding ASCII
 

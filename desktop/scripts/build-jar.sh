@@ -21,5 +21,6 @@ cp "$UBER_JAR" "$DESKTOP_BUILD_DIR/input/app.jar"
 echo "[2/3] Running headless Compose Multiplatform Desktop smoke tests..."
 java -Djava.awt.headless=true -jar "$DESKTOP_BUILD_DIR/input/app.jar" --smoke-test
 java -Djava.awt.headless=true -jar "$DESKTOP_BUILD_DIR/input/app.jar" --setup --smoke-test
+java -Djava.awt.headless=true -cp "$DESKTOP_BUILD_DIR/input/app.jar" com.example.desktop.SetupMainKt --smoke-test
 
 echo "[3/3] Desktop CMP UberJar build & tests succeeded: $DESKTOP_BUILD_DIR/input/app.jar"

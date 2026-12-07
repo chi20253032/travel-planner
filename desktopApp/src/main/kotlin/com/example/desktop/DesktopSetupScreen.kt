@@ -1,6 +1,7 @@
 package com.example.desktop
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -35,6 +36,7 @@ import com.example.core.designsystem.FamilyTravelExpressiveTheme
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.CatalogTranslations
 import com.example.core.i18n.LocalAppStrings
+import com.example.core.platform.PlatformVerticalScrollbar
 import com.example.core.uikit.AuroraFlowBackground
 import com.example.core.uikit.ExpressiveBadgeChip
 import com.example.core.uikit.ExpressiveGlassSwitch
@@ -153,12 +155,14 @@ fun DesktopSetupScreen(
                         strong = true,
                         modifier = Modifier.weight(1f).fillMaxWidth()
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
+                        val setupScroll = rememberScrollState()
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(setupScroll),
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
                             if (uninstallMode) {
                                 Text(
                                     setupStrings.uninstallTitle,
@@ -312,6 +316,11 @@ fun DesktopSetupScreen(
                                     }
                                 }
                             }
+                            }
+                            PlatformVerticalScrollbar(
+                                state = setupScroll,
+                                modifier = Modifier.align(Alignment.CenterEnd)
+                            )
                         }
                     }
 

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Umbrella
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -70,7 +72,9 @@ import com.example.core.i18n.AppStrings
 import com.example.core.i18n.CatalogTranslationsB
 import com.example.core.i18n.CatalogTranslationsC
 import com.example.core.i18n.LocalAppStrings
+import com.example.core.platform.PlatformLazyVerticalScrollbar
 import com.example.core.platform.fmt
+import com.example.core.platform.platformClickableCursor
 import com.example.data.models.TimelineItem
 import com.example.service.web.ShinkansenSeatCodec
 import com.example.ui.navigation.ModalFeature
@@ -184,11 +188,15 @@ fun ItineraryScreen(
                 label = "itinerary_subtab"
             ) { tab ->
                 when (tab) {
-                    0 -> LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
+                    0 -> {
+                        val tlScroll = rememberLazyListState()
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            LazyColumn(
+                                state = tlScroll,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
                         item {
                             LiquidGlassCard(cornerRadius = 28.dp) {
                                 ExpressiveSectionHeader(
@@ -386,13 +394,23 @@ fun ItineraryScreen(
                                 }
                             }
                         }
+                            }
+                            PlatformLazyVerticalScrollbar(
+                                state = tlScroll,
+                                modifier = Modifier.align(Alignment.CenterEnd)
+                            )
+                        }
                     }
 
-                    1 -> LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
+                    1 -> {
+                        val seatScroll = rememberLazyListState()
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            LazyColumn(
+                                state = seatScroll,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
                         item {
                             val shinkansenCars = remember(strings.language) {
                                 CatalogTranslationsB.localizedShinkansenCars(strings.language)
@@ -460,27 +478,36 @@ fun ItineraryScreen(
                                             } else {
                                                 val key = "${selectedCar}_$row$col"
                                                 val occupant = seatAssignments[key]
-                                                Box(
+                                                val isAssigned = occupant != null
+                                                Surface(
+                                                    onClick = {
+                                                        if (occupant == activeSeatMember) seatAssignments.remove(key)
+                                                        else seatAssignments[key] = activeSeatMember
+                                                        controller.updateShinkansenSeats(seatAssignments.toMap())
+                                                    },
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    color = if (isAssigned) {
+                                                        MaterialTheme.colorScheme.primaryContainer
+                                                    } else {
+                                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                                    },
+                                                    contentColor = if (isAssigned) {
+                                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurface
+                                                    },
                                                     modifier = Modifier
                                                         .weight(1f)
                                                         .height(48.dp)
-                                                        .clip(RoundedCornerShape(14.dp))
-                                                        .background(
-                                                            if (occupant != null) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
-                                                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
-                                                        )
-                                                        .clickable {
-                                                            if (occupant == activeSeatMember) seatAssignments.remove(key)
-                                                            else seatAssignments[key] = activeSeatMember
-                                                            controller.updateShinkansenSeats(seatAssignments.toMap())
-                                                        },
-                                                    contentAlignment = Alignment.Center
+                                                        .platformClickableCursor()
                                                 ) {
-                                                    Text(
-                                                        text = occupant?.take(3) ?: "$row$col",
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        fontWeight = FontWeight.Bold
-                                                    )
+                                                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                                        Text(
+                                                            text = occupant?.take(3) ?: "$row$col",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -488,13 +515,23 @@ fun ItineraryScreen(
                                 }
                             }
                         }
+                            }
+                            PlatformLazyVerticalScrollbar(
+                                state = seatScroll,
+                                modifier = Modifier.align(Alignment.CenterEnd)
+                            )
+                        }
                     }
 
-                    else -> LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
+                    else -> {
+                        val attScroll = rememberLazyListState()
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            LazyColumn(
+                                state = attScroll,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
                         val attractions = CatalogTranslationsC.localizedAttractions(strings.language)
                         item {
                             LiquidGlassCard(cornerRadius = 28.dp) {
@@ -537,6 +574,12 @@ fun ItineraryScreen(
                                 Text(strings.extra.itBestTimeFmt.fmt(att.bestTimeSlot), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                                 Text(att.tip, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
+                        }
+                            }
+                            PlatformLazyVerticalScrollbar(
+                                state = attScroll,
+                                modifier = Modifier.align(Alignment.CenterEnd)
+                            )
                         }
                     }
                 }

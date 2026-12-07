@@ -240,7 +240,13 @@ object DesktopInstallerOps {
             regAdd(key, "Publisher", "REG_SZ", "Family Travel Planner")
             regAdd(key, "DisplayIcon", "REG_SZ", exePath.toAbsolutePath().toString())
             regAdd(key, "InstallLocation", "REG_SZ", installDir.toAbsolutePath().toString())
-            regAdd(key, "UninstallString", "REG_SZ", "\"${setupExePath.toAbsolutePath()}\" --setup --uninstall")
+            val installPathStr = installDir.toAbsolutePath().toString()
+            regAdd(
+                key,
+                "UninstallString",
+                "REG_SZ",
+                "\"${setupExePath.toAbsolutePath()}\" --uninstall --source-dir \"$installPathStr\""
+            )
             regAdd(key, "EstimatedSize", "REG_DWORD", estKb.toString())
             regAdd(key, "NoModify", "REG_DWORD", "1")
             regAdd(key, "NoRepair", "REG_DWORD", "1")

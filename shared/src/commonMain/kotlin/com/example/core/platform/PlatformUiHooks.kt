@@ -1,5 +1,7 @@
 package com.example.core.platform
 
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.example.core.i18n.AppLanguage
@@ -154,3 +156,18 @@ expect fun PlatformShizukuUpdaterSection(
 expect fun platformIsPromotedLiveUpdatesSupported(): Boolean
 
 expect fun platformOpenPromotedNotificationSettings()
+
+@Composable
+expect fun Modifier.platformClickableCursor(enabled: Boolean = true): Modifier
+
+@Composable
+expect fun PlatformLazyVerticalScrollbar(
+    state: LazyListState,
+    modifier: Modifier = Modifier
+)
+
+@Composable
+expect fun PlatformVerticalScrollbar(
+    state: ScrollState,
+    modifier: Modifier = Modifier
+)

@@ -45,6 +45,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -669,4 +671,53 @@ actual fun platformIsPromotedLiveUpdatesSupported(): Boolean = false
 
 actual fun platformOpenPromotedNotificationSettings() {
     // Promoted Live Updates are Android 16+ specific.
+}
+
+@Composable
+actual fun Modifier.platformClickableCursor(enabled: Boolean): Modifier {
+    return if (enabled) {
+        this.pointerHoverIcon(PointerIcon.Hand)
+    } else {
+        this
+    }
+}
+
+@Composable
+actual fun PlatformLazyVerticalScrollbar(
+    state: androidx.compose.foundation.lazy.LazyListState,
+    modifier: Modifier
+) {
+    val style = androidx.compose.foundation.ScrollbarStyle(
+        minimalHeight = 28.dp,
+        thickness = 8.dp,
+        shape = RoundedCornerShape(4.dp),
+        hoverDurationMillis = 250,
+        unhoverColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f),
+        hoverColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
+    )
+    androidx.compose.foundation.VerticalScrollbar(
+        adapter = androidx.compose.foundation.rememberScrollbarAdapter(scrollState = state),
+        style = style,
+        modifier = modifier.padding(end = 2.dp, top = 4.dp, bottom = 4.dp)
+    )
+}
+
+@Composable
+actual fun PlatformVerticalScrollbar(
+    state: androidx.compose.foundation.ScrollState,
+    modifier: Modifier
+) {
+    val style = androidx.compose.foundation.ScrollbarStyle(
+        minimalHeight = 28.dp,
+        thickness = 8.dp,
+        shape = RoundedCornerShape(4.dp),
+        hoverDurationMillis = 250,
+        unhoverColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f),
+        hoverColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
+    )
+    androidx.compose.foundation.VerticalScrollbar(
+        adapter = androidx.compose.foundation.rememberScrollbarAdapter(scrollState = state),
+        style = style,
+        modifier = modifier.padding(end = 2.dp, top = 4.dp, bottom = 4.dp)
+    )
 }

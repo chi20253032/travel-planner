@@ -1,16 +1,9 @@
 package com.example.core.uikit
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateIntAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,8 +23,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,10 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -52,31 +45,24 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.designsystem.CustomGlyphIcon
 import com.example.core.designsystem.LocalLiquidGlassTokens
-import com.example.core.designsystem.PureGlassMotion
 import com.example.core.i18n.LocalAppStrings
 import com.example.core.platform.fmt
 import com.example.core.platform.formatGrouped
+import com.example.core.platform.platformClickableCursor
 import com.example.domain.AlertSeverity
 import com.example.domain.BudgetCategorySegment
 import com.example.domain.TripHealthAlert
 import com.example.domain.TripHealthReport
 
+/**
+ * Signature Material 3 Expressive Morphing `ContainedLoadingIndicator`.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveLoadingPulse(
     label: String,
     modifier: Modifier = Modifier
 ) {
-    val tokens = LocalLiquidGlassTokens.current
-    val transition = rememberInfiniteTransition(label = "uikit_glass_orbital_loader")
-    val angle by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(1300, easing = LinearEasing), RepeatMode.Restart),
-        label = "uikit_loader_angle"
-    )
-    val accent = tokens.accentGradient.first()
-    val accent2 = tokens.accentGradient.last()
-
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -84,44 +70,16 @@ fun ExpressiveLoadingPulse(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(CircleShape)
-                .background(tokens.glassContainerStrong)
-                .border(1.dp, tokens.glassBorderStart.copy(alpha = 0.7f), CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Canvas(modifier = Modifier.size(30.dp)) {
-                if (size.width <= 4f || size.height <= 4f) return@Canvas
-                val stroke = 3.5.dp.toPx()
-                drawArc(
-                    brush = Brush.sweepGradient(listOf(accent, accent2, Color.Transparent)),
-                    startAngle = angle,
-                    sweepAngle = 220f,
-                    useCenter = false,
-                    style = Stroke(width = stroke, cap = StrokeCap.Round)
-                )
-                val inset = 5.dp.toPx()
-                val innerW = size.width - inset * 2f
-                val innerH = size.height - inset * 2f
-                if (innerW > 2f && innerH > 2f) {
-                    drawArc(
-                        color = accent2.copy(alpha = 0.5f),
-                        startAngle = -angle * 1.3f,
-                        sweepAngle = 110f,
-                        useCenter = false,
-                        topLeft = Offset(inset, inset),
-                        size = Size(innerW, innerH),
-                        style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
-                    )
-                }
-            }
-        }
+        ContainedLoadingIndicator(
+            modifier = Modifier.size(48.dp),
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            indicatorColor = MaterialTheme.colorScheme.onPrimaryContainer
+        )
         Spacer(Modifier.width(12.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
@@ -139,7 +97,7 @@ fun ExpressiveEmptyState(
     LiquidGlassCard(
         modifier = modifier.fillMaxWidth(),
         cornerRadius = 28.dp,
-        contentPadding = PaddingValues(20.dp)
+        contentPadding = PaddingValues(22.dp)
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -149,12 +107,13 @@ fun ExpressiveEmptyState(
             ExpressiveShapeMedallion(
                 emoji = glyph,
                 lobes = 9,
-                size = 56.dp,
-                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.82f)
+                size = 58.dp,
+                containerColor = MaterialTheme.colorScheme.primaryContainer
             )
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
@@ -180,17 +139,14 @@ fun ExpressiveStatPill(
     accent: Color = MaterialTheme.colorScheme.primary,
     glyph: String? = null
 ) {
-    val tokens = LocalLiquidGlassTokens.current
-    val shape = RoundedCornerShape(18.dp)
-    val bg = accent.copy(alpha = if (tokens.isDark) 0.20f else 0.11f)
-    Box(
-        modifier = modifier
-            .clip(shape)
-            .background(bg, shape)
-            .border(1.dp, accent.copy(alpha = 0.28f), shape)
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(0.9.dp, accent.copy(alpha = 0.25f))
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -218,6 +174,7 @@ fun ExpressiveStatPill(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AnimatedCounterText(
     targetValue: Int,
@@ -231,8 +188,8 @@ fun AnimatedCounterText(
 ) {
     val animated by animateIntAsState(
         targetValue = targetValue,
-        animationSpec = PureGlassMotion.defaultSpatial(),
-        label = "uikit_animated_counter"
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "m3e_animated_counter"
     )
     val formatted = if (formatThousands) animated.formatGrouped() else animated.toString()
     Text(
@@ -253,24 +210,22 @@ fun ExpressiveQuickSearchBar(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val tokens = LocalLiquidGlassTokens.current
     val strings = LocalAppStrings.current
     val resolvedPlaceholder = placeholder ?: strings.searchPlaceholder
     val resolvedBadge = badgeText ?: strings.searchBadge
-    val barShape = RoundedCornerShape(24.dp)
-    val borderBrush = Brush.horizontalGradient(
-        listOf(tokens.glassBorderStart, tokens.accentGradient.first().copy(alpha = 0.48f), tokens.glassBorderEnd)
-    )
 
-    Box(
+    Surface(
+        onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .clip(barShape)
-            .background(tokens.glassContainerStrong, barShape)
-            .border(width = 1.25.dp, brush = borderBrush, shape = barShape)
-            .clickable(onClick = onClick)
-            .testTag("quick_search_trigger_bar")
+            .heightIn(min = 54.dp)
+            .platformClickableCursor()
+            .testTag("quick_search_trigger_bar"),
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        tonalElevation = 2.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
     ) {
         Row(
             modifier = Modifier
@@ -342,7 +297,7 @@ fun TripHealthDiagnosticsCard(
                 Box(contentAlignment = Alignment.Center) {
                     ExpressiveCircularWavyProgress(
                         progress = report.readinessScore / 100f,
-                        size = 64.dp,
+                        size = 66.dp,
                         color = scoreColor
                     )
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -359,7 +314,7 @@ fun TripHealthDiagnosticsCard(
                         )
                     }
                 }
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(ui.diagTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         ExpressiveBadgeChip(
@@ -431,16 +386,16 @@ fun TripHealthDiagnosticsCard(
                         AlertSeverity.WARNING -> tokens.warningColor
                         AlertSeverity.INFO -> MaterialTheme.colorScheme.primary
                     }
-                    val alertShape = RoundedCornerShape(18.dp)
-                    Box(
+                    Surface(
+                        onClick = { onAlertClick(alert) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
-                            .clip(alertShape)
-                            .background(accent.copy(alpha = 0.11f), alertShape)
-                            .border(1.dp, accent.copy(alpha = 0.35f), alertShape)
-                            .clickable { onAlertClick(alert) }
-                            .testTag("health_alert_${alert.id}")
+                            .platformClickableCursor()
+                            .testTag("health_alert_${alert.id}"),
+                        shape = RoundedCornerShape(18.dp),
+                        color = accent.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f))
                     ) {
                         Row(
                             modifier = Modifier

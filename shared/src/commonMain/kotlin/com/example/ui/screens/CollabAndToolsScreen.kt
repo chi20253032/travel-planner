@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -81,6 +82,7 @@ import com.example.core.i18n.localizeDiagnosticCategory
 import com.example.core.i18n.localizeInviteStatus
 import com.example.core.i18n.localizeRole
 import com.example.core.platform.PlatformKeepAndroidOpenCard
+import com.example.core.platform.PlatformLazyVerticalScrollbar
 import com.example.core.platform.PlatformShizukuUpdaterSection
 import com.example.core.platform.fmt
 import com.example.core.platform.isDesktopPlatform
@@ -168,11 +170,15 @@ fun CollabAndToolsScreen(
                 label = "collab_tools_subtab"
             ) { tab ->
                 when (tab) {
-                    0 -> LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
+                    0 -> {
+                        val collabScroll = rememberLazyListState()
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            LazyColumn(
+                                state = collabScroll,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
                         // Sync Conflict Guard Notice if another device pushed changes to currently open plan
                         if (pendingConflicts.isNotEmpty()) {
                             item(key = "sync_conflict_collab_card") {
@@ -624,13 +630,23 @@ fun CollabAndToolsScreen(
                                 }
                             }
                         }
+                            }
+                            PlatformLazyVerticalScrollbar(
+                                state = collabScroll,
+                                modifier = Modifier.align(Alignment.CenterEnd)
+                            )
+                        }
                     }
 
-                    1 -> LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
+                    1 -> {
+                        val shareScroll = rememberLazyListState()
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            LazyColumn(
+                                state = shareScroll,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
                         // Full Data Cloud Auto-Save Card
                         item(key = "full_cloud_autosave_card") {
                             val lastSaved = remember(state.prefs.lastCloudBackupAt, strings.language) {
@@ -805,13 +821,23 @@ fun CollabAndToolsScreen(
                                 }
                             }
                         }
+                            }
+                            PlatformLazyVerticalScrollbar(
+                                state = shareScroll,
+                                modifier = Modifier.align(Alignment.CenterEnd)
+                            )
+                        }
                     }
 
-                    else -> LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
+                    else -> {
+                        val labScroll = rememberLazyListState()
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            LazyColumn(
+                                state = labScroll,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
                         item(key = "lab_settings_card") {
                             LiquidGlassCard(cornerRadius = 28.dp, strong = true, modifier = Modifier.animateItem()) {
                                 ExpressiveSectionHeader(
@@ -1046,6 +1072,12 @@ fun CollabAndToolsScreen(
                                     }
                                 }
                             }
+                        }
+                            }
+                            PlatformLazyVerticalScrollbar(
+                                state = labScroll,
+                                modifier = Modifier.align(Alignment.CenterEnd)
+                            )
                         }
                     }
                 }

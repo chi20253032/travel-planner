@@ -1,8 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +16,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -73,11 +73,19 @@ import com.example.ui.state.PlannerWidthClass
 import com.example.ui.state.SyncConflictUi
 import com.example.ui.state.TravelPlannerController
 
+data class DesktopCommandSignal(
+    val nonce: Int = 0,
+    val targetTab: MainTab? = null,
+    val targetModal: ModalFeature? = null,
+    val dismissTopOverlay: Boolean = false
+)
+
 @Composable
 fun MainShellScreen(
     controller: TravelPlannerController,
     widthClass: PlannerWidthClass,
-    isBookPosture: Boolean = false
+    isBookPosture: Boolean = false,
+    desktopSignal: DesktopCommandSignal = DesktopCommandSignal()
 ) {
     val state by controller.uiState.collectAsState()
     val homeWeather by controller.homeWeather.collectAsState()
@@ -105,6 +113,27 @@ fun MainShellScreen(
         toastMsg?.let {
             snackbarHostState.showSnackbar(it)
             controller.consumeToast()
+        }
+    }
+
+    LaunchedEffect(desktopSignal.nonce) {
+        if (desktopSignal.nonce > 0) {
+            when {
+                desktopSignal.dismissTopOverlay -> {
+                    when {
+                        activeConflictForDialog != null -> activeConflictForDialog = null
+                        activeModal != null -> activeModal = null
+                        state.prefs.dynamicIslandExpanded -> controller.setDynamicIslandExpanded(false)
+                    }
+                }
+                desktopSignal.targetTab != null -> {
+                    activeModal = null
+                    currentTab = desktopSignal.targetTab
+                }
+                desktopSignal.targetModal != null -> {
+                    activeModal = desktopSignal.targetModal
+                }
+            }
         }
     }
 
@@ -227,15 +256,14 @@ fun MainShellScreen(
                         AnimatedVisibility(visible = pendingConflicts.isNotEmpty()) {
                             val topConflict = pendingConflicts.firstOrNull()
                             if (topConflict != null) {
-                                val bannerShape = RoundedCornerShape(18.dp)
-                                Box(
+                                Surface(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 14.dp, vertical = 4.dp)
-                                        .clip(bannerShape)
-                                        .background(tokens.warningColor.copy(alpha = 0.16f))
-                                        .border(1.dp, tokens.warningColor.copy(alpha = 0.55f), bannerShape)
-                                        .testTag("sync_conflict_banner")
+                                        .testTag("sync_conflict_banner"),
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    border = BorderStroke(1.dp, tokens.warningColor.copy(alpha = 0.65f))
                                 ) {
                                     Row(
                                         modifier = Modifier
@@ -282,7 +310,7 @@ fun MainShellScreen(
                             ) { tab ->
                                 val bottomClearance = if (useRail) 24.dp else 108.dp
                                 val contentModifier = Modifier
-                                    .widthIn(max = 960.dp)
+                                    .widthIn(max = if (useRail) 1180.dp else 960.dp)
                                     .fillMaxSize()
                                 when (tab) {
                                     MainTab.HOME -> HomeDashboardScreen(

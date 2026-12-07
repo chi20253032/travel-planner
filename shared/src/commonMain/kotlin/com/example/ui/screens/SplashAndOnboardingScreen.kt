@@ -73,6 +73,7 @@ import com.example.core.i18n.V61Translations
 import com.example.core.i18n.localizeRole
 import com.example.core.platform.PlatformBackHandler
 import com.example.core.platform.PlatformSplashEmblem
+import com.example.core.platform.PlatformVerticalScrollbar
 import com.example.core.uikit.AuroraFlowBackground
 import com.example.core.uikit.ExpressiveBadgeChip
 import com.example.core.uikit.ExpressiveDirectionalTabContent
@@ -641,6 +642,10 @@ fun UnifiedOnboardingScreen(
                     }
                 }
             }
+            PlatformVerticalScrollbar(
+                state = scroll,
+                modifier = Modifier.align(Alignment.CenterEnd)
+            )
         }
     }
 }

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -69,6 +70,7 @@ import com.example.core.i18n.LocalAppStrings
 import com.example.core.i18n.localizeBathType
 import com.example.core.i18n.localizeRole
 import com.example.core.platform.PlatformEmergencyToneEffect
+import com.example.core.platform.PlatformLazyVerticalScrollbar
 import com.example.core.platform.fmt
 import com.example.core.platform.platformCallEmergencyPhone
 import com.example.core.platform.platformPlayHaptic
@@ -123,8 +125,10 @@ fun CareAndSafetyScreen(
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val isWide = maxWidth >= 680.dp
+        val listState = rememberLazyListState()
 
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -549,6 +553,10 @@ fun CareAndSafetyScreen(
                 }
             }
         }
+        PlatformLazyVerticalScrollbar(
+            state = listState,
+            modifier = Modifier.align(Alignment.CenterEnd)
+        )
     }
 }
 
