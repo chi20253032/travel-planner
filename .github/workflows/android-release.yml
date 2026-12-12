@@ -150,7 +150,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
-            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '[:space:]' | base64 --decode > app/google-services.json
           fi
           if [ ! -f app/google-services.json ]; then
             echo "::error::app/google-services.json is missing. Commit app/google-services.json or set GOOGLE_SERVICES_JSON_BASE64 in GitHub Actions secrets."
@@ -169,7 +169,7 @@ jobs:
             echo "::error::Set KEYSTORE_BASE64, STORE_PASSWORD, and KEY_PASSWORD in GitHub Actions secrets before publishing a release."
             exit 1
           fi
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/travel-planner-upload.jks"
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$RUNNER_TEMP/travel-planner-upload.jks"
           echo "KEYSTORE_PATH=$RUNNER_TEMP/travel-planner-upload.jks" >> "$GITHUB_ENV"
           echo "STORE_PASSWORD=$STORE_PASSWORD" >> "$GITHUB_ENV"
           echo "KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"

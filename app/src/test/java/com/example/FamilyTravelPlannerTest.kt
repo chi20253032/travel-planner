@@ -300,7 +300,7 @@ class FamilyTravelPlannerTest {
     @Test
     fun `gemini defaults lock to gemini 4 hydrogen and parser extracts db actions`() {
         assertEquals("gemini-4-hydrogen", GeminiService.DEFAULT_MODEL)
-        assertEquals(1, GeminiService.RECOMMENDED_MODELS.size)
+        assertEquals(2, GeminiService.RECOMMENDED_MODELS.size)
         assertEquals("gemini-4-hydrogen", GeminiService.RECOMMENDED_MODELS.first().id)
 
         val raw = """

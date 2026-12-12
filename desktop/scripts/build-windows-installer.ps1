@@ -68,7 +68,7 @@ $NumericVer = ($Version -replace '[^0-9\.]', '')
     --main-jar "app.jar" `
     --main-class "com.example.desktop.MainKt" `
     --add-launcher "FamilyTravelPlannerSetup=$LauncherProps" `
-    --add-modules "java.base,java.desktop,java.logging,java.management,java.naming,java.net.http,java.sql,java.xml,jdk.crypto.ec,jdk.httpserver,jdk.unsupported" `
+    --add-modules "java.base,java.desktop,java.instrument,java.logging,java.management,java.naming,java.net.http,java.sql,java.xml,jdk.crypto.cryptoki,jdk.crypto.ec,jdk.httpserver,jdk.unsupported" `
     --icon $IconPath `
     --dest (Join-Path $BuildDir "app-image") `
     --java-options "-Dsun.java2d.dpiaware=true"

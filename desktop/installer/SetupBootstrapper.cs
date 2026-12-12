@@ -127,13 +127,13 @@ namespace FamilyTravelPlanner.Bootstrapper
                 }
 
                 StringBuilder argsBuilder = new StringBuilder();
-                argsBuilder.append("--source-dir \"").append(appDir).append("\"");
+                argsBuilder.Append("--source-dir \"").Append(appDir).Append("\"");
                 string[] rawArgs = Environment.GetCommandLineArgs();
                 for (int i = 1; i < rawArgs.Length; i++)
                 {
                     string a = rawArgs[i];
                     if (string.IsNullOrWhiteSpace(a)) continue;
-                    argsBuilder.append(" \"").append(a.Replace("\"", "\\\"")).append("\"");
+                    argsBuilder.Append(" \"").Append(a.Replace("\"", "\\\"")).Append("\"");
                 }
 
                 ProcessStartInfo psi = new ProcessStartInfo
