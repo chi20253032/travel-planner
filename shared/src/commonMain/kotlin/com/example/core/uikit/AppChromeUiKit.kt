@@ -81,6 +81,7 @@ import com.example.core.designsystem.CustomGlyphIcon
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.i18n.AppStrings
 import com.example.core.i18n.LocalAppStrings
+import com.example.core.i18n.V70Translations
 import com.example.core.platform.fmt
 import com.example.core.platform.platformClickableCursor
 import com.example.data.models.TravelPlan
@@ -128,6 +129,7 @@ fun DynamicLiquidTopIsland(
     conflictCount: Int,
     readinessScore: Int,
     alertCount: Int,
+    unreadFamilyAlertCount: Int = 0,
     onOpenConflictDialog: () -> Unit,
     onOpenCommandPalette: () -> Unit,
     onToggleExpand: () -> Unit,
@@ -291,6 +293,16 @@ fun DynamicLiquidTopIsland(
                                 Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = strings.redoDesc)
                             }
                         }
+                    }
+                    if (unreadFamilyAlertCount > 0) {
+                        ExpressiveBadgeChip(
+                            text = "$unreadFamilyAlertCount",
+                            glyph = "bell",
+                            color = tokens.warningColor,
+                            selected = true,
+                            onClick = onOpenFamilyCollab,
+                            modifier = Modifier.testTag("top_family_alert_badge")
+                        )
                     }
                     ExpressiveGlassIconButton(
                         onClick = onOpenCommandPalette,
@@ -473,6 +485,16 @@ fun DynamicLiquidTopIsland(
                             selected = true,
                             onClick = onOpenCommandPalette
                         )
+                        if (unreadFamilyAlertCount > 0) {
+                            ExpressiveBadgeChip(
+                                text = "${V70Translations.forLanguage(strings.language).familyAlertsTitle} ($unreadFamilyAlertCount)",
+                                glyph = "bell",
+                                color = tokens.warningColor,
+                                selected = true,
+                                onClick = onOpenFamilyCollab,
+                                modifier = Modifier.testTag("expanded_family_alert_chip")
+                            )
+                        }
                         ExpressiveBadgeChip(
                             text = strings.openSettings,
                             glyph = "settings",

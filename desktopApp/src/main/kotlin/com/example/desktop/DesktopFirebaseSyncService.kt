@@ -579,7 +579,7 @@ class DesktopFirebaseSyncService(
                 "schemaVersion" to fsInt(bundle.schemaVersion.coerceAtLeast(1)),
                 "payloadJson" to fsString(payloadJson),
                 "planCount" to fsInt(bundle.plans.size.coerceAtLeast(0)),
-                "appVersion" to fsString(appVersion.ifBlank { "6.3.0" }.take(40))
+                "appVersion" to fsString(appVersion.ifBlank { "7.0.0" }.take(40))
             )
             if (existing == null) {
                 fields["userId"] = fsString(uid)
@@ -735,6 +735,51 @@ class DesktopFirebaseSyncService(
                 serverTimeFields = listOf("updatedAt")
             )
             existing.copy(memberUids = nextUids, members = nextMeta, membersJson = nextMembersJson)
+        }
+    }
+
+    suspend fun updateMemberCheckIn(
+        groupCode: String,
+        memberName: String,
+        memberRole: String,
+        memberAvatar: String,
+        checkInState: String,
+        checkInNote: String,
+        checkInArea: String
+    ): Result<DesktopRemoteGroupDoc> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cleanCode = normalizeFamCode(groupCode)
+            require(isValidFamCode(cleanCode)) { "Invalid group code" }
+            val token = ensureFreshIdToken().getOrThrow()
+            val uid = session.uid
+            val existing = fetchFamilyGroup(cleanCode).getOrThrow()
+                ?: error("Family group $cleanCode not found")
+            val existingSelf = existing.members.find { it.uid == uid }
+            val updatedSelf = FamilyGroupMemberUi(
+                uid = uid,
+                name = memberName.trim().ifBlank { existingSelf?.name ?: "Member" }.take(40),
+                role = memberRole.ifBlank { existingSelf?.role ?: "家族" }.take(30),
+                avatar = memberAvatar.ifBlank { existingSelf?.avatar ?: "avatar_fox" }.take(32),
+                checkInState = checkInState.ifBlank { "SAFE" }.take(24),
+                checkInNote = checkInNote.trim().take(120),
+                checkInArea = checkInArea.trim().take(60),
+                checkInAtMs = platformCurrentTimeMillis()
+            )
+            val nextMeta = existing.members.filterNot { it.uid == uid } + updatedSelf
+            val nextMembersJson = jsonCodec.encodeToString(nextMeta).take(11900)
+            val fields = linkedMapOf<String, JsonElement>(
+                "membersJson" to fsString(nextMembersJson),
+                "updatedByUid" to fsString(uid)
+            )
+            firestoreCommitWrite(
+                token = token,
+                docPath = "${docPathPrefix()}/familyGroups/$cleanCode",
+                fields = fields,
+                exists = true,
+                updateMaskFields = listOf("membersJson", "updatedByUid"),
+                serverTimeFields = listOf("updatedAt")
+            )
+            existing.copy(members = nextMeta, membersJson = nextMembersJson)
         }
     }
 

@@ -35,13 +35,16 @@ import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Games
 import androidx.compose.material.icons.filled.GroupAdd
+import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -78,6 +81,7 @@ import com.example.core.i18n.CatalogTranslations
 import com.example.core.i18n.CatalogTranslationsC
 import com.example.core.i18n.LocalAppStrings
 import com.example.core.i18n.V61Translations
+import com.example.core.i18n.V70Translations
 import com.example.core.i18n.localizeDiagnosticCategory
 import com.example.core.i18n.localizeInviteStatus
 import com.example.core.i18n.localizeRole
@@ -88,6 +92,11 @@ import com.example.core.platform.fmt
 import com.example.core.platform.isDesktopPlatform
 import com.example.core.platform.platformCopyToClipboard
 import com.example.core.platform.platformFormatDateYmdHm
+import com.example.core.platform.platformIsDesktopTarget
+import com.example.core.platform.platformOpenDetachedWindow
+import com.example.core.platform.rememberPlatformFileExporter
+import com.example.core.platform.rememberPlatformGenericFileImporter
+import com.example.service.CheckInStateCode
 import com.example.service.FamilyChatEntryUi
 import com.example.ui.navigation.ModalFeature
 import com.example.ui.state.TravelPlannerController
@@ -112,9 +121,12 @@ fun CollabAndToolsScreen(
     val isFamilySyncBusy by controller.isFamilySyncBusy.collectAsState()
     val isCloudBackupBusy by controller.isCloudBackupBusy.collectAsState()
     val pendingConflicts by controller.pendingSyncConflicts.collectAsState()
+    val familyNotificationFeed by controller.familyNotificationFeed.collectAsState()
+    val unreadFamilyAlertCount by controller.unreadFamilyAlertCount.collectAsState()
     val diagnosticsLog by controller.diagnosticsLog.collectAsState()
     val tokens = LocalLiquidGlassTokens.current
     val strings = LocalAppStrings.current
+    val v70 = remember(strings.language) { V70Translations.forLanguage(strings.language) }
 
     var subTab by remember { mutableIntStateOf(0) } // 0=Collab(Family/Sticky/Chat/Room), 1=Share&Server, 2=Lab&Extensions
 
@@ -127,12 +139,33 @@ fun CollabAndToolsScreen(
     var stickyContent by remember { mutableStateOf("") }
     var stickyGlyph by remember { mutableStateOf(CustomGlyphId.PIN.key) }
     var chatInput by remember { mutableStateOf("") }
+    var checkInState by remember { mutableStateOf(CheckInStateCode.SAFE) }
+    var checkInArea by remember { mutableStateOf("") }
+    var checkInNote by remember { mutableStateOf("") }
     var roomNum by remember { mutableStateOf("301") }
     var roomMembers by remember { mutableStateOf("") }
     var newGroupName by remember { mutableStateOf("") }
     var inviteContact by remember { mutableStateOf("") }
     var inviteCodeInput by remember { mutableStateOf("") }
     var customStickerInput by remember { mutableStateOf("") }
+
+    val genericFileImporter = rememberPlatformGenericFileImporter(
+        onLoaded = { name, text, base64 ->
+            controller.importExternalFileContent(name, text, base64)
+        },
+        onError = { err -> controller.showToast(err) }
+    )
+    val icsExporter = rememberPlatformFileExporter(
+        mimeType = "text/calendar",
+        dialogTitle = v70.desktopExportIcsBtn,
+        onResult = { ok, err ->
+            if (ok) {
+                controller.showToast(v70.desktopFileExportedFmt.fmt("trip.ics"))
+            } else if (!err.isNullOrBlank()) {
+                controller.showToast(err)
+            }
+        }
+    )
 
     LaunchedEffect(state.members, state.activeAccount, googleAuthState.displayName) {
         val activeName = state.activeAccount?.username
@@ -189,9 +222,29 @@ fun CollabAndToolsScreen(
                                         subtitle = strings.collab.conflictGuardSubFmt.fmt(conflict.updatedByName, conflict.planTitle),
                                         emoji = "warn_amber"
                                     )
+                                    conflict.diff?.let { diff ->
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(
+                                            text = v70.conflictDiffFmt.fmt(
+                                                diff.localTimelineCount,
+                                                diff.localChecklistCount,
+                                                diff.localExpenseCount,
+                                                diff.remoteTimelineCount,
+                                                diff.remoteChecklistCount,
+                                                diff.remoteExpenseCount
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
                                     Spacer(Modifier.height(8.dp))
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         ExpressiveGradientButton(
+                                            text = v70.conflictMergeBothBtn,
+                                            onClick = { controller.resolveSyncConflictMergeBoth(conflict) },
+                                            modifier = Modifier.testTag("collab_conflict_merge_both")
+                                        )
+                                        ExpressiveTonalButton(
                                             text = strings.collab.conflictApplyRemote,
                                             onClick = { controller.resolveSyncConflictApplyRemote(conflict) }
                                         )
@@ -474,6 +527,9 @@ fun CollabAndToolsScreen(
                                                 controller.showToast(strings.collab.toastEnterMessage)
                                             }
                                         },
+                                        onPopOutWindow = if (platformIsDesktopTarget()) {
+                                            { platformOpenDetachedWindow("chat") }
+                                        } else null,
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -519,8 +575,147 @@ fun CollabAndToolsScreen(
                                         } else {
                                             controller.showToast(strings.collab.toastEnterMessage)
                                         }
-                                    }
+                                    },
+                                    onPopOutWindow = if (platformIsDesktopTarget()) {
+                                        { platformOpenDetachedWindow("chat") }
+                                    } else null
                                 )
+                            }
+                        }
+
+                        // Live Family Check-Ins & Activity Notifications Feed
+                        item(key = "family_checkin_alerts_card") {
+                            LiquidGlassCard(cornerRadius = 28.dp, strong = true, modifier = Modifier.animateItem()) {
+                                ExpressiveSectionHeader(
+                                    title = v70.checkInSectionTitle,
+                                    emoji = "bell"
+                                ) {
+                                    if (unreadFamilyAlertCount > 0) {
+                                        ExpressiveBadgeChip(
+                                            text = "$unreadFamilyAlertCount",
+                                            glyph = "bell",
+                                            color = tokens.warningColor,
+                                            selected = true,
+                                            onClick = { controller.markFamilyAlertsRead() }
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    CheckInStateCode.entries.forEach { code ->
+                                        val isUrgent = code == CheckInStateCode.NEED_HELP
+                                        ExpressiveBadgeChip(
+                                            text = V70Translations.checkInLabel(code, strings.language),
+                                            glyph = if (isUrgent) "warn_amber" else "check_green",
+                                            color = if (isUrgent) tokens.dangerColor else MaterialTheme.colorScheme.primary,
+                                            selected = checkInState == code,
+                                            onClick = { checkInState = code },
+                                            modifier = Modifier.testTag("checkin_state_${code.name.lowercase()}")
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    ExpressiveGlassTextField(
+                                        value = checkInArea,
+                                        onValueChange = { checkInArea = it },
+                                        label = { Text(v70.checkInAreaHint) },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(16.dp),
+                                        modifier = Modifier.weight(1f).testTag("checkin_area_input")
+                                    )
+                                    ExpressiveGlassTextField(
+                                        value = checkInNote,
+                                        onValueChange = { checkInNote = it },
+                                        label = { Text(v70.checkInNoteHint) },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(16.dp),
+                                        modifier = Modifier.weight(1f).testTag("checkin_note_input")
+                                    )
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                ExpressiveGradientButton(
+                                    text = v70.checkInSendBtn,
+                                    onClick = {
+                                        controller.sendFamilyCheckIn(
+                                            state = checkInState,
+                                            note = checkInNote,
+                                            areaLabel = checkInArea
+                                        )
+                                        checkInNote = ""
+                                    },
+                                    modifier = Modifier.fillMaxWidth().testTag("send_checkin_button")
+                                )
+
+                                val groupMembers = activeFamilyGroup?.members.orEmpty()
+                                if (groupMembers.isNotEmpty()) {
+                                    Spacer(Modifier.height(10.dp))
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        groupMembers.forEach { m ->
+                                            val parsedState = CheckInStateCode.entries.firstOrNull {
+                                                it.name.equals(m.checkInState, ignoreCase = true)
+                                            } ?: CheckInStateCode.SAFE
+                                            val label = buildString {
+                                                append(m.name)
+                                                append(": ")
+                                                append(V70Translations.checkInLabel(parsedState, strings.language))
+                                                if (m.checkInArea.isNotBlank()) append(" @${m.checkInArea}")
+                                            }
+                                            ExpressiveBadgeChip(
+                                                text = label,
+                                                glyph = m.avatar,
+                                                color = if (parsedState == CheckInStateCode.NEED_HELP) tokens.dangerColor else tokens.successColor,
+                                                selected = true
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (familyNotificationFeed.isNotEmpty()) {
+                                    Spacer(Modifier.height(10.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(v70.familyAlertsTitle, style = MaterialTheme.typography.titleSmall)
+                                        if (unreadFamilyAlertCount > 0) {
+                                            ExpressiveTonalButton(
+                                                text = v70.markAlertsReadBtn,
+                                                icon = Icons.Default.DoneAll,
+                                                onClick = { controller.markFamilyAlertsRead() },
+                                                modifier = Modifier.testTag("mark_alerts_read_button")
+                                            )
+                                        }
+                                    }
+                                    Spacer(Modifier.height(6.dp))
+                                    familyNotificationFeed.take(6).forEachIndexed { idx, ev ->
+                                        val isUnread = idx < unreadFamilyAlertCount
+                                        val tint = if (ev.isAlert) tokens.dangerColor else MaterialTheme.colorScheme.primary
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 3.dp)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(tint.copy(alpha = if (isUnread) 0.14f else 0.06f))
+                                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            CustomGlyphIcon(glyph = if (ev.isAlert) "warn_amber" else "bell", size = 16.dp)
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(ev.title, style = MaterialTheme.typography.labelMedium, color = tint)
+                                                Text(ev.body, style = MaterialTheme.typography.bodySmall)
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
 
@@ -817,6 +1012,31 @@ fun CollabAndToolsScreen(
                                         text = strings.collab.deduplicateBtn,
                                         icon = Icons.Default.CleaningServices,
                                         onClick = { controller.deduplicateCurrentTrip() }
+                                    )
+                                    ExpressiveTonalButton(
+                                        text = v70.desktopImportFileBtn,
+                                        icon = Icons.Default.UploadFile,
+                                        onClick = { genericFileImporter() },
+                                        modifier = Modifier.testTag("import_external_file_button")
+                                    )
+                                    ExpressiveTonalButton(
+                                        text = v70.desktopExportIcsBtn,
+                                        icon = Icons.Default.Event,
+                                        onClick = {
+                                            val plan = state.activePlan
+                                            val ics = buildTripIcsCalendar(plan, state.timeline)
+                                            val baseName = (plan?.title ?: "travel-plan").replace(Regex("[^a-zA-Z0-9_-]"), "_")
+                                            icsExporter("$baseName.ics", ics)
+                                        },
+                                        modifier = Modifier.testTag("export_ics_file_button")
+                                    )
+                                }
+                                if (platformIsDesktopTarget()) {
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(
+                                        text = v70.desktopDragDropHint,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
@@ -1176,14 +1396,25 @@ private fun FamilyChatCard(
     chatInput: String,
     onChatInputChange: (String) -> Unit,
     onSend: () -> Unit,
+    onPopOutWindow: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
+    val v70 = remember(strings.language) { V70Translations.forLanguage(strings.language) }
     LiquidGlassCard(cornerRadius = 28.dp, modifier = modifier) {
         ExpressiveSectionHeader(
             title = if (isCloudChat) strings.collab.liveChatTitleFmt.fmt(groupCode) else strings.collab.memoChatTitle,
             emoji = "chat"
-        )
+        ) {
+            if (onPopOutWindow != null) {
+                ExpressiveGlassIconButton(
+                    onClick = onPopOutWindow,
+                    modifier = Modifier.size(48.dp).testTag("chat_detach_window_button")
+                ) {
+                    Icon(Icons.Default.OpenInNew, contentDescription = v70.mapDetachWindowBtn)
+                }
+            }
+        }
         Spacer(Modifier.height(8.dp))
         if (isCloudChat) {
             if (cloudMessages.isEmpty()) {
@@ -1240,3 +1471,155 @@ private fun FamilyChatCard(
         }
     }
 }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun DetachedFamilyChatWindowContent(
+    controller: TravelPlannerController,
+    modifier: Modifier = Modifier
+) {
+    val state by controller.uiState.collectAsState()
+    val googleAuthState by controller.googleAuthState.collectAsState()
+    val activeFamilyGroup by controller.activeFamilyGroup.collectAsState()
+    val familyChatMessages by controller.familyChatMessages.collectAsState()
+    val familyNotificationFeed by controller.familyNotificationFeed.collectAsState()
+    val unreadFamilyAlertCount by controller.unreadFamilyAlertCount.collectAsState()
+    val strings = LocalAppStrings.current
+    val tokens = LocalLiquidGlassTokens.current
+    val v70 = remember(strings.language) { V70Translations.forLanguage(strings.language) }
+
+    var chatInput by remember { mutableStateOf("") }
+    var checkInState by remember { mutableStateOf(CheckInStateCode.SAFE) }
+    var checkInArea by remember { mutableStateOf("") }
+    var checkInNote by remember { mutableStateOf("") }
+    val authorFallback = state.activeAccount?.username
+        ?: state.members.firstOrNull()?.name
+        ?: googleAuthState.displayName.ifBlank { strings.services.defaultSelfAuthor }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item(key = "detached_checkin") {
+            LiquidGlassCard(cornerRadius = 26.dp, strong = true) {
+                ExpressiveSectionHeader(title = v70.checkInSectionTitle, emoji = "bell") {
+                    if (unreadFamilyAlertCount > 0) {
+                        ExpressiveBadgeChip(
+                            text = v70.markAlertsReadBtn,
+                            glyph = "bell",
+                            color = tokens.warningColor,
+                            selected = true,
+                            onClick = { controller.markFamilyAlertsRead() }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    CheckInStateCode.entries.forEach { code ->
+                        ExpressiveBadgeChip(
+                            text = V70Translations.checkInLabel(code, strings.language),
+                            color = if (code == CheckInStateCode.NEED_HELP) tokens.dangerColor else MaterialTheme.colorScheme.primary,
+                            selected = checkInState == code,
+                            onClick = { checkInState = code }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ExpressiveGlassTextField(
+                        value = checkInArea,
+                        onValueChange = { checkInArea = it },
+                        label = { Text(v70.checkInAreaHint) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    ExpressiveGlassTextField(
+                        value = checkInNote,
+                        onValueChange = { checkInNote = it },
+                        label = { Text(v70.checkInNoteHint) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    ExpressiveGradientButton(
+                        text = v70.checkInSendBtn,
+                        onClick = {
+                            controller.sendFamilyCheckIn(
+                                state = checkInState,
+                                note = checkInNote,
+                                areaLabel = checkInArea
+                            )
+                            checkInNote = ""
+                        }
+                    )
+                }
+                if (familyNotificationFeed.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    familyNotificationFeed.take(4).forEach { ev ->
+                        Text("${ev.title}: ${ev.body}", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+        item(key = "detached_chat") {
+            FamilyChatCard(
+                isCloudChat = activeFamilyGroup != null && googleAuthState.isSignedIn,
+                groupCode = activeFamilyGroup?.inviteCode.orEmpty(),
+                cloudMessages = familyChatMessages,
+                localMessages = state.chatMessages,
+                chatInput = chatInput,
+                onChatInputChange = { chatInput = it },
+                onSend = {
+                    if (chatInput.isNotBlank()) {
+                        if (activeFamilyGroup != null && googleAuthState.isSignedIn) {
+                            controller.sendFamilyGroupChat(chatInput)
+                        } else {
+                            controller.sendChatMessage(authorFallback, chatInput)
+                        }
+                        chatInput = ""
+                    } else {
+                        controller.showToast(strings.collab.toastEnterMessage)
+                    }
+                }
+            )
+        }
+    }
+}
+
+internal fun buildTripIcsCalendar(
+    plan: com.example.data.models.TravelPlan?,
+    timeline: List<com.example.data.models.TimelineItem>
+): String {
+    val startBase = (plan?.startDateString?.takeIf { it.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) } ?: "2026-08-01")
+    val y = startBase.substring(0, 4).toIntOrNull() ?: 2026
+    val m = startBase.substring(5, 7).toIntOrNull() ?: 8
+    val d = startBase.substring(8, 10).toIntOrNull() ?: 1
+    fun formatDayYmd(dayOffset: Int): String {
+        val rawDay = d + dayOffset
+        val monthAdd = (rawDay - 1) / 28
+        val dayNum = ((rawDay - 1) % 28) + 1
+        val finalMonth = ((m - 1 + monthAdd) % 12) + 1
+        val finalYear = y + (m - 1 + monthAdd) / 12
+        return finalYear.toString().padStart(4, '0') +
+            finalMonth.toString().padStart(2, '0') +
+            dayNum.toString().padStart(2, '0')
+    }
+    return buildString {
+        appendLine("BEGIN:VCALENDAR")
+        appendLine("VERSION:2.0")
+        appendLine("PRODID:-//FamilyTravelPlanner//v7.0.0//EN")
+        timeline.forEach { item ->
+            val ymd = formatDayYmd((item.day - 1).coerceAtLeast(0))
+            val hhmm = item.time.replace(":", "").filter { it.isDigit() }.take(4).padStart(4, '0')
+            val cleanTitle = item.activity.replace("\n", " ").replace("\r", " ")
+            appendLine("BEGIN:VEVENT")
+            appendLine("UID:ftp-stop-${item.id}@familytravelplanner")
+            appendLine("DTSTART:${ymd}T${hhmm}00")
+            appendLine("SUMMARY:$cleanTitle")
+            if (item.note.isNotBlank()) appendLine("DESCRIPTION:${item.note.replace("\n", " ")}")
+            appendLine("END:VEVENT")
+        }
+        appendLine("END:VCALENDAR")
+    }
+}
+

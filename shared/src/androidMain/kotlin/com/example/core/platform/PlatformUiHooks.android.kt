@@ -75,6 +75,8 @@ object PlatformAndroidUiBridge {
     var shareShioriHandler: ((Context, String, String, AppLanguage, (String) -> Unit) -> Unit)? = null
     var isPromotedLiveUpdatesSupportedProvider: (() -> Boolean)? = null
     var openPromotedNotificationSettingsHandler: ((Context) -> Unit)? = null
+    var genericFileExporterProvider: (@Composable (mimeType: String, onResult: (Boolean, String?) -> Unit) -> (String, String) -> Unit)? = null
+    var genericFileImporterProvider: (@Composable (onLoaded: (String, String?, String?) -> Unit, onError: (String) -> Unit) -> () -> Unit)? = null
 }
 
 @Composable
@@ -581,3 +583,26 @@ actual fun PlatformVerticalScrollbar(
 ) {
     // Touch scrolling on Android uses native edge-glow.
 }
+
+actual fun platformIsDesktopTarget(): Boolean = false
+
+actual fun platformOpenDetachedWindow(featureKey: String): Boolean = false
+
+@Composable
+actual fun rememberPlatformFileExporter(
+    mimeType: String,
+    dialogTitle: String,
+    onResult: (ok: Boolean, errorMessage: String?) -> Unit
+): (defaultFileName: String, content: String) -> Unit {
+    return PlatformAndroidUiBridge.genericFileExporterProvider?.invoke(mimeType, onResult)
+        ?: { _, _ -> onResult(false, "Unavailable") }
+}
+
+@Composable
+actual fun rememberPlatformGenericFileImporter(
+    onLoaded: (fileName: String, textContent: String?, imageBase64: String?) -> Unit,
+    onError: (String) -> Unit
+): () -> Unit {
+    return PlatformAndroidUiBridge.genericFileImporterProvider?.invoke(onLoaded, onError) ?: {}
+}
+

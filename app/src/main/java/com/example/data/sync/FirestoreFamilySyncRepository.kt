@@ -86,7 +86,11 @@ data class FamilyGroupMemberMeta(
     val uid: String = "",
     val name: String = "",
     val role: String = "家族",
-    val avatar: String = "avatar_fox"
+    val avatar: String = "avatar_fox",
+    val checkInState: String = "SAFE",
+    val checkInNote: String = "",
+    val checkInArea: String = "",
+    val checkInAtMs: Long = 0L
 )
 
 data class FamilyGroupDoc(
@@ -653,6 +657,68 @@ class FirestoreFamilySyncRepository private constructor(
                 upsertUserProfile(memberName, memberAvatar, code, memberRole, language = language)
                 Result.success(group)
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docRef.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateMemberCheckIn(
+        groupCode: String,
+        memberName: String,
+        memberRole: String,
+        memberAvatar: String,
+        checkInState: String,
+        checkInNote: String,
+        checkInArea: String,
+        language: AppLanguage = AppLanguage.JA
+    ): Result<FamilyGroupDoc> {
+        val firestore = db ?: return Result.failure(
+            IllegalStateException(localizedError(language, "Firestoreが利用できません", "Cloud Firestore is unavailable"))
+        )
+        val uid = try {
+            requireUserId(language)
+        } catch (e: Exception) {
+            return Result.failure(e)
+        }
+        val code = normalizeFamCode(groupCode)
+        if (!isValidFamCode(code)) {
+            return Result.failure(IllegalArgumentException(AppLocalization.stringsFor(language).services.toastInvalidFamCode))
+        }
+        val docRef = firestore.collection("familyGroups").document(code)
+        val nowMs = System.currentTimeMillis()
+        return try {
+            val updatedDoc = firestore.runTransaction { transaction ->
+                val snap = transaction.get(docRef)
+                val group = snap.toObject(FamilyGroupDoc::class.java)
+                    ?: error("Family group $code not found")
+                val existingMeta = parseMembersMeta(group.membersJson)
+                val existingSelf = existingMeta.find { it.uid == uid }
+                val updatedSelf = FamilyGroupMemberMeta(
+                    uid = uid,
+                    name = memberName.trim().ifBlank { existingSelf?.name ?: "Member" }.take(40),
+                    role = memberRole.ifBlank { existingSelf?.role ?: "家族" }.take(30),
+                    avatar = memberAvatar.ifBlank { existingSelf?.avatar ?: "avatar_fox" }.take(32),
+                    checkInState = checkInState.ifBlank { "SAFE" }.take(24),
+                    checkInNote = checkInNote.trim().take(120),
+                    checkInArea = checkInArea.trim().take(60),
+                    checkInAtMs = nowMs
+                )
+                val nextMeta = existingMeta.filterNot { it.uid == uid } + updatedSelf
+                val nextJson = encodeMembersMeta(nextMeta).take(11900)
+                transaction.update(
+                    docRef,
+                    mapOf(
+                        "membersJson" to nextJson,
+                        "updatedByUid" to uid,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                group.copy(membersJson = nextJson, updatedByUid = uid)
+            }.await()
+            Result.success(updatedDoc)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

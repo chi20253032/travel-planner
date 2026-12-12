@@ -83,6 +83,11 @@ import kotlin.math.sin
 
 private object DesktopResourceHelper
 
+object PlatformDesktopUiBridge {
+    @Volatile
+    var openDetachedWindowHandler: ((featureKey: String) -> Boolean)? = null
+}
+
 @Composable
 actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) {
     // Desktop window navigation relies on top bar/ESC/modals rather than Android system back gesture.
@@ -211,7 +216,7 @@ actual fun PlatformPhotoImage(
                         val conn = (URL(uriString).openConnection() as HttpURLConnection).apply {
                             connectTimeout = 8000
                             readTimeout = 8000
-                            setRequestProperty("User-Agent", "FamilyTravelPlanner/6.3.0")
+                            setRequestProperty("User-Agent", "FamilyTravelPlanner/7.0.0")
                         }
                         conn.inputStream.use { it.readBytes() }
                     }
@@ -721,3 +726,79 @@ actual fun PlatformVerticalScrollbar(
         modifier = modifier.padding(end = 2.dp, top = 4.dp, bottom = 4.dp)
     )
 }
+
+actual fun platformIsDesktopTarget(): Boolean = true
+
+actual fun platformOpenDetachedWindow(featureKey: String): Boolean =
+    PlatformDesktopUiBridge.openDetachedWindowHandler?.invoke(featureKey) ?: false
+
+@Composable
+actual fun rememberPlatformFileExporter(
+    mimeType: String,
+    dialogTitle: String,
+    onResult: (ok: Boolean, errorMessage: String?) -> Unit
+): (defaultFileName: String, content: String) -> Unit {
+    val scope = rememberCoroutineScope()
+    return remember(mimeType, dialogTitle) {
+        { defaultFileName, content ->
+            scope.launch(Dispatchers.IO) {
+                val res = runCatching {
+                    val dialog = FileDialog(null as Frame?, dialogTitle, FileDialog.SAVE).apply {
+                        file = defaultFileName
+                        isVisible = true
+                    }
+                    val chosen = dialog.file ?: return@runCatching false
+                    val outFile = File(dialog.directory, chosen)
+                    outFile.writeText(content, Charsets.UTF_8)
+                    true
+                }
+                withContext(Dispatchers.Main) {
+                    res.onSuccess { if (it) onResult(true, null) }
+                        .onFailure { onResult(false, it.localizedMessage) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+actual fun rememberPlatformGenericFileImporter(
+    onLoaded: (fileName: String, textContent: String?, imageBase64: String?) -> Unit,
+    onError: (String) -> Unit
+): () -> Unit {
+    val scope = rememberCoroutineScope()
+    return remember {
+        {
+            scope.launch(Dispatchers.IO) {
+                val res = runCatching {
+                    val dialog = FileDialog(null as Frame?, "Import File (.json / .ics / Image)", FileDialog.LOAD).apply {
+                        setFilenameFilter { _, name ->
+                            val l = name.lowercase()
+                            l.endsWith(".json") || l.endsWith(".ics") || l.endsWith(".png") || l.endsWith(".jpg") || l.endsWith(".jpeg") || l.endsWith(".webp")
+                        }
+                        isVisible = true
+                    }
+                    val chosen = dialog.file ?: return@runCatching null
+                    val file = File(dialog.directory, chosen)
+                    val lower = chosen.lowercase()
+                    if (lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".webp")) {
+                        val bytes = file.readBytes()
+                        val b64 = Base64.getEncoder().encodeToString(bytes)
+                        val prefix = if (lower.endsWith(".png")) "data:image/png;base64," else "data:image/jpeg;base64,"
+                        Triple(chosen, null, "$prefix$b64")
+                    } else {
+                        Triple(chosen, file.readText(Charsets.UTF_8), null)
+                    }
+                }
+                withContext(Dispatchers.Main) {
+                    res.onSuccess { triple ->
+                        if (triple != null) onLoaded(triple.first, triple.second, triple.third)
+                    }.onFailure {
+                        onError(it.localizedMessage ?: "Import error")
+                    }
+                }
+            }
+        }
+    }
+}
+

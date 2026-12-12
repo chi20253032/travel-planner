@@ -2,6 +2,7 @@ package com.example.desktop
 
 import com.example.core.i18n.AppLanguage
 import com.example.data.prefs.ExpressiveThemeId
+import com.example.service.CheckInStateCode
 import com.example.shared.AppBuildInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -90,8 +91,8 @@ class DesktopAppTest {
 
     @Test
     fun smokeCheckAndVersionAreConsistent() {
-        assertEquals("6.3.0", AppBuildInfo.APP_VERSION_NAME)
-        assertEquals(12, AppBuildInfo.APP_VERSION_CODE)
+        assertEquals("7.0.0", AppBuildInfo.APP_VERSION_NAME)
+        assertEquals(13, AppBuildInfo.APP_VERSION_CODE)
         runDesktopSmokeChecks(setupMode = false)
         runDesktopSmokeChecks(setupMode = true)
     }
@@ -198,5 +199,56 @@ class DesktopAppTest {
         controller.dismissSignInDialog()
         assertFalse(controller.showSignInDialog.value)
         assertEquals(null, controller.signInError.value)
+    }
+
+    @Test
+    fun desktopV70FeaturesWorkReliablyOffline() {
+        val tempDir = Files.createTempDirectory("ftp_desktop_v70")
+        val controller = DesktopPlannerController(
+            tempDir.resolve("planner_state.json"),
+            DesktopFirebaseSyncService(tempDir.resolve("auth_session.json"))
+        )
+
+        val icsSample = """
+            BEGIN:VCALENDAR
+            VERSION:2.0
+            BEGIN:VEVENT
+            DTSTART:20260801T093000
+            SUMMARY:Tokyo Tower
+            LOCATION:Minato-ku
+            END:VEVENT
+            END:VCALENDAR
+        """.trimIndent()
+        val beforeCount = controller.uiState.value.timeline.size
+        controller.importExternalFileContent("itinerary.ics", icsSample, null)
+        assertEquals(beforeCount + 1, controller.uiState.value.timeline.size)
+
+        val imported = controller.uiState.value.timeline.last()
+        controller.reorderTimelineItem(imported.id, imported.day, 0)
+        assertEquals(0, controller.uiState.value.timeline.find { it.id == imported.id }?.sortOrder)
+
+        controller.shiftRemainingTimelineToday(imported.day, 0, 15)
+        assertTrue(controller.uiState.value.timeline.any { it.id == imported.id && it.time == "09:45" })
+
+        controller.sendFamilyCheckIn(CheckInStateCode.ARRIVED, "Reached lobby", "Kyoto Station")
+        assertTrue(controller.familyNotificationFeed.value.isNotEmpty())
+        controller.markFamilyAlertsRead()
+        assertEquals(0, controller.unreadFamilyAlertCount.value)
+
+        val (itinerarySummary, proposals) = DesktopAiAndUpdateService.parseStructuredItineraryJson(
+            """{"summary":"Kyoto Plan","items":[{"type":"ADD_TIMELINE","day":1,"time":"10:00","title":"Kiyomizu-dera","note":"Morning visit"}]}"""
+        )
+        assertEquals("Kyoto Plan", itinerarySummary)
+        assertEquals(1, proposals.size)
+
+        val (ocrSummary, expenseProposal) = DesktopAiAndUpdateService.parseReceiptOcrJson(
+            """{"merchant":"Kyoto Ekiben","totalAmount":1450,"category":"Dining","summary":"Bento"}"""
+        )
+        assertEquals("Bento", ocrSummary)
+        assertEquals(1450L, expenseProposal.amount)
+        assertEquals("飲食", expenseProposal.category)
+
+        // Headless-safe SystemTray query must never throw in CI
+        DesktopSystemTray.isSupportedSafe()
     }
 }

@@ -226,7 +226,7 @@ class MainActivity : ComponentActivity() {
             AsyncImage(
                 model = ImageRequest.Builder(ctx)
                     .data("https://tile.openstreetmap.org/$z/$x/$y.png")
-                    .addHeader("User-Agent", "FamilyTravelPlanner/6.3.0")
+                    .addHeader("User-Agent", "FamilyTravelPlanner/7.0.0")
                     .build(),
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
@@ -323,6 +323,71 @@ class MainActivity : ComponentActivity() {
             }
             val launchImport: () -> Unit = {
                 launcher.launch(arrayOf("application/json", "text/plain", "*/*"))
+            }
+            launchImport
+        }
+        PlatformAndroidUiBridge.genericFileExporterProvider = { mimeType, onResult ->
+            val ctx = LocalContext.current
+            val currentOnResult by rememberUpdatedState(onResult)
+            var pendingContent by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+            val launcher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.CreateDocument(mimeType)
+            ) { uri ->
+                val payload = pendingContent
+                pendingContent = null
+                if (uri != null && payload != null) {
+                    runCatching {
+                        ctx.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
+                            it.write(payload)
+                        } ?: error("OutputStream unavailable")
+                        currentOnResult(true, null)
+                    }.onFailure { err ->
+                        currentOnResult(false, err.localizedMessage)
+                    }
+                }
+            }
+            val launchExport: (String, String) -> Unit = { defaultFileName, content ->
+                pendingContent = content
+                launcher.launch(defaultFileName)
+            }
+            launchExport
+        }
+        PlatformAndroidUiBridge.genericFileImporterProvider = { onLoaded, onError ->
+            val ctx = LocalContext.current
+            val currentOnLoaded by rememberUpdatedState(onLoaded)
+            val currentOnError by rememberUpdatedState(onError)
+            val launcher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.OpenDocument()
+            ) { uri ->
+                if (uri != null) {
+                    runCatching {
+                        val mime = ctx.contentResolver.getType(uri).orEmpty().lowercase()
+                        var displayName = uri.lastPathSegment?.substringAfterLast('/') ?: "imported_file"
+                        ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                            if (c.moveToFirst()) {
+                                val idx = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                                if (idx >= 0) displayName = c.getString(idx) ?: displayName
+                            }
+                        }
+                        if (mime.startsWith("image/") || displayName.lowercase().let { it.endsWith(".png") || it.endsWith(".jpg") || it.endsWith(".jpeg") || it.endsWith(".webp") }) {
+                            val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+                            val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
+                            val prefix = if (mime.contains("png") || displayName.endsWith(".png", true)) "data:image/png;base64," else "data:image/jpeg;base64,"
+                            currentOnLoaded(displayName, null, "$prefix$b64")
+                        } else {
+                            val text = ctx.contentResolver.openInputStream(uri)
+                                ?.bufferedReader(Charsets.UTF_8)
+                                ?.use { it.readText() }
+                                .orEmpty()
+                            currentOnLoaded(displayName, text, null)
+                        }
+                    }.onFailure { err ->
+                        currentOnError(err.localizedMessage ?: "Import error")
+                    }
+                }
+            }
+            val launchImport: () -> Unit = {
+                launcher.launch(arrayOf("application/json", "text/calendar", "text/plain", "image/*", "*/*"))
             }
             launchImport
         }

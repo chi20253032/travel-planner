@@ -12,6 +12,7 @@ import com.example.core.platform.platformCurrentDateIso
 import com.example.core.platform.platformCurrentTimeMillis
 import com.example.core.platform.platformHttpGetText
 import com.example.core.platform.platformUrlEncode
+import com.example.data.models.TimelineItem
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -218,12 +219,36 @@ sealed interface BtSyncStatus {
 }
 
 @Serializable
+enum class CheckInStateCode {
+    SAFE,
+    MOVING,
+    RESTING,
+    ARRIVED,
+    NEED_HELP
+}
+
+@Serializable
 @Immutable
 data class FamilyGroupMemberUi(
     val uid: String = "",
     val name: String = "",
     val role: String = "家族",
-    val avatar: String = "avatar_fox"
+    val avatar: String = "avatar_fox",
+    val checkInState: String = CheckInStateCode.SAFE.name,
+    val checkInNote: String = "",
+    val checkInArea: String = "",
+    val checkInAtMs: Long = 0L
+)
+
+@Immutable
+data class FamilyMemberCheckInUi(
+    val uid: String = "",
+    val name: String = "",
+    val avatar: String = "avatar_fox",
+    val state: CheckInStateCode = CheckInStateCode.SAFE,
+    val note: String = "",
+    val areaLabel: String = "",
+    val updatedAtMs: Long = 0L
 )
 
 @Immutable
@@ -240,6 +265,35 @@ data class FamilyChatEntryUi(
     val senderName: String = "",
     val text: String = "",
     val isImportant: Boolean = false
+)
+
+@Immutable
+data class FamilyNotificationEventUi(
+    val id: String,
+    val title: String,
+    val body: String,
+    val category: String = "SYNC",
+    val isAlert: Boolean = false,
+    val timestampMs: Long = platformCurrentTimeMillis()
+)
+
+@Immutable
+data class SyncConflictDiffUi(
+    val localTimelineCount: Int = 0,
+    val remoteTimelineCount: Int = 0,
+    val localChecklistCount: Int = 0,
+    val remoteChecklistCount: Int = 0,
+    val localExpenseCount: Int = 0,
+    val remoteExpenseCount: Int = 0,
+    val remoteHighlights: List<String> = emptyList()
+)
+
+@Immutable
+data class TimelineRouteLeg(
+    val fromTitle: String,
+    val toTitle: String,
+    val distanceKm: Double,
+    val estimatedMinutes: Int
 )
 
 object AppVersionComparator {
@@ -328,6 +382,44 @@ object TravelGeoMath {
         val x = cos(phi1) * sin(phi2) - sin(phi1) * cos(phi2) * cos(dLambda)
         val theta = toDegrees(atan2(y, x))
         return ((theta + 360.0) % 360.0).toFloat()
+    }
+
+    fun computeTimelineRouteLegs(
+        timeline: List<TimelineItem>,
+        dayFilter: Int? = null
+    ): List<TimelineRouteLeg> {
+        val grouped = timeline
+            .filter { dayFilter == null || dayFilter <= 0 || it.day == dayFilter }
+            .filter { it.latitude != null && it.longitude != null }
+            .sortedWith(compareBy<TimelineItem>({ it.day }, { it.sortOrder }, { it.time }, { it.id }))
+            .groupBy { it.day }
+
+        val legs = mutableListOf<TimelineRouteLeg>()
+        grouped.values.forEach { dayStops ->
+            for (i in 0 until dayStops.size - 1) {
+                val a = dayStops[i]
+                val b = dayStops[i + 1]
+                val lat1 = a.latitude ?: continue
+                val lon1 = a.longitude ?: continue
+                val lat2 = b.latitude ?: continue
+                val lon2 = b.longitude ?: continue
+                val distKm = calculateDistanceKm(lat1, lon1, lat2, lon2)
+                val estMinutes = if (distKm > 0.8) {
+                    ((distKm / 24.0) * 60.0).roundToInt().coerceAtLeast(3)
+                } else {
+                    ((distKm / 4.5) * 60.0).roundToInt().coerceAtLeast(2)
+                }
+                legs.add(
+                    TimelineRouteLeg(
+                        fromTitle = a.activity.ifBlank { a.time },
+                        toTitle = b.activity.ifBlank { b.time },
+                        distanceKm = distKm,
+                        estimatedMinutes = estMinutes
+                    )
+                )
+            }
+        }
+        return legs
     }
 }
 
@@ -438,7 +530,7 @@ object SharedTravelApisService {
         return desc to icon
     }
 
-    private suspend fun quickGeocodeOrNull(query: String, language: AppLanguage): Pair<Double, Double>? {
+    suspend fun quickGeocodeOrNull(query: String, language: AppLanguage): Pair<Double, Double>? {
         val known = mapOf(
             "東京" to (35.6812 to 139.7671),
             "Tokyo" to (35.6812 to 139.7671),
@@ -482,7 +574,7 @@ object SharedTravelApisService {
                 "&current=temperature_2m,weather_code" +
                 "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code" +
                 "&timezone=auto&forecast_days=1"
-            val (code, body) = platformHttpGetText(url, "FamilyTravelPlanner/6.3.0").getOrThrow()
+            val (code, body) = platformHttpGetText(url, "FamilyTravelPlanner/7.0.0").getOrThrow()
             if (code !in 200..299) error(strings.extra.weatherHttpErrorFmt.fmt(code))
             val root = jsonParser.parseToJsonElement(body).jsonObject
             val current = root["current"]?.jsonObject ?: JsonObject(emptyMap())
@@ -519,7 +611,7 @@ object SharedTravelApisService {
             val encoded = platformUrlEncode(clean)
             val directRes = platformHttpGetText(
                 "https://$sub.wikipedia.org/api/rest_v1/page/summary/$encoded",
-                "FamilyTravelPlanner/6.3.0"
+                "FamilyTravelPlanner/7.0.0"
             ).getOrNull()
             if (directRes != null && directRes.first in 200..299) {
                 val obj = jsonParser.parseToJsonElement(directRes.second).jsonObject
@@ -537,7 +629,7 @@ object SharedTravelApisService {
 
             val (searchCode, searchBody) = platformHttpGetText(
                 "https://$sub.wikipedia.org/w/api.php?action=opensearch&search=$encoded&limit=1&format=json",
-                "FamilyTravelPlanner/6.3.0"
+                "FamilyTravelPlanner/7.0.0"
             ).getOrThrow()
             if (searchCode !in 200..299) error(strings.extra.wikiFetchFailFmt.fmt(searchCode))
             val searchArr = jsonParser.parseToJsonElement(searchBody).jsonArray
@@ -547,7 +639,7 @@ object SharedTravelApisService {
             val secondEncoded = platformUrlEncode(bestTitle)
             val (sumCode, sumBody) = platformHttpGetText(
                 "https://$sub.wikipedia.org/api/rest_v1/page/summary/$secondEncoded",
-                "FamilyTravelPlanner/6.3.0"
+                "FamilyTravelPlanner/7.0.0"
             ).getOrThrow()
             if (sumCode !in 200..299) error(strings.extra.wikiFetchFailFmt.fmt(sumCode))
             val obj = jsonParser.parseToJsonElement(sumBody).jsonObject
@@ -571,7 +663,7 @@ object SharedTravelApisService {
             val acceptLang = strings.services.osmAcceptLanguage
             val (code, body) = platformHttpGetText(
                 "https://nominatim.openstreetmap.org/search?q=$encoded&format=json&limit=1&accept-language=$acceptLang",
-                "FamilyTravelPlanner/6.3.0"
+                "FamilyTravelPlanner/7.0.0"
             ).getOrThrow()
             if (code !in 200..299) error(strings.extra.osmApiErrorFmt.fmt(code))
             val arr = jsonParser.parseToJsonElement(body).jsonArray
@@ -625,7 +717,7 @@ object SharedTravelApisService {
             val encoded = platformUrlEncode(queryBody)
             val (code, body) = platformHttpGetText(
                 "https://overpass-api.de/api/interpreter?data=$encoded",
-                "FamilyTravelPlanner/6.3.0"
+                "FamilyTravelPlanner/7.0.0"
             ).getOrThrow()
             if (code !in 200..299) error(strings.extra.osmApiErrorFmt.fmt(code))
             val root = jsonParser.parseToJsonElement(body).jsonObject
@@ -679,7 +771,7 @@ object SharedTravelApisService {
         ) {
             val (code, body) = platformHttpGetText(
                 "https://api.frankfurter.app/latest?from=JPY&to=USD,EUR,KRW",
-                "FamilyTravelPlanner/6.3.0"
+                "FamilyTravelPlanner/7.0.0"
             ).getOrThrow()
             if (code !in 200..299) error(strings.extra.fxErrorFmt.fmt(code))
             val root = jsonParser.parseToJsonElement(body).jsonObject
@@ -760,7 +852,7 @@ object SharedAstronomyEngine {
                 "&current=cloud_cover" +
                 "&daily=sunrise,sunset" +
                 "&timezone=auto&forecast_days=1"
-            val (code, body) = platformHttpGetText(url, "FamilyTravelPlanner/6.3.0").getOrThrow()
+            val (code, body) = platformHttpGetText(url, "FamilyTravelPlanner/7.0.0").getOrThrow()
             if (code !in 200..299) error(strings.extra.weatherHttpErrorFmt.fmt(code))
             val json = jsonParser.parseToJsonElement(body).jsonObject
             val cloud = json["current"]?.jsonObject?.get("cloud_cover")?.jsonPrimitive?.intOrNull

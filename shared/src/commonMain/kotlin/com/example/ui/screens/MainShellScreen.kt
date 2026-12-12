@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.example.core.designsystem.CustomGlyphIcon
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.i18n.LocalAppStrings
+import com.example.core.i18n.V70Translations
 import com.example.core.i18n.weatherForCode
 import com.example.core.platform.PlatformBackHandler
 import com.example.core.platform.fmt
@@ -99,7 +100,9 @@ fun MainShellScreen(
     val serverRunning by controller.isShioriServerRunning.collectAsState()
     val serverUrl by controller.shioriServerUrl.collectAsState()
     val pendingConflicts by controller.pendingSyncConflicts.collectAsState()
+    val unreadFamilyAlertCount by controller.unreadFamilyAlertCount.collectAsState()
     val strings = LocalAppStrings.current
+    val v70 = remember(strings.language) { V70Translations.forLanguage(strings.language) }
     val tokens = LocalLiquidGlassTokens.current
 
     var currentTab by remember { mutableStateOf(MainTab.HOME) }
@@ -216,6 +219,7 @@ fun MainShellScreen(
                             conflictCount = pendingConflicts.size,
                             readinessScore = state.healthReport.readinessScore,
                             alertCount = state.healthReport.alerts.size,
+                            unreadFamilyAlertCount = unreadFamilyAlertCount,
                             onOpenConflictDialog = { activeConflictForDialog = pendingConflicts.firstOrNull() },
                             onOpenCommandPalette = {
                                 HapticUtils.performClick(haptic)
@@ -502,7 +506,29 @@ fun MainShellScreen(
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(strings.modals.conflictDialogBodyFmt.fmt(conflict.updatedByName, conflict.planTitle, conflict.remoteVersion))
+                            conflict.diff?.let { diff ->
+                                Text(
+                                    text = v70.conflictDiffFmt.fmt(
+                                        diff.localTimelineCount,
+                                        diff.localChecklistCount,
+                                        diff.localExpenseCount,
+                                        diff.remoteTimelineCount,
+                                        diff.remoteChecklistCount,
+                                        diff.remoteExpenseCount
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                             Text(strings.modals.conflictDialogHint, style = MaterialTheme.typography.bodySmall)
+                            ExpressiveGradientButton(
+                                text = v70.conflictMergeBothBtn,
+                                onClick = {
+                                    controller.resolveSyncConflictMergeBoth(conflict)
+                                    activeConflictForDialog = null
+                                },
+                                modifier = Modifier.fillMaxWidth().testTag("conflict_merge_both")
+                            )
                             ExpressiveTonalButton(
                                 text = strings.modals.conflictKeepLocalLong,
                                 onClick = {

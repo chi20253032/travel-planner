@@ -26,11 +26,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +53,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.i18n.LocalAppStrings
+import com.example.core.i18n.V70Translations
 import com.example.core.i18n.localizeAiProposalType
 import com.example.core.i18n.localizePersona
 import com.example.core.platform.PlatformLazyVerticalScrollbar
@@ -67,6 +71,7 @@ import com.example.core.uikit.ExpressiveGradientButton
 import com.example.core.uikit.ExpressiveLoadingPulse
 import com.example.core.uikit.ExpressiveSectionHeader
 import com.example.core.uikit.ExpressiveTonalButton
+import com.example.core.uikit.ExpressiveWaveProgressBar
 import com.example.core.uikit.LiquidGlassCard
 import com.example.service.AiPresetsCatalog
 import com.example.ui.state.TravelPlannerController
@@ -81,10 +86,13 @@ fun AiConciergeScreen(
 ) {
     val state by controller.uiState.collectAsState()
     val messages by controller.aiMessages.collectAsState()
+    val streamingText by controller.aiStreamingText.collectAsState()
+    val aiError by controller.aiErrorMessage.collectAsState()
     val isThinking by controller.isAiThinking.collectAsState()
     val pendingProposals by controller.pendingAiProposals.collectAsState()
     val tokens = LocalLiquidGlassTokens.current
     val strings = LocalAppStrings.current
+    val v70 = V70Translations.forLanguage(strings.language)
 
     var prompt by remember { mutableStateOf("") }
     var attachedImageBase64 by remember { mutableStateOf<String?>(null) }
@@ -102,6 +110,19 @@ fun AiConciergeScreen(
         if (!b64.isNullOrBlank()) {
             attachedImageBase64 = b64
             controller.showToast(strings.aiPhotoAttachedBadge)
+        } else if (first != null) {
+            controller.showToast(strings.uiKit.shizukuErrorPrefix + " < 6 MB")
+        }
+    }
+
+    val pickReceiptImage = rememberPlatformImagePicker(
+        maxItems = 1,
+        includeBase64 = true
+    ) { picked ->
+        val first = picked.firstOrNull()
+        val b64 = first?.base64Data
+        if (!b64.isNullOrBlank()) {
+            controller.scanReceiptAndProposeExpense(b64)
         } else if (first != null) {
             controller.showToast(strings.uiKit.shizukuErrorPrefix + " < 6 MB")
         }
@@ -273,6 +294,32 @@ fun AiConciergeScreen(
                             )
                         }
                     }
+                    Spacer(Modifier.height(10.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ExpressiveGradientButton(
+                            text = v70.aiStructuredPlanBtn,
+                            icon = Icons.Default.AutoAwesome,
+                            enabled = !isThinking,
+                            onClick = {
+                                val parsedDays = Regex("\\d+").find(state.activePlan?.days.orEmpty())?.value?.toIntOrNull()?.coerceIn(1, 7) ?: 2
+                                controller.requestStructuredItineraryPlan(parsedDays, prompt)
+                            },
+                            modifier = Modifier.testTag("ai_structured_plan_button")
+                        )
+                        ExpressiveTonalButton(
+                            text = v70.aiReceiptScanBtn,
+                            icon = Icons.Default.ReceiptLong,
+                            enabled = !isThinking,
+                            onClick = pickReceiptImage,
+                            modifier = Modifier.testTag("ai_receipt_scan_button")
+                        )
+                    }
+                    Text(
+                        text = v70.aiReceiptPromptHint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
                 }
             }
 
@@ -390,10 +437,78 @@ fun AiConciergeScreen(
                 }
             }
 
+            if (aiError != null) {
+                item(key = "ai_error_banner") {
+                    LiquidGlassCard(cornerRadius = 24.dp, strong = true) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ErrorOutline,
+                                    contentDescription = v70.aiErrorBannerTitle,
+                                    tint = tokens.dangerColor
+                                )
+                                Column {
+                                    Text(
+                                        text = v70.aiErrorBannerTitle,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = tokens.dangerColor,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = aiError.orEmpty(),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            ExpressiveGlassIconButton(
+                                onClick = { controller.clearAiError() },
+                                tint = tokens.dangerColor,
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(Icons.Default.Close, contentDescription = strings.close, tint = tokens.dangerColor)
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        ExpressiveTonalButton(
+                            text = v70.aiRetryBtn,
+                            icon = Icons.Default.Refresh,
+                            tint = tokens.dangerColor,
+                            onClick = { controller.retryLastAiPrompt() },
+                            modifier = Modifier.testTag("ai_retry_button")
+                        )
+                    }
+                }
+            }
+
             if (isThinking) {
-                item {
-                    LiquidGlassCard(cornerRadius = 22.dp) {
+                item(key = "ai_streaming_or_loading") {
+                    LiquidGlassCard(cornerRadius = 22.dp, strong = streamingText.isNotBlank()) {
                         ExpressiveLoadingPulse("${AiPresetsCatalog.MODEL_DISPLAY_NAME} · ${strings.aiThinkingLabel}")
+                        if (streamingText.isNotBlank()) {
+                            Spacer(Modifier.height(6.dp))
+                            ExpressiveBadgeChip(
+                                text = v70.aiStreamingBadge,
+                                glyph = "sparkles",
+                                selected = true
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            ExpressiveWaveProgressBar(progress = 0.68f, height = 10.dp)
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = streamingText,
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.testTag("ai_streaming_preview_text")
+                            )
+                        }
                     }
                 }
             }

@@ -171,3 +171,21 @@ expect fun PlatformVerticalScrollbar(
     state: ScrollState,
     modifier: Modifier = Modifier
 )
+
+expect fun platformIsDesktopTarget(): Boolean
+
+expect fun platformOpenDetachedWindow(featureKey: String): Boolean
+
+@Composable
+expect fun rememberPlatformFileExporter(
+    mimeType: String,
+    dialogTitle: String,
+    onResult: (ok: Boolean, errorMessage: String?) -> Unit
+): (defaultFileName: String, content: String) -> Unit
+
+@Composable
+expect fun rememberPlatformGenericFileImporter(
+    onLoaded: (fileName: String, textContent: String?, imageBase64: String?) -> Unit,
+    onError: (String) -> Unit
+): () -> Unit
+

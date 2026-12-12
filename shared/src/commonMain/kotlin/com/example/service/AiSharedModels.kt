@@ -23,7 +23,8 @@ data class AiHistoryTurn(
 data class GeminiReply(
     val displayText: String,
     val proposals: List<AiActionProposal> = emptyList(),
-    val isLiveApi: Boolean = true
+    val isLiveApi: Boolean = true,
+    val errorMessage: String? = null
 )
 
 @Serializable
@@ -53,10 +54,12 @@ data class AiCodedShioriResult(
 
 object AiPresetsCatalog {
     const val DEFAULT_MODEL = "gemini-4-hydrogen"
+    const val FALLBACK_MODEL = "gemini-3.5-flash-lite"
     const val MODEL_DISPLAY_NAME = "Gemini 4 Hydrogen"
 
     val RECOMMENDED_MODELS: List<GeminiModelOption> = listOf(
-        GeminiModelOption(DEFAULT_MODEL, MODEL_DISPLAY_NAME, "Multimodal")
+        GeminiModelOption(DEFAULT_MODEL, MODEL_DISPLAY_NAME, "Multimodal"),
+        GeminiModelOption(FALLBACK_MODEL, "Gemini 3.5 Flash-Lite", "Fast Fallback")
     )
 
     val AI_SHIORI_STYLE_PRESETS: List<AiShioriStylePreset> = listOf(

@@ -133,13 +133,16 @@ class ShioriPureUnitTest {
         assertEquals(6, GeminiService.AI_SHIORI_STYLE_PRESETS.map { it.id }.distinct().size)
         assertTrue(GeminiService.hasValidApiKey())
         assertEquals("gemini-4-hydrogen", GeminiService.DEFAULT_MODEL)
-        assertEquals(1, GeminiService.RECOMMENDED_MODELS.size)
+        assertEquals("gemini-3.5-flash-lite", GeminiService.FALLBACK_MODEL)
+        assertEquals(2, GeminiService.RECOMMENDED_MODELS.size)
         assertEquals("gemini-4-hydrogen", GeminiService.RECOMMENDED_MODELS.first().id)
+        assertEquals("gemini-3.5-flash-lite", GeminiService.RECOMMENDED_MODELS[1].id)
         assertEquals("gemini-4-hydrogen", GeminiService.normalizeModelName(""))
         assertEquals("gemini-4-hydrogen", GeminiService.normalizeModelName("gemini-2.5-flash"))
         assertEquals("gemini-4-hydrogen", GeminiService.normalizeModelName("gemini-3.8-flash"))
         assertEquals("gemini-4-hydrogen", GeminiService.normalizeModelName("gemini-4-argon"))
         assertEquals("gemini-4-hydrogen", GeminiService.normalizeModelName("gemini-4-hydrogen"))
+        assertEquals("gemini-3.5-flash-lite", GeminiService.normalizeModelName("gemini-3.5-flash-lite"))
     }
 
     @Test

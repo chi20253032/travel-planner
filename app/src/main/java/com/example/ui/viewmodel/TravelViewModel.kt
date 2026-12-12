@@ -17,11 +17,14 @@ import com.example.core.i18n.AppLocalization
 import com.example.core.i18n.AppStrings
 import com.example.core.i18n.LocaleSyncHelper
 import com.example.core.i18n.V61Translations
+import com.example.core.i18n.V70Translations
 import com.example.core.platform.PlatformAndroidBridge
 import com.example.domain.GlobalSearchEngine
 import com.example.domain.GlobalSearchHit
+import com.example.domain.SyncConflictMergeEngine
 import com.example.domain.TripAnalyticsEngine
 import com.example.domain.TripHealthReport
+import com.example.domain.TripSnapshotBundle
 import com.example.data.catalog.ChildHealthPassport
 import com.example.data.catalog.RendezvousSpot
 import com.example.data.catalog.TimeCapsuleEntry
@@ -65,12 +68,14 @@ import com.example.service.AppUpdateManager
 import com.example.service.AppUpdateUiState
 import com.example.service.AutoUpdateDecision
 import com.example.service.CalendarIntegrationHelper
+import com.example.service.CheckInStateCode
 import com.example.service.CloudShareCodeManager
 import com.example.service.CurrencyRates
 import com.example.service.ExternalBrowserHelper
 import com.example.service.FamilyChatEntryUi
 import com.example.service.FamilyGroupMemberUi
 import com.example.service.FamilyGroupUi
+import com.example.service.FamilyNotificationEventUi
 import com.example.service.GeminiService
 import com.example.service.GitHubReleaseInfo
 import com.example.service.ObtainiumStatus
@@ -79,11 +84,13 @@ import com.example.service.LiveUpdatesManager
 import com.example.service.LocationService
 import com.example.service.OfficialTravelApisService
 import com.example.service.OsmPoiResult
+import com.example.service.SharedTravelApisService
 import com.example.service.ShioriPortableBundle
 import com.example.service.ShioriServerService
 import com.example.service.ShizukuConnectionState
 import com.example.service.ShizukuDiagnosticsSnapshot
 import com.example.service.ShizukuManager
+import com.example.service.SyncConflictDiffUi
 import com.example.service.TaxiDispatchService
 import com.example.service.TaxiProviderQuote
 import com.example.service.UserLocationData
@@ -136,7 +143,8 @@ data class SyncConflict(
     val remoteVersion: Int,
     val payload: FamilySyncTripPayload,
     val isCurrentlyOpen: Boolean,
-    val signature: String = ""
+    val signature: String = "",
+    val diff: SyncConflictDiffUi? = null
 ) {
     fun toUi(): SyncConflictUi = SyncConflictUi(
         docId = docId,
@@ -145,7 +153,8 @@ data class SyncConflict(
         updatedByName = updatedByName,
         remoteVersion = remoteVersion,
         isCurrentlyOpen = isCurrentlyOpen,
-        signature = signature
+        signature = signature,
+        diff = diff
     )
 }
 
@@ -204,8 +213,15 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         )
     )
     private val _isAiThinking = MutableStateFlow(false)
+    private val _aiStreamingText = MutableStateFlow("")
+    private val _aiErrorMessage = MutableStateFlow<String?>(null)
+    private var lastAiPromptRequest: Pair<String, String?>? = null
     private val _isGeneratingAiShiori = MutableStateFlow(false)
     private val _pendingAiProposals = MutableStateFlow<List<AiActionProposal>>(emptyList())
+    private val _familyNotificationFeed = MutableStateFlow<List<FamilyNotificationEventUi>>(emptyList())
+    private val _unreadFamilyAlertCount = MutableStateFlow(0)
+    private val lastCheckInAtByUid = mutableMapOf<String, Long>()
+    private val seenImportantChatIds = mutableSetOf<String>()
     override val isGeneratingAiShiori: StateFlow<Boolean> = _isGeneratingAiShiori.asStateFlow()
     override val diagnosticsLog: StateFlow<List<DiagnosticEntry>> = AppDiagnosticsLog.entries
 
@@ -343,6 +359,8 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
     override val isLoadingApis: StateFlow<Boolean> = _isLoadingApis.asStateFlow()
     override val aiMessages: StateFlow<List<AiChatBubble>> = _aiMessages.asStateFlow()
     override val isAiThinking: StateFlow<Boolean> = _isAiThinking.asStateFlow()
+    override val aiStreamingText: StateFlow<String> = _aiStreamingText.asStateFlow()
+    override val aiErrorMessage: StateFlow<String?> = _aiErrorMessage.asStateFlow()
     override val pendingAiProposals: StateFlow<List<AiActionProposal>> = _pendingAiProposals.asStateFlow()
     override val toastEvent: StateFlow<String?> = _toastEvent.asStateFlow()
     override val liveNotificationEnabled: StateFlow<Boolean> = LiveUpdatesManager.isLiveUpdateActive
@@ -364,7 +382,16 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                     inviteCode = it.inviteCode,
                     name = it.name,
                     members = FirestoreFamilySyncRepository.parseMembersMeta(it.membersJson).map { m ->
-                        FamilyGroupMemberUi(uid = m.uid, name = m.name, role = m.role, avatar = m.avatar)
+                        FamilyGroupMemberUi(
+                            uid = m.uid,
+                            name = m.name,
+                            role = m.role,
+                            avatar = m.avatar,
+                            checkInState = m.checkInState,
+                            checkInNote = m.checkInNote,
+                            checkInArea = m.checkInArea,
+                            checkInAtMs = m.checkInAtMs
+                        )
                     }
                 )
             }
@@ -378,7 +405,16 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                     inviteCode = doc.inviteCode,
                     name = doc.name,
                     members = FirestoreFamilySyncRepository.parseMembersMeta(doc.membersJson).map { m ->
-                        FamilyGroupMemberUi(uid = m.uid, name = m.name, role = m.role, avatar = m.avatar)
+                        FamilyGroupMemberUi(
+                            uid = m.uid,
+                            name = m.name,
+                            role = m.role,
+                            avatar = m.avatar,
+                            checkInState = m.checkInState,
+                            checkInNote = m.checkInNote,
+                            checkInArea = m.checkInArea,
+                            checkInAtMs = m.checkInAtMs
+                        )
                     }
                 )
             }
@@ -396,6 +432,8 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
             }
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    override val familyNotificationFeed: StateFlow<List<FamilyNotificationEventUi>> = _familyNotificationFeed.asStateFlow()
+    override val unreadFamilyAlertCount: StateFlow<Int> = _unreadFamilyAlertCount.asStateFlow()
     override val syncStatusLabel: StateFlow<String> = _syncStatusLabel.asStateFlow()
     override val isFamilySyncBusy: StateFlow<Boolean> = _isFamilySyncBusy.asStateFlow()
     override val isCloudBackupBusy: StateFlow<Boolean> = _isCloudBackupBusy.asStateFlow()
@@ -758,6 +796,27 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
 
     private var observedGroupCode: String = ""
 
+    private fun pushFamilyNotificationEvent(
+        title: String,
+        body: String,
+        category: String = "SYNC",
+        isAlert: Boolean = false
+    ) {
+        val evt = FamilyNotificationEventUi(
+            id = UUID.randomUUID().toString().take(12),
+            title = title,
+            body = body,
+            category = category,
+            isAlert = isAlert,
+            timestampMs = System.currentTimeMillis()
+        )
+        _familyNotificationFeed.value = (listOf(evt) + _familyNotificationFeed.value).take(30)
+        _unreadFamilyAlertCount.value = (_unreadFamilyAlertCount.value + 1).coerceAtMost(99)
+        if (isAlert) {
+            AppNotificationHelper.showCareAlert(appContext, title, body, currentLanguage())
+        }
+    }
+
     private fun ensureGroupObservers(groupCode: String) {
         if (observedGroupCode == groupCode && activeGroupObserversJob?.isActive == true) return
         observedGroupCode = groupCode
@@ -771,6 +830,31 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                         _activeFamilyGroup.value = group
                         if (group != null) {
                             _syncStatusLabel.value = currentStrings().services.syncRealtimeActiveFmt.format(group.inviteCode)
+                            val myUid = _googleAuthState.value.uid
+                            val lang = currentLanguage()
+                            FirestoreFamilySyncRepository.parseMembersMeta(group.membersJson).forEach { m ->
+                                if (m.checkInAtMs > 0L) {
+                                    val prevTs = lastCheckInAtByUid[m.uid]
+                                    if (prevTs == null) {
+                                        lastCheckInAtByUid[m.uid] = m.checkInAtMs
+                                    } else if (m.checkInAtMs > prevTs && m.uid != myUid) {
+                                        lastCheckInAtByUid[m.uid] = m.checkInAtMs
+                                        val codeEnum = runCatching { CheckInStateCode.valueOf(m.checkInState) }
+                                            .getOrDefault(CheckInStateCode.SAFE)
+                                        val statusLabel = V70Translations.checkInLabel(codeEnum, lang)
+                                        val detail = listOf(statusLabel, m.checkInArea, m.checkInNote)
+                                            .filter { it.isNotBlank() }
+                                            .joinToString(" · ")
+                                        val urgent = codeEnum == CheckInStateCode.NEED_HELP || codeEnum == CheckInStateCode.ARRIVED
+                                        pushFamilyNotificationEvent(
+                                            title = "${m.name}: $statusLabel",
+                                            body = detail,
+                                            category = if (codeEnum == CheckInStateCode.NEED_HELP) "ALERT" else "CHECKIN",
+                                            isAlert = urgent
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
             }
@@ -788,6 +872,17 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                     .catch { }
                     .collect { msgs ->
                         _familyChatMessages.value = msgs
+                        val myName = resolveDefaultActorName()
+                        msgs.filter { it.isImportant && it.id.isNotBlank() && it.senderName != myName }.forEach { m ->
+                            if (seenImportantChatIds.add(m.id)) {
+                                pushFamilyNotificationEvent(
+                                    title = m.senderName,
+                                    body = m.text,
+                                    category = "CHAT",
+                                    isAlert = true
+                                )
+                            }
+                        }
                     }
             }
         }
@@ -1126,6 +1221,33 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
             }
             rememberAcknowledgedConflict(sig)
 
+            val localSnap = if (matchPlan != null) {
+                val lp = buildPayloadForPlan(matchPlan)
+                TripSnapshotBundle(
+                    plan = lp.plan,
+                    timeline = lp.timeline,
+                    checklist = lp.checklist,
+                    foodPlans = lp.foodPlans,
+                    wishPlaces = lp.wishPlaces,
+                    stickyNotes = lp.stickyNotes,
+                    roomAllocations = lp.roomAllocations,
+                    expenses = lp.expenses,
+                    budget = lp.budget
+                )
+            } else null
+            val remoteSnap = TripSnapshotBundle(
+                plan = payload.plan,
+                timeline = payload.timeline,
+                checklist = payload.checklist,
+                foodPlans = payload.foodPlans,
+                wishPlaces = payload.wishPlaces,
+                stickyNotes = payload.stickyNotes,
+                roomAllocations = payload.roomAllocations,
+                expenses = payload.expenses,
+                budget = payload.budget
+            )
+            val diffUi = localSnap?.let { SyncConflictMergeEngine.computeDiffUi(it, remoteSnap) }
+
             val conflict = SyncConflict(
                 docId = syncDoc.id,
                 planSyncId = remoteSyncId,
@@ -1134,11 +1256,18 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                 remoteVersion = syncDoc.version,
                 payload = payload,
                 isCurrentlyOpen = isCurrentlyOpen,
-                signature = sig
+                signature = sig,
+                diff = diffUi
             )
             _pendingSyncConflicts.value = _pendingSyncConflicts.value
                 .filterNot { it.planSyncId == remoteSyncId } + conflict
             AppHapticsManager.play(appContext, HapticPattern.WARNING)
+            pushFamilyNotificationEvent(
+                title = conflict.planTitle,
+                body = s.collab.conflictGuardSubFmt.format(conflict.updatedByName, conflict.planTitle),
+                category = "ALERT",
+                isAlert = true
+            )
             showToast(s.collab.conflictGuardSubFmt.format(conflict.updatedByName, conflict.planTitle))
             return
         }
@@ -1313,6 +1442,79 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                 statusMessage = msg
             )
             _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == internal.planSyncId }
+            AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
+            showToast(msg)
+        }
+    }
+
+    override fun resolveSyncConflictMergeBoth(conflict: SyncConflictUi) {
+        val internal = _pendingSyncConflicts.value.find {
+            it.planSyncId == conflict.planSyncId && it.docId == conflict.docId
+        } ?: return
+        if (internal.signature.isNotBlank()) rememberAcknowledgedConflict(internal.signature)
+        viewModelScope.launch {
+            val lang = currentLanguage()
+            val s = currentStrings(lang)
+            val existingPlans = repo.allTravelPlans.first()
+            val matchPlan = existingPlans.find { it.syncId == internal.planSyncId }
+                ?: existingPlans.find {
+                    it.title == internal.payload.plan.title &&
+                        it.startDateString == internal.payload.plan.startDateString
+                }
+            val localSnap = if (matchPlan != null) {
+                val lp = buildPayloadForPlan(matchPlan)
+                TripSnapshotBundle(
+                    plan = lp.plan,
+                    timeline = lp.timeline,
+                    checklist = lp.checklist,
+                    foodPlans = lp.foodPlans,
+                    wishPlaces = lp.wishPlaces,
+                    stickyNotes = lp.stickyNotes,
+                    roomAllocations = lp.roomAllocations,
+                    expenses = lp.expenses,
+                    budget = lp.budget
+                )
+            } else {
+                TripSnapshotBundle(plan = internal.payload.plan)
+            }
+            val remoteSnap = TripSnapshotBundle(
+                plan = internal.payload.plan,
+                timeline = internal.payload.timeline,
+                checklist = internal.payload.checklist,
+                foodPlans = internal.payload.foodPlans,
+                wishPlaces = internal.payload.wishPlaces,
+                stickyNotes = internal.payload.stickyNotes,
+                roomAllocations = internal.payload.roomAllocations,
+                expenses = internal.payload.expenses,
+                budget = internal.payload.budget
+            )
+            val merged = SyncConflictMergeEngine.mergeNonDuplicates(localSnap, remoteSnap)
+            val mergedPayload = internal.payload.copy(
+                plan = merged.plan,
+                timeline = merged.timeline,
+                checklist = merged.checklist,
+                foodPlans = merged.foodPlans,
+                wishPlaces = merged.wishPlaces,
+                stickyNotes = merged.stickyNotes,
+                roomAllocations = merged.roomAllocations,
+                expenses = merged.expenses,
+                budget = merged.budget
+            )
+            val rawJson = FirestoreFamilySyncRepository.encodeSyncPayload(mergedPayload)
+            val msg = V70Translations.forLanguage(lang).conflictMergeBothBtn + ": ${merged.plan.title}"
+            applyPayloadToDatabase(
+                payload = mergedPayload,
+                existingMatch = matchPlan,
+                syncIdKey = internal.planSyncId,
+                version = internal.remoteVersion,
+                rawJson = rawJson,
+                switchSelectionIfNone = false,
+                statusMessage = s.services.syncRealtimeActiveFmt.format(_activeFamilyGroup.value?.inviteCode.orEmpty()),
+                groupCode = _activeFamilyGroup.value?.inviteCode.orEmpty(),
+                preserveLocalDirty = true
+            )
+            _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == internal.planSyncId }
+            if (matchPlan != null) scheduleCloudSync(matchPlan.id)
             AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
             showToast(msg)
         }
@@ -1857,6 +2059,64 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         } else {
             sendChatMessage(sender, cleaned)
         }
+    }
+
+    override fun sendFamilyCheckIn(state: CheckInStateCode, note: String, areaLabel: String) {
+        val lang = currentLanguage()
+        val s = currentStrings(lang)
+        val group = _activeFamilyGroup.value
+        val actor = resolveDefaultActorName()
+        val acc = uiState.value.activeAccount ?: uiState.value.accounts.firstOrNull()
+        val role = acc?.familyRole ?: "家族"
+        val avatar = acc?.avatarEmoji ?: "avatar_fox"
+        val statusLabel = V70Translations.checkInLabel(state, lang)
+        val detail = listOf(statusLabel, areaLabel.trim(), note.trim()).filter { it.isNotBlank() }.joinToString(" · ")
+
+        if (group == null || !_googleAuthState.value.isSignedIn) {
+            pushFamilyNotificationEvent(
+                title = "$actor: $statusLabel",
+                body = detail,
+                category = if (state == CheckInStateCode.NEED_HELP) "ALERT" else "CHECKIN",
+                isAlert = state == CheckInStateCode.NEED_HELP
+            )
+            sendChatMessage(actor, "[$statusLabel] $detail")
+            showToast(statusLabel)
+            return
+        }
+
+        viewModelScope.launch {
+            _isFamilySyncBusy.value = true
+            familySyncRepo.updateMemberCheckIn(
+                groupCode = group.inviteCode,
+                memberName = actor,
+                memberRole = role,
+                memberAvatar = avatar,
+                checkInState = state.name,
+                checkInNote = note,
+                checkInArea = areaLabel,
+                language = lang
+            ).onSuccess { updatedGroup ->
+                _activeFamilyGroup.value = updatedGroup
+                pushFamilyNotificationEvent(
+                    title = "$actor: $statusLabel",
+                    body = detail,
+                    category = if (state == CheckInStateCode.NEED_HELP) "ALERT" else "CHECKIN",
+                    isAlert = state == CheckInStateCode.NEED_HELP
+                )
+                AppHapticsManager.play(
+                    appContext,
+                    if (state == CheckInStateCode.NEED_HELP) HapticPattern.WARNING else HapticPattern.SUCCESS
+                )
+                showToast(statusLabel)
+            }.onFailure { err ->
+                showToast(err.localizedMessage ?: s.services.syncErrorShort)
+            }
+            _isFamilySyncBusy.value = false
+        }
+    }
+
+    override fun markFamilyAlertsRead() {
+        _unreadFamilyAlertCount.value = 0
     }
 
     private fun resolveDefaultActorName(): String {
@@ -2529,6 +2789,117 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                 AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, "Timeline sorted chronologically")
                 showToast(s.services.toastSortedChrono)
             }
+        }
+    }
+
+    override fun reorderTimelineItem(itemId: Int, toDay: Int, targetIndexInDay: Int) {
+        val travelId = resolveActiveTravelId() ?: return
+        markPlanDirty(travelId)
+        viewModelScope.launch {
+            var didChange = false
+            timelineMutex.withLock {
+                val current = repo.getTimeline(travelId).first()
+                val reordered = TripAnalyticsEngine.reorderTimelineItems(current, itemId, toDay, targetIndexInDay)
+                if (reordered == current) return@withLock
+                ShioriSyncBridge.pushUndoSnapshot(travelId, current)
+                repo.replaceTimelineForTravel(travelId, reordered.map { it.copy(id = 0) })
+                didChange = true
+            }
+            if (didChange) {
+                AppHapticsManager.play(appContext, HapticPattern.TICK)
+                ShioriSyncBridge.notifyAppRevision()
+                refreshLiveNotificationIfActive()
+                scheduleCloudSync(travelId)
+            }
+        }
+    }
+
+    override fun shiftRemainingTimelineToday(day: Int, fromTimeMinutes: Int, shiftMinutes: Int) {
+        val travelId = resolveActiveTravelId() ?: return
+        val lang = currentLanguage()
+        markPlanDirty(travelId)
+        viewModelScope.launch {
+            var shiftedCount = 0
+            timelineMutex.withLock {
+                val current = repo.getTimeline(travelId).first()
+                val (updated, count) = TripAnalyticsEngine.shiftTimelineItems(current, day, fromTimeMinutes, shiftMinutes)
+                shiftedCount = count
+                if (count > 0) {
+                    ShioriSyncBridge.pushUndoSnapshot(travelId, current)
+                    repo.replaceTimelineForTravel(travelId, updated.map { it.copy(id = 0) })
+                }
+            }
+            if (shiftedCount > 0) {
+                AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
+                ShioriSyncBridge.notifyAppRevision()
+                refreshLiveNotificationIfActive()
+                scheduleCloudSync(travelId)
+                showToast(V70Translations.forLanguage(lang).nowNextShiftDoneFmt.format(shiftedCount, shiftMinutes))
+            }
+        }
+    }
+
+    override fun resolveTimelineCoordinatesForPlan() {
+        val travelId = resolveActiveTravelId() ?: return
+        val lang = currentLanguage()
+        val destHint = uiState.value.activePlan?.destinations.orEmpty()
+        viewModelScope.launch {
+            val current = repo.getTimeline(travelId).first()
+            var updatedAny = false
+            current.forEach { item ->
+                if (item.latitude == null || item.longitude == null) {
+                    val query = listOf(item.activity, destHint).filter { it.isNotBlank() }.joinToString(" ")
+                    val coords = SharedTravelApisService.quickGeocodeOrNull(query, lang)
+                    if (coords != null) {
+                        repo.dao.updateTimelineItem(item.copy(latitude = coords.first, longitude = coords.second))
+                        updatedAny = true
+                    }
+                }
+            }
+            if (updatedAny) {
+                ShioriSyncBridge.notifyAppRevision()
+                scheduleCloudSync(travelId)
+            }
+        }
+    }
+
+    override fun addPoiFromMapToTrip(poi: OsmPoiResult, day: Int, addToItinerary: Boolean) {
+        val travelId = resolveActiveTravelId() ?: return
+        val lang = currentLanguage()
+        markPlanDirty(travelId)
+        viewModelScope.launch {
+            if (addToItinerary) {
+                timelineMutex.withLock {
+                    val current = repo.getTimeline(travelId).first()
+                    ShioriSyncBridge.pushUndoSnapshot(travelId, current)
+                    repo.smartAddTimeline(
+                        TimelineItem(
+                            travelId = travelId,
+                            day = day.coerceIn(1, 99),
+                            time = "13:00",
+                            activity = poi.name,
+                            note = poi.addressOrNote,
+                            sortOrder = current.count { it.day == day },
+                            latitude = poi.latitude,
+                            longitude = poi.longitude
+                        )
+                    )
+                }
+            } else {
+                repo.smartAddWish(
+                    WishPlace(
+                        travelId = travelId,
+                        name = poi.name,
+                        category = poi.category,
+                        area = uiState.value.activePlan?.destinations.orEmpty(),
+                        priority = 3,
+                        note = poi.addressOrNote
+                    )
+                )
+            }
+            ShioriSyncBridge.notifyAppRevision()
+            scheduleCloudSync(travelId)
+            showToast(currentStrings(lang).extra.modalCrowdAddedToastFmt.format(poi.name))
         }
     }
 
@@ -3620,6 +3991,114 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         sendAiPrompt(prompt)
     }
 
+    override fun clearAiError() {
+        _aiErrorMessage.value = null
+    }
+
+    override fun retryLastAiPrompt() {
+        val last = lastAiPromptRequest ?: return
+        _aiErrorMessage.value = null
+        sendAiPrompt(last.first, last.second)
+    }
+
+    override fun requestStructuredItineraryPlan(daysCount: Int, styleHint: String) {
+        val state = uiState.value
+        val lang = AppLanguage.fromCode(state.prefs.appLanguageCode)
+        val s = currentStrings(lang)
+        if (_isAiThinking.value) {
+            showToast(s.services.toastAiBusy)
+            return
+        }
+        if (state.prefs.aiKillSwitchActive) {
+            showToast(s.services.toastAiKillSwitch)
+            return
+        }
+        val contextText = buildString {
+            state.activePlan?.let { plan ->
+                appendLine("Trip: ${plan.title}, Destination: ${plan.destinations}, Duration: ${plan.days}, Transport: ${plan.transport}, Lodging: ${plan.accommodation}, Start: ${plan.startDateString}")
+            }
+            appendLine("Members: ${state.members.joinToString { "${it.name}(${it.role})" }}")
+        }
+        _aiErrorMessage.value = null
+        _aiStreamingText.value = V70Translations.forLanguage(lang).aiStreamingBadge
+        _isAiThinking.value = true
+        AppHapticsManager.play(appContext, HapticPattern.TICK)
+        viewModelScope.launch {
+            try {
+                GeminiService.generateStructuredTripPlan(
+                    tripContext = contextText,
+                    daysCount = daysCount.coerceIn(1, 7),
+                    styleHint = styleHint,
+                    memories = state.agentMemories,
+                    language = lang
+                ).onSuccess { (summary, proposals) ->
+                    val display = summary.ifBlank { V70Translations.forLanguage(lang).aiStructuredPlanBtn }
+                    _aiMessages.value = _aiMessages.value + AiChatBubble(
+                        isUser = false,
+                        text = display,
+                        isLiveApi = true,
+                        proposals = proposals
+                    )
+                    if (proposals.isNotEmpty()) {
+                        _pendingAiProposals.value = proposals
+                    }
+                    AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
+                }.onFailure { err ->
+                    val msg = err.localizedMessage ?: s.services.syncErrorShort
+                    _aiErrorMessage.value = msg
+                    AppDiagnosticsLog.error(DiagnosticCategory.AI, "Structured JSON plan failed: $msg")
+                }
+            } finally {
+                _aiStreamingText.value = ""
+                _isAiThinking.value = false
+            }
+        }
+    }
+
+    override fun scanReceiptAndProposeExpense(imageBase64: String) {
+        val state = uiState.value
+        val lang = AppLanguage.fromCode(state.prefs.appLanguageCode)
+        val s = currentStrings(lang)
+        if (_isAiThinking.value) {
+            showToast(s.services.toastAiBusy)
+            return
+        }
+        if (state.prefs.aiKillSwitchActive) {
+            showToast(s.services.toastAiKillSwitch)
+            return
+        }
+        val planContext = state.activePlan?.let { "${it.title} (${it.destinations})" } ?: s.appTitle
+        _aiErrorMessage.value = null
+        _aiStreamingText.value = V70Translations.forLanguage(lang).aiReceiptPromptHint
+        _isAiThinking.value = true
+        AppHapticsManager.play(appContext, HapticPattern.TICK)
+        viewModelScope.launch {
+            try {
+                GeminiService.analyzeReceiptImage(
+                    imageBase64 = imageBase64,
+                    tripContext = planContext,
+                    language = lang
+                ).onSuccess { (summary, proposal) ->
+                    _aiMessages.value = _aiMessages.value + AiChatBubble(
+                        isUser = false,
+                        text = summary,
+                        isLiveApi = true,
+                        proposals = listOf(proposal)
+                    )
+                    _pendingAiProposals.value = listOf(proposal)
+                    AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
+                }.onFailure { err ->
+                    val msg = err.localizedMessage ?: s.services.syncErrorShort
+                    _aiErrorMessage.value = msg
+                    AppDiagnosticsLog.error(DiagnosticCategory.AI, "Receipt OCR failed: $msg")
+                }
+            } finally {
+                _aiStreamingText.value = ""
+                _isAiThinking.value = false
+            }
+        }
+    }
+
     override fun sendAiPrompt(prompt: String, imageBase64: String?) {
         val state = uiState.value
         val lang = AppLanguage.fromCode(state.prefs.appLanguageCode)
@@ -3633,6 +4112,10 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
             return
         }
         if (prompt.isBlank() && imageBase64 == null) return
+
+        lastAiPromptRequest = prompt to imageBase64
+        _aiErrorMessage.value = null
+        _aiStreamingText.value = ""
 
         val historyBeforePrompt = _aiMessages.value
             .drop(1)
@@ -3676,6 +4159,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                     languageTag = resolvedLangTag,
                     language = lang,
                     onPartialText = { partialText ->
+                        _aiStreamingText.value = partialText
                         val current = _aiMessages.value
                         val exists = current.any { it.id == streamBubbleId }
                         _aiMessages.value = if (exists) {
@@ -3690,43 +4174,38 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                         }
                     }
                 )
-                val finalBubble = AiChatBubble(
-                    id = streamBubbleId,
-                    isUser = false,
-                    text = reply.displayText,
-                    isLiveApi = reply.isLiveApi,
-                    proposals = reply.proposals
-                )
-                val current = _aiMessages.value
-                _aiMessages.value = if (current.any { it.id == streamBubbleId }) {
-                    current.map { b -> if (b.id == streamBubbleId) finalBubble else b }
+                if (reply.errorMessage != null) {
+                    _aiErrorMessage.value = reply.errorMessage
+                    _aiMessages.value = _aiMessages.value.filterNot { it.id == streamBubbleId }
+                    AppDiagnosticsLog.error(DiagnosticCategory.AI, "AI prompt returned error: ${reply.errorMessage}")
                 } else {
-                    current + finalBubble
+                    val finalBubble = AiChatBubble(
+                        id = streamBubbleId,
+                        isUser = false,
+                        text = reply.displayText,
+                        isLiveApi = reply.isLiveApi,
+                        proposals = reply.proposals
+                    )
+                    val current = _aiMessages.value
+                    _aiMessages.value = if (current.any { it.id == streamBubbleId }) {
+                        current.map { b -> if (b.id == streamBubbleId) finalBubble else b }
+                    } else {
+                        current + finalBubble
+                    }
+                    if (reply.proposals.isNotEmpty()) {
+                        _pendingAiProposals.value = reply.proposals
+                    }
+                    AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
                 }
-                if (reply.proposals.isNotEmpty()) {
-                    _pendingAiProposals.value = reply.proposals
-                }
-                AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
             } catch (ce: kotlinx.coroutines.CancellationException) {
                 throw ce
             } catch (e: Exception) {
-                val errText = V61Translations.aiErrorBubbleFmt(lang).format(
-                    e.localizedMessage ?: s.services.syncErrorShort
-                )
-                val errBubble = AiChatBubble(
-                    id = streamBubbleId,
-                    isUser = false,
-                    text = errText,
-                    isLiveApi = false
-                )
-                val current = _aiMessages.value
-                _aiMessages.value = if (current.any { it.id == streamBubbleId }) {
-                    current.map { b -> if (b.id == streamBubbleId) errBubble else b }
-                } else {
-                    current + errBubble
-                }
+                val errText = e.localizedMessage ?: s.services.syncErrorShort
+                _aiErrorMessage.value = errText
+                _aiMessages.value = _aiMessages.value.filterNot { it.id == streamBubbleId }
                 AppDiagnosticsLog.error(DiagnosticCategory.AI, "AI prompt failed: ${e.message}")
             } finally {
+                _aiStreamingText.value = ""
                 _isAiThinking.value = false
             }
         }
@@ -3871,6 +4350,46 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
             ShioriSyncBridge.notifyAppRevision()
             scheduleFullCloudAutoBackup()
             showToast(portableImportDoneToast(bundles, lang))
+        }
+    }
+
+    override fun importExternalFileContent(fileName: String, textContent: String?, imageBase64: String?) {
+        val lang = currentLanguage()
+        val v70 = V70Translations.forLanguage(lang)
+        val lower = fileName.trim().lowercase()
+        when {
+            lower.endsWith(".json") && !textContent.isNullOrBlank() -> {
+                CloudShareCodeManager.importAnyFromJson(textContent, lang)
+                    .onSuccess { bundles ->
+                        if (bundles.isEmpty()) showToast(v70.desktopUnsupportedFile)
+                        else importPortableBundles(bundles)
+                    }
+                    .onFailure { showToast(v70.desktopUnsupportedFile) }
+            }
+            lower.endsWith(".ics") && !textContent.isNullOrBlank() -> {
+                val tid = resolveActiveTravelId() ?: return
+                val parsed = TripAnalyticsEngine.parseIcsEventsToTimeline(textContent, tid)
+                if (parsed.isEmpty()) {
+                    showToast(v70.desktopUnsupportedFile)
+                } else {
+                    markPlanDirty(tid)
+                    viewModelScope.launch {
+                        timelineMutex.withLock {
+                            val current = repo.getTimeline(tid).first()
+                            ShioriSyncBridge.pushUndoSnapshot(tid, current)
+                            parsed.forEach { repo.smartAddTimeline(it) }
+                        }
+                        ShioriSyncBridge.notifyAppRevision()
+                        scheduleCloudSync(tid)
+                        showToast(v70.desktopFileImportedFmt.format(fileName))
+                    }
+                }
+            }
+            !imageBase64.isNullOrBlank() -> {
+                scanReceiptAndProposeExpense(imageBase64)
+                showToast(v70.desktopFileImportedFmt.format(fileName))
+            }
+            else -> showToast(v70.desktopUnsupportedFile)
         }
     }
 

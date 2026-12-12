@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,11 +27,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LocalTaxi
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Umbrella
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -72,10 +78,12 @@ import com.example.core.i18n.AppStrings
 import com.example.core.i18n.CatalogTranslationsB
 import com.example.core.i18n.CatalogTranslationsC
 import com.example.core.i18n.LocalAppStrings
+import com.example.core.i18n.V70Translations
 import com.example.core.platform.PlatformLazyVerticalScrollbar
 import com.example.core.platform.fmt
 import com.example.core.platform.platformClickableCursor
 import com.example.data.models.TimelineItem
+import com.example.service.TravelGeoMath
 import com.example.service.web.ShinkansenSeatCodec
 import com.example.ui.navigation.ModalFeature
 import com.example.ui.state.TravelPlannerController
@@ -154,6 +162,7 @@ fun ItineraryScreen(
                         onSelect = { subTab = it }
                     )
                     Spacer(Modifier.height(10.dp))
+                    val v70Top = remember(strings.language) { V70Translations.forLanguage(strings.language) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                         ExpressiveTonalButton(
                             text = strings.extra.itSortChronoBtn,
@@ -161,6 +170,13 @@ fun ItineraryScreen(
                             tint = if (!state.healthReport.isChronologicallySorted) tokens.warningColor else MaterialTheme.colorScheme.primary,
                             onClick = { controller.autoSortTimelineChronologically() },
                             modifier = Modifier.testTag("timeline_autosort_button")
+                        )
+                        ExpressiveTonalButton(
+                            text = v70Top.resolveCoordsBtn,
+                            icon = Icons.Default.Route,
+                            tint = MaterialTheme.colorScheme.secondary,
+                            onClick = { controller.resolveTimelineCoordinatesForPlan() },
+                            modifier = Modifier.testTag("timeline_resolve_coords_button")
                         )
                         ExpressiveTonalButton(
                             text = strings.extra.itMapRouteBtn,
@@ -190,6 +206,15 @@ fun ItineraryScreen(
                 when (tab) {
                     0 -> {
                         val tlScroll = rememberLazyListState()
+                        val v70 = remember(strings.language) { V70Translations.forLanguage(strings.language) }
+                        val routeLegs = remember(filteredTimeline) { TravelGeoMath.computeTimelineRouteLegs(filteredTimeline) }
+                        val dayIndexLookup = remember(state.timeline) {
+                            buildMap<Int, Pair<Int, Int>> {
+                                state.timeline.groupBy { it.day }.forEach { (_, list) ->
+                                    list.forEachIndexed { i, it -> put(it.id, i to list.size) }
+                                }
+                            }
+                        }
                         Box(modifier = Modifier.fillMaxSize()) {
                             LazyColumn(
                                 state = tlScroll,
@@ -349,6 +374,31 @@ fun ItineraryScreen(
 
                         val conflictIds = state.healthReport.overlapIssues.flatMap { listOf(it.firstId, it.secondId) }.toSet()
 
+                        if (filteredTimeline.isNotEmpty()) {
+                            item(key = "tl_reorder_route_summary") {
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    ExpressiveBadgeChip(
+                                        text = v70.dragReorderHint,
+                                        glyph = "compass",
+                                        selected = false
+                                    )
+                                    if (routeLegs.isNotEmpty()) {
+                                        val totalKm = routeLegs.sumOf { it.distanceKm }
+                                        ExpressiveBadgeChip(
+                                            text = v70.routeTotalFmt.fmt(totalKm, routeLegs.size + 1),
+                                            glyph = "pin",
+                                            color = MaterialTheme.colorScheme.primary,
+                                            selected = true
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         if (isWide) {
                             items(filteredTimeline.chunked(2), key = { pair -> "tl_pair_${pair.first().id}" }) { pair ->
                                 Row(
@@ -356,12 +406,28 @@ fun ItineraryScreen(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     pair.forEach { item ->
+                                        val (idxInDay, daySize) = dayIndexLookup[item.id] ?: (0 to 1)
+                                        val legToNext = filteredTimeline.indexOfFirst { it.id == item.id }.let { pos ->
+                                            val nxt = filteredTimeline.getOrNull(pos + 1)
+                                            if (nxt != null && item.latitude != null && item.longitude != null && nxt.latitude != null && nxt.longitude != null) {
+                                                val dist = TravelGeoMath.calculateDistanceKm(item.latitude, item.longitude, nxt.latitude, nxt.longitude)
+                                                val mins = ((dist / 4.0) * 60.0).roundToInt().coerceAtLeast(1)
+                                                v70.routeLegFmt.fmt(dist, mins)
+                                            } else null
+                                        }
                                         TimelineItemCard(
                                             item = item,
                                             strings = strings,
+                                            v70 = v70,
                                             dangerColor = tokens.dangerColor,
                                             hasConflict = conflictIds.contains(item.id),
+                                            indexInDay = idxInDay,
+                                            dayItemCount = daySize,
+                                            routeLegLabel = legToNext,
                                             modifier = Modifier.weight(1f),
+                                            onMoveUp = { controller.reorderTimelineItem(item.id, item.day, (idxInDay - 1).coerceAtLeast(0)) },
+                                            onMoveDown = { controller.reorderTimelineItem(item.id, item.day, (idxInDay + 1).coerceAtMost(daySize - 1)) },
+                                            onMoveNextDay = { controller.reorderTimelineItem(item.id, (item.day + 1).coerceAtMost(99), 999) },
                                             onEdit = { editingItem = item },
                                             onDelete = { controller.deleteTimelineItem(item) }
                                         )
@@ -372,6 +438,13 @@ fun ItineraryScreen(
                         } else {
                             items(filteredTimeline.size, key = { idx -> "tl_${filteredTimeline[idx].id}" }) { idx ->
                                 val item = filteredTimeline[idx]
+                                val (idxInDay, daySize) = dayIndexLookup[item.id] ?: (0 to 1)
+                                val nxt = filteredTimeline.getOrNull(idx + 1)
+                                val legToNext = if (nxt != null && item.latitude != null && item.longitude != null && nxt.latitude != null && nxt.longitude != null) {
+                                    val dist = TravelGeoMath.calculateDistanceKm(item.latitude, item.longitude, nxt.latitude, nxt.longitude)
+                                    val mins = ((dist / 4.0) * 60.0).roundToInt().coerceAtLeast(1)
+                                    v70.routeLegFmt.fmt(dist, mins)
+                                } else null
                                 Row(
                                     modifier = Modifier.fillMaxWidth().animateItem(),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -385,9 +458,16 @@ fun ItineraryScreen(
                                     TimelineItemCard(
                                         item = item,
                                         strings = strings,
+                                        v70 = v70,
                                         dangerColor = tokens.dangerColor,
                                         hasConflict = conflictIds.contains(item.id),
+                                        indexInDay = idxInDay,
+                                        dayItemCount = daySize,
+                                        routeLegLabel = legToNext,
                                         modifier = Modifier.weight(1f),
+                                        onMoveUp = { controller.reorderTimelineItem(item.id, item.day, (idxInDay - 1).coerceAtLeast(0)) },
+                                        onMoveDown = { controller.reorderTimelineItem(item.id, item.day, (idxInDay + 1).coerceAtMost(daySize - 1)) },
+                                        onMoveNextDay = { controller.reorderTimelineItem(item.id, (item.day + 1).coerceAtMost(99), 999) },
                                         onEdit = { editingItem = item },
                                         onDelete = { controller.deleteTimelineItem(item) }
                                     )
@@ -661,12 +741,21 @@ fun ItineraryScreen(
 private fun TimelineItemCard(
     item: TimelineItem,
     strings: AppStrings,
+    v70: com.example.core.i18n.V70StringPack,
     dangerColor: Color,
     hasConflict: Boolean = false,
+    indexInDay: Int = 0,
+    dayItemCount: Int = 1,
+    routeLegLabel: String? = null,
     modifier: Modifier,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onMoveNextDay: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
+    var dragAccumulatedY by remember(item.id) { mutableFloatStateOf(0f) }
+
     LiquidGlassCard(
         cornerRadius = 24.dp,
         glowAccent = hasConflict,
@@ -679,34 +768,94 @@ private fun TimelineItemCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        ExpressiveBadgeChip("${strings.extra.itDayPickerFmt.fmt(item.day)} ${item.time}", selected = true)
-                        if (hasConflict) {
-                            ExpressiveBadgeChip(strings.extra.itTimeWarnBadge, glyph = "warn_amber", color = dangerColor, selected = true)
-                        }
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .platformClickableCursor()
+                    .pointerInput(item.id, indexInDay, dayItemCount) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { dragAccumulatedY = 0f },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                dragAccumulatedY += dragAmount.y
+                                if (dragAccumulatedY < -54f && indexInDay > 0) {
+                                    dragAccumulatedY = 0f
+                                    onMoveUp()
+                                } else if (dragAccumulatedY > 54f && indexInDay < dayItemCount - 1) {
+                                    dragAccumulatedY = 0f
+                                    onMoveDown()
+                                }
+                            }
+                        )
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Default.DragIndicator,
+                    contentDescription = v70.dragReorderHint,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ExpressiveBadgeChip("${strings.extra.itDayPickerFmt.fmt(item.day)} ${item.time}", selected = true)
+                    if (hasConflict) {
+                        ExpressiveBadgeChip(strings.extra.itTimeWarnBadge, glyph = "warn_amber", color = dangerColor, selected = true)
                     }
-                    Text(item.activity, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    if (item.note.isNotBlank()) {
-                        Text(item.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    ExpressiveBadgeChip(
+                        text = v70.moveNextDayBtn,
+                        selected = false,
+                        onClick = onMoveNextDay,
+                        modifier = Modifier.testTag("timeline_move_next_day_${item.id}")
+                    )
+                }
+                Text(item.activity, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                if (item.note.isNotBlank()) {
+                    Text(item.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (!routeLegLabel.isNullOrBlank()) {
+                    ExpressiveBadgeChip(
+                        text = routeLegLabel,
+                        glyph = "pin",
+                        color = MaterialTheme.colorScheme.secondary,
+                        selected = false
+                    )
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ExpressiveGlassIconButton(
-                    onClick = onEdit,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(48.dp).testTag("timeline_edit_${item.id}")
-                ) {
-                    Icon(Icons.Default.Edit, contentDescription = strings.itinerary.scheduleEditDesc, tint = MaterialTheme.colorScheme.primary)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ExpressiveGlassIconButton(
+                        onClick = onMoveUp,
+                        enabled = indexInDay > 0,
+                        tint = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.size(48.dp).testTag("timeline_move_up_${item.id}")
+                    ) {
+                        Icon(Icons.Default.ArrowUpward, contentDescription = v70.moveUpDesc, tint = MaterialTheme.colorScheme.secondary)
+                    }
+                    ExpressiveGlassIconButton(
+                        onClick = onMoveDown,
+                        enabled = indexInDay < dayItemCount - 1,
+                        tint = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.size(48.dp).testTag("timeline_move_down_${item.id}")
+                    ) {
+                        Icon(Icons.Default.ArrowDownward, contentDescription = v70.moveDownDesc, tint = MaterialTheme.colorScheme.secondary)
+                    }
                 }
-                ExpressiveGlassIconButton(
-                    onClick = onDelete,
-                    tint = dangerColor,
-                    modifier = Modifier.size(48.dp).testTag("timeline_delete_${item.id}")
-                ) {
-                    Icon(Icons.Default.Delete, contentDescription = strings.itinerary.scheduleDeleteDesc, tint = dangerColor)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ExpressiveGlassIconButton(
+                        onClick = onEdit,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(48.dp).testTag("timeline_edit_${item.id}")
+                    ) {
+                        Icon(Icons.Default.Edit, contentDescription = strings.itinerary.scheduleEditDesc, tint = MaterialTheme.colorScheme.primary)
+                    }
+                    ExpressiveGlassIconButton(
+                        onClick = onDelete,
+                        tint = dangerColor,
+                        modifier = Modifier.size(48.dp).testTag("timeline_delete_${item.id}")
+                    ) {
+                        Icon(Icons.Default.Delete, contentDescription = strings.itinerary.scheduleDeleteDesc, tint = dangerColor)
+                    }
                 }
             }
         }

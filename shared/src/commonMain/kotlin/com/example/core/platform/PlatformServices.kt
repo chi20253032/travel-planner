@@ -58,12 +58,12 @@ expect fun platformPlayHaptic(patternKey: String)
 expect suspend fun platformHttpPostText(
     url: String,
     body: String,
-    userAgent: String = "FamilyTravelPlanner/6.3.0"
+    userAgent: String = "FamilyTravelPlanner/7.0.0"
 ): Result<Pair<Int, String>>
 
 expect suspend fun platformHttpGetText(
     url: String,
-    userAgent: String = "FamilyTravelPlanner/6.3.0"
+    userAgent: String = "FamilyTravelPlanner/7.0.0"
 ): Result<Pair<Int, String>>
 
 expect fun provideRoundedAppFontFamily(): FontFamily

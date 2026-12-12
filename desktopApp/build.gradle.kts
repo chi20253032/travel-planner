@@ -32,7 +32,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Exe, TargetFormat.Msi)
             packageName = "FamilyTravelPlanner"
-            packageVersion = "6.3.0"
+            packageVersion = "7.0.0"
             description = "Family Outing Travel Planner — Compose Multiplatform M3E"
             vendor = "chi20253032"
             windows {

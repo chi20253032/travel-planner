@@ -47,7 +47,7 @@ import com.example.data.models.WishPlace
         AiAgentMemory::class,
         TaxiBooking::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -56,6 +56,15 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         @Volatile
         private var INSTANCE: AppDatabase? = null
+
+        val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `timeline_items` ADD COLUMN `sortOrder` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `timeline_items` ADD COLUMN `latitude` REAL")
+                db.execSQL("ALTER TABLE `timeline_items` ADD COLUMN `longitude` REAL")
+                db.execSQL("ALTER TABLE `timeline_items` ADD COLUMN `transitNote` TEXT NOT NULL DEFAULT ''")
+            }
+        }
 
         val MIGRATION_12_13 = object : Migration(12, 13) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -151,7 +160,7 @@ abstract class AppDatabase : RoomDatabase() {
             db.execSQL("CREATE TABLE IF NOT EXISTS `checklist_items` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `travelId` INTEGER NOT NULL, `name` TEXT NOT NULL, `isChecked` INTEGER NOT NULL)")
             db.execSQL("CREATE TABLE IF NOT EXISTS `travel_budgets` (`travelId` INTEGER PRIMARY KEY NOT NULL, `transportCost` INTEGER NOT NULL, `accommodationCost` INTEGER NOT NULL, `foodCost` INTEGER NOT NULL, `souvenirCost` INTEGER NOT NULL, `otherCost` INTEGER NOT NULL)")
             db.execSQL("CREATE TABLE IF NOT EXISTS `travel_photos` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `travelId` INTEGER NOT NULL, `photoUri` TEXT NOT NULL)")
-            db.execSQL("CREATE TABLE IF NOT EXISTS `timeline_items` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `travelId` INTEGER NOT NULL, `day` INTEGER NOT NULL, `time` TEXT NOT NULL, `activity` TEXT NOT NULL, `note` TEXT NOT NULL)")
+            db.execSQL("CREATE TABLE IF NOT EXISTS `timeline_items` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `travelId` INTEGER NOT NULL, `day` INTEGER NOT NULL, `time` TEXT NOT NULL, `activity` TEXT NOT NULL, `note` TEXT NOT NULL, `sortOrder` INTEGER NOT NULL, `latitude` REAL, `longitude` REAL, `transitNote` TEXT NOT NULL)")
             db.execSQL("CREATE TABLE IF NOT EXISTS `group_chat_messages` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `travelId` INTEGER NOT NULL, `sender` TEXT NOT NULL, `messageText` TEXT NOT NULL, `timestamp` INTEGER NOT NULL)")
             db.execSQL("CREATE TABLE IF NOT EXISTS `sticky_notes` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `travelId` INTEGER NOT NULL, `author` TEXT NOT NULL, `content` TEXT NOT NULL, `colorHex` TEXT NOT NULL, `stickerEmoji` TEXT NOT NULL, `timestamp` INTEGER NOT NULL)")
             db.execSQL("CREATE TABLE IF NOT EXISTS `room_allocations` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `travelId` INTEGER NOT NULL, `roomNumber` TEXT NOT NULL, `roomName` TEXT NOT NULL, `members` TEXT NOT NULL, `note` TEXT NOT NULL)")
@@ -171,7 +180,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "travel_planner_database"
                 )
-                    .addMigrations(MIGRATION_1_11, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
+                    .addMigrations(MIGRATION_1_11, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                 INSTANCE = instance

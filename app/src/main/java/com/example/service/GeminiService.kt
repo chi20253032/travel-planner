@@ -8,6 +8,7 @@ import com.example.core.foundation.AppDiagnosticsLog
 import com.example.core.foundation.DiagnosticCategory
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.AppLocalization
+import com.example.core.i18n.V61Translations
 import com.example.core.i18n.bcp47Locale
 import com.example.data.models.AiAgentMemory
 import com.example.service.shiori.ShioriHtmlSanitizer
@@ -15,16 +16,31 @@ import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
+import com.google.firebase.ai.type.QuotaExceededException
+import com.google.firebase.ai.type.RequestTimeoutException
+import com.google.firebase.ai.type.Schema
+import com.google.firebase.ai.type.ServerException
+import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
+import com.google.firebase.ai.type.thinkingConfig
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 
 private data class RawActionProposalDto(
     val type: String? = null,
@@ -38,18 +54,35 @@ private data class RawActionProposalDto(
 
 /**
  * Cloud Gemini agent service backed by Firebase AI Logic (`Firebase.ai`) and App Check.
- * Supports multi-turn conversation memory, real-time token streaming, multimodal vision,
- * multi-language responses, structured action proposals, and HTML5/CSS3/SVG shiori coding.
+ * Uses `gemini-4-hydrogen` (ThinkingLevel.LOW, 25s) paired with automatic transient failover
+ * to `gemini-3.5-flash-lite` (ThinkingLevel.MINIMAL, 35s), token streaming, structured JSON
+ * schema generation, and multimodal receipt OCR.
  */
 object GeminiService {
 
     private const val TAG = "GeminiService"
-    private const val AI_TIMEOUT_MS = 60_000L
+    private const val PRIMARY_TIMEOUT_MS = 25_000L
+    private const val FALLBACK_TIMEOUT_MS = 35_000L
     private const val MAX_INLINE_IMAGE_BYTES = 18 * 1024 * 1024
     private const val MAX_DECODED_IMAGE_DIM = 1600
 
     const val DEFAULT_MODEL = AiPresetsCatalog.DEFAULT_MODEL
+    const val FALLBACK_MODEL = AiPresetsCatalog.FALLBACK_MODEL
     const val MODEL_DISPLAY_NAME = AiPresetsCatalog.MODEL_DISPLAY_NAME
+
+    private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
+    private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
+    private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
+        "unavailable",
+        "overloaded",
+        "high demand",
+        "resource exhausted",
+        "resource_exhausted",
+        "quota",
+        "rate limit",
+        "too many requests",
+        "deadline exceeded"
+    )
 
     private val moshi: Moshi by lazy {
         Moshi.Builder().add(KotlinJsonAdapterFactory()).build()
@@ -60,13 +93,58 @@ object GeminiService {
         )
     }
 
-    val RECOMMENDED_MODELS: List<GeminiModelOption> = AiPresetsCatalog.RECOMMENDED_MODELS
+    private val structuredItinerarySchema: Schema by lazy {
+        Schema.obj(
+            properties = mapOf(
+                "summary" to Schema.string(description = "Brief warm summary of the generated itinerary plan"),
+                "items" to Schema.array(
+                    items = Schema.obj(
+                        properties = mapOf(
+                            "type" to Schema.enumeration(
+                                values = listOf("ADD_TIMELINE", "ADD_FOOD", "ADD_CHECKLIST", "ADD_EXPENSE"),
+                                description = "Action type to apply to the trip"
+                            ),
+                            "day" to Schema.integer(description = "1-based trip day index"),
+                            "time" to Schema.string(description = "24h HH:mm time string such as 09:30"),
+                            "title" to Schema.string(description = "Short activity, restaurant, or item title"),
+                            "note" to Schema.string(description = "Practical family accessibility or transit tip"),
+                            "category" to Schema.string(description = "Optional meal or expense category"),
+                            "amount" to Schema.integer(description = "Estimated yen amount (0 if N/A)")
+                        ),
+                        optionalProperties = listOf("time", "note", "category", "amount")
+                    ),
+                    description = "Ordered itinerary, meal, packing, and budget suggestions"
+                )
+            )
+        )
+    }
 
+    private val receiptOcrSchema: Schema by lazy {
+        Schema.obj(
+            properties = mapOf(
+                "merchant" to Schema.string(description = "Store, restaurant, hotel, or transport vendor name"),
+                "totalAmount" to Schema.integer(description = "Total paid amount as integer in local/JPY units"),
+                "category" to Schema.enumeration(
+                    values = listOf("交通", "宿泊", "飲食", "お土産", "観光", "その他"),
+                    description = "Normalized Japanese expense category"
+                ),
+                "dateText" to Schema.string(description = "Receipt date if visible, or empty"),
+                "itemsSummary" to Schema.string(description = "Key purchased line items concisely summarized"),
+                "summary" to Schema.string(description = "Friendly localized explanation of scanned receipt")
+            ),
+            optionalProperties = listOf("dateText", "itemsSummary")
+        )
+    }
+
+    val RECOMMENDED_MODELS: List<GeminiModelOption> = AiPresetsCatalog.RECOMMENDED_MODELS
     val AI_SHIORI_STYLE_PRESETS: List<AiShioriStylePreset> = AiPresetsCatalog.AI_SHIORI_STYLE_PRESETS
 
     fun hasValidApiKey(): Boolean = true
 
-    fun normalizeModelName(@Suppress("UNUSED_PARAMETER") requested: String? = null): String = DEFAULT_MODEL
+    fun normalizeModelName(requested: String? = null): String = when (requested?.trim()) {
+        FALLBACK_MODEL -> FALLBACK_MODEL
+        else -> DEFAULT_MODEL
+    }
 
     fun redactSecrets(text: String): String {
         var sanitized = text.replace(Regex("(?i)([?&]key=)[^&\\s\"']+"), "$1[REDACTED]")
@@ -79,23 +157,75 @@ object GeminiService {
         RECOMMENDED_MODELS.map { it.id }
     )
 
+    private fun isTransientAiFailure(e: Exception): Boolean {
+        if (e is RequestTimeoutException || e is QuotaExceededException) {
+            return true
+        }
+        if (e is ServerException) {
+            val message = e.message.orEmpty().lowercase()
+            if ("app check" in message || NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message)) {
+                return false
+            }
+            return TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message) ||
+                TRANSIENT_SERVER_ERROR_PHRASES.any { phrase -> phrase in message }
+        }
+        return false
+    }
+
+    private suspend fun <T> runWithFallback(
+        primaryFactory: () -> GenerativeModel,
+        fallbackFactory: () -> GenerativeModel,
+        block: suspend (GenerativeModel) -> T
+    ): T {
+        val primary by lazy(primaryFactory)
+        val fallback by lazy(fallbackFactory)
+        try {
+            return withTimeout(PRIMARY_TIMEOUT_MS) { block(primary) }
+        } catch (e: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            Log.w(TAG, "Primary model timed out after ${PRIMARY_TIMEOUT_MS}ms; failing over to $FALLBACK_MODEL", e)
+            AppDiagnosticsLog.warn(DiagnosticCategory.AI, "Primary $DEFAULT_MODEL timed out; failing over to $FALLBACK_MODEL")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!isTransientAiFailure(e)) {
+                throw e
+            }
+            Log.w(TAG, "Primary model hit transient error; failing over to $FALLBACK_MODEL", e)
+            AppDiagnosticsLog.warn(DiagnosticCategory.AI, "Transient failure on $DEFAULT_MODEL; failing over to $FALLBACK_MODEL")
+        }
+        return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallback) }
+    }
+
     private fun buildGenerativeModel(
         modelName: String,
-        systemInstructionText: String,
-        temperature: Float,
-        maxOutputTokens: Int? = null
+        level: ThinkingLevel,
+        systemInstructionText: String? = null,
+        temperature: Float? = null,
+        maxOutputTokens: Int? = null,
+        responseSchema: Schema? = null
     ): GenerativeModel {
-        val safeModel = normalizeModelName(modelName)
         val config = generationConfig {
-            this.temperature = temperature.coerceIn(0.1f, 1.3f)
+            if (temperature != null) {
+                this.temperature = temperature.coerceIn(0.1f, 1.3f)
+            }
             if (maxOutputTokens != null) {
                 this.maxOutputTokens = maxOutputTokens
             }
+            if (responseSchema != null) {
+                this.responseMimeType = "application/json"
+                this.responseSchema = responseSchema
+            }
+            this.thinkingConfig = thinkingConfig {
+                this.thinkingLevel = level
+            }
         }
         return Firebase.ai.generativeModel(
-            modelName = safeModel,
+            modelName = modelName,
             generationConfig = config,
-            systemInstruction = content { text(systemInstructionText) }
+            systemInstruction = systemInstructionText?.takeIf { it.isNotBlank() }?.let { txt ->
+                content { text(txt) }
+            }
         )
     }
 
@@ -172,11 +302,11 @@ object GeminiService {
     }
 
     /**
-     * Streams multi-turn Gemini AI Agent responses token-by-token via Firebase AI Logic.
+     * Streams multi-turn Gemini AI Agent responses token-by-token via Firebase AI Logic with split-timeout failover.
      */
     suspend fun chatWithTravelAgentStream(
         userMessage: String,
-        modelName: String,
+        @Suppress("UNUSED_PARAMETER") modelName: String = DEFAULT_MODEL,
         persona: String,
         temperature: Float,
         planContext: String,
@@ -210,15 +340,27 @@ object GeminiService {
                     text(turn.text.take(2200))
                 }
             }
-        val accumulated = StringBuilder()
 
         try {
-            val model = buildGenerativeModel(
-                modelName = modelName,
-                systemInstructionText = systemInstruction,
-                temperature = temperature
-            )
-            withTimeout(AI_TIMEOUT_MS) {
+            val fullText = runWithFallback(
+                primaryFactory = {
+                    buildGenerativeModel(
+                        modelName = DEFAULT_MODEL,
+                        level = ThinkingLevel.LOW,
+                        systemInstructionText = systemInstruction,
+                        temperature = temperature
+                    )
+                },
+                fallbackFactory = {
+                    buildGenerativeModel(
+                        modelName = FALLBACK_MODEL,
+                        level = ThinkingLevel.MINIMAL,
+                        systemInstructionText = systemInstruction,
+                        temperature = temperature
+                    )
+                }
+            ) { model ->
+                val accumulated = StringBuilder()
                 val stream = if (historyContent.isNotEmpty()) {
                     val chat = model.startChat(history = historyContent)
                     chat.sendMessageStream(inputContent)
@@ -235,16 +377,25 @@ object GeminiService {
                         }
                     }
                 }
+                accumulated.toString()
             }
-            val fullText = accumulated.toString().ifBlank { strings.services.shioriEmptyErr }
+            if (fullText.isBlank()) {
+                return@withContext GeminiReply(
+                    displayText = strings.services.shioriEmptyErr,
+                    proposals = emptyList(),
+                    isLiveApi = false,
+                    errorMessage = strings.services.shioriEmptyErr
+                )
+            }
             parseGeminiReply(fullText)
         } catch (e: TimeoutCancellationException) {
-            Log.e(TAG, "Gemini streaming chat timed out", e)
-            AppDiagnosticsLog.warn(DiagnosticCategory.AI, "AI chat timed out after ${AI_TIMEOUT_MS / 1000}s")
+            Log.e(TAG, "Gemini streaming chat timed out after failover", e)
+            AppDiagnosticsLog.warn(DiagnosticCategory.AI, "AI chat timed out after failover")
             GeminiReply(
                 displayText = strings.services.aiTimeoutErr,
                 proposals = emptyList(),
-                isLiveApi = false
+                isLiveApi = false,
+                errorMessage = strings.services.aiTimeoutErr
             )
         } catch (e: CancellationException) {
             throw e
@@ -255,11 +406,200 @@ object GeminiService {
             GeminiReply(
                 displayText = strings.services.aiFailErrFmt.format(safeMsg),
                 proposals = emptyList(),
-                isLiveApi = false
+                isLiveApi = false,
+                errorMessage = safeMsg
             )
         } finally {
             runCatching { bitmap?.recycle() }
         }
+    }
+
+    /**
+     * Generates a structured JSON itinerary plan via `Schema.obj` and streams chunks into a StringBuilder.
+     */
+    suspend fun generateStructuredTripPlan(
+        tripContext: String,
+        daysCount: Int,
+        styleHint: String,
+        memories: List<AiAgentMemory>,
+        language: AppLanguage = AppLanguage.JA
+    ): Result<Pair<String, List<AiActionProposal>>> = withContext(Dispatchers.IO) {
+        val effLang = AppLanguage.resolveEffective(language)
+        val strings = AppLocalization.stringsFor(language)
+        val systemInstruction = """
+            You are Tabi-Navi, an expert family travel itinerary architect.
+            Generate a practical ${daysCount.coerceIn(1, 7)}-day family trip plan in ${effLang.nativeLabel}.
+            Keep transit realistic, include child/senior rest breaks, meals, packing essentials, and budget estimates.
+        """.trimIndent()
+        val memSummary = memories.joinToString("; ") { "${it.memoryKey}=${it.memoryValue}" }.ifBlank { "None" }
+        val userPrompt = """
+            [TRIP CONTEXT]
+            $tripContext
+
+            [FAMILY MEMORIES]
+            $memSummary
+
+            [REQUESTED STYLE / FOCUS]
+            ${styleHint.ifBlank { "Balanced family sightseeing, local meals, and relaxed transit pace" }}
+        """.trimIndent()
+
+        try {
+            val jsonStr = runWithFallback(
+                primaryFactory = {
+                    buildGenerativeModel(
+                        modelName = DEFAULT_MODEL,
+                        level = ThinkingLevel.LOW,
+                        systemInstructionText = systemInstruction,
+                        temperature = 0.65f,
+                        maxOutputTokens = 4096,
+                        responseSchema = structuredItinerarySchema
+                    )
+                },
+                fallbackFactory = {
+                    buildGenerativeModel(
+                        modelName = FALLBACK_MODEL,
+                        level = ThinkingLevel.MINIMAL,
+                        systemInstructionText = systemInstruction,
+                        temperature = 0.65f,
+                        maxOutputTokens = 4096,
+                        responseSchema = structuredItinerarySchema
+                    )
+                }
+            ) { model ->
+                val buffer = StringBuilder()
+                model.generateContentStream(userPrompt).collect { chunk ->
+                    buffer.append(chunk.text.orEmpty())
+                }
+                buffer.toString()
+            }
+            if (jsonStr.isBlank()) {
+                return@withContext Result.failure(IllegalStateException(strings.services.shioriEmptyErr))
+            }
+            Result.success(parseStructuredItineraryJson(jsonStr))
+        } catch (e: TimeoutCancellationException) {
+            Log.e(TAG, "Structured itinerary JSON timed out", e)
+            Result.failure(IllegalStateException(strings.services.aiTimeoutErr))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Structured itinerary JSON failed", e)
+            Result.failure(IllegalStateException(redactSecrets(e.localizedMessage ?: "Structured JSON failed")))
+        }
+    }
+
+    /**
+     * Extracts receipt merchant, total yen, expense category, and summary from a receipt photo via Vision + JSON Schema.
+     */
+    suspend fun analyzeReceiptImage(
+        imageBase64: String,
+        tripContext: String,
+        language: AppLanguage = AppLanguage.JA
+    ): Result<Pair<String, AiActionProposal>> = withContext(Dispatchers.IO) {
+        val effLang = AppLanguage.resolveEffective(language)
+        val strings = AppLocalization.stringsFor(language)
+        val bitmap = decodeBoundedBitmap(imageBase64)
+            ?: return@withContext Result.failure(IllegalArgumentException(strings.services.shioriEmptyErr))
+
+        val promptContent = content(role = "user") {
+            image(bitmap)
+            text(
+                """
+                    Analyze this receipt photo for the family travel expense log.
+                    Write the "summary" field in ${effLang.nativeLabel}.
+                    Trip context: $tripContext
+                """.trimIndent()
+            )
+        }
+        try {
+            val jsonStr = runWithFallback(
+                primaryFactory = {
+                    buildGenerativeModel(
+                        modelName = DEFAULT_MODEL,
+                        level = ThinkingLevel.LOW,
+                        temperature = 0.2f,
+                        maxOutputTokens = 4096,
+                        responseSchema = receiptOcrSchema
+                    )
+                },
+                fallbackFactory = {
+                    buildGenerativeModel(
+                        modelName = FALLBACK_MODEL,
+                        level = ThinkingLevel.MINIMAL,
+                        temperature = 0.2f,
+                        maxOutputTokens = 4096,
+                        responseSchema = receiptOcrSchema
+                    )
+                }
+            ) { model ->
+                val buffer = StringBuilder()
+                model.generateContentStream(promptContent).collect { chunk ->
+                    buffer.append(chunk.text.orEmpty())
+                }
+                buffer.toString()
+            }
+            if (jsonStr.isBlank()) {
+                return@withContext Result.failure(IllegalStateException(strings.services.shioriEmptyErr))
+            }
+            Result.success(parseReceiptOcrJson(jsonStr))
+        } catch (e: TimeoutCancellationException) {
+            Log.e(TAG, "Receipt OCR timed out", e)
+            Result.failure(IllegalStateException(strings.services.aiTimeoutErr))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Receipt OCR failed", e)
+            Result.failure(IllegalStateException(redactSecrets(e.localizedMessage ?: "Receipt OCR failed")))
+        } finally {
+            runCatching { bitmap.recycle() }
+        }
+    }
+
+    internal fun parseStructuredItineraryJson(jsonStr: String): Pair<String, List<AiActionProposal>> {
+        val root = Json.parseToJsonElement(jsonStr) as? JsonObject ?: JsonObject(emptyMap())
+        val summary = root["summary"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val arr = root["items"] as? JsonArray
+        val proposals = mutableListOf<AiActionProposal>()
+        if (arr != null) {
+            for (elem in arr) {
+                val obj = elem as? JsonObject ?: continue
+                val title = obj["title"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                if (title.isBlank()) continue
+                proposals.add(
+                    AiActionProposal(
+                        type = obj["type"]?.jsonPrimitive?.contentOrNull?.ifBlank { "ADD_TIMELINE" } ?: "ADD_TIMELINE",
+                        day = (obj["day"]?.jsonPrimitive?.intOrNull ?: 1).coerceAtLeast(1),
+                        time = obj["time"]?.jsonPrimitive?.contentOrNull?.ifBlank { "10:00" } ?: "10:00",
+                        title = title,
+                        note = obj["note"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty(),
+                        category = obj["category"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty(),
+                        amount = (obj["amount"]?.jsonPrimitive?.longOrNull ?: 0L).coerceAtLeast(0L)
+                    )
+                )
+            }
+        }
+        return summary.ifBlank { "Structured itinerary (${proposals.size} items)" } to proposals
+    }
+
+    internal fun parseReceiptOcrJson(jsonStr: String): Pair<String, AiActionProposal> {
+        val root = Json.parseToJsonElement(jsonStr) as? JsonObject ?: JsonObject(emptyMap())
+        val merchant = root["merchant"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty().ifBlank { "Receipt" }
+        val amount = (root["totalAmount"]?.jsonPrimitive?.longOrNull ?: 0L).coerceAtLeast(0L)
+        val rawCategory = root["category"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty().ifBlank { "その他" }
+        val category = V61Translations.normalizeExpenseCategory(rawCategory)
+        val dateText = root["dateText"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val itemsSummary = root["itemsSummary"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val summary = root["summary"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            .ifBlank { "$merchant ($category) ¥$amount" }
+        val note = listOf(dateText, itemsSummary).filter { it.isNotBlank() }.joinToString(" · ")
+        return summary to AiActionProposal(
+            type = "ADD_EXPENSE",
+            day = 1,
+            time = "12:00",
+            title = merchant,
+            note = note,
+            category = category,
+            amount = amount
+        )
     }
 
     /**
@@ -291,7 +631,7 @@ object GeminiService {
         stylePrompt: String,
         paperSizeLabel: String = "A4 portrait",
         inkSaver: Boolean = false,
-        modelName: String = DEFAULT_MODEL,
+        @Suppress("UNUSED_PARAMETER") modelName: String = DEFAULT_MODEL,
         temperature: Float = 0.65f,
         language: AppLanguage = AppLanguage.JA
     ): AiCodedShioriResult = withContext(Dispatchers.IO) {
@@ -325,7 +665,6 @@ object GeminiService {
         callGeminiForHtmlCode(
             systemInstruction = systemInstruction,
             userPrompt = userPrompt,
-            modelName = modelName,
             temperature = temperature,
             successSummary = strings.services.shioriGeneratedOk,
             language = language
@@ -336,7 +675,7 @@ object GeminiService {
         currentHtml: String,
         refinementPrompt: String,
         tripContext: String,
-        modelName: String = DEFAULT_MODEL,
+        @Suppress("UNUSED_PARAMETER") modelName: String = DEFAULT_MODEL,
         temperature: Float = 0.5f,
         language: AppLanguage = AppLanguage.JA
     ): AiCodedShioriResult = withContext(Dispatchers.IO) {
@@ -370,7 +709,6 @@ object GeminiService {
         callGeminiForHtmlCode(
             systemInstruction = systemInstruction,
             userPrompt = userPrompt,
-            modelName = modelName,
             temperature = temperature,
             successSummary = strings.services.shioriRefinedOk,
             language = language
@@ -380,23 +718,38 @@ object GeminiService {
     private suspend fun callGeminiForHtmlCode(
         systemInstruction: String,
         userPrompt: String,
-        modelName: String,
         temperature: Float,
         successSummary: String,
         language: AppLanguage = AppLanguage.JA
     ): AiCodedShioriResult {
         val strings = AppLocalization.stringsFor(language)
         return try {
-            val model = buildGenerativeModel(
-                modelName = modelName,
-                systemInstructionText = systemInstruction,
-                temperature = temperature.coerceIn(0.1f, 1.2f),
-                maxOutputTokens = 8192
-            )
-            val response = withTimeout(AI_TIMEOUT_MS) {
-                model.generateContent(userPrompt)
+            val fullText = runWithFallback(
+                primaryFactory = {
+                    buildGenerativeModel(
+                        modelName = DEFAULT_MODEL,
+                        level = ThinkingLevel.LOW,
+                        systemInstructionText = systemInstruction,
+                        temperature = temperature.coerceIn(0.1f, 1.2f),
+                        maxOutputTokens = 8192
+                    )
+                },
+                fallbackFactory = {
+                    buildGenerativeModel(
+                        modelName = FALLBACK_MODEL,
+                        level = ThinkingLevel.MINIMAL,
+                        systemInstructionText = systemInstruction,
+                        temperature = temperature.coerceIn(0.1f, 1.2f),
+                        maxOutputTokens = 8192
+                    )
+                }
+            ) { model ->
+                val buf = StringBuilder()
+                model.generateContentStream(userPrompt).collect { chunk ->
+                    buf.append(chunk.text.orEmpty())
+                }
+                buf.toString()
             }
-            val fullText = response.text.orEmpty()
             if (fullText.isBlank()) {
                 return AiCodedShioriResult(
                     html = "",
@@ -414,7 +767,7 @@ object GeminiService {
             )
         } catch (e: TimeoutCancellationException) {
             Log.e(TAG, "AI coded shiori generation timed out", e)
-            AppDiagnosticsLog.warn(DiagnosticCategory.SHIORI, "AI coded shiori timed out after ${AI_TIMEOUT_MS / 1000}s")
+            AppDiagnosticsLog.warn(DiagnosticCategory.SHIORI, "AI coded shiori timed out after failover")
             AiCodedShioriResult(
                 html = "",
                 summary = "",

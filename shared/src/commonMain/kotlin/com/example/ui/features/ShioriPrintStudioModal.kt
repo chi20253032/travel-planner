@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -29,6 +30,9 @@ import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Visibility
@@ -72,18 +76,23 @@ import com.example.core.designsystem.LiquidGlassCard
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.i18n.CatalogTranslations
 import com.example.core.i18n.LocalAppStrings
+import com.example.core.i18n.V70Translations
 import com.example.core.platform.PlatformHtmlPreviewBox
 import com.example.core.platform.fmt
 import com.example.core.platform.platformCopyToClipboard
 import com.example.core.platform.platformFormatDateMdHm
+import com.example.core.platform.platformIsDesktopTarget
+import com.example.core.platform.platformOpenDetachedWindow
 import com.example.core.platform.platformPrintShioriHtml
 import com.example.core.platform.platformShareShioriHtml
+import com.example.core.platform.rememberPlatformFileExporter
 import com.example.service.AiPresetsCatalog
 import com.example.service.shiori.ShioriBookletTemplate
 import com.example.service.shiori.ShioriHtmlSanitizer
 import com.example.service.shiori.ShioriPaperSize
 import com.example.service.shiori.ShioriPrintBookletEngine
 import com.example.service.shiori.ShioriPrintOptions
+import com.example.ui.screens.buildTripIcsCalendar
 import com.example.ui.state.TravelPlannerController
 import kotlinx.coroutines.launch
 
@@ -103,12 +112,14 @@ private val SHIORI_ACCENT_SWATCHES = listOf(
 fun ShioriPrintStudioModal(
     controller: TravelPlannerController,
     initialAiMode: Boolean = false,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    isDetachedWindow: Boolean = false
 ) {
     val state by controller.uiState.collectAsState()
     val isGeneratingAi by controller.isGeneratingAiShiori.collectAsState()
     val tokens = LocalLiquidGlassTokens.current
     val strings = LocalAppStrings.current
+    val v70 = remember(strings.language) { V70Translations.forLanguage(strings.language) }
     val scope = rememberCoroutineScope()
 
     val snapshot = remember(
@@ -238,22 +249,46 @@ fun ShioriPrintStudioModal(
     val localizedTemplateTitle = CatalogTranslations.localizedShioriTemplateTitle(selectedTemplate.id, strings.language)
     val localizedPaperTitle = CatalogTranslations.localizedShioriPaperLabel(paperSize.id, strings.language)
 
-    ExpressiveDialogShell(
-        title = strings.modals.shioriStudioTitle,
-        subtitle = if (currentMode == "AI_CODED") {
-            strings.modals.shioriStudioAiSubFmt.fmt(codeStats.lineCount, codeStats.svgCount)
-        } else {
-            strings.modals.shioriStudioTplSubFmt.fmt(localizedTemplateTitle, localizedPaperTitle, codeStats.lineCount)
-        },
-        emoji = if (activeTab == 1) "code_spark" else "printer",
-        onDismiss = onDismiss
-    ) {
+    val htmlExporter = rememberPlatformFileExporter(
+        mimeType = "text/html",
+        dialogTitle = v70.desktopExportHtmlBtn,
+        onResult = { ok, err ->
+            if (ok) {
+                controller.showToast(v70.desktopFileExportedFmt.fmt("${activeTitle}.html"))
+            } else if (!err.isNullOrBlank()) {
+                controller.showToast(err)
+            }
+        }
+    )
+    val icsExporter = rememberPlatformFileExporter(
+        mimeType = "text/calendar",
+        dialogTitle = v70.desktopExportIcsBtn,
+        onResult = { ok, err ->
+            if (ok) {
+                controller.showToast(v70.desktopFileExportedFmt.fmt("${activeTitle}.ics"))
+            } else if (!err.isNullOrBlank()) {
+                controller.showToast(err)
+            }
+        }
+    )
+
+    val studioContent: @Composable () -> Unit = {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 600.dp),
+                .heightIn(max = if (isDetachedWindow) 920.dp else 600.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (platformIsDesktopTarget() && !isDetachedWindow) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    ExpressiveTonalButton(
+                        text = v70.shioriDetachWindowBtn,
+                        icon = Icons.Default.OpenInNew,
+                        onClick = { platformOpenDetachedWindow("shiori") },
+                        modifier = Modifier.testTag("shiori_detach_window_button")
+                    )
+                }
+            }
             ExpressiveSegmentedGroup(
                 options = listOf(
                     strings.modals.shioriTabTemplate,
@@ -939,6 +974,49 @@ fun ShioriPrintStudioModal(
                     modifier = Modifier.testTag("shiori_save_edition_button")
                 )
             }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ExpressiveTonalButton(
+                    text = v70.desktopExportHtmlBtn,
+                    icon = Icons.Default.Download,
+                    onClick = {
+                        val safeSlug = activeTitle.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "shiori" }
+                        htmlExporter("$safeSlug.html", currentHtml)
+                    },
+                    modifier = Modifier.testTag("shiori_export_html_button")
+                )
+                ExpressiveTonalButton(
+                    text = v70.desktopExportIcsBtn,
+                    icon = Icons.Default.Event,
+                    onClick = {
+                        val safeSlug = activeTitle.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "trip" }
+                        icsExporter("$safeSlug.ics", buildTripIcsCalendar(state.activePlan, state.timeline))
+                    },
+                    modifier = Modifier.testTag("shiori_export_ics_button")
+                )
+            }
+        }
+    }
+
+    if (isDetachedWindow) {
+        Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+            studioContent()
+        }
+    } else {
+        ExpressiveDialogShell(
+            title = strings.modals.shioriStudioTitle,
+            subtitle = if (currentMode == "AI_CODED") {
+                strings.modals.shioriStudioAiSubFmt.fmt(codeStats.lineCount, codeStats.svgCount)
+            } else {
+                strings.modals.shioriStudioTplSubFmt.fmt(localizedTemplateTitle, localizedPaperTitle, codeStats.lineCount)
+            },
+            emoji = if (activeTab == 1) "code_spark" else "printer",
+            onDismiss = onDismiss
+        ) {
+            studioContent()
         }
     }
 }
+

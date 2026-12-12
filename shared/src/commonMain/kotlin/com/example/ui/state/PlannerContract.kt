@@ -32,15 +32,18 @@ import com.example.domain.TripHealthReport
 import com.example.service.AiActionProposal
 import com.example.service.AiCodedShioriResult
 import com.example.service.AppUpdateUiState
+import com.example.service.CheckInStateCode
 import com.example.service.CurrencyRates
 import com.example.service.FamilyChatEntryUi
 import com.example.service.FamilyGroupUi
+import com.example.service.FamilyNotificationEventUi
 import com.example.service.GitHubReleaseInfo
 import com.example.service.ObtainiumStatus
 import com.example.service.OsmPoiResult
 import com.example.service.ShioriPortableBundle
 import com.example.service.ShizukuConnectionState
 import com.example.service.ShizukuDiagnosticsSnapshot
+import com.example.service.SyncConflictDiffUi
 import com.example.service.TaxiProviderQuote
 import com.example.service.UserLocationData
 import com.example.service.WeatherForecastData
@@ -83,7 +86,8 @@ data class SyncConflictUi(
     val updatedByName: String,
     val remoteVersion: Int,
     val isCurrentlyOpen: Boolean,
-    val signature: String = ""
+    val signature: String = "",
+    val diff: SyncConflictDiffUi? = null
 )
 
 @Immutable
@@ -127,6 +131,8 @@ interface TravelPlannerController {
     val nearbyPois: StateFlow<List<OsmPoiResult>>
     val isLoadingApis: StateFlow<Boolean>
     val aiMessages: StateFlow<List<AiChatBubble>>
+    val aiStreamingText: StateFlow<String>
+    val aiErrorMessage: StateFlow<String?>
     val isAiThinking: StateFlow<Boolean>
     val isGeneratingAiShiori: StateFlow<Boolean>
     val pendingAiProposals: StateFlow<List<AiActionProposal>>
@@ -152,6 +158,8 @@ interface TravelPlannerController {
     val activeFamilyGroup: StateFlow<FamilyGroupUi?>
     val myFamilyGroups: StateFlow<List<FamilyGroupUi>>
     val familyChatMessages: StateFlow<List<FamilyChatEntryUi>>
+    val familyNotificationFeed: StateFlow<List<FamilyNotificationEventUi>>
+    val unreadFamilyAlertCount: StateFlow<Int>
     val syncStatusLabel: StateFlow<String>
     val isFamilySyncBusy: StateFlow<Boolean>
     val isCloudBackupBusy: StateFlow<Boolean>
@@ -211,6 +219,10 @@ interface TravelPlannerController {
     fun deleteTimelineItem(item: TimelineItem)
     fun undoTimeline()
     fun redoTimeline()
+    fun reorderTimelineItem(itemId: Int, toDay: Int, targetIndexInDay: Int)
+    fun shiftRemainingTimelineToday(day: Int, fromTimeMinutes: Int, shiftMinutes: Int)
+    fun resolveTimelineCoordinatesForPlan()
+    fun addPoiFromMapToTrip(poi: OsmPoiResult, day: Int, addToItinerary: Boolean)
     fun applyRainyDayReroute()
     fun autoSortTimelineChronologically()
     fun searchEverything(query: String): List<GlobalSearchHit>
@@ -279,7 +291,11 @@ interface TravelPlannerController {
     fun addAgentMemory(category: String, key: String, value: String)
     fun deleteAgentMemory(memory: AiAgentMemory)
     fun clearAiChatHistory()
+    fun clearAiError()
+    fun retryLastAiPrompt()
     fun requestAiReadinessOptimization()
+    fun requestStructuredItineraryPlan(daysCount: Int, styleHint: String)
+    fun scanReceiptAndProposeExpense(imageBase64: String)
     fun sendAiPrompt(prompt: String, imageBase64: String? = null)
     fun dismissPendingProposals()
     fun applySingleAiProposal(proposal: AiActionProposal)
@@ -287,6 +303,7 @@ interface TravelPlannerController {
 
     suspend fun buildPortableBundlesForPlans(planIds: List<Int>): List<ShioriPortableBundle>
     fun importPortableBundles(bundles: List<ShioriPortableBundle>)
+    fun importExternalFileContent(fileName: String, textContent: String?, imageBase64: String?)
     fun deduplicateCurrentTrip()
 
     fun buildActiveShioriSnapshot(): ShioriTripSnapshot
@@ -303,12 +320,15 @@ interface TravelPlannerController {
     fun syncNow()
     fun syncSelectedPlansNow(planIds: List<Int>)
     fun sendFamilyGroupChat(text: String, isImportant: Boolean = false)
+    fun sendFamilyCheckIn(state: CheckInStateCode, note: String, areaLabel: String)
+    fun markFamilyAlertsRead()
     fun setFullCloudAutoSaveEnabled(enabled: Boolean)
     fun backupAllToCloudNow()
     fun restoreAllFromCloudNow()
     fun resolveSyncConflictApplyRemote(conflict: SyncConflictUi)
     fun resolveSyncConflictKeepLocal(conflict: SyncConflictUi)
     fun resolveSyncConflictDuplicate(conflict: SyncConflictUi)
+    fun resolveSyncConflictMergeBoth(conflict: SyncConflictUi)
     fun dismissSyncConflict(conflict: SyncConflictUi)
 
     fun checkForAppUpdate(forceIgnoreObtainium: Boolean = false)

@@ -18,13 +18,18 @@ import com.example.data.prefs.SavedShioriEdition
 import com.example.domain.AlertSeverity
 import com.example.domain.GlobalSearchAction
 import com.example.domain.GlobalSearchEngine
+import com.example.domain.SyncConflictMergeEngine
 import com.example.domain.TripAnalyticsEngine
+import com.example.domain.TripSnapshotBundle
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.AppLocalization
 import com.example.core.i18n.CatalogTranslations
 import com.example.core.i18n.CatalogTranslationsB
 import com.example.core.i18n.CatalogTranslationsC
 import com.example.core.i18n.V61Translations
+import com.example.core.i18n.V70Translations
+import com.example.service.CheckInStateCode
+import com.example.service.TravelGeoMath
 import com.example.data.catalog.TravelCatalogs
 import com.example.data.models.AiAgentMemory
 import com.example.data.repository.TravelRepository
@@ -839,5 +844,82 @@ class CoreFoundationUnitTest {
             )
             assertTrue("Expected expense hit for $lang", hits.any { it.id == "exp_1" })
         }
+    }
+
+    @Test
+    fun v70TranslationsAnalyticsRouteLegsMergeAndAiParsersWork() {
+        AppLanguage.entries.forEach { lang ->
+            val v70 = V70Translations.forLanguage(lang)
+            assertTrue(v70.nowNextTitle.isNotBlank())
+            assertTrue(v70.conflictMergeBothBtn.isNotBlank())
+            CheckInStateCode.entries.forEach { code ->
+                assertTrue(V70Translations.checkInLabel(code, lang).isNotBlank())
+            }
+        }
+
+        val items = listOf(
+            TimelineItem(id = 1, travelId = 1, day = 1, time = "09:00", activity = "Tokyo Station", latitude = 35.6812, longitude = 139.7671, sortOrder = 0),
+            TimelineItem(id = 2, travelId = 1, day = 1, time = "10:30", activity = "Asakusa", latitude = 35.7148, longitude = 139.7967, sortOrder = 1),
+            TimelineItem(id = 3, travelId = 1, day = 1, time = "13:00", activity = "Ueno Park", sortOrder = 2)
+        )
+        val reordered = TripAnalyticsEngine.reorderTimelineItems(items, itemId = 3, toDay = 1, targetIndexInDay = 0)
+        assertEquals(listOf(3, 1, 2), reordered.map { it.id })
+
+        val (shifted, count) = TripAnalyticsEngine.shiftTimelineItems(items, day = 1, fromTimeMinutes = 10 * 60, shiftMinutes = 30)
+        assertEquals(2, count)
+        assertEquals("11:00", shifted.find { it.id == 2 }?.time)
+        assertEquals("09:00", shifted.find { it.id == 1 }?.time)
+
+        val (nowStop, nextStop) = TripAnalyticsEngine.resolveNowAndNext(items, currentDay = 1, nowMinutes = 9 * 60 + 30)
+        assertEquals(1, nowStop?.id)
+        assertEquals(2, nextStop?.id)
+
+        val legs = TravelGeoMath.computeTimelineRouteLegs(items, dayFilter = 1)
+        assertEquals(1, legs.size)
+        assertTrue(legs.first().distanceKm > 3.0)
+
+        val icsParsed = TripAnalyticsEngine.parseIcsEventsToTimeline(
+            "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART:20260901T084500\r\nSUMMARY:Breakfast Buffet\r\nLOCATION:Hotel\r\nEND:VEVENT\r\nEND:VCALENDAR",
+            travelId = 5
+        )
+        assertEquals(1, icsParsed.size)
+        assertEquals("08:45", icsParsed.first().time)
+        assertEquals("Breakfast Buffet", icsParsed.first().activity)
+
+        val planA = TravelPlan(id = 1, title = "Izu", destinations = "Atami", year = "2026", days = "2D", transport = "Rail", accommodation = "Ryokan", reservationStatus = "Booked", memo = "Hot spring")
+        val bundleLocal = TripSnapshotBundle(
+            plan = planA,
+            timeline = listOf(TimelineItem(id = 1, travelId = 1, day = 1, time = "09:00", activity = "Depart")),
+            checklist = listOf(ChecklistItem(id = 1, travelId = 1, name = "Towel")),
+            expenses = listOf(ExpenseRecord(id = 1, travelId = 1, title = "Ticket", amount = 5000L, paidByMember = "Dad"))
+        )
+        val bundleRemote = TripSnapshotBundle(
+            plan = planA.copy(memo = "Bring swimsuits"),
+            timeline = listOf(
+                TimelineItem(id = 1, travelId = 1, day = 1, time = "09:00", activity = "Depart"),
+                TimelineItem(id = 2, travelId = 1, day = 1, time = "12:00", activity = "Seafood Lunch")
+            ),
+            checklist = listOf(ChecklistItem(id = 2, travelId = 1, name = "Swimsuit")),
+            expenses = listOf(ExpenseRecord(id = 2, travelId = 1, title = "Lunch", amount = 3200L, paidByMember = "Mom"))
+        )
+        val diff = SyncConflictMergeEngine.computeDiffUi(bundleLocal, bundleRemote)
+        assertEquals(1, diff.localTimelineCount)
+        assertEquals(2, diff.remoteTimelineCount)
+        val merged = SyncConflictMergeEngine.mergeNonDuplicates(bundleLocal, bundleRemote)
+        assertEquals(2, merged.timeline.size)
+        assertEquals(2, merged.checklist.size)
+        assertEquals(2, merged.expenses.size)
+
+        val (summary, aiItems) = GeminiService.parseStructuredItineraryJson(
+            """{"summary":"Izu Trip","items":[{"type":"ADD_TIMELINE","day":1,"time":"14:00","title":"Atami Beach"}]}"""
+        )
+        assertEquals("Izu Trip", summary)
+        assertEquals(1, aiItems.size)
+
+        val (ocrSummary, ocrProp) = GeminiService.parseReceiptOcrJson(
+            """{"merchant":"Bakery","totalAmount":980,"category":"Food","summary":"Bread"}"""
+        )
+        assertEquals("Bread", ocrSummary)
+        assertEquals(980L, ocrProp.amount)
     }
 }

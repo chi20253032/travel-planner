@@ -182,7 +182,7 @@ object CloudShareCodeManager {
             val (code, body) = platformHttpPostText(
                 url = "https://paste.rs/",
                 body = payload,
-                userAgent = "FamilyTravelPlanner/6.3.0"
+                userAgent = "FamilyTravelPlanner/7.0.0"
             ).getOrThrow()
             if (code !in 200..299) error(strings.extra.shareErrUploadFmt.fmt(code))
             val url = body.trim()
@@ -210,7 +210,7 @@ object CloudShareCodeManager {
             val targetUrl = if (trimmed.startsWith("http")) trimmed else "https://paste.rs/$trimmed"
             val (code, body) = platformHttpGetText(
                 url = targetUrl,
-                userAgent = "FamilyTravelPlanner/6.3.0"
+                userAgent = "FamilyTravelPlanner/7.0.0"
             ).getOrThrow()
             if (code !in 200..299) error(strings.extra.shareErrDownloadFmt.fmt(code))
             decodeAnyFromShareString(body, language).getOrThrow()

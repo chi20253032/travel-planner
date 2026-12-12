@@ -382,4 +382,175 @@ object TripAnalyticsEngine {
             alerts = alerts
         )
     }
+
+    fun formatTimeMinutes(totalMinutes: Int): String {
+        val safe = ((totalMinutes % (24 * 60)) + (24 * 60)) % (24 * 60)
+        val h = safe / 60
+        val m = safe % 60
+        val hh = h.toString().padStart(2, '0')
+        val mm = m.toString().padStart(2, '0')
+        return "$hh:$mm"
+    }
+
+    fun shiftTimelineItems(
+        items: List<TimelineItem>,
+        day: Int,
+        fromTimeMinutes: Int,
+        shiftMinutes: Int
+    ): Pair<List<TimelineItem>, Int> {
+        if (shiftMinutes == 0) return items to 0
+        var shiftedCount = 0
+        val updated = items.map { item ->
+            if (item.day == day) {
+                val mins = parseTimeMinutes(item.time)
+                if (mins != null && mins >= fromTimeMinutes) {
+                    shiftedCount++
+                    val newTime = formatTimeMinutes((mins + shiftMinutes).coerceAtLeast(0))
+                    item.copy(time = newTime)
+                } else {
+                    item
+                }
+            } else {
+                item
+            }
+        }
+        return updated to shiftedCount
+    }
+
+    fun reorderTimelineItems(
+        items: List<TimelineItem>,
+        itemId: Int,
+        toDay: Int,
+        targetIndexInDay: Int
+    ): List<TimelineItem> {
+        val moving = items.find { it.id == itemId } ?: return items
+        val normalizedToDay = toDay.coerceIn(1, 99)
+        val remaining = items.filterNot { it.id == itemId }
+        val byDay = remaining
+            .sortedWith(compareBy<TimelineItem>({ it.day }, { it.sortOrder }, { parseTimeMinutes(it.time) ?: Int.MAX_VALUE }, { it.id }))
+            .groupBy { it.day }
+            .toMutableMap()
+
+        val destList = byDay[normalizedToDay]?.toMutableList() ?: mutableListOf()
+        val insertIdx = targetIndexInDay.coerceIn(0, destList.size)
+        destList.add(insertIdx, moving.copy(day = normalizedToDay))
+        byDay[normalizedToDay] = destList
+
+        val result = mutableListOf<TimelineItem>()
+        byDay.entries.sortedBy { it.key }.forEach { (_, dayList) ->
+            dayList.forEachIndexed { idx, item ->
+                result.add(item.copy(sortOrder = idx))
+            }
+        }
+        return result
+    }
+
+    fun resolveNowAndNext(
+        items: List<TimelineItem>,
+        currentDay: Int,
+        nowMinutes: Int
+    ): Pair<TimelineItem?, TimelineItem?> {
+        val dayItems = items
+            .filter { it.day == currentDay }
+            .sortedWith(compareBy<TimelineItem>({ parseTimeMinutes(it.time) ?: Int.MAX_VALUE }, { it.sortOrder }, { it.id }))
+        if (dayItems.isEmpty()) {
+            val fallbackNext = sortTimelineChronologically(items).firstOrNull()
+            return null to fallbackNext
+        }
+        var current: TimelineItem? = null
+        var next: TimelineItem? = null
+        for (item in dayItems) {
+            val mins = parseTimeMinutes(item.time)
+            if (mins == null || mins <= nowMinutes) {
+                current = item
+            } else {
+                next = item
+                break
+            }
+        }
+        if (current == null && next == null) {
+            current = dayItems.firstOrNull()
+        }
+        return current to next
+    }
+
+    fun parseIcsEventsToTimeline(
+        icsText: String,
+        travelId: Int
+    ): List<TimelineItem> {
+        val lines = icsText.replace("\r\n", "\n").replace("\r", "\n").lines()
+        val items = mutableListOf<TimelineItem>()
+        var inEvent = false
+        var summary = ""
+        var dtStart = ""
+        var location = ""
+        var description = ""
+        val firstDayKey = mutableListOf<String>()
+
+        fun flushEvent() {
+            val cleanTitle = summary.trim()
+            if (cleanTitle.isBlank()) return
+            val datePart = dtStart.substringBefore('T').filter { it.isDigit() }.take(8)
+            if (datePart.length == 8 && !firstDayKey.contains(datePart)) {
+                firstDayKey.add(datePart)
+                firstDayKey.sort()
+            }
+            val dayNum = if (datePart.length == 8) {
+                (firstDayKey.indexOf(datePart).takeIf { it >= 0 } ?: 0) + 1
+            } else 1
+            val timeRaw = dtStart.substringAfter('T', "")
+            val timeStr = if (timeRaw.length >= 4 && timeRaw.take(4).all { it.isDigit() }) {
+                "${timeRaw.substring(0, 2)}:${timeRaw.substring(2, 4)}"
+            } else {
+                "10:00"
+            }
+            val noteStr = listOf(location.trim(), description.trim())
+                .filter { it.isNotBlank() }
+                .joinToString(" · ")
+                .take(220)
+            items.add(
+                TimelineItem(
+                    travelId = travelId,
+                    day = dayNum.coerceIn(1, 99),
+                    time = timeStr,
+                    activity = cleanTitle.take(120),
+                    note = noteStr,
+                    sortOrder = items.size
+                )
+            )
+        }
+
+        for (rawLine in lines) {
+            val line = rawLine.trim()
+            when {
+                line.equals("BEGIN:VEVENT", ignoreCase = true) -> {
+                    inEvent = true
+                    summary = ""
+                    dtStart = ""
+                    location = ""
+                    description = ""
+                }
+                line.equals("END:VEVENT", ignoreCase = true) -> {
+                    if (inEvent) flushEvent()
+                    inEvent = false
+                }
+                inEvent -> {
+                    val colon = line.indexOf(':')
+                    if (colon > 0) {
+                        val key = line.substring(0, colon).substringBefore(';').uppercase()
+                        val value = line.substring(colon + 1)
+                            .replace("\\n", " ")
+                            .replace("\\,", ",")
+                        when (key) {
+                            "SUMMARY" -> summary = value
+                            "DTSTART" -> dtStart = value
+                            "LOCATION" -> location = value
+                            "DESCRIPTION" -> description = value
+                        }
+                    }
+                }
+            }
+        }
+        return items
+    }
 }

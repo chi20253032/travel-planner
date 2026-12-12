@@ -1,6 +1,6 @@
 {
   "name": "家族お出かけ・旅行プランナー",
-  "description": "v6.3.0 — Kotlin & Compose Multiplatform (Android + Windows Desktop) with Unified Liquid Glass x Material 3 Expressive UI, global 9-language localization, Gemini AI concierge, Shizuku Power Suite with GitHub Releases updater, printable travel booklets, and Keep Android Open advocacy.",
+  "description": "v7.0.0 — Kotlin & Compose Multiplatform (Android + Windows Desktop) with authentic Material 3 Expressive UI, Gemini streaming & receipt OCR, drag-and-drop itinerary with route mapping, multi-window desktop tools, and real-time family check-ins & diff-merge sync.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

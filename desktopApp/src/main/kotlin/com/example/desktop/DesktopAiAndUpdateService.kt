@@ -4,12 +4,15 @@ import com.example.core.foundation.AppDiagnosticsLog
 import com.example.core.foundation.DiagnosticCategory
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.AppLocalization
+import com.example.core.i18n.V61Translations
 import com.example.core.platform.fmt
 import com.example.core.platform.platformHttpGetText
 import com.example.data.models.AiAgentMemory
 import com.example.data.models.TravelPlan
 import com.example.service.AiActionProposal
 import com.example.service.AiCodedShioriResult
+import com.example.service.AiHistoryTurn
+import com.example.service.AiPresetsCatalog
 import com.example.service.GeminiReply
 import com.example.service.GitHubReleaseInfo
 import com.example.service.shiori.ShioriHtmlSanitizer
@@ -18,8 +21,13 @@ import com.example.service.shiori.ShioriPrintBookletEngine
 import com.example.service.shiori.ShioriPrintOptions
 import com.example.service.shiori.ShioriTripSnapshot
 import com.example.shared.AppBuildInfo
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -31,12 +39,29 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
+
+private class DesktopGeminiHttpException(
+    val statusCode: Int,
+    override val message: String
+) : Exception(message)
 
 object DesktopAiAndUpdateService {
 
+    private const val PRIMARY_MODEL = AiPresetsCatalog.DEFAULT_MODEL
+    private const val FALLBACK_MODEL = AiPresetsCatalog.FALLBACK_MODEL
+    private const val PRIMARY_TIMEOUT_MS = 25_000L
+    private const val FALLBACK_TIMEOUT_MS = 35_000L
+
     private val jsonParser = Json { ignoreUnknownKeys = true }
+
+    fun hasConfiguredGeminiKey(): Boolean = resolveGeminiApiKey().isNotBlank()
+
+    private fun resolveGeminiApiKey(): String =
+        (System.getenv("GEMINI_API_KEY") ?: System.getProperty("GEMINI_API_KEY")).orEmpty().trim()
 
     suspend fun fetchLatestGitHubRelease(): Result<GitHubReleaseInfo> {
         val url = "https://api.github.com/repos/${AppBuildInfo.GITHUB_OWNER}/${AppBuildInfo.GITHUB_REPO}/releases/latest"
@@ -76,81 +101,422 @@ object DesktopAiAndUpdateService {
         }
     }
 
+    private fun isTransientFailure(e: Exception): Boolean = when (e) {
+        is SocketTimeoutException -> true
+        is IOException -> true
+        is DesktopGeminiHttpException -> e.statusCode in setOf(429, 503, 504)
+        else -> {
+            val msg = e.message.orEmpty().lowercase()
+            !Regex("\\b(?:400|401|403)\\b").containsMatchIn(msg) &&
+                (Regex("\\b(?:429|503|504)\\b").containsMatchIn(msg) || "overloaded" in msg || "quota" in msg || "timeout" in msg)
+        }
+    }
+
+    private suspend fun <T> runWithFailover(
+        block: suspend (model: String, thinkingLevel: String, timeoutMs: Long) -> T
+    ): T {
+        try {
+            return withTimeout(PRIMARY_TIMEOUT_MS) {
+                block(PRIMARY_MODEL, "LOW", PRIMARY_TIMEOUT_MS)
+            }
+        } catch (e: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            AppDiagnosticsLog.warn(DiagnosticCategory.AI, "Desktop primary $PRIMARY_MODEL timed out; falling back to $FALLBACK_MODEL")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!isTransientFailure(e)) throw e
+            AppDiagnosticsLog.warn(DiagnosticCategory.AI, "Desktop primary $PRIMARY_MODEL transient error; falling back to $FALLBACK_MODEL")
+        }
+        return withTimeout(FALLBACK_TIMEOUT_MS) {
+            block(FALLBACK_MODEL, "MINIMAL", FALLBACK_TIMEOUT_MS)
+        }
+    }
+
     suspend fun chatWithConcierge(
         prompt: String,
         activePlan: TravelPlan?,
         persona: String,
         temperature: Float,
         memories: List<AiAgentMemory>,
-        language: AppLanguage
-    ): GeminiReply {
-        val apiKey = System.getenv("GEMINI_API_KEY")?.trim().orEmpty()
-        if (apiKey.isNotEmpty()) {
-            val remote = callGeminiRest(apiKey, prompt, activePlan, persona, temperature, memories, language)
-            if (remote != null) return remote
+        language: AppLanguage,
+        imageBase64: String? = null,
+        chatHistory: List<AiHistoryTurn> = emptyList(),
+        onPartialText: (String) -> Unit = {}
+    ): GeminiReply = withContext(Dispatchers.IO) {
+        val strings = AppLocalization.stringsFor(language)
+        val apiKey = resolveGeminiApiKey()
+        if (apiKey.isBlank()) {
+            val err = "GEMINI_API_KEY environment variable is not configured for Desktop live Gemini requests."
+            return@withContext GeminiReply(
+                displayText = err,
+                proposals = emptyList(),
+                isLiveApi = false,
+                errorMessage = err
+            )
         }
-        return buildLocalContextualReply(prompt, activePlan, language)
+
+        val eff = AppLanguage.resolveEffective(language)
+        val systemText = buildString {
+            appendLine("You are Tabi-Navi ($persona), a warm family travel planner AI.")
+            appendLine("Respond concisely in ${eff.nativeLabel}.")
+            if (activePlan != null) {
+                appendLine("Active Trip: ${activePlan.title} -> ${activePlan.destinations} (${activePlan.days})")
+            }
+            if (memories.isNotEmpty()) {
+                appendLine("Family notes: ${memories.joinToString { "${it.memoryKey}:${it.memoryValue}" }}")
+            }
+            appendLine("Optionally append ONE JSON array inside <db_actions>...</db_actions> at the end:")
+            appendLine("<db_actions>[{\"type\":\"ADD_TIMELINE\",\"day\":1,\"time\":\"10:30\",\"title\":\"Spot\",\"note\":\"Details\"}]</db_actions>")
+        }
+
+        val contentsArray = buildJsonArray {
+            chatHistory.filter { it.text.isNotBlank() }.takeLast(10).forEach { turn ->
+                add(buildJsonObject {
+                    put("role", if (turn.isUser) "user" else "model")
+                    put("parts", buildJsonArray { add(buildJsonObject { put("text", turn.text.take(2200)) }) })
+                })
+            }
+            add(buildJsonObject {
+                put("role", "user")
+                put("parts", buildJsonArray {
+                    add(buildJsonObject { put("text", prompt) })
+                    val cleanB64 = imageBase64?.substringAfter("base64,", imageBase64)?.trim().orEmpty()
+                    if (cleanB64.isNotBlank()) {
+                        val mime = if (imageBase64?.contains("image/png", ignoreCase = true) == true) "image/png" else "image/jpeg"
+                        add(buildJsonObject {
+                            put("inlineData", buildJsonObject {
+                                put("mimeType", mime)
+                                put("data", cleanB64)
+                            })
+                        })
+                    }
+                })
+            })
+        }
+
+        try {
+            val fullText = runWithFailover { model, thinkingLevel, timeoutMs ->
+                val payload = buildJsonObject {
+                    put("systemInstruction", buildJsonObject {
+                        put("parts", buildJsonArray { add(buildJsonObject { put("text", systemText) }) })
+                    })
+                    put("contents", contentsArray)
+                    put("generationConfig", buildJsonObject {
+                        put("temperature", temperature.toDouble().coerceIn(0.1, 1.3))
+                        put("thinkingConfig", buildJsonObject {
+                            put("thinkingLevel", thinkingLevel)
+                        })
+                    })
+                }.toString()
+                streamGeminiSse(apiKey, model, payload, timeoutMs.toInt()) { accumulated ->
+                    val visible = stripPartialDbActionsBlock(accumulated)
+                    if (visible.isNotBlank()) onPartialText(visible)
+                }
+            }
+            if (fullText.isBlank()) {
+                GeminiReply(
+                    displayText = strings.services.shioriEmptyErr,
+                    proposals = emptyList(),
+                    isLiveApi = false,
+                    errorMessage = strings.services.shioriEmptyErr
+                )
+            } else {
+                parseActionBlock(fullText, isLiveApi = true)
+            }
+        } catch (e: TimeoutCancellationException) {
+            GeminiReply(
+                displayText = strings.services.aiTimeoutErr,
+                proposals = emptyList(),
+                isLiveApi = false,
+                errorMessage = strings.services.aiTimeoutErr
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val safe = redactKey(e.message ?: "Desktop Gemini request failed")
+            AppDiagnosticsLog.error(DiagnosticCategory.AI, "Desktop Gemini error: $safe")
+            GeminiReply(
+                displayText = strings.services.aiFailErrFmt.fmt(safe),
+                proposals = emptyList(),
+                isLiveApi = false,
+                errorMessage = safe
+            )
+        }
     }
 
-    private suspend fun callGeminiRest(
-        apiKey: String,
-        prompt: String,
-        activePlan: TravelPlan?,
-        persona: String,
-        temperature: Float,
+    suspend fun generateStructuredTripPlan(
+        tripContext: String,
+        daysCount: Int,
+        styleHint: String,
         memories: List<AiAgentMemory>,
         language: AppLanguage
-    ): GeminiReply? = withContext(Dispatchers.IO) {
-        runCatching {
-            val eff = AppLanguage.resolveEffective(language)
-            val systemText = buildString {
-                appendLine("You are Tabi-Navi ($persona), a warm family travel planner AI.")
-                appendLine("Respond concisely in ${eff.nativeLabel}.")
-                if (activePlan != null) {
-                    appendLine("Active Trip: ${activePlan.title} -> ${activePlan.destinations} (${activePlan.days})")
-                }
-                if (memories.isNotEmpty()) {
-                    appendLine("Family notes: ${memories.joinToString { "${it.memoryKey}:${it.memoryValue}" }}")
-                }
-                appendLine("Optionally append <db_actions>[{\"type\":\"ADD_TIMELINE\",\"day\":1,\"time\":\"10:30\",\"title\":\"Spot\",\"note\":\"Details\"}]</db_actions>")
-            }
-            val payload = buildJsonObject {
-                put("systemInstruction", buildJsonObject {
-                    put("parts", buildJsonArray { add(buildJsonObject { put("text", systemText) }) })
-                })
-                put("contents", buildJsonArray {
-                    add(buildJsonObject {
-                        put("role", "user")
-                        put("parts", buildJsonArray { add(buildJsonObject { put("text", prompt) }) })
+    ): Result<Pair<String, List<AiActionProposal>>> = withContext(Dispatchers.IO) {
+        val strings = AppLocalization.stringsFor(language)
+        val apiKey = resolveGeminiApiKey()
+        if (apiKey.isBlank()) {
+            return@withContext Result.failure(
+                IllegalStateException("GEMINI_API_KEY is not configured for Desktop JSON planning.")
+            )
+        }
+        val eff = AppLanguage.resolveEffective(language)
+        val memText = memories.joinToString("; ") { "${it.memoryKey}=${it.memoryValue}" }.ifBlank { "None" }
+        val schema = buildJsonObject {
+            put("type", "OBJECT")
+            put("properties", buildJsonObject {
+                put("summary", buildJsonObject { put("type", "STRING") })
+                put("items", buildJsonObject {
+                    put("type", "ARRAY")
+                    put("items", buildJsonObject {
+                        put("type", "OBJECT")
+                        put("properties", buildJsonObject {
+                            put("type", buildJsonObject {
+                                put("type", "STRING")
+                                put("enum", buildJsonArray {
+                                    add(kotlinx.serialization.json.JsonPrimitive("ADD_TIMELINE"))
+                                    add(kotlinx.serialization.json.JsonPrimitive("ADD_FOOD"))
+                                    add(kotlinx.serialization.json.JsonPrimitive("ADD_CHECKLIST"))
+                                    add(kotlinx.serialization.json.JsonPrimitive("ADD_EXPENSE"))
+                                })
+                            })
+                            put("day", buildJsonObject { put("type", "INTEGER") })
+                            put("time", buildJsonObject { put("type", "STRING") })
+                            put("title", buildJsonObject { put("type", "STRING") })
+                            put("note", buildJsonObject { put("type", "STRING") })
+                            put("category", buildJsonObject { put("type", "STRING") })
+                            put("amount", buildJsonObject { put("type", "INTEGER") })
+                        })
+                        put("required", buildJsonArray {
+                            add(kotlinx.serialization.json.JsonPrimitive("type"))
+                            add(kotlinx.serialization.json.JsonPrimitive("day"))
+                            add(kotlinx.serialization.json.JsonPrimitive("title"))
+                        })
                     })
                 })
-                put("generationConfig", buildJsonObject {
-                    put("temperature", temperature.toDouble().coerceIn(0.1, 1.3))
-                })
-            }.toString()
-
-            val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
-            val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 15_000
-                readTimeout = 35_000
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                setRequestProperty("x-goog-api-key", apiKey)
+            })
+            put("required", buildJsonArray {
+                add(kotlinx.serialization.json.JsonPrimitive("summary"))
+                add(kotlinx.serialization.json.JsonPrimitive("items"))
+            })
+        }
+        try {
+            val rawJson = runWithFailover { model, thinkingLevel, timeoutMs ->
+                val payload = buildJsonObject {
+                    put("contents", buildJsonArray {
+                        add(buildJsonObject {
+                            put("role", "user")
+                            put("parts", buildJsonArray {
+                                add(buildJsonObject {
+                                    put("text", """
+                                        Create a ${daysCount.coerceIn(1, 7)}-day family travel itinerary in ${eff.nativeLabel}.
+                                        Context: $tripContext
+                                        Memories: $memText
+                                        Style: ${styleHint.ifBlank { "Balanced family sightseeing & rest stops" }}
+                                    """.trimIndent())
+                                })
+                            })
+                        })
+                    })
+                    put("generationConfig", buildJsonObject {
+                        put("temperature", 0.65)
+                        put("maxOutputTokens", 4096)
+                        put("responseMimeType", "application/json")
+                        put("responseSchema", schema)
+                        put("thinkingConfig", buildJsonObject { put("thinkingLevel", thinkingLevel) })
+                    })
+                }.toString()
+                streamGeminiSse(apiKey, model, payload, timeoutMs.toInt()) {}
             }
-            conn.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(payload) }
-            if (conn.responseCode !in 200..299) return@runCatching null
-            val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val root = jsonParser.parseToJsonElement(body).jsonObject
-            val rawText = root["candidates"]?.jsonArray?.firstOrNull()?.jsonObject
-                ?.get("content")?.jsonObject?.get("parts")?.jsonArray?.firstOrNull()?.jsonObject
-                ?.get("text")?.jsonPrimitive?.content.orEmpty()
-            if (rawText.isBlank()) return@runCatching null
-            parseActionBlock(rawText, isLiveApi = true)
-        }.onFailure { err ->
-            AppDiagnosticsLog.warn(DiagnosticCategory.AI, "Desktop Gemini REST fallback triggered: ${err.message}")
-        }.getOrNull()
+            if (rawJson.isBlank()) {
+                return@withContext Result.failure(IllegalStateException(strings.services.shioriEmptyErr))
+            }
+            Result.success(parseStructuredItineraryJson(rawJson))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(IllegalStateException(redactKey(e.message ?: strings.services.aiTimeoutErr)))
+        }
     }
+
+    suspend fun analyzeReceiptImage(
+        imageBase64: String,
+        tripContext: String,
+        language: AppLanguage
+    ): Result<Pair<String, AiActionProposal>> = withContext(Dispatchers.IO) {
+        val strings = AppLocalization.stringsFor(language)
+        val apiKey = resolveGeminiApiKey()
+        if (apiKey.isBlank()) {
+            return@withContext Result.failure(
+                IllegalStateException("GEMINI_API_KEY is not configured for Desktop Receipt OCR.")
+            )
+        }
+        val cleanB64 = imageBase64.substringAfter("base64,", imageBase64).trim()
+        if (cleanB64.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException(strings.services.shioriEmptyErr))
+        }
+        val eff = AppLanguage.resolveEffective(language)
+        val mime = if (imageBase64.contains("image/png", ignoreCase = true)) "image/png" else "image/jpeg"
+        val schema = buildJsonObject {
+            put("type", "OBJECT")
+            put("properties", buildJsonObject {
+                put("merchant", buildJsonObject { put("type", "STRING") })
+                put("totalAmount", buildJsonObject { put("type", "INTEGER") })
+                put("category", buildJsonObject {
+                    put("type", "STRING")
+                    put("enum", buildJsonArray {
+                        listOf("交通", "宿泊", "飲食", "お土産", "観光", "その他").forEach {
+                            add(kotlinx.serialization.json.JsonPrimitive(it))
+                        }
+                    })
+                })
+                put("dateText", buildJsonObject { put("type", "STRING") })
+                put("itemsSummary", buildJsonObject { put("type", "STRING") })
+                put("summary", buildJsonObject { put("type", "STRING") })
+            })
+            put("required", buildJsonArray {
+                add(kotlinx.serialization.json.JsonPrimitive("merchant"))
+                add(kotlinx.serialization.json.JsonPrimitive("totalAmount"))
+                add(kotlinx.serialization.json.JsonPrimitive("category"))
+                add(kotlinx.serialization.json.JsonPrimitive("summary"))
+            })
+        }
+        try {
+            val rawJson = runWithFailover { model, thinkingLevel, timeoutMs ->
+                val payload = buildJsonObject {
+                    put("contents", buildJsonArray {
+                        add(buildJsonObject {
+                            put("role", "user")
+                            put("parts", buildJsonArray {
+                                add(buildJsonObject {
+                                    put("inlineData", buildJsonObject {
+                                        put("mimeType", mime)
+                                        put("data", cleanB64)
+                                    })
+                                })
+                                add(buildJsonObject {
+                                    put("text", "Extract receipt details and summarize in ${eff.nativeLabel}. Context: $tripContext")
+                                })
+                            })
+                        })
+                    })
+                    put("generationConfig", buildJsonObject {
+                        put("temperature", 0.2)
+                        put("maxOutputTokens", 4096)
+                        put("responseMimeType", "application/json")
+                        put("responseSchema", schema)
+                        put("thinkingConfig", buildJsonObject { put("thinkingLevel", thinkingLevel) })
+                    })
+                }.toString()
+                streamGeminiSse(apiKey, model, payload, timeoutMs.toInt()) {}
+            }
+            if (rawJson.isBlank()) {
+                return@withContext Result.failure(IllegalStateException(strings.services.shioriEmptyErr))
+            }
+            Result.success(parseReceiptOcrJson(rawJson))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(IllegalStateException(redactKey(e.message ?: "Receipt OCR failed")))
+        }
+    }
+
+    private fun streamGeminiSse(
+        apiKey: String,
+        model: String,
+        payloadJson: String,
+        readTimeoutMs: Int,
+        onChunkAccumulated: (String) -> Unit
+    ): String {
+        val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$model:streamGenerateContent?alt=sse"
+        val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 15_000
+            this.readTimeout = readTimeoutMs
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("x-goog-api-key", apiKey)
+        }
+        conn.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(payloadJson) }
+        val status = conn.responseCode
+        if (status !in 200..299) {
+            val errBody = runCatching { conn.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } }.getOrNull().orEmpty()
+            throw DesktopGeminiHttpException(status, "Gemini HTTP $status: ${errBody.take(240)}")
+        }
+        val accumulated = StringBuilder()
+        conn.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
+            lines.forEach { line ->
+                if (!line.startsWith("data:")) return@forEach
+                val jsonPayload = line.removePrefix("data:").trim()
+                if (jsonPayload.isBlank() || jsonPayload == "[DONE]") return@forEach
+                val root = runCatching { jsonParser.parseToJsonElement(jsonPayload).jsonObject }.getOrNull() ?: return@forEach
+                val parts = root["candidates"]?.jsonArray?.firstOrNull()?.jsonObject
+                    ?.get("content")?.jsonObject?.get("parts")?.jsonArray.orEmpty()
+                parts.forEach { partEl ->
+                    val piece = partEl.jsonObject["text"]?.jsonPrimitive?.content.orEmpty()
+                    if (piece.isNotEmpty()) {
+                        accumulated.append(piece)
+                        onChunkAccumulated(accumulated.toString())
+                    }
+                }
+            }
+        }
+        return accumulated.toString()
+    }
+
+    internal fun parseStructuredItineraryJson(jsonStr: String): Pair<String, List<AiActionProposal>> {
+        val root = jsonParser.parseToJsonElement(jsonStr).jsonObject
+        val summary = root["summary"]?.jsonPrimitive?.content?.trim().orEmpty()
+        val arr = root["items"]?.jsonArray.orEmpty()
+        val proposals = mutableListOf<AiActionProposal>()
+        arr.forEach { el ->
+            val o = el.jsonObject
+            val title = o["title"]?.jsonPrimitive?.content?.trim().orEmpty()
+            if (title.isNotEmpty()) {
+                proposals.add(
+                    AiActionProposal(
+                        type = o["type"]?.jsonPrimitive?.content?.trim().orEmpty().ifBlank { "ADD_TIMELINE" },
+                        day = (o["day"]?.jsonPrimitive?.intOrNull ?: 1).coerceAtLeast(1),
+                        time = o["time"]?.jsonPrimitive?.content?.trim().orEmpty().ifBlank { "10:00" },
+                        title = title,
+                        note = o["note"]?.jsonPrimitive?.content?.trim().orEmpty(),
+                        category = o["category"]?.jsonPrimitive?.content?.trim().orEmpty(),
+                        amount = (o["amount"]?.jsonPrimitive?.longOrNull ?: 0L).coerceAtLeast(0L)
+                    )
+                )
+            }
+        }
+        return summary.ifBlank { "Structured itinerary (${proposals.size} items)" } to proposals
+    }
+
+    internal fun parseReceiptOcrJson(jsonStr: String): Pair<String, AiActionProposal> {
+        val root = jsonParser.parseToJsonElement(jsonStr).jsonObject
+        val merchant = root["merchant"]?.jsonPrimitive?.content?.trim().orEmpty().ifBlank { "Receipt" }
+        val amount = (root["totalAmount"]?.jsonPrimitive?.longOrNull ?: 0L).coerceAtLeast(0L)
+        val rawCategory = root["category"]?.jsonPrimitive?.content.orEmpty()
+        val category = V61Translations.normalizeExpenseCategory(rawCategory)
+        val dateText = root["dateText"]?.jsonPrimitive?.content?.trim().orEmpty()
+        val itemsSummary = root["itemsSummary"]?.jsonPrimitive?.content?.trim().orEmpty()
+        val summary = root["summary"]?.jsonPrimitive?.content?.trim().orEmpty()
+            .ifBlank { "$merchant ($category) ¥$amount" }
+        val note = listOf(dateText, itemsSummary).filter { it.isNotBlank() }.joinToString(" · ")
+        return summary to AiActionProposal(
+            type = "ADD_EXPENSE",
+            day = 1,
+            time = "12:00",
+            title = merchant,
+            note = note,
+            category = category,
+            amount = amount
+        )
+    }
+
+    private fun stripPartialDbActionsBlock(rawText: String): String {
+        val openIdx = rawText.indexOf("<db_actions>")
+        return if (openIdx >= 0) rawText.substring(0, openIdx).trim() else rawText.trim()
+    }
+
+    private fun redactKey(text: String): String =
+        text.replace(Regex("AIza[0-9A-Za-z_\\-]{20,}"), "[REDACTED_KEY]")
 
     fun parseActionBlock(rawText: String, isLiveApi: Boolean = true): GeminiReply {
         val regex = Regex("<db_actions>\\s*(\\[.*?])\\s*</db_actions>", setOf(RegexOption.DOT_MATCHES_ALL))
@@ -180,49 +546,6 @@ object DesktopAiAndUpdateService {
             }
         }
         return GeminiReply(displayText = cleanText, proposals = proposals, isLiveApi = isLiveApi)
-    }
-
-    private fun buildLocalContextualReply(
-        prompt: String,
-        plan: TravelPlan?,
-        language: AppLanguage
-    ): GeminiReply {
-        val strings = AppLocalization.stringsFor(language)
-        val dest = plan?.destinations?.ifBlank { strings.services.defaultPlanDest } ?: strings.services.defaultPlanDest
-        val eff = AppLanguage.resolveEffective(language)
-        val isRain = prompt.contains("雨", true) || prompt.contains("rain", true) || prompt.contains("indoor", true)
-        val isPacking = prompt.contains("持ち物", true) || prompt.contains("pack", true) || prompt.contains("準備", true)
-
-        val text = when {
-            isRain -> when (eff) {
-                AppLanguage.JA -> "$dest 向けの雨天プランを提案します。屋内の水族館・科学館・駅直結グルメを軸に、移動距離を短くする行程が安全です。"
-                else -> "Here is a rainy-day indoor plan for $dest focusing on covered attractions, short transfers, and family rest stops."
-            }
-            isPacking -> when (eff) {
-                AppLanguage.JA -> "$dest 旅行の持ち物チェック候補をまとめました。救急ポーチ・雨具・モバイルバッテリーを優先追加できます。"
-                else -> "Here are recommended family packing essentials for $dest including first-aid items, rain gear, and power bank."
-            }
-            else -> when (eff) {
-                AppLanguage.JA -> "「${plan?.title ?: strings.appTitle}」($dest) に合わせて、無理のない移動ペースと休憩ポイント入りの候補を作成しました。"
-                else -> "Prepared a family-paced itinerary suggestion for ${plan?.title ?: strings.appTitle} ($dest) with kid-friendly rest stops."
-            }
-        }
-
-        val proposals = when {
-            isRain -> listOf(
-                AiActionProposal(type = "ADD_TIMELINE", day = 1, time = "13:30", title = "$dest Indoor Science & Aquarium", note = "Stroller-friendly backup"),
-                AiActionProposal(type = "ADD_CHECKLIST", title = "Foldable rain poncho & towel")
-            )
-            isPacking -> listOf(
-                AiActionProposal(type = "ADD_CHECKLIST", title = "Family First-Aid & Thermometer"),
-                AiActionProposal(type = "ADD_CHECKLIST", title = "20,000mAh USB-C Power Bank")
-            )
-            else -> listOf(
-                AiActionProposal(type = "ADD_TIMELINE", day = 1, time = "15:00", title = "$dest Scenic Lounge & Tea Break", note = "45 min rest buffer"),
-                AiActionProposal(type = "ADD_WISH", category = "観光", title = "$dest Family Observatory", note = "Suggested from desktop planner")
-            )
-        }
-        return GeminiReply(displayText = text, proposals = proposals, isLiveApi = false)
     }
 
     fun generateBookletHtml(

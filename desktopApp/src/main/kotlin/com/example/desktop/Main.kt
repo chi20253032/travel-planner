@@ -2,10 +2,12 @@ package com.example.desktop
 
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
@@ -23,18 +25,40 @@ import androidx.compose.ui.window.rememberWindowState
 import com.example.core.designsystem.FamilyTravelExpressiveTheme
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.AppLocalization
+import com.example.core.i18n.V70Translations
+import com.example.core.platform.PlatformDesktopUiBridge
+import com.example.core.platform.fmt
+import com.example.core.uikit.AuroraFlowBackground
+import com.example.service.CloudShareCodeManager
 import com.example.service.ShioriHtmlGenerator
 import com.example.service.web.ShinkansenSeatCodec
 import com.example.shared.AppBuildInfo
+import com.example.ui.features.InteractiveMapModal
+import com.example.ui.features.ShioriPrintStudioModal
 import com.example.ui.navigation.MainTab
 import com.example.ui.navigation.ModalFeature
 import com.example.ui.screens.AnimatedIntroSplash
 import com.example.ui.screens.DesktopCommandSignal
+import com.example.ui.screens.DetachedFamilyChatWindowContent
 import com.example.ui.screens.MainShellScreen
 import com.example.ui.screens.UnifiedOnboardingScreen
 import com.example.ui.state.PlannerWidthClass
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.awt.Dimension
+import java.awt.FileDialog
+import java.awt.Frame
+import java.awt.datatransfer.DataFlavor
+import java.awt.dnd.DnDConstants
+import java.awt.dnd.DropTarget
+import java.awt.dnd.DropTargetAdapter
+import java.awt.dnd.DropTargetDropEvent
+import java.io.File
 import java.nio.file.Path
+import java.util.Base64
 
 internal data class DesktopLaunchConfig(
     val smokeTest: Boolean = false,
@@ -106,6 +130,21 @@ internal fun launchDesktopSetupWindow(
     }
 }
 
+private fun processDroppedOrPickedFile(file: File, controller: DesktopPlannerController) {
+    val name = file.name
+    val lower = name.lowercase()
+    when {
+        lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png") || lower.endsWith(".webp") -> {
+            val base64 = runCatching { Base64.getEncoder().encodeToString(file.readBytes()) }.getOrNull()
+            controller.importExternalFileContent(name, null, base64)
+        }
+        else -> {
+            val text = runCatching { file.readText(Charsets.UTF_8) }.getOrNull()
+            controller.importExternalFileContent(name, text, null)
+        }
+    }
+}
+
 fun main(args: Array<String>) {
     val exeHint = runCatching { ProcessHandle.current().info().command().orElse(null) }.getOrNull()
     val config = parseDesktopLaunchFlags(args, exePathHint = exeHint)
@@ -131,9 +170,46 @@ fun main(args: Array<String>) {
         val signInError by controller.signInError.collectAsState()
         val appLanguage = AppLanguage.fromCode(state.prefs.appLanguageCode)
         val strings = remember(appLanguage) { AppLocalization.stringsFor(appLanguage) }
+        val v70 = remember(appLanguage) { V70Translations.forLanguage(appLanguage) }
         var showSplash by remember { mutableStateOf(true) }
         var commandSignal by remember { mutableStateOf(DesktopCommandSignal()) }
+        var showMapWindow by remember { mutableStateOf(false) }
+        var showShioriWindow by remember { mutableStateOf(false) }
+        var showChatWindow by remember { mutableStateOf(false) }
         val windowState = rememberWindowState(size = DpSize(1340.dp, 880.dp))
+        val mapWindowState = rememberWindowState(size = DpSize(920.dp, 720.dp))
+        val shioriWindowState = rememberWindowState(size = DpSize(980.dp, 780.dp))
+        val chatWindowState = rememberWindowState(size = DpSize(680.dp, 760.dp))
+        val appScope = rememberCoroutineScope()
+
+        fun openDetached(key: String): Boolean {
+            when (key.lowercase()) {
+                "map" -> showMapWindow = true
+                "shiori" -> showShioriWindow = true
+                "chat" -> showChatWindow = true
+                else -> return false
+            }
+            return true
+        }
+
+        DisposableEffect(Unit) {
+            PlatformDesktopUiBridge.openDetachedWindowHandler = ::openDetached
+            DesktopSystemTray.install(
+                appTitle = strings.appTitle,
+                onShowMainWindow = { windowState.isMinimized = false },
+                onSyncNow = { if (googleAuth.isSignedIn) controller.syncNow() },
+                onOpenDetached = { key -> openDetached(key) },
+                onExit = ::exitApplication
+            )
+            controller.setDesktopNotificationHandler { title, body, urgent ->
+                DesktopSystemTray.notify(title, body, urgent)
+            }
+            onDispose {
+                PlatformDesktopUiBridge.openDetachedWindowHandler = null
+                controller.setDesktopNotificationHandler(null)
+                DesktopSystemTray.dispose()
+            }
+        }
 
         fun emitCommand(
             tab: MainTab? = null,
@@ -146,6 +222,39 @@ fun main(args: Array<String>) {
                 targetModal = modal,
                 dismissTopOverlay = dismissTopOverlay
             )
+        }
+
+        fun openImportDialog() {
+            appScope.launch(Dispatchers.IO) {
+                val dlg = FileDialog(null as Frame?, v70.desktopImportFileBtn, FileDialog.LOAD)
+                dlg.isVisible = true
+                val dir = dlg.directory
+                val file = dlg.file
+                if (!dir.isNullOrBlank() && !file.isNullOrBlank()) {
+                    val picked = File(dir, file)
+                    withContext(Dispatchers.Main) {
+                        processDroppedOrPickedFile(picked, controller)
+                    }
+                }
+            }
+        }
+
+        fun openExportJsonDialog() {
+            appScope.launch(Dispatchers.IO) {
+                val planIds = state.plans.map { it.id }
+                val bundles = controller.buildPortableBundlesForPlans(planIds)
+                val jsonText = CloudShareCodeManager.exportMultiToJson(bundles)
+                val dlg = FileDialog(null as Frame?, "Export Travel Plans (.json)", FileDialog.SAVE).apply {
+                    file = "family-travel-plans.json"
+                    isVisible = true
+                }
+                val dir = dlg.directory
+                val file = dlg.file
+                if (!dir.isNullOrBlank() && !file.isNullOrBlank()) {
+                    File(dir, file).writeText(jsonText, Charsets.UTF_8)
+                    controller.showToast(v70.desktopFileExportedFmt.fmt(file))
+                }
+            }
         }
 
         Window(
@@ -170,6 +279,26 @@ fun main(args: Array<String>) {
                             controller.refreshLocation(appLanguage)
                             controller.refreshWeather(appLanguage)
                             if (googleAuth.isSignedIn) controller.syncNow()
+                            true
+                        }
+                        mod && event.isShiftPressed && event.key == Key.M -> {
+                            showMapWindow = !showMapWindow
+                            true
+                        }
+                        mod && event.isShiftPressed && event.key == Key.S -> {
+                            showShioriWindow = !showShioriWindow
+                            true
+                        }
+                        mod && event.isShiftPressed && event.key == Key.C -> {
+                            showChatWindow = !showChatWindow
+                            true
+                        }
+                        mod && event.key == Key.O -> {
+                            openImportDialog()
+                            true
+                        }
+                        mod && event.key == Key.E -> {
+                            openExportJsonDialog()
                             true
                         }
                         mod && event.key == Key.K -> {
@@ -227,6 +356,36 @@ fun main(args: Array<String>) {
             }
         ) {
             window.minimumSize = Dimension(920, 620)
+            DisposableEffect(window) {
+                val dropTarget = DropTarget(
+                    window,
+                    DnDConstants.ACTION_COPY,
+                    object : DropTargetAdapter() {
+                        override fun drop(dtde: DropTargetDropEvent) {
+                            runCatching {
+                                dtde.acceptDrop(DnDConstants.ACTION_COPY)
+                                val transferable = dtde.transferable
+                                if (transferable.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
+                                    @Suppress("UNCHECKED_CAST")
+                                    val files = transferable.getTransferData(DataFlavor.javaFileListFlavor) as? List<File>
+                                    files?.firstOrNull()?.let { firstFile ->
+                                        appScope.launch(Dispatchers.Main) {
+                                            processDroppedOrPickedFile(firstFile, controller)
+                                        }
+                                    }
+                                }
+                                dtde.dropComplete(true)
+                            }.onFailure {
+                                dtde.dropComplete(false)
+                            }
+                        }
+                    },
+                    true
+                )
+                onDispose {
+                    runCatching { dropTarget.isActive = false }
+                }
+            }
             FamilyTravelExpressiveTheme(
                 themeId = state.prefs.themeId,
                 isDark = state.prefs.isDarkMode,
@@ -283,6 +442,84 @@ fun main(args: Array<String>) {
                             authError = signInError,
                             onDismiss = { controller.dismissSignInDialog() }
                         )
+                    }
+                }
+            }
+        }
+
+        if (showMapWindow) {
+            Window(
+                onCloseRequest = { showMapWindow = false },
+                state = mapWindowState,
+                title = "${strings.toolsGames.mapTitle} — ${strings.appTitle}"
+            ) {
+                window.minimumSize = Dimension(680, 520)
+                FamilyTravelExpressiveTheme(
+                    themeId = state.prefs.themeId,
+                    isDark = state.prefs.isDarkMode,
+                    oledBlack = state.prefs.oledBlack,
+                    fontScale = state.prefs.fontScale,
+                    flowingGradientsEnabled = state.prefs.flowingGradientsEnabled,
+                    gradientFlowSpeed = state.prefs.gradientFlowSpeed,
+                    appLanguage = appLanguage
+                ) {
+                    AuroraFlowBackground {
+                        InteractiveMapModal(
+                            controller = controller,
+                            onDismiss = { showMapWindow = false },
+                            isDetachedWindow = true
+                        )
+                    }
+                }
+            }
+        }
+
+        if (showShioriWindow) {
+            Window(
+                onCloseRequest = { showShioriWindow = false },
+                state = shioriWindowState,
+                title = "${strings.modals.shioriStudioTitle} — ${strings.appTitle}"
+            ) {
+                window.minimumSize = Dimension(720, 560)
+                FamilyTravelExpressiveTheme(
+                    themeId = state.prefs.themeId,
+                    isDark = state.prefs.isDarkMode,
+                    oledBlack = state.prefs.oledBlack,
+                    fontScale = state.prefs.fontScale,
+                    flowingGradientsEnabled = state.prefs.flowingGradientsEnabled,
+                    gradientFlowSpeed = state.prefs.gradientFlowSpeed,
+                    appLanguage = appLanguage
+                ) {
+                    AuroraFlowBackground {
+                        ShioriPrintStudioModal(
+                            controller = controller,
+                            initialAiMode = false,
+                            onDismiss = { showShioriWindow = false },
+                            isDetachedWindow = true
+                        )
+                    }
+                }
+            }
+        }
+
+        if (showChatWindow) {
+            Window(
+                onCloseRequest = { showChatWindow = false },
+                state = chatWindowState,
+                title = "${v70.checkInSectionTitle} — ${strings.appTitle}"
+            ) {
+                window.minimumSize = Dimension(520, 520)
+                FamilyTravelExpressiveTheme(
+                    themeId = state.prefs.themeId,
+                    isDark = state.prefs.isDarkMode,
+                    oledBlack = state.prefs.oledBlack,
+                    fontScale = state.prefs.fontScale,
+                    flowingGradientsEnabled = state.prefs.flowingGradientsEnabled,
+                    gradientFlowSpeed = state.prefs.gradientFlowSpeed,
+                    appLanguage = appLanguage
+                ) {
+                    AuroraFlowBackground {
+                        DetachedFamilyChatWindowContent(controller = controller)
                     }
                 }
             }

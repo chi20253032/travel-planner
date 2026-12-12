@@ -89,6 +89,7 @@ import com.example.core.i18n.AppStrings
 import com.example.core.i18n.CatalogTranslationsB
 import com.example.core.i18n.LocalAppStrings
 import com.example.core.i18n.V61Translations
+import com.example.core.i18n.V70Translations
 import com.example.core.i18n.localizeOsmCategory
 import com.example.core.i18n.localizeReservationStatus
 import com.example.core.i18n.localizeWishCategory
@@ -99,10 +100,13 @@ import com.example.core.platform.PlatformLazyVerticalScrollbar
 import com.example.core.platform.fmt
 import com.example.core.platform.formatDecimal
 import com.example.core.platform.platformClickableCursor
+import com.example.core.platform.platformCurrentTimeMillis
 import com.example.core.platform.platformDaysBetweenIsoDate
+import com.example.core.platform.platformFormatHms
 import com.example.core.platform.platformIsPromotedLiveUpdatesSupported
 import com.example.core.platform.platformOpenExternalUrl
 import com.example.core.platform.platformOpenPromotedNotificationSettings
+import com.example.domain.TripAnalyticsEngine
 import com.example.service.AppUpdateUiState
 import com.example.service.ShizukuConnectionState
 import com.example.ui.navigation.MainTab
@@ -469,6 +473,107 @@ fun HomeDashboardScreen(
                         },
                         modifier = Modifier.animateItem()
                     )
+                }
+
+                // 1.40 v7.0.0 Now & Next Live Progress + Delay Shift Controls
+                item(key = "home_v70_now_next") {
+                    val v70 = remember(strings.language) { V70Translations.forLanguage(strings.language) }
+                    val currentDay = remember(daysUntil) {
+                        if (daysUntil != null && daysUntil <= 0L) (-daysUntil + 1L).toInt().coerceIn(1, 99) else 1
+                    }
+                    val nowMinutes = remember(state.timeline) {
+                        val hms = platformFormatHms(platformCurrentTimeMillis())
+                        val parts = hms.split(":")
+                        val h = parts.getOrNull(0)?.toIntOrNull() ?: 9
+                        val m = parts.getOrNull(1)?.toIntOrNull() ?: 0
+                        (h * 60 + m).coerceIn(0, 23 * 60 + 59)
+                    }
+                    val (currentSlot, upcomingSlot) = remember(state.timeline, currentDay, nowMinutes) {
+                        TripAnalyticsEngine.resolveNowAndNext(state.timeline, currentDay, nowMinutes)
+                    }
+                    val dayHasItems = remember(state.timeline, currentDay) {
+                        state.timeline.any { it.day == currentDay }
+                    }
+                    val nextCountdownMin = remember(upcomingSlot, nowMinutes) {
+                        upcomingSlot?.time?.split(":")?.let { parts ->
+                            val h = parts.getOrNull(0)?.toIntOrNull()
+                            val m = parts.getOrNull(1)?.toIntOrNull()
+                            if (h != null && m != null) (h * 60 + m - nowMinutes).takeIf { it > 0 } else null
+                        }
+                    }
+
+                    LiquidGlassCard(
+                        cornerRadius = 26.dp,
+                        strong = true,
+                        modifier = Modifier
+                            .animateItem()
+                            .testTag("home_now_next_card")
+                    ) {
+                        ExpressiveSectionHeader(
+                            title = v70.nowNextTitle,
+                            subtitle = if (currentSlot == null && upcomingSlot == null) v70.nowNextNoSchedule else null,
+                            emoji = "compass"
+                        ) {
+                            if (nextCountdownMin != null) {
+                                ExpressiveBadgeChip(
+                                    text = v70.nowNextCountdownMinFmt.fmt(nextCountdownMin),
+                                    glyph = "bolt",
+                                    color = MaterialTheme.colorScheme.primary,
+                                    selected = true
+                                )
+                            }
+                        }
+                        if (currentSlot != null || upcomingSlot != null) {
+                            Spacer(Modifier.height(8.dp))
+                            currentSlot?.let { cur ->
+                                Text(
+                                    text = v70.nowNextCurrentFmt.fmt(cur.activity, cur.time),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            upcomingSlot?.let { nxt ->
+                                Text(
+                                    text = v70.nowNextUpcomingFmt.fmt(nxt.activity, nxt.time),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                        if (dayHasItems) {
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                ExpressiveTonalButton(
+                                    text = v70.nowNextShift15Btn,
+                                    tint = tokens.warningColor,
+                                    onClick = {
+                                        controller.shiftRemainingTimelineToday(
+                                            day = currentDay,
+                                            fromTimeMinutes = nowMinutes,
+                                            shiftMinutes = 15
+                                        )
+                                    },
+                                    modifier = Modifier.weight(1f).testTag("shift_15m_button")
+                                )
+                                ExpressiveTonalButton(
+                                    text = v70.nowNextShift30Btn,
+                                    tint = MaterialTheme.colorScheme.secondary,
+                                    onClick = {
+                                        controller.shiftRemainingTimelineToday(
+                                            day = currentDay,
+                                            fromTimeMinutes = nowMinutes,
+                                            shiftMinutes = 30
+                                        )
+                                    },
+                                    modifier = Modifier.weight(1f).testTag("shift_30m_button")
+                                )
+                            }
+                        }
+                    }
                 }
             }
 

@@ -1,5 +1,5 @@
 Param(
-    [string]$Version = "6.3.0"
+    [string]$Version = "7.0.0"
 )
 
 $ErrorActionPreference = "Stop"
@@ -9,7 +9,7 @@ $DesktopDir = Join-Path $RootDir "desktop"
 $BuildDir = Join-Path $DesktopDir "build"
 $DistDir = Join-Path $RootDir "dist"
 
-Write-Host "== Building Family Travel Planner CMP Windows + Liquid Glass M3E Installer v$Version =="
+Write-Host "== Building Family Travel Planner CMP Windows M3E Installer v$Version =="
 
 if (Test-Path $BuildDir) { Remove-Item -Recurse -Force $BuildDir }
 New-Item -ItemType Directory -Force -Path (Join-Path $BuildDir "input") | Out-Null

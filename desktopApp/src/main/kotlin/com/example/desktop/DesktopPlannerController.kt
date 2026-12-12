@@ -6,6 +6,7 @@ import com.example.core.foundation.DiagnosticEntry
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.AppLocalization
 import com.example.core.i18n.V61Translations
+import com.example.core.i18n.V70Translations
 import com.example.core.platform.fmt
 import com.example.core.platform.platformCurrentDateIso
 import com.example.core.platform.platformCurrentTimeMillis
@@ -40,14 +41,20 @@ import com.example.data.prefs.ExpressiveThemeId
 import com.example.data.prefs.SavedShioriEdition
 import com.example.domain.GlobalSearchEngine
 import com.example.domain.GlobalSearchHit
+import com.example.domain.SyncConflictMergeEngine
 import com.example.domain.TripAnalyticsEngine
+import com.example.domain.TripSnapshotBundle
 import com.example.service.AiActionProposal
 import com.example.service.AiCodedShioriResult
+import com.example.service.AiHistoryTurn
 import com.example.service.AppUpdateUiState
 import com.example.service.AppVersionComparator
+import com.example.service.CheckInStateCode
+import com.example.service.CloudShareCodeManager
 import com.example.service.CurrencyRates
 import com.example.service.FamilyChatEntryUi
 import com.example.service.FamilyGroupUi
+import com.example.service.FamilyNotificationEventUi
 import com.example.service.GitHubReleaseInfo
 import com.example.service.ObtainiumStatus
 import com.example.service.OsmPoiResult
@@ -139,6 +146,14 @@ class DesktopPlannerController(
     private val _isAiThinking = MutableStateFlow(false)
     override val isAiThinking: StateFlow<Boolean> = _isAiThinking.asStateFlow()
 
+    private val _aiStreamingText = MutableStateFlow("")
+    override val aiStreamingText: StateFlow<String> = _aiStreamingText.asStateFlow()
+
+    private val _aiErrorMessage = MutableStateFlow<String?>(null)
+    override val aiErrorMessage: StateFlow<String?> = _aiErrorMessage.asStateFlow()
+
+    private var lastAiPromptRequest: Pair<String, String?>? = null
+
     private val _isGeneratingAiShiori = MutableStateFlow(false)
     override val isGeneratingAiShiori: StateFlow<Boolean> = _isGeneratingAiShiori.asStateFlow()
 
@@ -226,21 +241,54 @@ class DesktopPlannerController(
     private val _pendingSyncConflicts = MutableStateFlow<List<SyncConflictUi>>(emptyList())
     override val pendingSyncConflicts: StateFlow<List<SyncConflictUi>> = _pendingSyncConflicts.asStateFlow()
 
+    private val _familyNotificationFeed = MutableStateFlow<List<FamilyNotificationEventUi>>(emptyList())
+    override val familyNotificationFeed: StateFlow<List<FamilyNotificationEventUi>> = _familyNotificationFeed.asStateFlow()
+
+    private val _unreadFamilyAlertCount = MutableStateFlow(0)
+    override val unreadFamilyAlertCount: StateFlow<Int> = _unreadFamilyAlertCount.asStateFlow()
+
     private val remoteGroupsByCode = mutableMapOf<String, DesktopRemoteGroupDoc>()
     private val knownVersionBySyncId = mutableMapOf<String, Int>()
     private val lastSyncedJsonBySyncId = mutableMapOf<String, String>()
     private val dirtyPlanIds = mutableSetOf<Int>()
     private val pendingConflictsMap = mutableMapOf<String, Pair<DesktopSyncTripPayload, DesktopRemoteSyncStateDoc>>()
+    private val seenMemberCheckInTimestamps = mutableMapOf<String, Long>()
+    private val seenImportantChatIds = mutableSetOf<String>()
     private val deviceId: String = "desktop_${platformUuid().take(12)}"
     private var suppressCloudHooks = false
     private var autoSyncJob: Job? = null
     private var autoBackupJob: Job? = null
     private var pollingJob: Job? = null
+    @Volatile
+    private var onDesktopNotification: ((title: String, body: String, urgent: Boolean) -> Unit)? = null
 
     init {
         if (syncService.currentSession().isSignedIn) {
             onSignedInSessionReady(syncService.currentSession(), quiet = true)
         }
+    }
+
+    fun setDesktopNotificationHandler(handler: ((title: String, body: String, urgent: Boolean) -> Unit)?) {
+        onDesktopNotification = handler
+    }
+
+    private fun pushFamilyNotificationEvent(
+        title: String,
+        body: String,
+        category: String = "SYNC",
+        isAlert: Boolean = false
+    ) {
+        val ev = FamilyNotificationEventUi(
+            id = "ev_${platformUuid().take(12)}",
+            title = title,
+            body = body,
+            category = category,
+            isAlert = isAlert,
+            timestampMs = platformCurrentTimeMillis()
+        )
+        _familyNotificationFeed.value = (listOf(ev) + _familyNotificationFeed.value).take(40)
+        _unreadFamilyAlertCount.value = _unreadFamilyAlertCount.value + 1
+        runCatching { onDesktopNotification?.invoke(title, body, isAlert) }
     }
 
     private fun currentLanguage(): AppLanguage = AppLanguage.fromCode(store.prefs.appLanguageCode)
@@ -716,6 +764,89 @@ class DesktopPlannerController(
         showToast(s.services.toastSortedChrono)
     }
 
+    override fun reorderTimelineItem(itemId: Int, toDay: Int, targetIndexInDay: Int) {
+        val tid = _uiState.value.activePlan?.id ?: return
+        val cur = store.timeline.filter { it.travelId == tid }
+        val reordered = TripAnalyticsEngine.reorderTimelineItems(cur, itemId, toDay, targetIndexInDay)
+        if (reordered == cur) return
+        pushUndo(tid)
+        mutate { st -> st.copy(timeline = st.timeline.filterNot { it.travelId == tid } + reordered) }
+    }
+
+    override fun shiftRemainingTimelineToday(day: Int, fromTimeMinutes: Int, shiftMinutes: Int) {
+        val tid = _uiState.value.activePlan?.id ?: return
+        val cur = store.timeline.filter { it.travelId == tid }
+        val (shifted, count) = TripAnalyticsEngine.shiftTimelineItems(cur, day, fromTimeMinutes, shiftMinutes)
+        if (count <= 0) return
+        pushUndo(tid)
+        mutate { st -> st.copy(timeline = st.timeline.filterNot { it.travelId == tid } + shifted) }
+        showToast(V70Translations.forLanguage(currentLanguage()).nowNextShiftDoneFmt.fmt(count, shiftMinutes))
+    }
+
+    override fun resolveTimelineCoordinatesForPlan() {
+        val plan = _uiState.value.activePlan ?: return
+        val tid = plan.id
+        val lang = currentLanguage()
+        val destHint = plan.destinations
+        scope.launch {
+            val items = store.timeline.filter { it.travelId == tid }
+            val resolvedMap = mutableMapOf<Int, Pair<Double, Double>>()
+            items.forEach { item ->
+                if (item.latitude == null || item.longitude == null) {
+                    val q = listOf(item.activity, destHint).filter { it.isNotBlank() }.joinToString(" ")
+                    val coords = SharedTravelApisService.quickGeocodeOrNull(q, lang)
+                    if (coords != null) resolvedMap[item.id] = coords
+                }
+            }
+            if (resolvedMap.isNotEmpty()) {
+                mutate { st ->
+                    st.copy(
+                        timeline = st.timeline.map { item ->
+                            val c = resolvedMap[item.id]
+                            if (item.travelId == tid && c != null) item.copy(latitude = c.first, longitude = c.second) else item
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    override fun addPoiFromMapToTrip(poi: OsmPoiResult, day: Int, addToItinerary: Boolean) {
+        val tid = _uiState.value.activePlan?.id ?: return
+        val lang = currentLanguage()
+        if (addToItinerary) {
+            pushUndo(tid)
+            val curDayCount = store.timeline.count { it.travelId == tid && it.day == day }
+            val item = TimelineItem(
+                id = nextEntityId(),
+                travelId = tid,
+                day = day.coerceIn(1, 99),
+                time = "13:00",
+                activity = poi.name,
+                note = poi.addressOrNote,
+                sortOrder = curDayCount,
+                latitude = poi.latitude,
+                longitude = poi.longitude
+            )
+            mutate { it.copy(timeline = it.timeline + item) }
+        } else {
+            mutate {
+                it.copy(
+                    wishPlaces = it.wishPlaces + WishPlace(
+                        id = nextEntityId(),
+                        travelId = tid,
+                        name = poi.name,
+                        category = poi.category,
+                        area = _uiState.value.activePlan?.destinations.orEmpty(),
+                        priority = 3,
+                        note = poi.addressOrNote
+                    )
+                )
+            }
+        }
+        showToast(AppLocalization.stringsFor(lang).extra.modalCrowdAddedToastFmt.fmt(poi.name))
+    }
+
     override fun searchEverything(query: String): List<GlobalSearchHit> {
         val s = uiState.value
         return GlobalSearchEngine.search(
@@ -1011,32 +1142,151 @@ class DesktopPlannerController(
     }
     override fun deleteAgentMemory(memory: AiAgentMemory) = mutate { st -> st.copy(agentMemories = st.agentMemories.filterNot { it.id == memory.id }) }
     override fun clearAiChatHistory() {
-        _aiMessages.value = listOf(AiChatBubble(isUser = false, text = currentStrings().services.greetingAiChat))
+        _aiMessages.value = listOf(
+            AiChatBubble(
+                isUser = false,
+                text = currentStrings().services.greetingAiChat,
+                isLiveApi = DesktopAiAndUpdateService.hasConfiguredGeminiKey()
+            )
+        )
         _pendingAiProposals.value = emptyList()
+        _aiStreamingText.value = ""
+        _aiErrorMessage.value = null
+        lastAiPromptRequest = null
         showToast(currentStrings().services.toastAiReset)
     }
     override fun requestAiReadinessOptimization() = sendAiPrompt("Please optimize today's itinerary, pacing, and packing checklist for our family trip.")
 
+    override fun clearAiError() {
+        _aiErrorMessage.value = null
+    }
+
+    override fun retryLastAiPrompt() {
+        val last = lastAiPromptRequest ?: return
+        _aiErrorMessage.value = null
+        sendAiPrompt(last.first, last.second)
+    }
+
+    override fun requestStructuredItineraryPlan(daysCount: Int, styleHint: String) {
+        val lang = currentLanguage()
+        val s = AppLocalization.stringsFor(lang)
+        if (_isAiThinking.value) return showToast(s.services.toastAiBusy)
+        if (store.prefs.aiKillSwitchActive) return showToast(s.services.toastAiKillSwitch)
+        val plan = _uiState.value.activePlan
+        val contextText = buildString {
+            if (plan != null) {
+                appendLine("Trip: ${plan.title}, Destination: ${plan.destinations}, Duration: ${plan.days}, Transport: ${plan.transport}, Lodging: ${plan.accommodation}, Start: ${plan.startDateString}")
+            }
+            appendLine("Members: ${store.members.joinToString { "${it.name}(${it.role})" }}")
+        }
+        _aiErrorMessage.value = null
+        _aiStreamingText.value = V70Translations.forLanguage(lang).aiStreamingBadge
+        _isAiThinking.value = true
+        scope.launch {
+            try {
+                DesktopAiAndUpdateService.generateStructuredTripPlan(
+                    tripContext = contextText,
+                    daysCount = daysCount.coerceIn(1, 7),
+                    styleHint = styleHint,
+                    memories = store.agentMemories,
+                    language = lang
+                ).onSuccess { (summary, proposals) ->
+                    val display = summary.ifBlank { V70Translations.forLanguage(lang).aiStructuredPlanBtn }
+                    _aiMessages.value = _aiMessages.value + AiChatBubble(
+                        isUser = false,
+                        text = display,
+                        isLiveApi = true,
+                        proposals = proposals
+                    )
+                    if (proposals.isNotEmpty()) _pendingAiProposals.value = proposals
+                }.onFailure { err ->
+                    val msg = err.message ?: s.services.syncErrorShort
+                    _aiErrorMessage.value = msg
+                    AppDiagnosticsLog.error(DiagnosticCategory.AI, "Desktop JSON plan failed: $msg")
+                }
+            } finally {
+                _aiStreamingText.value = ""
+                _isAiThinking.value = false
+            }
+        }
+    }
+
+    override fun scanReceiptAndProposeExpense(imageBase64: String) {
+        val lang = currentLanguage()
+        val s = AppLocalization.stringsFor(lang)
+        if (_isAiThinking.value) return showToast(s.services.toastAiBusy)
+        if (store.prefs.aiKillSwitchActive) return showToast(s.services.toastAiKillSwitch)
+        val contextText = _uiState.value.activePlan?.let { "${it.title} (${it.destinations})" } ?: s.appTitle
+        _aiErrorMessage.value = null
+        _aiStreamingText.value = V70Translations.forLanguage(lang).aiReceiptPromptHint
+        _isAiThinking.value = true
+        scope.launch {
+            try {
+                DesktopAiAndUpdateService.analyzeReceiptImage(
+                    imageBase64 = imageBase64,
+                    tripContext = contextText,
+                    language = lang
+                ).onSuccess { (summary, proposal) ->
+                    _aiMessages.value = _aiMessages.value + AiChatBubble(
+                        isUser = false,
+                        text = summary,
+                        isLiveApi = true,
+                        proposals = listOf(proposal)
+                    )
+                    _pendingAiProposals.value = listOf(proposal)
+                }.onFailure { err ->
+                    val msg = err.message ?: s.services.syncErrorShort
+                    _aiErrorMessage.value = msg
+                    AppDiagnosticsLog.error(DiagnosticCategory.AI, "Desktop receipt OCR failed: $msg")
+                }
+            } finally {
+                _aiStreamingText.value = ""
+                _isAiThinking.value = false
+            }
+        }
+    }
+
     override fun sendAiPrompt(prompt: String, imageBase64: String?) {
-        val s = currentStrings()
+        val lang = currentLanguage()
+        val s = AppLocalization.stringsFor(lang)
         if (_isAiThinking.value) return showToast(s.services.toastAiBusy)
         if (store.prefs.aiKillSwitchActive) return showToast(s.services.toastAiKillSwitch)
         val clean = prompt.trim()
         if (clean.isBlank()) return
+        lastAiPromptRequest = clean to imageBase64
+        _aiErrorMessage.value = null
+        _aiStreamingText.value = ""
+        val history = _aiMessages.value.drop(1).map { AiHistoryTurn(isUser = it.isUser, text = it.text) }
         _aiMessages.value = _aiMessages.value + AiChatBubble(isUser = true, text = clean)
         _isAiThinking.value = true
         scope.launch {
-            val reply = DesktopAiAndUpdateService.chatWithConcierge(
-                prompt = clean,
-                activePlan = _uiState.value.activePlan,
-                persona = store.prefs.aiPersona,
-                temperature = store.prefs.aiTemperature,
-                memories = store.agentMemories,
-                language = currentLanguage()
-            )
-            _aiMessages.value = _aiMessages.value + AiChatBubble(isUser = false, text = reply.displayText, isLiveApi = reply.isLiveApi, proposals = reply.proposals)
-            if (reply.proposals.isNotEmpty()) _pendingAiProposals.value = reply.proposals
-            _isAiThinking.value = false
+            try {
+                val reply = DesktopAiAndUpdateService.chatWithConcierge(
+                    prompt = clean,
+                    activePlan = _uiState.value.activePlan,
+                    persona = store.prefs.aiPersona,
+                    temperature = store.prefs.aiTemperature,
+                    memories = store.agentMemories,
+                    language = lang,
+                    imageBase64 = imageBase64,
+                    chatHistory = history,
+                    onPartialText = { partial -> _aiStreamingText.value = partial }
+                )
+                if (reply.errorMessage != null) {
+                    _aiErrorMessage.value = reply.errorMessage
+                } else {
+                    _aiMessages.value = _aiMessages.value + AiChatBubble(
+                        isUser = false,
+                        text = reply.displayText,
+                        isLiveApi = reply.isLiveApi,
+                        proposals = reply.proposals
+                    )
+                    if (reply.proposals.isNotEmpty()) _pendingAiProposals.value = reply.proposals
+                }
+            } finally {
+                _aiStreamingText.value = ""
+                _isAiThinking.value = false
+            }
         }
     }
 
@@ -1098,6 +1348,47 @@ class DesktopPlannerController(
                 lastId = nid
             }
             st.copy(plans = accPlans, timeline = accTl, checklist = accCl, foodPlans = accFd, wishPlaces = accWs, budgets = accBg, prefs = st.prefs.copy(activeTravelId = if (lastId > 0) lastId else st.prefs.activeTravelId))
+        }
+    }
+
+    override fun importExternalFileContent(fileName: String, textContent: String?, imageBase64: String?) {
+        val lang = currentLanguage()
+        val v70 = V70Translations.forLanguage(lang)
+        val lower = fileName.trim().lowercase()
+        when {
+            lower.endsWith(".json") && !textContent.isNullOrBlank() -> {
+                CloudShareCodeManager.importAnyFromJson(textContent, lang)
+                    .onSuccess { bundles ->
+                        if (bundles.isEmpty()) showToast(v70.desktopUnsupportedFile)
+                        else {
+                            importPortableBundles(bundles)
+                            showToast(v70.desktopFileImportedFmt.fmt(fileName))
+                        }
+                    }
+                    .onFailure { showToast(v70.desktopUnsupportedFile) }
+            }
+            lower.endsWith(".ics") && !textContent.isNullOrBlank() -> {
+                val tid = _uiState.value.activePlan?.id ?: return showToast(AppLocalization.stringsFor(lang).services.toastNeedPlanFirst)
+                val parsed = TripAnalyticsEngine.parseIcsEventsToTimeline(textContent, tid)
+                if (parsed.isEmpty()) {
+                    showToast(v70.desktopUnsupportedFile)
+                } else {
+                    pushUndo(tid)
+                    mutate { st ->
+                        val existingKeys = st.timeline.filter { it.travelId == tid }
+                            .map { "${it.day}|${it.time}|${it.activity}" }.toSet()
+                        val added = parsed.filterNot { "${it.day}|${it.time}|${it.activity}" in existingKeys }
+                            .map { it.copy(id = nextEntityId(), travelId = tid) }
+                        st.copy(timeline = st.timeline + added)
+                    }
+                    showToast(v70.desktopFileImportedFmt.fmt(fileName))
+                }
+            }
+            !imageBase64.isNullOrBlank() -> {
+                scanReceiptAndProposeExpense(imageBase64)
+                showToast(v70.desktopFileImportedFmt.fmt(fileName))
+            }
+            else -> showToast(v70.desktopUnsupportedFile)
         }
     }
 
@@ -1430,6 +1721,62 @@ class DesktopPlannerController(
         }
     }
 
+    override fun sendFamilyCheckIn(state: CheckInStateCode, note: String, areaLabel: String) {
+        val lang = currentLanguage()
+        val s = AppLocalization.stringsFor(lang)
+        val group = _activeFamilyGroup.value
+        val actor = currentActorName()
+        val acc = store.accounts.find { it.id == store.prefs.selectedAccountId } ?: store.accounts.firstOrNull()
+        val role = acc?.familyRole ?: "家族"
+        val avatar = acc?.avatarEmoji ?: "avatar_fox"
+        val statusLabel = V70Translations.checkInLabel(state, lang)
+        val detail = listOf(statusLabel, areaLabel.trim(), note.trim()).filter { it.isNotBlank() }.joinToString(" · ")
+
+        if (group == null || !syncService.currentSession().isSignedIn) {
+            pushFamilyNotificationEvent(
+                title = "$actor: $statusLabel",
+                body = detail,
+                category = if (state == CheckInStateCode.NEED_HELP) "ALERT" else "CHECKIN",
+                isAlert = state == CheckInStateCode.NEED_HELP
+            )
+            sendChatMessage(actor, "[$statusLabel] $detail")
+            showToast(statusLabel)
+            return
+        }
+
+        scope.launch {
+            _isFamilySyncBusy.value = true
+            syncService.updateMemberCheckIn(
+                groupCode = group.inviteCode,
+                memberName = actor,
+                memberRole = role,
+                memberAvatar = avatar,
+                checkInState = state.name,
+                checkInNote = note,
+                checkInArea = areaLabel
+            ).onSuccess { updated ->
+                remoteGroupsByCode[updated.inviteCode] = updated
+                _activeFamilyGroup.value = updated.toUi()
+                val myUid = syncService.currentSession().uid
+                seenMemberCheckInTimestamps[myUid] = updated.members.find { it.uid == myUid }?.checkInAtMs ?: platformCurrentTimeMillis()
+                pushFamilyNotificationEvent(
+                    title = "$actor: $statusLabel",
+                    body = detail,
+                    category = if (state == CheckInStateCode.NEED_HELP) "ALERT" else "CHECKIN",
+                    isAlert = state == CheckInStateCode.NEED_HELP
+                )
+                showToast(statusLabel)
+            }.onFailure { err ->
+                showToast(err.message ?: s.services.syncErrorShort)
+            }
+            _isFamilySyncBusy.value = false
+        }
+    }
+
+    override fun markFamilyAlertsRead() {
+        _unreadFamilyAlertCount.value = 0
+    }
+
     override fun setFullCloudAutoSaveEnabled(enabled: Boolean) {
         mutate { it.copy(prefs = it.prefs.copy(fullCloudAutoSaveEnabled = enabled)) }
         val s = currentStrings().services
@@ -1575,6 +1922,60 @@ class DesktopPlannerController(
         pendingConflictsMap.remove(conflict.planSyncId)
         _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == conflict.planSyncId }
         showToast(currentStrings().services.toastConflictsDuplicateFmt.fmt(cloned.plan.title))
+    }
+
+    override fun resolveSyncConflictMergeBoth(conflict: SyncConflictUi) {
+        val entry = pendingConflictsMap[conflict.planSyncId] ?: return
+        val match = store.plans.find { it.syncId == conflict.planSyncId }
+        val localSnap = if (match != null) {
+            val tid = match.id
+            TripSnapshotBundle(
+                plan = match,
+                timeline = store.timeline.filter { it.travelId == tid },
+                checklist = store.checklist.filter { it.travelId == tid },
+                foodPlans = store.foodPlans.filter { it.travelId == tid },
+                wishPlaces = store.wishPlaces.filter { it.travelId == tid },
+                stickyNotes = store.stickyNotes.filter { it.travelId == tid },
+                roomAllocations = store.roomAllocations.filter { it.travelId == tid },
+                expenses = store.expenses.filter { it.travelId == tid },
+                budget = store.budgets.find { it.travelId == tid }
+            )
+        } else {
+            TripSnapshotBundle(plan = entry.first.plan)
+        }
+        val remoteSnap = TripSnapshotBundle(
+            plan = entry.first.plan,
+            timeline = entry.first.timeline,
+            checklist = entry.first.checklist,
+            foodPlans = entry.first.foodPlans,
+            wishPlaces = entry.first.wishPlaces,
+            stickyNotes = entry.first.stickyNotes,
+            roomAllocations = entry.first.roomAllocations,
+            expenses = entry.first.expenses,
+            budget = entry.first.budget
+        )
+        val merged = SyncConflictMergeEngine.mergeNonDuplicates(localSnap, remoteSnap)
+        val mergedPayload = entry.first.copy(
+            plan = merged.plan,
+            timeline = merged.timeline,
+            checklist = merged.checklist,
+            foodPlans = merged.foodPlans,
+            wishPlaces = merged.wishPlaces,
+            stickyNotes = merged.stickyNotes,
+            roomAllocations = merged.roomAllocations,
+            expenses = merged.expenses,
+            budget = merged.budget
+        )
+        val rawJson = DesktopFirebaseSyncService.jsonCodec.encodeToString(mergedPayload)
+        applyRemotePayloadToStore(mergedPayload, entry.second.version, rawJson, entry.second.groupCode)
+        pendingConflictsMap.remove(conflict.planSyncId)
+        _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == conflict.planSyncId }
+        val grp = remoteGroupsByCode[store.prefs.activeFamilyGroupCode]
+        val updatedPlan = store.plans.find { it.syncId == conflict.planSyncId }
+        if (grp != null && updatedPlan != null) {
+            scope.launch { pushPlanPayloadToGroup(grp, updatedPlan) }
+        }
+        showToast("${V70Translations.forLanguage(currentLanguage()).conflictMergeBothBtn}: ${merged.plan.title}")
     }
 
     override fun dismissSyncConflict(conflict: SyncConflictUi) {
@@ -1731,6 +2132,32 @@ class DesktopPlannerController(
                 val isDirty = match != null && synchronized(dirtyPlanIds) { dirtyPlanIds.contains(match.id) }
                 if (isDirty && doc.updatedByUid.isNotBlank() && doc.updatedByUid != myUid) {
                     pendingConflictsMap[remoteSyncId] = payload to doc
+                    val localSnap = if (match != null) {
+                        val tid = match.id
+                        TripSnapshotBundle(
+                            plan = match,
+                            timeline = store.timeline.filter { it.travelId == tid },
+                            checklist = store.checklist.filter { it.travelId == tid },
+                            foodPlans = store.foodPlans.filter { it.travelId == tid },
+                            wishPlaces = store.wishPlaces.filter { it.travelId == tid },
+                            stickyNotes = store.stickyNotes.filter { it.travelId == tid },
+                            roomAllocations = store.roomAllocations.filter { it.travelId == tid },
+                            expenses = store.expenses.filter { it.travelId == tid },
+                            budget = store.budgets.find { it.travelId == tid }
+                        )
+                    } else null
+                    val remoteSnap = TripSnapshotBundle(
+                        plan = payload.plan,
+                        timeline = payload.timeline,
+                        checklist = payload.checklist,
+                        foodPlans = payload.foodPlans,
+                        wishPlaces = payload.wishPlaces,
+                        stickyNotes = payload.stickyNotes,
+                        roomAllocations = payload.roomAllocations,
+                        expenses = payload.expenses,
+                        budget = payload.budget
+                    )
+                    val diff = localSnap?.let { SyncConflictMergeEngine.computeDiffUi(it, remoteSnap) }
                     val conflictUi = SyncConflictUi(
                         docId = doc.id,
                         planSyncId = remoteSyncId,
@@ -1738,7 +2165,8 @@ class DesktopPlannerController(
                         updatedByName = doc.updatedByName.ifBlank { currentStrings().services.defaultRoleFamily },
                         remoteVersion = doc.version,
                         isCurrentlyOpen = match.id == store.prefs.activeTravelId,
-                        signature = "$remoteSyncId:${doc.version}"
+                        signature = "$remoteSyncId:${doc.version}",
+                        diff = diff
                     )
                     _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == remoteSyncId } + conflictUi
                 } else {
@@ -1746,7 +2174,42 @@ class DesktopPlannerController(
                 }
             }
         }
+        remoteGroupsByCode[groupCode]?.let { grp ->
+            val lang = currentLanguage()
+            val myUid = syncService.currentSession().uid
+            grp.members.forEach { member ->
+                if (member.checkInAtMs > 0L) {
+                    val prev = seenMemberCheckInTimestamps[member.uid]
+                    if (prev != null && member.checkInAtMs > prev && member.uid != myUid) {
+                        val stCode = runCatching { CheckInStateCode.valueOf(member.checkInState) }
+                            .getOrDefault(CheckInStateCode.SAFE)
+                        val label = V70Translations.checkInLabel(stCode, lang)
+                        val body = listOf(label, member.checkInArea, member.checkInNote)
+                            .filter { it.isNotBlank() }.joinToString(" · ")
+                        pushFamilyNotificationEvent(
+                            title = "${member.name}: $label",
+                            body = body,
+                            category = if (stCode == CheckInStateCode.NEED_HELP) "ALERT" else "CHECKIN",
+                            isAlert = stCode == CheckInStateCode.NEED_HELP
+                        )
+                    }
+                    seenMemberCheckInTimestamps[member.uid] = member.checkInAtMs
+                }
+            }
+        }
         syncService.listFamilyChat(groupCode).onSuccess { msgs ->
+            val firstChatLoad = seenImportantChatIds.isEmpty()
+            msgs.filter { it.isImportant }.forEach { msg ->
+                val wasNew = seenImportantChatIds.add(msg.id)
+                if (!firstChatLoad && wasNew && msg.senderName != currentActorName()) {
+                    pushFamilyNotificationEvent(
+                        title = "${msg.senderName} (${V70Translations.forLanguage(currentLanguage()).familyAlertsTitle})",
+                        body = msg.text,
+                        category = "ALERT",
+                        isAlert = true
+                    )
+                }
+            }
             _familyChatMessages.value = msgs
         }
     }
