@@ -365,10 +365,10 @@ object SettlementCalculator {
                 val specified = exp.splitForMembers.split(',', '、', ' ').map { it.trim() }.filter { it in paidMap }
                 specified.ifEmpty { names }
             }
-            val each = (amt.toDouble() / recipients.size.toDouble()).roundToLong()
-            val remainder = amt - each * recipients.size
+            val each = amt / recipients.size
+            val remainder = amt % recipients.size
             recipients.forEachIndexed { idx, name ->
-                val share = each + if (idx == 0) remainder else 0L
+                val share = each + if (idx < remainder) 1L else 0L
                 targetMap[name] = (targetMap[name] ?: 0L) + share
             }
         }

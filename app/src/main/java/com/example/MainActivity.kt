@@ -20,11 +20,19 @@ import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.InputStream
+import java.util.UUID
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -33,8 +41,10 @@ import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
+import coil3.compose.AsyncImage
+import coil3.network.NetworkHeaders
+import coil3.network.httpHeaders
+import coil3.request.ImageRequest
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.LottieConstants
@@ -226,7 +236,11 @@ class MainActivity : ComponentActivity() {
             AsyncImage(
                 model = ImageRequest.Builder(ctx)
                     .data("https://tile.openstreetmap.org/$z/$x/$y.png")
-                    .addHeader("User-Agent", "FamilyTravelPlanner/7.0.0")
+                    .httpHeaders(
+                        NetworkHeaders.Builder()
+                            .set("User-Agent", "FamilyTravelPlanner/7.0.0")
+                            .build()
+                    )
                     .build(),
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
@@ -235,23 +249,27 @@ class MainActivity : ComponentActivity() {
         }
         PlatformAndroidUiBridge.imagePickerProvider = { maxItems, includeBase64, onPicked ->
             val ctx = LocalContext.current
+            val scope = rememberCoroutineScope()
             val currentOnPicked by rememberUpdatedState(onPicked)
             if (maxItems <= 1) {
                 val singleLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.PickVisualMedia()
                 ) { uri ->
                     if (uri != null) {
-                        val b64 = if (includeBase64) {
-                            runCatching {
-                                ctx.contentResolver.openInputStream(uri)?.use { stream ->
-                                    val bytes = stream.readBytes()
-                                    if (bytes.size <= 6 * 1024 * 1024) {
-                                        Base64.encodeToString(bytes, Base64.NO_WRAP)
-                                    } else null
+                        scope.launch {
+                            val b64 = if (includeBase64) {
+                                withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        ctx.contentResolver.openInputStream(uri)?.use { stream ->
+                                            readBoundedBytes(stream, 6 * 1024 * 1024)?.let { bytes ->
+                                                Base64.encodeToString(bytes, Base64.NO_WRAP)
+                                            }
+                                        }
+                                    }.getOrNull()
                                 }
-                            }.getOrNull()
-                        } else null
-                        currentOnPicked(listOf(PickedMediaResult(uri.toString(), b64)))
+                            } else null
+                            currentOnPicked(listOf(PickedMediaResult(uri.toString(), b64)))
+                        }
                     }
                 }
                 val launchSingle: () -> Unit = {
@@ -278,46 +296,59 @@ class MainActivity : ComponentActivity() {
         }
         PlatformAndroidUiBridge.jsonExporterProvider = { onResult ->
             val ctx = LocalContext.current
+            val scope = rememberCoroutineScope()
             val currentOnResult by rememberUpdatedState(onResult)
-            var pendingJson by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+            var pendingExportId by rememberSaveable { mutableStateOf<String?>(null) }
             val launcher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.CreateDocument("application/json")
             ) { uri ->
-                val payload = pendingJson
-                pendingJson = null
-                if (uri != null && payload != null) {
-                    runCatching {
-                        ctx.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
-                            it.write(payload)
-                        } ?: error("OutputStream unavailable")
-                        currentOnResult(true, null)
-                    }.onFailure { err ->
-                        currentOnResult(false, err.localizedMessage)
+                val exportId = pendingExportId
+                pendingExportId = null
+                if (exportId != null) {
+                    scope.launch {
+                        val payload = withContext(Dispatchers.IO) { consumePendingExportText(ctx, exportId) }
+                        if (uri != null && payload != null) {
+                            val writeResult = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    ctx.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
+                                        it.write(payload)
+                                    } ?: error("OutputStream unavailable")
+                                }
+                            }
+                            writeResult.onSuccess { currentOnResult(true, null) }
+                                .onFailure { err -> currentOnResult(false, err.localizedMessage) }
+                        }
                     }
                 }
             }
             val launchExport: (String, String) -> Unit = { defaultFileName, jsonContent ->
-                pendingJson = jsonContent
+                val exportId = storePendingExportText(ctx, jsonContent)
+                pendingExportId = exportId
                 launcher.launch(defaultFileName)
             }
             launchExport
         }
         PlatformAndroidUiBridge.jsonImporterProvider = { onLoaded, onError ->
             val ctx = LocalContext.current
+            val scope = rememberCoroutineScope()
             val currentOnLoaded by rememberUpdatedState(onLoaded)
             val currentOnError by rememberUpdatedState(onError)
             val launcher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.OpenDocument()
             ) { uri ->
                 if (uri != null) {
-                    runCatching {
-                        val text = ctx.contentResolver.openInputStream(uri)
-                            ?.bufferedReader(Charsets.UTF_8)
-                            ?.use { it.readText() }
-                            .orEmpty()
-                        currentOnLoaded(text)
-                    }.onFailure { err ->
-                        currentOnError(err.localizedMessage ?: "Import error")
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            runCatching {
+                                ctx.contentResolver.openInputStream(uri)?.use { stream ->
+                                    val bytes = readBoundedBytes(stream, 8 * 1024 * 1024)
+                                        ?: error("File exceeds 8 MB limit")
+                                    String(bytes, Charsets.UTF_8)
+                                } ?: error("Unable to open file")
+                            }
+                        }
+                        result.onSuccess { currentOnLoaded(it) }
+                            .onFailure { err -> currentOnError(err.localizedMessage ?: "Import error") }
                     }
                 }
             }
@@ -328,61 +359,79 @@ class MainActivity : ComponentActivity() {
         }
         PlatformAndroidUiBridge.genericFileExporterProvider = { mimeType, onResult ->
             val ctx = LocalContext.current
+            val scope = rememberCoroutineScope()
             val currentOnResult by rememberUpdatedState(onResult)
-            var pendingContent by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+            var pendingExportId by rememberSaveable { mutableStateOf<String?>(null) }
             val launcher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.CreateDocument(mimeType)
             ) { uri ->
-                val payload = pendingContent
-                pendingContent = null
-                if (uri != null && payload != null) {
-                    runCatching {
-                        ctx.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
-                            it.write(payload)
-                        } ?: error("OutputStream unavailable")
-                        currentOnResult(true, null)
-                    }.onFailure { err ->
-                        currentOnResult(false, err.localizedMessage)
+                val exportId = pendingExportId
+                pendingExportId = null
+                if (exportId != null) {
+                    scope.launch {
+                        val payload = withContext(Dispatchers.IO) { consumePendingExportText(ctx, exportId) }
+                        if (uri != null && payload != null) {
+                            val writeResult = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    ctx.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
+                                        it.write(payload)
+                                    } ?: error("OutputStream unavailable")
+                                }
+                            }
+                            writeResult.onSuccess { currentOnResult(true, null) }
+                                .onFailure { err -> currentOnResult(false, err.localizedMessage) }
+                        }
                     }
                 }
             }
             val launchExport: (String, String) -> Unit = { defaultFileName, content ->
-                pendingContent = content
+                val exportId = storePendingExportText(ctx, content)
+                pendingExportId = exportId
                 launcher.launch(defaultFileName)
             }
             launchExport
         }
         PlatformAndroidUiBridge.genericFileImporterProvider = { onLoaded, onError ->
             val ctx = LocalContext.current
+            val scope = rememberCoroutineScope()
             val currentOnLoaded by rememberUpdatedState(onLoaded)
             val currentOnError by rememberUpdatedState(onError)
             val launcher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.OpenDocument()
             ) { uri ->
                 if (uri != null) {
-                    runCatching {
-                        val mime = ctx.contentResolver.getType(uri).orEmpty().lowercase()
-                        var displayName = uri.lastPathSegment?.substringAfterLast('/') ?: "imported_file"
-                        ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                            if (c.moveToFirst()) {
-                                val idx = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                                if (idx >= 0) displayName = c.getString(idx) ?: displayName
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val mime = ctx.contentResolver.getType(uri).orEmpty().lowercase()
+                                var displayName = uri.lastPathSegment?.substringAfterLast('/') ?: "imported_file"
+                                ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                                    if (c.moveToFirst()) {
+                                        val idx = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                                        if (idx >= 0) displayName = c.getString(idx) ?: displayName
+                                    }
+                                }
+                                if (mime.startsWith("image/") || displayName.lowercase().let { it.endsWith(".png") || it.endsWith(".jpg") || it.endsWith(".jpeg") || it.endsWith(".webp") }) {
+                                    val bytes = ctx.contentResolver.openInputStream(uri)?.use { stream ->
+                                        readBoundedBytes(stream, 6 * 1024 * 1024) ?: error("Image exceeds 6 MB limit")
+                                    } ?: ByteArray(0)
+                                    val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
+                                    val prefix = if (mime.contains("png") || displayName.endsWith(".png", true)) "data:image/png;base64," else "data:image/jpeg;base64,"
+                                    Triple(displayName, null as String?, "$prefix$b64")
+                                } else {
+                                    val bytes = ctx.contentResolver.openInputStream(uri)?.use { stream ->
+                                        readBoundedBytes(stream, 8 * 1024 * 1024) ?: error("File exceeds 8 MB limit")
+                                    } ?: ByteArray(0)
+                                    val text = String(bytes, Charsets.UTF_8)
+                                    Triple(displayName, text, null as String?)
+                                }
                             }
                         }
-                        if (mime.startsWith("image/") || displayName.lowercase().let { it.endsWith(".png") || it.endsWith(".jpg") || it.endsWith(".jpeg") || it.endsWith(".webp") }) {
-                            val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
-                            val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
-                            val prefix = if (mime.contains("png") || displayName.endsWith(".png", true)) "data:image/png;base64," else "data:image/jpeg;base64,"
-                            currentOnLoaded(displayName, null, "$prefix$b64")
-                        } else {
-                            val text = ctx.contentResolver.openInputStream(uri)
-                                ?.bufferedReader(Charsets.UTF_8)
-                                ?.use { it.readText() }
-                                .orEmpty()
-                            currentOnLoaded(displayName, text, null)
+                        result.onSuccess { (displayName, text, imageUrl) ->
+                            currentOnLoaded(displayName, text, imageUrl)
+                        }.onFailure { err ->
+                            currentOnError(err.localizedMessage ?: "Import error")
                         }
-                    }.onFailure { err ->
-                        currentOnError(err.localizedMessage ?: "Import error")
                     }
                 }
             }
@@ -451,5 +500,36 @@ class MainActivity : ComponentActivity() {
         ShizukuManager.refreshStatus(this, activeAppLanguage)
         AppUpdateManager.syncLockState(this, activeAppLanguage)
         LiveUpdatesManager.refreshPromotedPermissionState(this)
+    }
+
+    private fun readBoundedBytes(stream: InputStream, maxBytes: Int): ByteArray? {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(16 * 1024)
+        var total = 0
+        while (true) {
+            val read = stream.read(buf)
+            if (read <= 0) break
+            total += read
+            if (total > maxBytes) return null
+            out.write(buf, 0, read)
+        }
+        return out.toByteArray()
+    }
+
+    private fun storePendingExportText(context: android.content.Context, content: String): String {
+        val id = UUID.randomUUID().toString()
+        val dir = File(context.cacheDir, "pending_exports").apply { mkdirs() }
+        val cutoff = System.currentTimeMillis() - 60L * 60L * 1000L
+        dir.listFiles()?.forEach { old -> if (old.lastModified() < cutoff) runCatching { old.delete() } }
+        runCatching { File(dir, "$id.tmp").writeText(content, Charsets.UTF_8) }
+        return id
+    }
+
+    private fun consumePendingExportText(context: android.content.Context, id: String): String? {
+        val file = File(File(context.cacheDir, "pending_exports"), "$id.tmp")
+        if (!file.isFile) return null
+        val text = runCatching { file.readText(Charsets.UTF_8) }.getOrNull()
+        runCatching { file.delete() }
+        return text
     }
 }

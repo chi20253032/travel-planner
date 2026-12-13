@@ -439,9 +439,9 @@ object SharedTaxiCatalog {
         val encDest = platformUrlEncode(destination)
         val childSeatExtra = if (hasChildSeat) 500L else 0L
 
-        val baseGo = (500 + (safeKm * 410).roundToInt() + childSeatExtra).toLong()
-        val baseUber = (550 + (safeKm * 430).roundToInt() + childSeatExtra).toLong()
-        val baseDidi = (480 + (safeKm * 395).roundToInt() + childSeatExtra).toLong()
+        val baseGo = 500 + (safeKm * 410).roundToInt() + childSeatExtra
+        val baseUber = 550 + (safeKm * 430).roundToInt() + childSeatExtra
+        val baseDidi = 480 + (safeKm * 395).roundToInt() + childSeatExtra
         val baseWaymo = (600 + (safeKm * 440).roundToInt()).toLong()
 
         val etaMin = (safeKm / 26.0 * 60.0).roundToInt().coerceIn(5, 180)

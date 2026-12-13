@@ -159,7 +159,7 @@ class AppSettingsDataStore(private val context: Context) {
                 hydrationMl = prefs[Keys.HYDRATION_ML] ?: 0,
                 hydrationTargetMl = prefs[Keys.HYDRATION_TARGET_ML] ?: 1500,
                 activeSafetyIntervalMin = prefs[Keys.SAFETY_INTERVAL] ?: 0,
-                aiModel = "gemini-4-hydrogen",
+                aiModel = prefs[Keys.AI_MODEL]?.takeIf { it.isNotBlank() } ?: "gemini-4-hydrogen",
                 aiPersona = prefs[Keys.AI_PERSONA] ?: "優しい家族コンシェルジュ",
                 aiTemperature = prefs[Keys.AI_TEMP] ?: 0.7f,
                 aiKillSwitchActive = prefs[Keys.AI_KILL] ?: false,
@@ -385,7 +385,7 @@ class AppSettingsDataStore(private val context: Context) {
             prefs[Keys.HYDRATION_ML] = payload.hydrationMl.coerceAtLeast(0)
             prefs[Keys.HYDRATION_TARGET_ML] = payload.hydrationTargetMl.coerceAtLeast(500)
             prefs[Keys.SAFETY_INTERVAL] = payload.activeSafetyIntervalMin
-            prefs[Keys.AI_MODEL] = "gemini-4-hydrogen"
+            prefs[Keys.AI_MODEL] = payload.aiModel.ifBlank { "gemini-4-hydrogen" }
             prefs[Keys.AI_PERSONA] = payload.aiPersona
             prefs[Keys.AI_TEMP] = payload.aiTemperature.coerceIn(0.0f, 1.5f)
             prefs[Keys.AI_KILL] = payload.aiKillSwitchActive

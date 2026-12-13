@@ -402,6 +402,9 @@ internal object ShioriWebScriptsPart1 {
                             return '<div class="glass-row"><span class="time-pill">' + escapeHtml(label) + '</span><div class="row-body"><div class="row-title">' + escapeHtml(w.locationName) + ' ' + Number(w.tempC || 0).toFixed(1) + '°C (' + escapeHtml(w.description) + ')</div><div class="row-note">' + escapeHtml(I18N.weatherHighLabel) + ' ' + Number(w.maxTempC || 0).toFixed(0) + '°C / ' + escapeHtml(I18N.weatherLowLabel) + ' ' + Number(w.minTempC || 0).toFixed(0) + '°C / ' + escapeHtml(fmt(I18N.weatherPrecipLabel, { p: Number(w.rainProb || 0) })) + '</div></div></div>';
                         }
                         box.innerHTML = fmtW(res.home, I18N.weatherHome) + fmtW(res.dest, I18N.weatherDest);
+                    })
+                    .catch(function() {
+                        if (box) box.textContent = I18N.aiNetErr;
                     });
             };
 
@@ -417,6 +420,9 @@ internal object ShioriWebScriptsPart1 {
                         } else if (box) {
                             box.textContent = (res && res.error) ? res.error : I18N.fxErr;
                         }
+                    })
+                    .catch(function() {
+                        if (box) box.textContent = I18N.fxErr;
                     });
             };
 
@@ -450,6 +456,9 @@ internal object ShioriWebScriptsPart1 {
                         box.innerHTML = lastPois.map(function(p, idx) {
                             return '<div class="sub-card"><div class="row-title">' + escapeHtml(p.name) + '</div><div class="meta">' + escapeHtml(p.category) + ' ' + escapeHtml(p.note || '') + '</div><button type="button" class="chip-btn" onclick="addPoiToWish(' + idx + ')">' + escapeHtml(I18N.poiAddBtn) + '</button></div>';
                         }).join('');
+                    })
+                    .catch(function() {
+                        if (box) box.innerHTML = '<p class="empty">' + escapeHtml(I18N.aiNetErr) + '</p>';
                     });
             };
             window.addPoiToWish = function(idx) {
@@ -505,7 +514,7 @@ internal object ShioriWebScriptsPart1 {
                             var occupant = seatAssignments[key] || seatAssignments[altKey1] || seatAssignments[altKey2] || '';
                             var cls = occupant ? 'seat-btn occupied' : 'seat-btn';
                             var label = r + col + (occupant ? ('<br/><small>' + escapeHtml(occupant) + '</small>') : '<br/><small>' + escapeHtml(I18N.emptySeatLabel) + '</small>');
-                            html += '<button type="button" class="' + cls + '" onclick="toggleSeat(\'' + escapeHtml(key) + '\')">' + label + '</button>';
+                            html += '<button type="button" class="' + cls + '" data-seat-key="' + escapeHtml(key) + '" onclick="toggleSeat(this.getAttribute(\'data-seat-key\'))">' + label + '</button>';
                         }
                     });
                     html += '</div>';

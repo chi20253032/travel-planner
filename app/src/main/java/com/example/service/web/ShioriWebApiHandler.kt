@@ -193,6 +193,8 @@ object ShioriWebApiHandler {
 
         if (actionPath == "/api/import-sharecode" && !handled) {
             handleImportShareCode(req)?.let { return it }
+        } else if (!handled) {
+            return jsonError("Unknown API endpoint: $actionPath", 404)
         }
 
         ShioriSyncBridge.notifyWebRevision(clientId)
@@ -1538,16 +1540,20 @@ object ShioriWebApiHandler {
         if (arr != null) {
             for (i in 0 until arr.length()) {
                 val obj = arr.optJSONObject(i) ?: continue
+                val rawTitle = obj.optString("title", "").trim()
+                if (rawTitle.isBlank()) continue
                 val p = AiActionProposal(
                     type = obj.optString("type", ""),
                     day = obj.optInt("day", 1),
                     time = obj.optString("time", "12:00"),
-                    title = obj.optString("title", ""),
+                    title = rawTitle,
                     note = obj.optString("note", ""),
                     category = obj.optString("category", ""),
                     amount = obj.optLong("amount", 0L).coerceAtLeast(0L)
                 )
-                when (p.type.uppercase()) {
+                val actionType = p.type.uppercase()
+                if (actionType != "SAVE_MEMORY" && travelId <= 0) continue
+                when (actionType) {
                     "ADD_TIMELINE" -> if (req.repo.smartAddTimeline(TimelineItem(travelId = travelId, day = p.day.coerceAtLeast(1), time = p.time.ifBlank { "12:00" }, activity = p.title, note = p.note))) count++
                     "ADD_CHECKLIST" -> if (req.repo.smartAddChecklist(ChecklistItem(travelId = travelId, name = p.title))) count++
                     "ADD_FOOD" -> if (req.repo.smartAddFood(FoodPlan(travelId = travelId, day = p.day.coerceAtLeast(1), mealType = V61Translations.normalizeFoodMealType(p.category), restaurantName = p.title, note = p.note))) count++

@@ -649,8 +649,6 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
             refreshLocation(initLang)
             refreshWeather(initLang)
         }
-        ShizukuManager.initialize(appContext, currentLanguage())
-        AppUpdateManager.syncLockState(appContext, currentLanguage())
         LiveUpdatesManager.refreshPromotedPermissionState(appContext)
         viewModelScope.launch {
             ShizukuManager.state.collect { state ->
@@ -914,11 +912,15 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         viewModelScope.launch {
             val plan = repo.allTravelPlans.first().find { it.id == planId } ?: return@launch
             if (plan.syncId.isNotBlank()) {
-                synchronized(pendingPushPlanIds) {
+                val shouldMarkDirty = synchronized(pendingPushPlanIds) {
                     latestEditSeqByPlanId[planId] = maxOf(latestEditSeqByPlanId[planId] ?: 0L, seq)
-                    latestEditSeqBySyncId[plan.syncId] = maxOf(latestEditSeqBySyncId[plan.syncId] ?: 0L, seq)
+                    val latestSyncSeq = latestEditSeqBySyncId[plan.syncId] ?: 0L
+                    latestEditSeqBySyncId[plan.syncId] = maxOf(latestSyncSeq, seq)
+                    planId in pendingPushPlanIds && latestSyncSeq <= seq
                 }
-                _dirtyPlanSyncIds.value = _dirtyPlanSyncIds.value + plan.syncId
+                if (shouldMarkDirty) {
+                    _dirtyPlanSyncIds.value = _dirtyPlanSyncIds.value + plan.syncId
+                }
             }
         }
     }
@@ -2003,17 +2005,18 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
     }
 
     override fun selectFamilyGroup(code: String) {
-        if (!FirestoreFamilySyncRepository.isValidFamCode(code)) return
+        val normalized = FirestoreFamilySyncRepository.normalizeFamCode(code)
+        if (!FirestoreFamilySyncRepository.isValidFamCode(normalized)) return
         viewModelScope.launch {
             lastKnownVersionBySyncId.clear()
             lastSyncedPayloadBySyncId.clear()
             lastSyncedContentHashBySyncId.clear()
             lastSyncedSemanticBySyncId.clear()
             _pendingSyncConflicts.value = emptyList()
-            settings.setActiveFamilyGroupCode(code)
-            ensureGroupObservers(code)
+            settings.setActiveFamilyGroupCode(normalized)
+            ensureGroupObservers(normalized)
             ShioriSyncBridge.notifyAppRevision()
-            showToast(currentStrings().services.toastSwitchedGroupFmt.format(code))
+            showToast(currentStrings().services.toastSwitchedGroupFmt.format(normalized))
         }
     }
 
@@ -4216,32 +4219,34 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
     }
 
     private suspend fun applySingleProposalInternal(travelId: Int, p: AiActionProposal): Boolean {
+        val cleanTitle = p.title.trim()
+        if (cleanTitle.isBlank()) return false
         return when (p.type.uppercase()) {
             "ADD_TIMELINE" -> repo.smartAddTimeline(
                 TimelineItem(
                     travelId = travelId,
                     day = p.day.coerceAtLeast(1),
                     time = p.time.ifBlank { "12:00" },
-                    activity = p.title,
+                    activity = cleanTitle,
                     note = p.note
                 )
             )
             "ADD_CHECKLIST" -> repo.smartAddChecklist(
-                ChecklistItem(travelId = travelId, name = p.title)
+                ChecklistItem(travelId = travelId, name = cleanTitle)
             )
             "ADD_FOOD" -> repo.smartAddFood(
                 FoodPlan(
                     travelId = travelId,
                     day = p.day.coerceAtLeast(1),
                     mealType = V61Translations.normalizeFoodMealType(p.category),
-                    restaurantName = p.title,
+                    restaurantName = cleanTitle,
                     note = p.note
                 )
             )
             "ADD_WISH" -> repo.smartAddWish(
                 WishPlace(
                     travelId = travelId,
-                    name = p.title,
+                    name = cleanTitle,
                     category = V61Translations.normalizeWishCategory(p.category),
                     note = p.note
                 )
@@ -4251,7 +4256,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                 repo.dao.insertExpense(
                     ExpenseRecord(
                         travelId = travelId,
-                        title = if (p.note.isNotBlank()) "${p.title} (${p.note})" else p.title,
+                        title = if (p.note.isNotBlank()) "$cleanTitle (${p.note})" else cleanTitle,
                         amount = p.amount.coerceAtLeast(0L),
                         paidByMember = payer,
                         category = V61Translations.normalizeExpenseCategory(p.category)
@@ -4483,7 +4488,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                 stylePrompt = stylePrompt,
                 paperSizeLabel = paperSize.cssPageRule,
                 inkSaver = inkSaver,
-                modelName = GeminiService.DEFAULT_MODEL,
+                modelName = GeminiService.normalizeModelName(state.prefs.aiModel),
                 temperature = state.prefs.aiTemperature,
                 language = lang
             )
@@ -4536,7 +4541,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                 currentHtml = currentHtml,
                 refinementPrompt = instruction,
                 tripContext = tripContext,
-                modelName = GeminiService.DEFAULT_MODEL,
+                modelName = GeminiService.normalizeModelName(state.prefs.aiModel),
                 temperature = (state.prefs.aiTemperature * 0.85f).coerceIn(0.2f, 1.0f),
                 language = lang
             )

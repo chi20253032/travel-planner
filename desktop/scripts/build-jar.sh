@@ -8,7 +8,11 @@ rm -rf "$DESKTOP_BUILD_DIR/input"
 mkdir -p "$DESKTOP_BUILD_DIR/input"
 
 echo "[1/3] Running Kotlin Multiplatform shared & desktop Compose tests..."
-(cd "$ROOT_DIR" && gradle --no-daemon :shared:desktopTest :desktopApp:test :desktopApp:packageUberJarForCurrentOS --console=plain)
+GRADLE_BIN="gradle"
+if [[ -x "$ROOT_DIR/gradlew" ]]; then
+  GRADLE_BIN="$ROOT_DIR/gradlew"
+fi
+(cd "$ROOT_DIR" && "$GRADLE_BIN" --no-daemon :shared:desktopTest :desktopApp:test :desktopApp:packageUberJarForCurrentOS --console=plain)
 
 UBER_JAR="$(find "$ROOT_DIR/desktopApp/build/compose/jars" -maxdepth 1 -name 'FamilyTravelPlanner-*.jar' | head -n 1)"
 if [[ -z "$UBER_JAR" || ! -f "$UBER_JAR" ]]; then

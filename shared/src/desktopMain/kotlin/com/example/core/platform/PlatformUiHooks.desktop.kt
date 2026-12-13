@@ -73,7 +73,7 @@ import java.awt.Frame
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.InetAddress
-import java.net.URL
+import java.net.URI
 import java.util.Base64
 import java.util.Locale
 import javax.sound.sampled.AudioFormat
@@ -185,7 +185,8 @@ actual fun rememberPlatformImagePicker(
                         }
                         isVisible = true
                     }
-                    dialog.files.take(maxItems).map { file ->
+                    dialog.files.take(maxItems).mapNotNull { file ->
+                        if (file.length() > 8L * 1024L * 1024L) return@mapNotNull null
                         val b64 = if (includeBase64) {
                             runCatching { Base64.getEncoder().encodeToString(file.readBytes()) }.getOrNull()
                         } else null
@@ -213,24 +214,35 @@ actual fun PlatformPhotoImage(
             runCatching {
                 val bytes = when {
                     uriString.startsWith("http://") || uriString.startsWith("https://") -> {
-                        val conn = (URL(uriString).openConnection() as HttpURLConnection).apply {
+                        val conn = (URI(uriString).toURL().openConnection() as HttpURLConnection).apply {
                             connectTimeout = 8000
                             readTimeout = 8000
                             setRequestProperty("User-Agent", "FamilyTravelPlanner/7.0.0")
                         }
-                        conn.inputStream.use { it.readBytes() }
+                        try {
+                            conn.inputStream.use { it.readNBytes(8 * 1024 * 1024) }
+                        } finally {
+                            conn.disconnect()
+                        }
                     }
-                    uriString.startsWith("file:") -> File(java.net.URI(uriString)).readBytes()
-                    else -> File(uriString).readBytes()
+                    uriString.startsWith("file:") -> {
+                        val f = File(URI(uriString))
+                        if (f.length() > 16L * 1024L * 1024L) ByteArray(0) else f.readBytes()
+                    }
+                    else -> {
+                        val f = File(uriString)
+                        if (f.length() > 16L * 1024L * 1024L) ByteArray(0) else f.readBytes()
+                    }
                 }
-                SkiaImage.makeFromEncoded(bytes).toComposeImageBitmap()
+                if (bytes.isEmpty()) null else SkiaImage.makeFromEncoded(bytes).toComposeImageBitmap()
             }.getOrNull()
         }
     }
 
-    if (bitmap != null) {
+    val bmp = bitmap
+    if (bmp != null) {
         Image(
-            bitmap = bitmap!!,
+            bitmap = bmp,
             contentDescription = contentDescription,
             contentScale = ContentScale.Crop,
             modifier = modifier
@@ -528,7 +540,9 @@ actual fun rememberPlatformJsonImporter(
                         isVisible = true
                     }
                     val chosen = dialog.file ?: return@runCatching null
-                    File(dialog.directory, chosen).readText(Charsets.UTF_8)
+                    val file = File(dialog.directory, chosen)
+                    require(file.length() <= 6L * 1024L * 1024L) { "File exceeds 6MB limit" }
+                    file.readText(Charsets.UTF_8)
                 }
                 withContext(Dispatchers.Main) {
                     res.onSuccess { text -> if (text != null) onLoaded(text) }
@@ -782,11 +796,13 @@ actual fun rememberPlatformGenericFileImporter(
                     val file = File(dialog.directory, chosen)
                     val lower = chosen.lowercase()
                     if (lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".webp")) {
+                        require(file.length() <= 6L * 1024L * 1024L) { "Image exceeds 6MB limit" }
                         val bytes = file.readBytes()
                         val b64 = Base64.getEncoder().encodeToString(bytes)
                         val prefix = if (lower.endsWith(".png")) "data:image/png;base64," else "data:image/jpeg;base64,"
                         Triple(chosen, null, "$prefix$b64")
                     } else {
+                        require(file.length() <= 4L * 1024L * 1024L) { "Text file exceeds 4MB limit" }
                         Triple(chosen, file.readText(Charsets.UTF_8), null)
                     }
                 }

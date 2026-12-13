@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Backup
@@ -39,7 +40,6 @@ import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Games
 import androidx.compose.material.icons.filled.GroupAdd
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Public
@@ -1411,7 +1411,7 @@ private fun FamilyChatCard(
                     onClick = onPopOutWindow,
                     modifier = Modifier.size(48.dp).testTag("chat_detach_window_button")
                 ) {
-                    Icon(Icons.Default.OpenInNew, contentDescription = v70.mapDetachWindowBtn)
+                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = v70.mapDetachWindowBtn)
                 }
             }
         }

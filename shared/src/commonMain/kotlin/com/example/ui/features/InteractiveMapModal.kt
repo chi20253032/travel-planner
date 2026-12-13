@@ -19,10 +19,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Navigation
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ZoomIn
@@ -152,7 +152,7 @@ fun InteractiveMapModal(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     ExpressiveTonalButton(
                         text = v70.mapDetachWindowBtn,
-                        icon = Icons.Default.OpenInNew,
+                        icon = Icons.AutoMirrored.Filled.OpenInNew,
                         onClick = { platformOpenDetachedWindow("map") },
                         modifier = Modifier.testTag("map_detach_window_button")
                     )
@@ -210,17 +210,29 @@ fun InteractiveMapModal(
 
                     if (sortedGeocodedStops.size >= 2) {
                         val routePath = Path()
-                        sortedGeocodedStops.forEachIndexed { idx, stop ->
-                            val pt = projectGeo(stop.latitude!!, stop.longitude!!)
-                            if (idx == 0) routePath.moveTo(pt.x, pt.y) else routePath.lineTo(pt.x, pt.y)
-                        }
-                        drawPath(
-                            path = routePath,
-                            color = Color(0xFF0EA5E9),
-                            style = Stroke(width = 6f, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(18f, 10f)))
-                        )
+                        var hasStart = false
                         sortedGeocodedStops.forEach { stop ->
-                            val pt = projectGeo(stop.latitude!!, stop.longitude!!)
+                            val sLat = stop.latitude ?: return@forEach
+                            val sLon = stop.longitude ?: return@forEach
+                            val pt = projectGeo(sLat, sLon)
+                            if (!hasStart) {
+                                routePath.moveTo(pt.x, pt.y)
+                                hasStart = true
+                            } else {
+                                routePath.lineTo(pt.x, pt.y)
+                            }
+                        }
+                        if (hasStart) {
+                            drawPath(
+                                path = routePath,
+                                color = Color(0xFF0EA5E9),
+                                style = Stroke(width = 6f, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(18f, 10f)))
+                            )
+                        }
+                        sortedGeocodedStops.forEach { stop ->
+                            val sLat = stop.latitude ?: return@forEach
+                            val sLon = stop.longitude ?: return@forEach
+                            val pt = projectGeo(sLat, sLon)
                             drawCircle(color = Color(0xFF0EA5E9), radius = 12f, center = pt)
                             drawCircle(color = Color.White, radius = 5f, center = pt)
                         }

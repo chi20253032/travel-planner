@@ -233,8 +233,42 @@ class FirestoreFamilySyncRepository private constructor(
         fun parseMembersMeta(json: String): List<FamilyGroupMemberMeta> =
             runCatching { membersListAdapter.fromJson(json) }.getOrNull() ?: emptyList()
 
-        fun encodeMembersMeta(members: List<FamilyGroupMemberMeta>): String =
-            membersListAdapter.toJson(members)
+        fun encodeMembersMeta(members: List<FamilyGroupMemberMeta>, maxChars: Int = 11900): String {
+            var current = members.map { m ->
+                m.copy(
+                    name = m.name.trim().take(40),
+                    role = m.role.trim().take(30),
+                    avatar = m.avatar.trim().take(32),
+                    checkInState = m.checkInState.trim().take(24),
+                    checkInNote = m.checkInNote.trim().take(120),
+                    checkInArea = m.checkInArea.trim().take(60)
+                )
+            }
+            var encoded = membersListAdapter.toJson(current)
+            if (encoded.length <= maxChars) return encoded
+
+            current = current.map {
+                it.copy(
+                    checkInNote = it.checkInNote.take(40),
+                    checkInArea = it.checkInArea.take(24),
+                    name = it.name.take(24)
+                )
+            }
+            encoded = membersListAdapter.toJson(current)
+            if (encoded.length <= maxChars) return encoded
+
+            current = current.map { it.copy(checkInNote = "", checkInArea = "", name = it.name.take(16)) }
+            encoded = membersListAdapter.toJson(current)
+            while (encoded.length > maxChars && current.size > 1) {
+                val oldestIdx = current.dropLast(1).indices.minByOrNull { current[it].checkInAtMs } ?: 0
+                current = current.filterIndexed { index, _ -> index != oldestIdx }
+                encoded = membersListAdapter.toJson(current)
+            }
+            if (encoded.length > maxChars && current.isNotEmpty()) {
+                encoded = membersListAdapter.toJson(listOf(current.last().copy(checkInNote = "", checkInArea = "", name = "Member")))
+            }
+            return encoded
+        }
 
         fun encodeSyncPayload(payload: FamilySyncTripPayload): String =
             syncPayloadAdapter.toJson(payload)
@@ -707,7 +741,7 @@ class FirestoreFamilySyncRepository private constructor(
                     checkInAtMs = nowMs
                 )
                 val nextMeta = existingMeta.filterNot { it.uid == uid } + updatedSelf
-                val nextJson = encodeMembersMeta(nextMeta).take(11900)
+                val nextJson = encodeMembersMeta(nextMeta)
                 transaction.update(
                     docRef,
                     mapOf(

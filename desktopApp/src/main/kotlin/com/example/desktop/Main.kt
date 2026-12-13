@@ -130,19 +130,27 @@ internal fun launchDesktopSetupWindow(
     }
 }
 
-private fun processDroppedOrPickedFile(file: File, controller: DesktopPlannerController) {
+private suspend fun processDroppedOrPickedFile(file: File, controller: DesktopPlannerController) {
     val name = file.name
     val lower = name.lowercase()
-    when {
-        lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png") || lower.endsWith(".webp") -> {
-            val base64 = runCatching { Base64.getEncoder().encodeToString(file.readBytes()) }.getOrNull()
-            controller.importExternalFileContent(name, null, base64)
+    val maxBytes = if (lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png") || lower.endsWith(".webp")) {
+        6L * 1024L * 1024L
+    } else {
+        4L * 1024L * 1024L
+    }
+    val payload: Pair<String?, String?> = withContext(Dispatchers.IO) {
+        if (!file.isFile || file.length() > maxBytes) {
+            return@withContext null to null
         }
-        else -> {
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png") || lower.endsWith(".webp")) {
+            val base64 = runCatching { Base64.getEncoder().encodeToString(file.readBytes()) }.getOrNull()
+            null to base64
+        } else {
             val text = runCatching { file.readText(Charsets.UTF_8) }.getOrNull()
-            controller.importExternalFileContent(name, text, null)
+            text to null
         }
     }
+    controller.importExternalFileContent(name, payload.first, payload.second)
 }
 
 fun main(args: Array<String>) {
@@ -196,10 +204,10 @@ fun main(args: Array<String>) {
             PlatformDesktopUiBridge.openDetachedWindowHandler = ::openDetached
             DesktopSystemTray.install(
                 appTitle = strings.appTitle,
-                onShowMainWindow = { windowState.isMinimized = false },
-                onSyncNow = { if (googleAuth.isSignedIn) controller.syncNow() },
-                onOpenDetached = { key -> openDetached(key) },
-                onExit = ::exitApplication
+                onShowMainWindow = { appScope.launch(Dispatchers.Main) { windowState.isMinimized = false } },
+                onSyncNow = { appScope.launch(Dispatchers.Main) { if (googleAuth.isSignedIn) controller.syncNow() } },
+                onOpenDetached = { key -> appScope.launch(Dispatchers.Main) { openDetached(key) } },
+                onExit = { appScope.launch(Dispatchers.Main) { exitApplication() } }
             )
             controller.setDesktopNotificationHandler { title, body, urgent ->
                 DesktopSystemTray.notify(title, body, urgent)

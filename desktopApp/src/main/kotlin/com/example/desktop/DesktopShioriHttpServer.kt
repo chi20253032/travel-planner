@@ -14,12 +14,14 @@ import java.net.Inet4Address
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 class DesktopShioriHttpServer(
     private val stateProvider: () -> DesktopPlannerState
 ) {
     private var server: HttpServer? = null
+    private var executorService: ExecutorService? = null
     private var boundPort: Int = 18080
 
     val isRunning: Boolean
@@ -31,17 +33,38 @@ class DesktopShioriHttpServer(
         if (server != null) return currentUrl()
         var lastErr: Throwable? = null
         for (port in 18080..18090) {
+            var candidatePool: ExecutorService? = null
             val created = runCatching {
+                candidatePool = Executors.newCachedThreadPool { r ->
+                    Thread(r, "DesktopShioriHttp").apply { isDaemon = true }
+                }
                 HttpServer.create(InetSocketAddress("0.0.0.0", port), 8).apply {
-                    createContext("/") { exchange -> handleRoot(exchange) }
-                    createContext("/api/desktop-snapshot") { exchange -> handleSnapshot(exchange) }
-                    createContext("/api/health") { exchange -> sendText(exchange, 200, "application/json", "{\"ok\":true}") }
-                    executor = Executors.newCachedThreadPool()
+                    createContext("/") { exchange ->
+                        runCatching { handleRoot(exchange) }.onFailure { err ->
+                            runCatching { sendText(exchange, 500, "application/json; charset=utf-8", "{\"ok\":false,\"error\":\"Internal server error\"}") }
+                            AppDiagnosticsLog.error(DiagnosticCategory.SYSTEM, "Desktop HTTP / error: ${err.message}")
+                        }
+                    }
+                    createContext("/api/desktop-snapshot") { exchange ->
+                        runCatching { handleSnapshot(exchange) }.onFailure { err ->
+                            runCatching { sendText(exchange, 500, "application/json; charset=utf-8", "{\"ok\":false,\"error\":\"Snapshot error\"}") }
+                            AppDiagnosticsLog.error(DiagnosticCategory.SYSTEM, "Desktop HTTP snapshot error: ${err.message}")
+                        }
+                    }
+                    createContext("/api/health") { exchange ->
+                        runCatching { sendText(exchange, 200, "application/json; charset=utf-8", "{\"ok\":true}") }
+                            .onFailure { exchange.close() }
+                    }
+                    executor = candidatePool
                     start()
                 }
-            }.onFailure { lastErr = it }.getOrNull()
+            }.onFailure {
+                lastErr = it
+                runCatching { candidatePool?.shutdownNow() }
+            }.getOrNull()
             if (created != null) {
                 server = created
+                executorService = candidatePool
                 boundPort = port
                 AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, "Desktop Web Shiori server started on ${currentUrl()}")
                 return currentUrl()
@@ -52,7 +75,9 @@ class DesktopShioriHttpServer(
 
     fun stop() {
         runCatching { server?.stop(0) }
+        runCatching { executorService?.shutdownNow() }
         server = null
+        executorService = null
         AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, "Desktop Web Shiori server stopped")
     }
 
@@ -128,8 +153,13 @@ class DesktopShioriHttpServer(
     private fun sendText(exchange: HttpExchange, status: Int, contentType: String, body: String) {
         val bytes = body.toByteArray(StandardCharsets.UTF_8)
         exchange.responseHeaders.set("Content-Type", contentType)
-        exchange.sendResponseHeaders(status, bytes.size.toLong())
-        exchange.responseBody.use { it.write(bytes) }
+        exchange.responseHeaders.set("Cache-Control", "no-store")
+        exchange.sendResponseHeaders(status, if (bytes.isEmpty()) -1L else bytes.size.toLong())
+        if (bytes.isNotEmpty()) {
+            exchange.responseBody.use { it.write(bytes) }
+        } else {
+            exchange.close()
+        }
     }
 
     private fun resolveLocalIpv4(): String {

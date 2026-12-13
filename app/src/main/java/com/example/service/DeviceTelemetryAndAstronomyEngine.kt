@@ -123,7 +123,7 @@ object DeviceTelemetryAndAstronomyEngine {
             val req = Request.Builder().url(url).header("User-Agent", "FamilyTravelPlanner/6.0").build()
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) error(strings.extra.weatherHttpErrorFmt.format(resp.code))
-                val json = JSONObject(resp.body?.string() ?: "{}")
+                val json = JSONObject(resp.body.string().ifBlank { "{}" })
                 val cloud = json.optJSONObject("current")?.optInt("cloud_cover", 40)
                 val daily = json.optJSONObject("daily")
                 val sunrise = daily?.optJSONArray("sunrise")?.optString(0, "")?.substringAfter("T") ?: "--:--"

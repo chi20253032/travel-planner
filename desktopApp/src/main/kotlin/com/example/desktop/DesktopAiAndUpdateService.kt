@@ -42,7 +42,7 @@ import kotlinx.serialization.json.put
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
-import java.net.URL
+import java.net.URI
 
 private class DesktopGeminiHttpException(
     val statusCode: Int,
@@ -428,39 +428,43 @@ object DesktopAiAndUpdateService {
         onChunkAccumulated: (String) -> Unit
     ): String {
         val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$model:streamGenerateContent?alt=sse"
-        val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+        val conn = (URI(endpoint).toURL().openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 15_000
-            this.readTimeout = readTimeoutMs
+            this.readTimeout = readTimeoutMs.coerceAtLeast(1_000)
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             setRequestProperty("x-goog-api-key", apiKey)
         }
-        conn.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(payloadJson) }
-        val status = conn.responseCode
-        if (status !in 200..299) {
-            val errBody = runCatching { conn.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } }.getOrNull().orEmpty()
-            throw DesktopGeminiHttpException(status, "Gemini HTTP $status: ${errBody.take(240)}")
-        }
-        val accumulated = StringBuilder()
-        conn.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
-            lines.forEach { line ->
-                if (!line.startsWith("data:")) return@forEach
-                val jsonPayload = line.removePrefix("data:").trim()
-                if (jsonPayload.isBlank() || jsonPayload == "[DONE]") return@forEach
-                val root = runCatching { jsonParser.parseToJsonElement(jsonPayload).jsonObject }.getOrNull() ?: return@forEach
-                val parts = root["candidates"]?.jsonArray?.firstOrNull()?.jsonObject
-                    ?.get("content")?.jsonObject?.get("parts")?.jsonArray.orEmpty()
-                parts.forEach { partEl ->
-                    val piece = partEl.jsonObject["text"]?.jsonPrimitive?.content.orEmpty()
-                    if (piece.isNotEmpty()) {
-                        accumulated.append(piece)
-                        onChunkAccumulated(accumulated.toString())
+        try {
+            conn.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(payloadJson) }
+            val status = conn.responseCode
+            if (status !in 200..299) {
+                val errBody = runCatching { conn.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } }.getOrNull().orEmpty()
+                throw DesktopGeminiHttpException(status, "Gemini HTTP $status: ${errBody.take(240)}")
+            }
+            val accumulated = StringBuilder()
+            conn.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
+                lines.forEach { line ->
+                    if (!line.startsWith("data:")) return@forEach
+                    val jsonPayload = line.removePrefix("data:").trim()
+                    if (jsonPayload.isBlank() || jsonPayload == "[DONE]") return@forEach
+                    val root = runCatching { jsonParser.parseToJsonElement(jsonPayload).jsonObject }.getOrNull() ?: return@forEach
+                    val parts = root["candidates"]?.jsonArray?.firstOrNull()?.jsonObject
+                        ?.get("content")?.jsonObject?.get("parts")?.jsonArray.orEmpty()
+                    parts.forEach { partEl ->
+                        val piece = partEl.jsonObject["text"]?.jsonPrimitive?.content.orEmpty()
+                        if (piece.isNotEmpty()) {
+                            accumulated.append(piece)
+                            onChunkAccumulated(accumulated.toString())
+                        }
                     }
                 }
             }
+            return accumulated.toString()
+        } finally {
+            conn.disconnect()
         }
-        return accumulated.toString()
     }
 
     internal fun parseStructuredItineraryJson(jsonStr: String): Pair<String, List<AiActionProposal>> {
@@ -564,11 +568,123 @@ object DesktopAiAndUpdateService {
             ),
             language = language
         )
-        val clean = ShioriHtmlSanitizer.sanitize(raw, language = language)
+        val clean = ShioriHtmlSanitizer.sanitize(raw, snapshot.plan.title, language = language)
         val strings = AppLocalization.stringsFor(language)
         return AiCodedShioriResult(
             html = clean,
             summary = strings.services.shioriGeneratedOk,
+            isLiveApi = false,
+            errorMessage = null
+        )
+    }
+
+    suspend fun refineBookletHtml(
+        currentHtml: String,
+        instruction: String,
+        snapshot: ShioriTripSnapshot,
+        language: AppLanguage
+    ): AiCodedShioriResult = withContext(Dispatchers.IO) {
+        val strings = AppLocalization.stringsFor(language)
+        val cleanInst = instruction.trim()
+        if (cleanInst.isBlank()) {
+            return@withContext AiCodedShioriResult(
+                html = currentHtml,
+                summary = "",
+                isLiveApi = false,
+                errorMessage = strings.services.shioriEmptyErr
+            )
+        }
+        val baseHtml = if (currentHtml.isBlank()) {
+            generateBookletHtml(snapshot, cleanInst, ShioriPaperSize.A4_PORTRAIT, false, language).html
+        } else {
+            ShioriHtmlSanitizer.sanitize(currentHtml, snapshot.plan.title, language)
+        }
+        val apiKey = resolveGeminiApiKey()
+        if (apiKey.isNotBlank()) {
+            val eff = AppLanguage.resolveEffective(language)
+            val prompt = buildString {
+                appendLine("Update the existing self-contained HTML print booklet according to the user's instruction.")
+                appendLine("Respond ONLY with complete valid HTML starting with <!doctype html> or <html>. Do NOT include markdown fences or <script> tags.")
+                appendLine("Output visible copy in ${eff.nativeLabel}.")
+                appendLine("Instruction: ${cleanInst.take(600)}")
+                appendLine("Trip: ${snapshot.plan.title} (${snapshot.plan.destinations}, ${snapshot.plan.days})")
+                appendLine("Current HTML:")
+                appendLine(baseHtml.take(28_000))
+            }
+            val liveResult = runCatching {
+                val rawOut = runWithFailover { model, thinkingLevel, timeoutMs ->
+                    val payload = buildJsonObject {
+                        put("contents", buildJsonArray {
+                            add(buildJsonObject {
+                                put("role", "user")
+                                put("parts", buildJsonArray { add(buildJsonObject { put("text", prompt) }) })
+                            })
+                        })
+                        put("generationConfig", buildJsonObject {
+                            put("temperature", 0.5)
+                            put("maxOutputTokens", 8192)
+                            put("thinkingConfig", buildJsonObject { put("thinkingLevel", thinkingLevel) })
+                        })
+                    }.toString()
+                    streamGeminiSse(apiKey, model, payload, timeoutMs.toInt()) {}
+                }
+                val stripped = rawOut.trim()
+                    .removePrefix("```html")
+                    .removePrefix("```")
+                    .removeSuffix("```")
+                    .trim()
+                val sanitized = ShioriHtmlSanitizer.sanitize(stripped, snapshot.plan.title, language)
+                if (sanitized.length < 120) error("Empty HTML response")
+                AiCodedShioriResult(
+                    html = sanitized,
+                    summary = "${strings.services.shioriGeneratedOk} ($cleanInst)",
+                    isLiveApi = true,
+                    errorMessage = null
+                )
+            }.getOrNull()
+            if (liveResult != null) return@withContext liveResult
+        }
+
+        val lower = cleanInst.lowercase()
+        val extraCss = buildString {
+            appendLine("<style data-refined=\"true\">")
+            if ("dark" in lower || "黒" in lower || "ダーク" in lower) {
+                appendLine("body, .page, .card, .sheet { background: #141824 !important; color: #f1f5f9 !important; border-color: #334155 !important; }")
+            } else if ("mono" in lower || "モノクロ" in lower || "白黒" in lower) {
+                appendLine("html { filter: grayscale(100%) contrast(1.08); }")
+            }
+            if ("compact" in lower || "省" in lower || "小さ" in lower) {
+                appendLine("body { font-size: 11px !important; line-height: 1.38 !important; }")
+            } else if ("large" in lower || "大き" in lower) {
+                appendLine("body { font-size: 14px !important; line-height: 1.65 !important; }")
+            }
+            appendLine(".refined-note-banner { margin: 10px 0; padding: 8px 12px; border-left: 4px solid #6366f1; background: rgba(99,102,241,0.08); font-size: 12px; }")
+            appendLine("</style>")
+        }
+        val escapedNote = cleanInst.take(140)
+            .replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+        val bannerHtml = "<div class=\"refined-note-banner\">$escapedNote</div>"
+        val patched = buildString {
+            var html = baseHtml
+            val headMatch = Regex("</head>", RegexOption.IGNORE_CASE).find(html)
+            html = if (headMatch != null) {
+                html.replaceRange(headMatch.range, "$extraCss${headMatch.value}")
+            } else {
+                "$extraCss$html"
+            }
+            val bodyMatch = Regex("<body([^>]*)>", RegexOption.IGNORE_CASE).find(html)
+            html = if (bodyMatch != null) {
+                html.replaceRange(bodyMatch.range, "${bodyMatch.value}$bannerHtml")
+            } else {
+                "$bannerHtml$html"
+            }
+            append(ShioriHtmlSanitizer.sanitize(html, snapshot.plan.title, language))
+        }
+        AiCodedShioriResult(
+            html = patched,
+            summary = "${strings.services.shioriGeneratedOk} ($cleanInst)",
             isLiveApi = false,
             errorMessage = null
         )

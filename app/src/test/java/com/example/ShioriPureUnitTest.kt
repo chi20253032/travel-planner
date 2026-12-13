@@ -192,4 +192,42 @@ class ShioriPureUnitTest {
         assertTrue(html.contains("SUNSET_RESORT"))
         assertTrue(html.contains("KYOTO_MATCHA"))
     }
+
+    @Test
+    fun sanitizerDefeatsNestedScriptAndEventHandlerBypass() {
+        val nestedXss = """
+            <html><body>
+              <scr<script>evil()</script>ipt>alert(1)</scr</script>ipt>
+              <div ononclickclick="steal()">ok</div>
+              <a href="java&#x09;script:alert(1)" data-url="data:text/html;base64,PHNjcmlwdD4=">link</a>
+              <p>Safe Content</p>
+            </body></html>
+        """.trimIndent()
+        val cleaned = ShioriHtmlSanitizer.sanitize(nestedXss, fallbackTitle = "Safe")
+        assertFalse(cleaned.contains("<script", ignoreCase = true))
+        assertFalse(cleaned.contains("onclick=", ignoreCase = true))
+        assertFalse(cleaned.contains("data:text/html", ignoreCase = true))
+        assertTrue(cleaned.contains("Safe Content"))
+    }
+
+    @Test
+    fun encodeMembersMetaProducesValidBoundedJsonOnOversizedInput() {
+        val hugeMembers = (1..80).map { idx ->
+            com.example.data.sync.FamilyGroupMemberMeta(
+                uid = "uid_$idx",
+                name = "FamilyMember_$idx",
+                role = "Member",
+                avatar = "avatar_fox",
+                checkInState = "SAFE",
+                checkInNote = "Long check-in status note ".repeat(5),
+                checkInArea = "Kyoto Station Platform $idx",
+                checkInAtMs = 1_700_000_000_000L + idx
+            )
+        }
+        val encoded = com.example.data.sync.FirestoreFamilySyncRepository.encodeMembersMeta(hugeMembers)
+        assertTrue("Encoded members JSON (${encoded.length}) must fit <= 11900", encoded.length <= 11900)
+        val parsed = com.example.data.sync.FirestoreFamilySyncRepository.parseMembersMeta(encoded)
+        assertTrue(parsed.isNotEmpty())
+        assertEquals("uid_80", parsed.last().uid)
+    }
 }

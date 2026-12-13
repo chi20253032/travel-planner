@@ -57,7 +57,7 @@ object WeatherService {
 
             client.newCall(request).execute().use { resp ->
                 if (!resp.isSuccessful) error(strings.extra.weatherHttpErrorFmt.format(resp.code))
-                val body = resp.body?.string() ?: error(strings.services.weatherOfflineError)
+                val body = resp.body.string().ifBlank { error(strings.services.weatherOfflineError) }
                 val json = JSONObject(body)
                 val current = json.getJSONObject("current")
                 val daily = json.getJSONObject("daily")
@@ -140,7 +140,7 @@ object WeatherService {
                 .build()
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return null
-                val arr = org.json.JSONArray(resp.body?.string() ?: "[]")
+                val arr = org.json.JSONArray(resp.body.string().ifBlank { "[]" })
                 if (arr.length() == 0) return null
                 val obj = arr.getJSONObject(0)
                 obj.getString("lat").toDouble() to obj.getString("lon").toDouble()

@@ -1,7 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -56,7 +56,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -701,10 +700,11 @@ fun HomeDashboardScreen(
 
                 val weatherCard: @Composable (Modifier) -> Unit = { cardMod ->
                     LiquidGlassCard(cornerRadius = 28.dp, modifier = cardMod) {
+                        val wSnap = destWeather
                         ExpressiveSectionHeader(
                             title = strings.home.weatherTitle,
-                            subtitle = if (destWeather != null) {
-                                strings.home.weatherUpdatedFmt.fmt(strings.weatherForCode(destWeather!!.weatherCode))
+                            subtitle = if (wSnap != null) {
+                                strings.home.weatherUpdatedFmt.fmt(strings.weatherForCode(wSnap.weatherCode))
                             } else {
                                 strings.extra.homeWeatherOfflineCacheHint
                             },
@@ -786,63 +786,57 @@ fun HomeDashboardScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         val dockShape = RoundedCornerShape(28.dp)
-                        Row(
-                            modifier = Modifier
-                                .shadow(8.dp, dockShape)
-                                .clip(dockShape)
-                                .background(tokens.glassContainerStrong)
-                                .border(
-                                    1.3.dp,
-                                    Brush.horizontalGradient(
-                                        listOf(
-                                            tokens.glassBorderStart,
-                                            tokens.accentGradient.first().copy(alpha = 0.5f),
-                                            tokens.glassBorderEnd
-                                        )
-                                    ),
-                                    dockShape
-                                )
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        Surface(
+                            shape = dockShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            tonalElevation = 4.dp,
+                            shadowElevation = 6.dp,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
                         ) {
-                            ExpressiveGlassIconButton(
-                                onClick = { onOpenModal(ModalFeature.ShioriStudio(initialAiMode = false)) },
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(48.dp)
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Icon(Icons.Default.Print, contentDescription = strings.home.tilePrintShioriTitle, tint = MaterialTheme.colorScheme.primary)
-                            }
-                            ExpressiveGlassIconButton(
-                                onClick = { onOpenModal(ModalFeature.TaxiDispatch) },
-                                tint = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.size(48.dp)
-                            ) {
-                                Icon(Icons.Default.LocalTaxi, contentDescription = strings.home.tileTaxiTitle, tint = MaterialTheme.colorScheme.secondary)
-                            }
-                            ExpressiveGlassIconButton(
-                                onClick = { onOpenModal(ModalFeature.CrowdGuardian) },
-                                tint = tokens.dangerColor,
-                                modifier = Modifier.size(48.dp).testTag("home_open_guardian_btn")
-                            ) {
-                                Icon(Icons.Default.Shield, contentDescription = strings.home.tileCrowdTitle, tint = tokens.dangerColor)
-                            }
-                            ExpressiveGlassIconButton(
-                                onClick = { onNavigateTab(MainTab.AI_CONCIERGE) },
-                                tint = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.size(48.dp)
-                            ) {
-                                Icon(Icons.Default.AutoAwesome, contentDescription = strings.tabAiConcierge, tint = MaterialTheme.colorScheme.tertiary)
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(Brush.linearGradient(tokens.accentGradient))
-                                    .clickable { onOpenModal(ModalFeature.InteractiveMap) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Default.Map, contentDescription = strings.home.tileMapTitle, tint = Color.White)
+                                ExpressiveGlassIconButton(
+                                    onClick = { onOpenModal(ModalFeature.ShioriStudio(initialAiMode = false)) },
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(Icons.Default.Print, contentDescription = strings.home.tilePrintShioriTitle, tint = MaterialTheme.colorScheme.primary)
+                                }
+                                ExpressiveGlassIconButton(
+                                    onClick = { onOpenModal(ModalFeature.TaxiDispatch) },
+                                    tint = MaterialTheme.colorScheme.secondary,
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(Icons.Default.LocalTaxi, contentDescription = strings.home.tileTaxiTitle, tint = MaterialTheme.colorScheme.secondary)
+                                }
+                                ExpressiveGlassIconButton(
+                                    onClick = { onOpenModal(ModalFeature.CrowdGuardian) },
+                                    tint = tokens.dangerColor,
+                                    modifier = Modifier.size(48.dp).testTag("home_open_guardian_btn")
+                                ) {
+                                    Icon(Icons.Default.Shield, contentDescription = strings.home.tileCrowdTitle, tint = tokens.dangerColor)
+                                }
+                                ExpressiveGlassIconButton(
+                                    onClick = { onNavigateTab(MainTab.AI_CONCIERGE) },
+                                    tint = MaterialTheme.colorScheme.tertiary,
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(Icons.Default.AutoAwesome, contentDescription = strings.tabAiConcierge, tint = MaterialTheme.colorScheme.tertiary)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(RoundedCornerShape(18.dp))
+                                        .background(Brush.linearGradient(tokens.accentGradient))
+                                        .clickable { onOpenModal(ModalFeature.InteractiveMap) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Default.Map, contentDescription = strings.home.tileMapTitle, tint = Color.White)
+                                }
                             }
                         }
                     }

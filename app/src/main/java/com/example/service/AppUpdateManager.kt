@@ -3,7 +3,6 @@ package com.example.service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
 import android.os.StatFs
 import com.example.BuildConfig
 import com.example.core.foundation.AppDiagnosticsLog
@@ -72,22 +71,12 @@ object AppUpdateManager {
         val pm = context.packageManager
         val installedPkg = OBTAINIUM_PACKAGES.firstOrNull { pkg ->
             runCatching {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
-                } else {
-                    @Suppress("DEPRECATION")
-                    pm.getPackageInfo(pkg, 0)
-                }
+                pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
             }.isSuccess
         }
         val installerPkg = runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val src = pm.getInstallSourceInfo(context.packageName)
-                src.installingPackageName ?: src.initiatingPackageName
-            } else {
-                @Suppress("DEPRECATION")
-                pm.getInstallerPackageName(context.packageName)
-            }
+            val src = pm.getInstallSourceInfo(context.packageName)
+            src.installingPackageName ?: src.initiatingPackageName
         }.getOrNull()
         val status = ObtainiumStatus(
             isInstalled = installedPkg != null,
@@ -152,8 +141,11 @@ object AppUpdateManager {
             return managed
         }
         if (hasAutoCheckedThisSession) return null
-        hasAutoCheckedThisSession = true
-        return checkForUpdates(context, language, forceIgnoreObtainium = false)
+        val result = checkForUpdates(context, language, forceIgnoreObtainium = false)
+        if (result !is AppUpdateUiState.Error) {
+            hasAutoCheckedThisSession = true
+        }
+        return result
     }
 
     suspend fun checkForUpdates(
@@ -189,7 +181,7 @@ object AppUpdateManager {
                 if (!resp.isSuccessful) {
                     throw IllegalStateException(strings.extra.apkDownloadFailFmt.format(resp.code))
                 }
-                resp.body?.string().orEmpty()
+                resp.body.string()
             }
 
             val release = parseGitHubReleaseJson(body)
@@ -415,7 +407,7 @@ object AppUpdateManager {
             .header("User-Agent", "FamilyTravelPlanner/${BuildConfig.VERSION_NAME}")
             .build()
         return client.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) "" else resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) "" else resp.body.string()
         }
     }
 
@@ -435,7 +427,7 @@ object AppUpdateManager {
             if (!resp.isSuccessful) {
                 throw IllegalStateException(strings.extra.apkDownloadFailFmt.format(resp.code))
             }
-            val body = resp.body ?: throw IllegalStateException(strings.extra.apkEmptyBodyErr)
+            val body = resp.body
             val total = body.contentLength().takeIf { it > 0L } ?: expectedSize
             var downloaded = 0L
             var lastEmitMs = 0L

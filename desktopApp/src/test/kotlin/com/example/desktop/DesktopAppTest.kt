@@ -251,4 +251,80 @@ class DesktopAppTest {
         // Headless-safe SystemTray query must never throw in CI
         DesktopSystemTray.isSupportedSafe()
     }
+
+    @Test
+    fun settlementCalculatorSplitsOddAmountsWithoutNegativeRemainder() {
+        val members = listOf(
+            com.example.data.models.Member(code = "m1", name = "Alice"),
+            com.example.data.models.Member(code = "m2", name = "Bob"),
+            com.example.data.models.Member(code = "m3", name = "Carol")
+        )
+        val expenses = listOf(
+            com.example.data.models.ExpenseRecord(
+                id = 1,
+                travelId = 1,
+                title = "Lunch",
+                amount = 1000L,
+                paidByMember = "Alice",
+                splitForMembers = "全員"
+            )
+        )
+        val summary = SettlementCalculator.compute(expenses, members)
+        assertEquals(1000L, summary.totalExpense)
+        assertEquals(334L, summary.memberTargetMap["Alice"])
+        assertEquals(333L, summary.memberTargetMap["Bob"])
+        assertEquals(333L, summary.memberTargetMap["Carol"])
+        assertEquals(0L, summary.memberBalanceMap.values.sum())
+    }
+
+    @Test
+    fun desktopHttpServerServesAndStopsCleanlyAndRefinesBookletOffline() = kotlinx.coroutines.runBlocking {
+        val tempDir = Files.createTempDirectory("ftp_desktop_http")
+        val controller = DesktopPlannerController(
+            tempDir.resolve("planner_state.json"),
+            DesktopFirebaseSyncService(tempDir.resolve("auth_session.json"))
+        )
+        val server = DesktopShioriHttpServer {
+            DesktopStorage.loadOrCreate(tempDir.resolve("planner_state.json"))
+        }
+        val baseUrl = server.start()
+        try {
+            assertTrue(server.isRunning)
+            val health = java.net.URI("$baseUrl/api/health").toURL().readText()
+            assertTrue(health.contains("\"ok\":true"))
+            val rootHtml = java.net.URI("$baseUrl/").toURL().readText()
+            assertTrue(rootHtml.contains("<html"))
+        } finally {
+            server.stop()
+        }
+        assertFalse(server.isRunning)
+
+        val generated = controller.generateAiCodedShiori("Family Resort", com.example.service.shiori.ShioriPaperSize.A4_PORTRAIT, false)
+        assertTrue(generated.html.contains("Family Resort"))
+        val refined = controller.refineAiCodedShiori(generated.html, "compact dark layout")
+        assertTrue(refined.html.contains("refined-note-banner"))
+        assertTrue(refined.html.contains("compact dark layout"))
+    }
+
+    @Test
+    fun boundedDesktopMembersJsonAlwaysProducesValidJson() {
+        val huge = (1..80).map { idx ->
+            com.example.service.FamilyGroupMemberUi(
+                uid = "uid_$idx",
+                name = "DesktopMember_$idx",
+                role = "Family",
+                avatar = "avatar_fox",
+                checkInState = "SAFE",
+                checkInNote = "Extra note ".repeat(8),
+                checkInArea = "Hakone Station $idx",
+                checkInAtMs = 1_700_000_000_000L + idx
+            )
+        }
+        val encoded = DesktopFirebaseSyncService.encodeBoundedMembersJson(huge)
+        assertTrue(encoded.length <= 11900)
+        val decoded = DesktopFirebaseSyncService.jsonCodec
+            .decodeFromString<List<com.example.service.FamilyGroupMemberUi>>(encoded)
+        assertTrue(decoded.isNotEmpty())
+        assertEquals("uid_80", decoded.last().uid)
+    }
 }

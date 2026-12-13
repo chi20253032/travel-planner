@@ -96,7 +96,7 @@ class ShizukuUpdaterUserService : IShizukuUpdaterService.Stub {
             } else if (outputText.isNotBlank()) {
                 "ERR:Install failed (exit=$exitCode): $outputText"
             } else if (writeError != null) {
-                "ERR:Disconnected during APK stream (${writeError?.localizedMessage ?: "Broken pipe"})"
+                "ERR:Disconnected during APK stream (${writeError.localizedMessage ?: "Broken pipe"})"
             } else if (totalCopied != apkSizeBytes) {
                 "ERR:Transferred APK byte count mismatch (expected=$apkSizeBytes, actual=$totalCopied)"
             } else {

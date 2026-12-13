@@ -287,7 +287,7 @@ class DesktopPlannerController(
             timestampMs = platformCurrentTimeMillis()
         )
         _familyNotificationFeed.value = (listOf(ev) + _familyNotificationFeed.value).take(40)
-        _unreadFamilyAlertCount.value = _unreadFamilyAlertCount.value + 1
+        _unreadFamilyAlertCount.value = (_unreadFamilyAlertCount.value + 1).coerceAtMost(99)
         runCatching { onDesktopNotification?.invoke(title, body, isAlert) }
     }
 
@@ -1293,25 +1293,31 @@ class DesktopPlannerController(
     override fun dismissPendingProposals() { _pendingAiProposals.value = emptyList() }
     override fun applySingleAiProposal(proposal: AiActionProposal) {
         val tid = _uiState.value.activePlan?.id ?: return
-        applyProposalInternal(tid, proposal)
+        if (!applyProposalInternal(tid, proposal)) return
         _pendingAiProposals.value = _pendingAiProposals.value.filterNot { it == proposal }
         showToast(currentStrings().services.toastAiAppliedSingleFmt.fmt(proposal.title))
     }
     override fun applyAiProposals(proposals: List<AiActionProposal>) {
         val tid = _uiState.value.activePlan?.id ?: return
-        proposals.forEach { applyProposalInternal(tid, it) }
+        var applied = 0
+        proposals.forEach { if (applyProposalInternal(tid, it)) applied++ }
         _pendingAiProposals.value = emptyList()
-        showToast(currentStrings().services.toastAiAppliedMultiFmt.fmt(proposals.size))
+        if (applied > 0) {
+            showToast(currentStrings().services.toastAiAppliedMultiFmt.fmt(applied))
+        }
     }
 
-    private fun applyProposalInternal(tid: Int, p: AiActionProposal) {
-        when (p.type.uppercase()) {
-            "ADD_TIMELINE" -> addTimelineItem(p.day, p.time, p.title, p.note)
-            "ADD_CHECKLIST" -> addChecklistItem(p.title)
-            "ADD_FOOD" -> addFoodPlan(p.day, V61Translations.normalizeFoodMealType(p.category), p.title, p.time, false, p.note, p.amount)
-            "ADD_WISH" -> addWishPlace(p.title, V61Translations.normalizeWishCategory(p.category), "", 4, p.note)
-            "ADD_EXPENSE" -> addExpense(p.title, p.amount.coerceAtLeast(100L), currentActorName(), "全員", V61Translations.normalizeExpenseCategory(p.category))
-            "SAVE_MEMORY" -> addAgentMemory(p.category.ifBlank { "FAMILY_PREFERENCE" }, p.title, p.note.ifBlank { p.title })
+    private fun applyProposalInternal(tid: Int, p: AiActionProposal): Boolean {
+        val cleanTitle = p.title.trim()
+        if (cleanTitle.isBlank()) return false
+        return when (p.type.uppercase()) {
+            "ADD_TIMELINE" -> { addTimelineItem(p.day, p.time, cleanTitle, p.note); true }
+            "ADD_CHECKLIST" -> { addChecklistItem(cleanTitle); true }
+            "ADD_FOOD" -> { addFoodPlan(p.day, V61Translations.normalizeFoodMealType(p.category), cleanTitle, p.time, false, p.note, p.amount); true }
+            "ADD_WISH" -> { addWishPlace(cleanTitle, V61Translations.normalizeWishCategory(p.category), "", 4, p.note); true }
+            "ADD_EXPENSE" -> { addExpense(cleanTitle, p.amount.coerceAtLeast(0L), currentActorName(), "全員", V61Translations.normalizeExpenseCategory(p.category)); true }
+            "SAVE_MEMORY" -> { addAgentMemory(p.category.ifBlank { "FAMILY_PREFERENCE" }, cleanTitle, p.note.ifBlank { cleanTitle }); true }
+            else -> false
         }
     }
 
@@ -1373,15 +1379,19 @@ class DesktopPlannerController(
                 if (parsed.isEmpty()) {
                     showToast(v70.desktopUnsupportedFile)
                 } else {
-                    pushUndo(tid)
-                    mutate { st ->
-                        val existingKeys = st.timeline.filter { it.travelId == tid }
-                            .map { "${it.day}|${it.time}|${it.activity}" }.toSet()
-                        val added = parsed.filterNot { "${it.day}|${it.time}|${it.activity}" in existingKeys }
-                            .map { it.copy(id = nextEntityId(), travelId = tid) }
-                        st.copy(timeline = st.timeline + added)
+                    val existingKeys = store.timeline.filter { it.travelId == tid }
+                        .map { "${it.day}|${it.time}|${it.activity}" }.toSet()
+                    val candidateAdditions = parsed.filterNot { "${it.day}|${it.time}|${it.activity}" in existingKeys }
+                    if (candidateAdditions.isEmpty()) {
+                        showToast(currentStrings().services.toastDeduplicateNone)
+                    } else {
+                        pushUndo(tid)
+                        mutate { st ->
+                            val added = candidateAdditions.map { it.copy(id = nextEntityId(), travelId = tid) }
+                            st.copy(timeline = st.timeline + added)
+                        }
+                        showToast(v70.desktopFileImportedFmt.fmt(fileName))
                     }
-                    showToast(v70.desktopFileImportedFmt.fmt(fileName))
                 }
             }
             !imageBase64.isNullOrBlank() -> {
@@ -1434,8 +1444,14 @@ class DesktopPlannerController(
         }
     }
 
-    override suspend fun refineAiCodedShiori(currentHtml: String, instruction: String): AiCodedShioriResult =
-        generateAiCodedShiori(instruction, ShioriPaperSize.A4_PORTRAIT, false)
+    override suspend fun refineAiCodedShiori(currentHtml: String, instruction: String): AiCodedShioriResult {
+        _isGeneratingAiShiori.value = true
+        return try {
+            DesktopAiAndUpdateService.refineBookletHtml(currentHtml, instruction, buildActiveShioriSnapshot(), currentLanguage())
+        } finally {
+            _isGeneratingAiShiori.value = false
+        }
+    }
 
     override fun saveShioriEdition(title: String, mode: String, stylePrompt: String, htmlContent: String) {
         val tid = _uiState.value.activePlan?.id ?: return
@@ -2132,20 +2148,18 @@ class DesktopPlannerController(
                 val isDirty = match != null && synchronized(dirtyPlanIds) { dirtyPlanIds.contains(match.id) }
                 if (isDirty && doc.updatedByUid.isNotBlank() && doc.updatedByUid != myUid) {
                     pendingConflictsMap[remoteSyncId] = payload to doc
-                    val localSnap = if (match != null) {
-                        val tid = match.id
-                        TripSnapshotBundle(
-                            plan = match,
-                            timeline = store.timeline.filter { it.travelId == tid },
-                            checklist = store.checklist.filter { it.travelId == tid },
-                            foodPlans = store.foodPlans.filter { it.travelId == tid },
-                            wishPlaces = store.wishPlaces.filter { it.travelId == tid },
-                            stickyNotes = store.stickyNotes.filter { it.travelId == tid },
-                            roomAllocations = store.roomAllocations.filter { it.travelId == tid },
-                            expenses = store.expenses.filter { it.travelId == tid },
-                            budget = store.budgets.find { it.travelId == tid }
-                        )
-                    } else null
+                    val tid = match.id
+                    val localSnap = TripSnapshotBundle(
+                        plan = match,
+                        timeline = store.timeline.filter { it.travelId == tid },
+                        checklist = store.checklist.filter { it.travelId == tid },
+                        foodPlans = store.foodPlans.filter { it.travelId == tid },
+                        wishPlaces = store.wishPlaces.filter { it.travelId == tid },
+                        stickyNotes = store.stickyNotes.filter { it.travelId == tid },
+                        roomAllocations = store.roomAllocations.filter { it.travelId == tid },
+                        expenses = store.expenses.filter { it.travelId == tid },
+                        budget = store.budgets.find { it.travelId == tid }
+                    )
                     val remoteSnap = TripSnapshotBundle(
                         plan = payload.plan,
                         timeline = payload.timeline,
@@ -2157,7 +2171,7 @@ class DesktopPlannerController(
                         expenses = payload.expenses,
                         budget = payload.budget
                     )
-                    val diff = localSnap?.let { SyncConflictMergeEngine.computeDiffUi(it, remoteSnap) }
+                    val diff = SyncConflictMergeEngine.computeDiffUi(localSnap, remoteSnap)
                     val conflictUi = SyncConflictUi(
                         docId = doc.id,
                         planSyncId = remoteSyncId,

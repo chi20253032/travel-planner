@@ -38,7 +38,7 @@ object OfficialTravelApisService {
 
             client.newCall(directReq).execute().use { resp ->
                 if (resp.isSuccessful) {
-                    val json = JSONObject(resp.body?.string() ?: "{}")
+                    val json = JSONObject(resp.body.string().ifBlank { "{}" })
                     val extract = json.optString("extract", "")
                     if (extract.isNotBlank()) {
                         return@runCatching WikipediaSummary(
@@ -59,7 +59,7 @@ object OfficialTravelApisService {
 
             val bestTitle = client.newCall(searchReq).execute().use { resp ->
                 if (!resp.isSuccessful) error(strings.extra.wikiFetchFailFmt.format(resp.code))
-                val arr = JSONArray(resp.body?.string() ?: "[]")
+                val arr = JSONArray(resp.body.string().ifBlank { "[]" })
                 val titles = arr.optJSONArray(1)
                 if (titles != null && titles.length() > 0) titles.getString(0) else error(strings.extra.wikiNotFound)
             }
@@ -72,7 +72,7 @@ object OfficialTravelApisService {
 
             client.newCall(summaryReq).execute().use { resp ->
                 if (!resp.isSuccessful) error(strings.extra.wikiFetchFailFmt.format(resp.code))
-                val json = JSONObject(resp.body?.string() ?: "{}")
+                val json = JSONObject(resp.body.string().ifBlank { "{}" })
                 WikipediaSummary(
                     title = json.optString("title", bestTitle),
                     extract = json.optString("extract", strings.extra.wikiNoExtract),
@@ -98,7 +98,7 @@ object OfficialTravelApisService {
                 .build()
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) error(strings.extra.osmApiErrorFmt.format(resp.code))
-                val arr = JSONArray(resp.body?.string() ?: "[]")
+                val arr = JSONArray(resp.body.string().ifBlank { "[]" })
                 if (arr.length() == 0) error(strings.extra.wikiNotFound)
                 val obj = arr.getJSONObject(0)
                 obj.getString("lat").toDouble() to obj.getString("lon").toDouble()
@@ -154,7 +154,7 @@ object OfficialTravelApisService {
 
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) error(strings.extra.osmApiErrorFmt.format(resp.code))
-                val root = JSONObject(resp.body?.string() ?: "{}")
+                val root = JSONObject(resp.body.string().ifBlank { "{}" })
                 val elements = root.optJSONArray("elements") ?: JSONArray()
                 val results = mutableListOf<OsmPoiResult>()
                 for (i in 0 until elements.length()) {
@@ -207,7 +207,7 @@ object OfficialTravelApisService {
                 .build()
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) error(strings.extra.fxErrorFmt.format(resp.code))
-                val json = JSONObject(resp.body?.string() ?: "{}")
+                val json = JSONObject(resp.body.string().ifBlank { "{}" })
                 val rates = json.getJSONObject("rates")
                 val usd = rates.optDouble("USD", 0.0065)
                 AppDiagnosticsLog.info(DiagnosticCategory.API, "FX rates updated (${json.optString("date", "")})")

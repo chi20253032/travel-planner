@@ -13,7 +13,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,8 +53,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -89,6 +93,9 @@ import com.example.core.uikit.customScallopShape
 import com.example.core.uikit.rememberFlowingGradientBrush
 import com.example.data.prefs.ExpressiveThemeId
 import kotlinx.coroutines.delay
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 @Composable
 fun AnimatedIntroSplash(onFinished: () -> Unit) {
@@ -136,7 +143,6 @@ fun AnimatedIntroSplash(onFinished: () -> Unit) {
                 .padding(24.dp),
             contentAlignment = Alignment.Center
         ) {
-            val outerScallop = remember { customScallopShape(lobes = 9, depthRatio = 0.085f) }
             val innerFlower = remember { customScallopShape(lobes = 12, depthRatio = 0.12f) }
             AnimatedVisibility(
                 visible = revealStage1,
@@ -160,16 +166,39 @@ fun AnimatedIntroSplash(onFinished: () -> Unit) {
                                 modifier = Modifier
                                     .size(188.dp)
                                     .graphicsLayer { rotationZ = ringRotation }
-                                    .clip(outerScallop)
-                                    .border(2.5.dp, ringBrush, outerScallop)
-                                    .drawBehind {
-                                        if (size.minDimension > 2f) {
-                                            drawRect(
-                                                Brush.radialGradient(
-                                                    tokens.accentGradient.map { it.copy(alpha = 0.16f) } + Color.Transparent,
-                                                    radius = (size.maxDimension * 0.5f).coerceAtLeast(1f)
-                                                )
-                                            )
+                                    .drawWithCache {
+                                        val safeLobes = 9
+                                        val safeDepth = 0.085f
+                                        val strokePx = 2.5.dp.toPx()
+                                        val cx = size.width / 2f
+                                        val cy = size.height / 2f
+                                        val maxR = (minOf(cx, cy) - strokePx * 0.5f).coerceAtLeast(1f)
+                                        val steps = safeLobes * 16
+                                        val scallopPath = Path().apply {
+                                            for (i in 0..steps) {
+                                                val angle = (2.0 * PI * i / steps) - (PI / 2.0)
+                                                val wave = 0.5 + 0.5 * cos(safeLobes * angle)
+                                                val r = maxR * (1f - safeDepth + safeDepth * wave.toFloat())
+                                                val x = cx + (r * cos(angle)).toFloat()
+                                                val y = cy + (r * sin(angle)).toFloat()
+                                                if (i == 0) moveTo(x, y) else lineTo(x, y)
+                                            }
+                                            close()
+                                        }
+                                        val radialWash = Brush.radialGradient(
+                                            tokens.accentGradient.map { it.copy(alpha = 0.16f) } + Color.Transparent,
+                                            radius = (size.maxDimension * 0.5f).coerceAtLeast(1f)
+                                        )
+                                        val ringStroke = Stroke(
+                                            width = strokePx,
+                                            cap = StrokeCap.Round,
+                                            join = StrokeJoin.Round
+                                        )
+                                        onDrawBehind {
+                                            if (size.minDimension > 2f) {
+                                                drawPath(path = scallopPath, brush = radialWash)
+                                                drawPath(path = scallopPath, brush = ringBrush, style = ringStroke)
+                                            }
                                         }
                                     }
                             )

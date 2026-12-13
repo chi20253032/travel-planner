@@ -209,6 +209,59 @@ class DesktopFirebaseSyncService(
             encodeDefaults = true
         }
 
+        internal fun encodeBoundedMembersJson(
+            members: List<FamilyGroupMemberUi>,
+            maxChars: Int = 11900
+        ): String {
+            var current = members.map { m ->
+                m.copy(
+                    name = m.name.trim().take(40),
+                    role = m.role.trim().take(30),
+                    avatar = m.avatar.trim().take(32),
+                    checkInState = m.checkInState.trim().take(24),
+                    checkInNote = m.checkInNote.trim().take(120),
+                    checkInArea = m.checkInArea.trim().take(60)
+                )
+            }
+            var encoded = jsonCodec.encodeToString(current)
+            if (encoded.length <= maxChars) return encoded
+
+            current = current.map {
+                it.copy(
+                    checkInNote = it.checkInNote.take(40),
+                    checkInArea = it.checkInArea.take(24),
+                    name = it.name.take(24)
+                )
+            }
+            encoded = jsonCodec.encodeToString(current)
+            if (encoded.length <= maxChars) return encoded
+
+            current = current.map { it.copy(checkInNote = "", checkInArea = "", name = it.name.take(16)) }
+            encoded = jsonCodec.encodeToString(current)
+            while (encoded.length > maxChars && current.size > 1) {
+                val oldestIdx = current.dropLast(1).indices.minByOrNull { current[it].checkInAtMs } ?: 0
+                current = current.filterIndexed { index, _ -> index != oldestIdx }
+                encoded = jsonCodec.encodeToString(current)
+            }
+            if (encoded.length > maxChars && current.isNotEmpty()) {
+                encoded = jsonCodec.encodeToString(listOf(current.last().copy(checkInNote = "", checkInArea = "", name = "Member")))
+            }
+            return encoded
+        }
+
+        private fun escapeHtml(raw: String): String = buildString(raw.length) {
+            raw.forEach { ch ->
+                when (ch) {
+                    '&' -> append("&amp;")
+                    '<' -> append("&lt;")
+                    '>' -> append("&gt;")
+                    '"' -> append("&quot;")
+                    '\'' -> append("&#39;")
+                    else -> append(ch)
+                }
+            }
+        }
+
         fun defaultSessionPath(): Path {
             val appData = System.getenv("APPDATA")?.takeIf { it.isNotBlank() }
             return if (appData != null) {
@@ -364,27 +417,37 @@ class DesktopFirebaseSyncService(
         val port = server.address.port
         val redirectUri = "http://127.0.0.1:$port/callback"
 
+        server.createContext("/favicon.ico") { exchange ->
+            exchange.sendResponseHeaders(204, -1L)
+            exchange.close()
+        }
         server.createContext("/callback") { exchange ->
             val params = DesktopOAuthPkceHelper.parseQueryParams(exchange.requestURI.rawQuery)
-            val ok = params["error"].isNullOrBlank() && !params["code"].isNullOrBlank()
+            val errParam = params["error"]?.trim()
+            val codeParam = params["code"]?.trim()
+            val hasTerminalOutcome = !errParam.isNullOrEmpty() || !codeParam.isNullOrEmpty()
+            val ok = errParam.isNullOrEmpty() && !codeParam.isNullOrEmpty() && params["state"] == stateToken
+            val safeError = escapeHtml(errParam?.ifBlank { null } ?: if (params["state"] != stateToken && !codeParam.isNullOrEmpty()) "state_mismatch" else "cancelled")
             val html = if (effLang == AppLanguage.JA) {
                 if (ok) {
                     "<html><body style='font-family:sans-serif;text-align:center;padding:48px'><h2>Googleサインインが完了しました</h2><p>このブラウザータブを閉じて、アプリに戻ってください。</p></body></html>"
                 } else {
-                    "<html><body style='font-family:sans-serif;text-align:center;padding:48px'><h2>サインインを完了できませんでした</h2><p>${params["error"] ?: "cancelled"}</p></body></html>"
+                    "<html><body style='font-family:sans-serif;text-align:center;padding:48px'><h2>サインインを完了できませんでした</h2><p>$safeError</p></body></html>"
                 }
             } else {
                 if (ok) {
                     "<html><body style='font-family:sans-serif;text-align:center;padding:48px'><h2>Google Sign-In Complete</h2><p>You may close this browser tab and return to Family Travel Planner.</p></body></html>"
                 } else {
-                    "<html><body style='font-family:sans-serif;text-align:center;padding:48px'><h2>Sign-In Error</h2><p>${params["error"] ?: "cancelled"}</p></body></html>"
+                    "<html><body style='font-family:sans-serif;text-align:center;padding:48px'><h2>Sign-In Error</h2><p>$safeError</p></body></html>"
                 }
             }
             val bytes = html.toByteArray(StandardCharsets.UTF_8)
             exchange.responseHeaders.set("Content-Type", "text/html; charset=utf-8")
-            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.sendResponseHeaders(if (hasTerminalOutcome) 200 else 400, bytes.size.toLong())
             exchange.responseBody.use { it.write(bytes) }
-            callbackDeferred.complete(params)
+            if (hasTerminalOutcome) {
+                callbackDeferred.complete(params)
+            }
         }
         server.start()
 
@@ -669,7 +732,7 @@ class DesktopFirebaseSyncService(
                     avatar = ownerAvatar.ifBlank { "avatar_fox" }
                 )
             )
-            val membersJson = jsonCodec.encodeToString(initialMembers)
+            val membersJson = encodeBoundedMembersJson(initialMembers)
             val fields = linkedMapOf<String, JsonElement>(
                 "inviteCode" to fsString(code),
                 "name" to fsString(cleanName),
@@ -720,7 +783,7 @@ class DesktopFirebaseSyncService(
                 role = memberRole.ifBlank { "家族" },
                 avatar = memberAvatar.ifBlank { "avatar_fox" }
             )
-            val nextMembersJson = jsonCodec.encodeToString(nextMeta)
+            val nextMembersJson = encodeBoundedMembersJson(nextMeta)
             val fields = linkedMapOf<String, JsonElement>(
                 "memberUids" to fsStringArray(nextUids),
                 "membersJson" to fsString(nextMembersJson),
@@ -766,7 +829,7 @@ class DesktopFirebaseSyncService(
                 checkInAtMs = platformCurrentTimeMillis()
             )
             val nextMeta = existing.members.filterNot { it.uid == uid } + updatedSelf
-            val nextMembersJson = jsonCodec.encodeToString(nextMeta).take(11900)
+            val nextMembersJson = encodeBoundedMembersJson(nextMeta)
             val fields = linkedMapOf<String, JsonElement>(
                 "membersJson" to fsString(nextMembersJson),
                 "updatedByUid" to fsString(uid)
@@ -987,7 +1050,7 @@ class DesktopFirebaseSyncService(
             .get()
             .build()
         client.newCall(req).execute().use { resp ->
-            val raw = resp.body?.string().orEmpty()
+            val raw = resp.body.string()
             if (resp.code == 404) return null
             if (!resp.isSuccessful) error(extractApiError(raw, resp.code))
             return jsonCodec.parseToJsonElement(raw).jsonObject
@@ -1001,7 +1064,7 @@ class DesktopFirebaseSyncService(
             .post(queryJson.toRequestBody(JSON_MEDIA))
             .build()
         client.newCall(req).execute().use { resp ->
-            val raw = resp.body?.string().orEmpty()
+            val raw = resp.body.string()
             if (!resp.isSuccessful) error(extractApiError(raw, resp.code))
             val arr = jsonCodec.parseToJsonElement(raw).jsonArray
             return arr.mapNotNull { elem ->
@@ -1055,7 +1118,7 @@ class DesktopFirebaseSyncService(
             .post(body.toRequestBody(JSON_MEDIA))
             .build()
         client.newCall(req).execute().use { resp ->
-            val raw = resp.body?.string().orEmpty()
+            val raw = resp.body.string()
             if (!resp.isSuccessful) error(extractApiError(raw, resp.code))
         }
     }
@@ -1066,7 +1129,7 @@ class DesktopFirebaseSyncService(
             .post(jsonBody.toRequestBody(JSON_MEDIA))
             .build()
         client.newCall(req).execute().use { resp ->
-            val raw = resp.body?.string().orEmpty()
+            val raw = resp.body.string()
             if (!resp.isSuccessful) error(extractApiError(raw, resp.code))
             return jsonCodec.parseToJsonElement(raw).jsonObject
         }
@@ -1078,7 +1141,7 @@ class DesktopFirebaseSyncService(
             .post(formBody.toRequestBody("application/x-www-form-urlencoded".toMediaType()))
             .build()
         client.newCall(req).execute().use { resp ->
-            val raw = resp.body?.string().orEmpty()
+            val raw = resp.body.string()
             if (!resp.isSuccessful) error(extractApiError(raw, resp.code))
             return jsonCodec.parseToJsonElement(raw).jsonObject
         }
@@ -1098,25 +1161,25 @@ class DesktopFirebaseSyncService(
         doc["fields"]?.jsonObject ?: JsonObject(emptyMap())
 
     private fun JsonObject.readString(key: String): String? {
-        val fieldsObj = if (containsKey("fields") && this["fields"] is JsonObject) this["fields"]!!.jsonObject else this
+        val fieldsObj = (this["fields"] as? JsonObject) ?: this
         val v = fieldsObj[key] as? JsonObject ?: return null
         return (v["stringValue"] as? JsonPrimitive)?.content
     }
 
     private fun JsonObject.readInt(key: String): Int? {
-        val fieldsObj = if (containsKey("fields") && this["fields"] is JsonObject) this["fields"]!!.jsonObject else this
+        val fieldsObj = (this["fields"] as? JsonObject) ?: this
         val v = fieldsObj[key] as? JsonObject ?: return null
         return (v["integerValue"] as? JsonPrimitive)?.content?.toIntOrNull()
     }
 
     private fun JsonObject.readBool(key: String): Boolean? {
-        val fieldsObj = if (containsKey("fields") && this["fields"] is JsonObject) this["fields"]!!.jsonObject else this
+        val fieldsObj = (this["fields"] as? JsonObject) ?: this
         val v = fieldsObj[key] as? JsonObject ?: return null
         return (v["booleanValue"] as? JsonPrimitive)?.booleanOrNull
     }
 
     private fun JsonObject.readStringArray(key: String): List<String> {
-        val fieldsObj = if (containsKey("fields") && this["fields"] is JsonObject) this["fields"]!!.jsonObject else this
+        val fieldsObj = (this["fields"] as? JsonObject) ?: this
         val arr = (fieldsObj[key] as? JsonObject)
             ?.get("arrayValue") as? JsonObject ?: return emptyList()
         val values = arr["values"] as? JsonArray ?: return emptyList()

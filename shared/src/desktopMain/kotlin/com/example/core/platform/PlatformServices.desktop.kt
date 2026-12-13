@@ -13,7 +13,6 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URI
-import java.net.URL
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.time.LocalDate
@@ -115,7 +114,7 @@ actual suspend fun platformHttpPostText(
     userAgent: String
 ): Result<Pair<Int, String>> = withContext(Dispatchers.IO) {
     runCatching {
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+        val conn = (URI(url).toURL().openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 10_000
             readTimeout = 10_000
@@ -136,7 +135,7 @@ actual suspend fun platformHttpGetText(
     userAgent: String
 ): Result<Pair<Int, String>> = withContext(Dispatchers.IO) {
     runCatching {
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+        val conn = (URI(url).toURL().openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 10_000
             readTimeout = 10_000

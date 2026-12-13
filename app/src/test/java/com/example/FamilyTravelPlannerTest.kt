@@ -1837,4 +1837,24 @@ class FamilyTravelPlannerTest {
         assertEquals(200, deleteResp.statusCode)
         assertFalse(settings.stateFlow.first().savedShioriEditions.any { it.id == firstEd.getString("id") })
     }
+
+    @Test
+    fun `unknown web api returns 404 without bumping revision and datastore persists aiModel`() = runBlocking {
+        val prefs = context.getSharedPreferences("test_unknown_api_404", Context.MODE_PRIVATE).apply { edit().clear().commit() }
+        val settings = AppSettingsDataStore(context)
+        val dao = db.travelDao()
+        val revBefore = ShioriServerService.dataRevision.value
+
+        val resp = ShioriWebApiHandler.handle(context, dao, settings, prefs, "/api/unknown-endpoint-xyz")
+        assertEquals(404, resp.statusCode)
+        assertEquals(revBefore, ShioriServerService.dataRevision.value)
+
+        settings.setAiConfig("gemini-3.5-flash-lite", "Concierge", 0.5f, false)
+        assertEquals("gemini-3.5-flash-lite", settings.stateFlow.first().aiModel)
+
+        val backupJson = settings.exportPreferencesJson(settings.stateFlow.first())
+        settings.setAiConfig("gemini-4-hydrogen", "Concierge", 0.7f, false)
+        settings.restorePreferencesFromJson(backupJson)
+        assertEquals("gemini-3.5-flash-lite", settings.stateFlow.first().aiModel)
+    }
 }

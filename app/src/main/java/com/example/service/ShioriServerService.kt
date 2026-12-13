@@ -154,6 +154,7 @@ class ShioriServerService : Service() {
                 while (isServiceRunning.value) {
                     val client = runCatching { socket.accept() }.getOrNull() ?: break
                     launch(Dispatchers.IO) {
+                        var responseSent = false
                         runCatching {
                             client.use { cl ->
                                 runCatching { cl.soTimeout = 10000 }
@@ -196,6 +197,7 @@ class ShioriServerService : Service() {
                                             "Access-Control-Allow-Headers" to "Content-Type, Accept"
                                         )
                                     )
+                                    responseSent = true
                                     return@use
                                 }
 
@@ -212,6 +214,7 @@ class ShioriServerService : Service() {
                                             "Access-Control-Allow-Origin" to "*"
                                         )
                                     )
+                                    responseSent = true
                                     return@use
                                 }
                                 val bodyBytes = if (contentLength in 1..MAX_BODY_BYTES) {
@@ -244,6 +247,7 @@ class ShioriServerService : Service() {
                                         redirectLocation = apiResp.redirectLocation,
                                         extraHeaders = mergedHeaders
                                     )
+                                    responseSent = true
                                     return@use
                                 }
 
@@ -346,7 +350,24 @@ class ShioriServerService : Service() {
                                     body = htmlBytes,
                                     extraHeaders = mapOf("Cache-Control" to "no-store")
                                 )
+                                responseSent = true
                             }
+                        }.onFailure { err ->
+                            if (!responseSent && !client.isClosed) {
+                                runCatching {
+                                    writeHttpResponse(
+                                        os = client.getOutputStream(),
+                                        statusCode = 500,
+                                        contentType = "application/json; charset=utf-8",
+                                        body = """{"ok":false,"error":"Internal server error"}""".toByteArray(Charsets.UTF_8),
+                                        extraHeaders = mapOf("Access-Control-Allow-Origin" to "*")
+                                    )
+                                }
+                            }
+                            com.example.core.foundation.AppDiagnosticsLog.error(
+                                com.example.core.foundation.DiagnosticCategory.SYSTEM,
+                                "Shiori HTTP handler error: ${err.message}"
+                            )
                         }
                     }
                 }
@@ -401,8 +422,11 @@ class ShioriServerService : Service() {
             204 -> "204 No Content"
             303 -> "303 See Other"
             400 -> "400 Bad Request"
+            401 -> "401 Unauthorized"
+            403 -> "403 Forbidden"
             404 -> "404 Not Found"
             413 -> "413 Payload Too Large"
+            500 -> "500 Internal Server Error"
             else -> "200 OK"
         }
         val headers = buildString {

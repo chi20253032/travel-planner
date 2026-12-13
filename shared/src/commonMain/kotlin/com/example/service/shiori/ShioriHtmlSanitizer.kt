@@ -52,12 +52,17 @@ object ShioriHtmlSanitizer {
     private val inlineEventSingleQuoted = Regex("\\s+on[a-z0-9_-]+\\s*=\\s*'[^']*'", RegexOption.IGNORE_CASE)
     private val inlineEventUnquoted = Regex("\\s+on[a-z0-9_-]+\\s*=\\s*[^\\s>]+", RegexOption.IGNORE_CASE)
 
+    private val obfuscatedEntityWhitespaceRegex = Regex("&#0*(?:9|10|13|x0*[9ad]);?", RegexOption.IGNORE_CASE)
     private val unsafeHrefSrcRegex = Regex(
-        "\\b(href|xlink:href|src|action|formaction|poster)\\s*=\\s*([\"'])\\s*(?:javascript:|vbscript:|file:|https?:|//|data:(?!image/(?:png|jpeg|jpg|webp|svg\\+xml);base64,))[^\"']*\\2",
+        "\\b(href|xlink:href|src|action|formaction|poster|data|data-url|data-href|data-src)\\s*=\\s*([\"'])\\s*(?:javascript:|vbscript:|file:|https?:|//|data:(?!image/(?:png|jpeg|jpg|webp|gif|svg\\+xml);base64,))[^\"']*\\2",
         setOf(RegexOption.IGNORE_CASE)
     )
     private val unsafeUnquotedHrefSrcRegex = Regex(
-        "\\b(href|xlink:href|src|action)\\s*=\\s*(?:javascript:|vbscript:|file:|https?:|//)[^\\s>]+",
+        "\\b(href|xlink:href|src|action|data|data-url|data-href|data-src)\\s*=\\s*(?:javascript:|vbscript:|file:|https?:|//|data:(?!image/(?:png|jpeg|jpg|webp|gif|svg\\+xml);base64,))[^\\s>]+",
+        setOf(RegexOption.IGNORE_CASE)
+    )
+    private val anyAttrDangerousUriRegex = Regex(
+        "(\\b[a-z0-9_:-]+\\s*=\\s*([\"']))[^\"']*(?:javascript:|vbscript:|data:(?:text/html|application/))[^\"']*\\2",
         setOf(RegexOption.IGNORE_CASE)
     )
 
@@ -121,24 +126,30 @@ object ShioriHtmlSanitizer {
         }
 
         html = xmlProcessingInstructionRegex.replace(html, "")
-        for (regex in pairedDangerousTags) {
-            html = regex.replace(html, "")
-        }
-        for (regex in standaloneDangerousTags) {
-            html = regex.replace(html, "")
-        }
-        html = metaRefreshRegex.replace(html, "")
-        html = existingCspMetaRegex.replace(html, "")
+        for (pass in 0 until 6) {
+            val prev = html
+            for (regex in pairedDangerousTags) {
+                html = regex.replace(html, "")
+            }
+            for (regex in standaloneDangerousTags) {
+                html = regex.replace(html, "")
+            }
+            html = metaRefreshRegex.replace(html, "")
+            html = existingCspMetaRegex.replace(html, "")
 
-        html = inlineEventDoubleQuoted.replace(html, "")
-        html = inlineEventSingleQuoted.replace(html, "")
-        html = inlineEventUnquoted.replace(html, "")
-        html = unsafeHrefSrcRegex.replace(html, "$1=\"#\"")
-        html = unsafeUnquotedHrefSrcRegex.replace(html, "$1=\"#\"")
+            html = obfuscatedEntityWhitespaceRegex.replace(html, "")
+            html = inlineEventDoubleQuoted.replace(html, "")
+            html = inlineEventSingleQuoted.replace(html, "")
+            html = inlineEventUnquoted.replace(html, "")
+            html = unsafeHrefSrcRegex.replace(html, "$1=\"#\"")
+            html = unsafeUnquotedHrefSrcRegex.replace(html, "$1=\"#\"")
+            html = anyAttrDangerousUriRegex.replace(html, "$1#$2")
 
-        html = cssImportRegex.replace(html, "")
-        html = cssExpressionRegex.replace(html, "none")
-        html = cssRemoteUrlRegex.replace(html, "none")
+            html = cssImportRegex.replace(html, "")
+            html = cssExpressionRegex.replace(html, "none")
+            html = cssRemoteUrlRegex.replace(html, "none")
+            if (html == prev) break
+        }
 
         html = stripRawUnicodeEmojis(html)
 

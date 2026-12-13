@@ -224,7 +224,7 @@ class CarItineraryScreen(
         }
 
         val listBuilder = ItemList.Builder()
-        timeline.take(8).forEach { item ->
+        timeline.take(6).forEach { item ->
             listBuilder.addItem(
                 Row.Builder()
                     .setTitle("Day${item.day} ${item.time}  ${item.activity}")
@@ -303,7 +303,7 @@ class CarRendezvousScreen(
     override fun onGetTemplate(): Template {
         val strings = AppLocalization.stringsFor(language)
         val listBuilder = ItemList.Builder()
-        spots.take(8).forEach { spot ->
+        spots.take(6).forEach { spot ->
             val category = strings.localizeCrowdSpotCategory(spot.category)
             listBuilder.addItem(
                 Row.Builder()

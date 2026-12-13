@@ -11,7 +11,7 @@ plugins {
 kotlin {
     android {
         namespace = "com.example.shared"
-        compileSdk = 36
+        compileSdk { version = release(37) { minorApiLevel = 1 } }
         minSdk = 33
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_11)

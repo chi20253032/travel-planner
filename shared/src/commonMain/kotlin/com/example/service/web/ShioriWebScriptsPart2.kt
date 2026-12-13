@@ -174,6 +174,9 @@ internal object ShioriWebScriptsPart2 {
                             var safeUrl = escapeHtml(safeExternalUrl(q.webFallbackUrl));
                             return '<div class="sub-card"><div style="display:flex;justify-content:space-between;"><div class="row-title">' + escapeHtml(q.displayName) + '</div><span class="badge-count">' + escapeHtml(I18N.taxiFarePrefix) + Number(q.estimatedFareJpy || 0).toLocaleString() + '</span></div><div class="meta">' + escapeHtml(q.vehicleType) + ' | ' + escapeHtml(fmt(I18N.taxiEtaFmt, { m: Number(q.estimatedMinutes || 0) })) + '</div><div class="row-note">' + escapeHtml(q.areaNote) + '</div><div style="display:flex;gap:6px;flex-wrap:wrap;"><a class="chip-btn" href="' + safeUrl + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(I18N.taxiSiteBtn) + '</a><button type="button" class="primary-btn" onclick="recordTaxiQuote(' + i + ')">' + escapeHtml(I18N.taxiSaveBtn) + '</button></div></div>';
                         }).join('');
+                    })
+                    .catch(function() {
+                        if (box) box.textContent = I18N.aiNetErr;
                     });
             };
             window.recordTaxiQuote = function(idx) {
@@ -190,16 +193,35 @@ internal object ShioriWebScriptsPart2 {
             };
 
             // Photo Upload with Canvas Resizer
-            function compressFileToDataUrl(file, maxDim, cb) {
+            function compressFileToDataUrl(file, maxDim, cb, onErr) {
+                if (!file || file.size > 12 * 1024 * 1024) {
+                    if (onErr) onErr(I18N.aiErr);
+                    else showToast(I18N.aiErr);
+                    return;
+                }
                 var reader = new FileReader();
+                reader.onerror = function() {
+                    if (onErr) onErr(I18N.aiErr);
+                    else showToast(I18N.aiErr);
+                };
                 reader.onload = function(ev) {
                     var img = new Image();
+                    img.onerror = function() {
+                        if (onErr) onErr(I18N.aiErr);
+                        else showToast(I18N.aiErr);
+                    };
                     img.onload = function() {
-                        var scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+                        var maxSide = Math.max(img.width, img.height) || 1;
+                        var scale = Math.min(1, maxDim / maxSide);
                         var c = document.createElement('canvas');
-                        c.width = Math.round(img.width * scale);
-                        c.height = Math.round(img.height * scale);
-                        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+                        c.width = Math.max(1, Math.round(img.width * scale));
+                        c.height = Math.max(1, Math.round(img.height * scale));
+                        var ctx = c.getContext('2d');
+                        if (!ctx) {
+                            if (onErr) onErr(I18N.aiErr);
+                            return;
+                        }
+                        ctx.drawImage(img, 0, 0, c.width, c.height);
                         cb(c.toDataURL('image/jpeg', 0.80));
                     };
                     img.src = ev.target.result;
@@ -213,7 +235,9 @@ internal object ShioriWebScriptsPart2 {
                     showToast(I18N.photoMissing);
                     return;
                 }
-                compressFileToDataUrl(inp.files[0], 960, function(dataUrl) {
+                var pickedFile = inp.files[0];
+                inp.value = '';
+                compressFileToDataUrl(pickedFile, 960, function(dataUrl) {
                     window.apiAction('/api/add-photo', I18N.photoAdded, { photoUri: dataUrl });
                 });
             };
@@ -227,6 +251,9 @@ internal object ShioriWebScriptsPart2 {
                         var box = document.getElementById('shareCodePayloadBox');
                         if (box) box.value = res.code;
                         window.copyText(res.code);
+                    })
+                    .catch(function() {
+                        showToast(I18N.aiNetErr);
                     });
             };
             window.importSharePayload = function() {
@@ -298,9 +325,15 @@ internal object ShioriWebScriptsPart2 {
                 }
 
                 if (hasFile) {
-                    compressFileToDataUrl(photoEl.files[0], 800, function(dataUrl) {
+                    var pickedAiFile = photoEl.files[0];
+                    photoEl.value = '';
+                    compressFileToDataUrl(pickedAiFile, 800, function(dataUrl) {
                         var idx = dataUrl.indexOf(',');
                         dispatch(idx >= 0 ? dataUrl.slice(idx + 1) : dataUrl);
+                    }, function(errText) {
+                        var th = document.getElementById(thinkingId);
+                        if (th && th.parentNode) th.parentNode.removeChild(th);
+                        showToast(errText || I18N.aiErr);
                     });
                 } else {
                     dispatch('');
