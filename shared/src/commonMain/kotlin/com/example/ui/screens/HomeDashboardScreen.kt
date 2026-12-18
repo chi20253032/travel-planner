@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -84,6 +83,8 @@ import com.example.core.designsystem.ExpressiveWaveProgressBar
 import com.example.core.designsystem.LiquidGlassCard
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.designsystem.TripHealthDiagnosticsCard
+import com.example.core.designsystem.rememberFlowingGradientBrush
+import com.example.core.uikit.safeGradientRoundedBorder
 import com.example.core.i18n.AppStrings
 import com.example.core.i18n.CatalogTranslationsB
 import com.example.core.i18n.LocalAppStrings
@@ -786,13 +787,22 @@ fun HomeDashboardScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         val dockShape = RoundedCornerShape(28.dp)
+                        val dockBorderBrush = rememberFlowingGradientBrush(
+                            colors = tokens.accentGradient.map { it.copy(alpha = if (tokens.isDark) 0.78f else 0.65f) },
+                            spanPx = 620f,
+                            verticalRatio = 0.22f
+                        )
                         Surface(
+                            modifier = Modifier.safeGradientRoundedBorder(
+                                brush = dockBorderBrush,
+                                cornerRadius = 28.dp,
+                                strokeWidth = 1.35.dp
+                            ),
                             shape = dockShape,
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentColor = MaterialTheme.colorScheme.onSurface,
                             tonalElevation = 4.dp,
-                            shadowElevation = 6.dp,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                            shadowElevation = 6.dp
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),

@@ -53,13 +53,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.testTag
@@ -184,8 +187,35 @@ fun <T> ExpressiveDirectionalTabContent(
 }
 
 /**
- * Clean Material 3 Expressive tonal canvas with subtle container atmospheric wash so
- * `surfaceContainerLowest..Highest` cards pop with clear tonal depth.
+ * Draws a crisp rounded-rect gradient border directly via Canvas `drawRoundRect(..., style = Stroke)`
+ * to avoid Android Compose `Modifier.border(..., Brush, ...)` Alpha8 mask / thick black border bugs.
+ */
+fun Modifier.safeGradientRoundedBorder(
+    brush: Brush,
+    cornerRadius: Dp,
+    strokeWidth: Dp = 1.25.dp
+): Modifier = drawWithContent {
+    drawContent()
+    if (size.minDimension > 2f) {
+        val strokePx = strokeWidth.toPx().coerceAtLeast(1f)
+        val half = strokePx / 2f
+        val rPx = (cornerRadius.toPx() - half).coerceAtLeast(0f)
+        drawRoundRect(
+            brush = brush,
+            topLeft = Offset(half, half),
+            size = Size(
+                width = (size.width - strokePx).coerceAtLeast(1f),
+                height = (size.height - strokePx).coerceAtLeast(1f)
+            ),
+            cornerRadius = CornerRadius(rPx, rPx),
+            style = Stroke(width = strokePx)
+        )
+    }
+}
+
+/**
+ * Animated flowing aurora backdrop powered by [LocalFlowGradientConfig] and `tokens.auroraColors`,
+ * with smooth orbital radial washes + subtle diagonal gradient drift.
  */
 @Composable
 fun AuroraFlowBackground(
@@ -193,21 +223,51 @@ fun AuroraFlowBackground(
     content: @Composable BoxScope.() -> Unit
 ) {
     val tokens = LocalLiquidGlassTokens.current
+    val flowConfig = LocalFlowGradientConfig.current
     val baseBg = MaterialTheme.colorScheme.background
-    val primaryWash = MaterialTheme.colorScheme.primaryContainer.copy(
-        alpha = when {
-            tokens.isOled -> 0.14f
-            tokens.isDark -> 0.32f
-            else -> 0.42f
-        }
-    )
-    val tertiaryWash = MaterialTheme.colorScheme.tertiaryContainer.copy(
-        alpha = when {
-            tokens.isOled -> 0.10f
-            tokens.isDark -> 0.24f
-            else -> 0.34f
-        }
-    )
+    val auroraPalette = tokens.auroraColors.ifEmpty {
+        listOf(
+            MaterialTheme.colorScheme.primaryContainer,
+            MaterialTheme.colorScheme.secondaryContainer,
+            MaterialTheme.colorScheme.tertiaryContainer
+        )
+    }
+    val primaryColor = auroraPalette.getOrElse(0) { MaterialTheme.colorScheme.primaryContainer }
+    val secondaryColor = auroraPalette.getOrElse(1) { MaterialTheme.colorScheme.secondaryContainer }
+    val tertiaryColor = auroraPalette.getOrElse(2) { MaterialTheme.colorScheme.tertiaryContainer }
+
+    val primaryAlpha = when {
+        tokens.isOled -> 0.16f
+        tokens.isDark -> 0.42f
+        else -> 0.56f
+    }
+    val secondaryAlpha = when {
+        tokens.isOled -> 0.12f
+        tokens.isDark -> 0.34f
+        else -> 0.46f
+    }
+    val tertiaryAlpha = when {
+        tokens.isOled -> 0.10f
+        tokens.isDark -> 0.30f
+        else -> 0.42f
+    }
+
+    val phase = if (flowConfig.enabled && !tokens.isOled) {
+        val durationMs = (14000f / flowConfig.speedMultiplier.coerceIn(0.4f, 2.5f)).toInt().coerceIn(4000, 32000)
+        val transition = rememberInfiniteTransition(label = "aurora_flow_bg")
+        val animated by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2.0 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = durationMs, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "aurora_phase"
+        )
+        animated
+    } else {
+        0.55f
+    }
 
     Box(
         modifier = modifier
@@ -215,27 +275,43 @@ fun AuroraFlowBackground(
             .background(baseBg)
             .drawBehind {
                 if (size.width <= 2f || size.height <= 2f || tokens.isOled) return@drawBehind
-                val topCenter = Offset(size.width * 0.85f, size.height * 0.08f)
-                val bottomCenter = Offset(size.width * 0.14f, size.height * 0.88f)
-                val rTop = (size.maxDimension * 0.55f).coerceAtLeast(1f)
-                val rBottom = (size.maxDimension * 0.52f).coerceAtLeast(1f)
+                val cx1 = size.width * (0.76f + 0.16f * cos(phase.toDouble()).toFloat())
+                val cy1 = size.height * (0.14f + 0.10f * sin(phase.toDouble()).toFloat())
+                val cx2 = size.width * (0.18f + 0.14f * sin((phase + 1.4f).toDouble()).toFloat())
+                val cy2 = size.height * (0.82f + 0.11f * cos((phase + 0.8f).toDouble()).toFloat())
+                val cx3 = size.width * (0.50f + 0.22f * cos((phase * 0.7f + 2.2f).toDouble()).toFloat())
+                val cy3 = size.height * (0.48f + 0.16f * sin((phase * 0.7f + 2.2f).toDouble()).toFloat())
+
+                val r1 = (size.maxDimension * 0.62f).coerceAtLeast(1f)
+                val r2 = (size.maxDimension * 0.58f).coerceAtLeast(1f)
+                val r3 = (size.maxDimension * 0.50f).coerceAtLeast(1f)
+
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(primaryWash, Color.Transparent),
-                        center = topCenter,
-                        radius = rTop
+                        colors = listOf(primaryColor.copy(alpha = primaryAlpha), Color.Transparent),
+                        center = Offset(cx1, cy1),
+                        radius = r1
                     ),
-                    center = topCenter,
-                    radius = rTop
+                    center = Offset(cx1, cy1),
+                    radius = r1
                 )
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(tertiaryWash, Color.Transparent),
-                        center = bottomCenter,
-                        radius = rBottom
+                        colors = listOf(secondaryColor.copy(alpha = secondaryAlpha), Color.Transparent),
+                        center = Offset(cx2, cy2),
+                        radius = r2
                     ),
-                    center = bottomCenter,
-                    radius = rBottom
+                    center = Offset(cx2, cy2),
+                    radius = r2
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(tertiaryColor.copy(alpha = tertiaryAlpha), Color.Transparent),
+                        center = Offset(cx3, cy3),
+                        radius = r3
+                    ),
+                    center = Offset(cx3, cy3),
+                    radius = r3
                 )
             },
         content = content
@@ -274,27 +350,42 @@ fun LiquidGlassCard(
     val shape = RoundedCornerShape(morphedCorner.coerceAtLeast(4.dp))
 
     val containerColor = when {
-        glowAccent -> lerp(
-            MaterialTheme.colorScheme.surfaceContainerLow,
-            MaterialTheme.colorScheme.primaryContainer,
-            if (tokens.isDark) 0.55f else 0.48f
-        )
+        glowAccent -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (tokens.isDark) 0.55f else 0.42f)
         strong -> MaterialTheme.colorScheme.surfaceContainerLow
         else -> MaterialTheme.colorScheme.surfaceContainerLowest
     }
     val contentColor = MaterialTheme.colorScheme.onSurface
+    val accentBorderBrush = if (glowAccent) {
+        rememberFlowingGradientBrush(
+            colors = tokens.accentGradient.map { it.copy(alpha = if (tokens.isDark) 0.70f else 0.58f) },
+            spanPx = 680f,
+            verticalRatio = 0.25f
+        )
+    } else null
     val border = when {
-        glowAccent -> BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+        glowAccent -> null
         tokens.isOled -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
         else -> BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (tokens.isDark) 0.45f else 0.55f))
     }
     val tonalElevation = if (strong) 2.dp else 1.dp
-    val shadowElevation = if (strong && !tokens.isOled) 3.dp else 0.dp
+    val shadowElevation = if (strong && !tokens.isOled && !glowAccent) 3.dp else 0.dp
+    val safeCorner = morphedCorner.coerceAtLeast(4.dp)
     val scaledModifier = modifier
         .graphicsLayer {
             scaleX = scale
             scaleY = scale
         }
+        .then(
+            if (accentBorderBrush != null) {
+                Modifier.safeGradientRoundedBorder(
+                    brush = accentBorderBrush,
+                    cornerRadius = safeCorner,
+                    strokeWidth = 1.25.dp
+                )
+            } else {
+                Modifier
+            }
+        )
         .platformClickableCursor(enabled = onClick != null)
 
     if (onClick != null) {

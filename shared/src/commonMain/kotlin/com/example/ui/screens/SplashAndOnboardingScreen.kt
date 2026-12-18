@@ -53,7 +53,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -162,44 +161,57 @@ fun AnimatedIntroSplash(onFinished: () -> Unit) {
                             modifier = Modifier.size(196.dp),
                             contentAlignment = Alignment.Center
                         ) {
+                            val pathCache = remember {
+                                object {
+                                    var size = androidx.compose.ui.geometry.Size.Zero
+                                    var path: Path? = null
+                                }
+                            }
                             Box(
                                 modifier = Modifier
                                     .size(188.dp)
                                     .graphicsLayer { rotationZ = ringRotation }
-                                    .drawWithCache {
-                                        val safeLobes = 9
-                                        val safeDepth = 0.085f
+                                    .drawBehind {
+                                        if (size.minDimension <= 2f) return@drawBehind
                                         val strokePx = 2.5.dp.toPx()
-                                        val cx = size.width / 2f
-                                        val cy = size.height / 2f
-                                        val maxR = (minOf(cx, cy) - strokePx * 0.5f).coerceAtLeast(1f)
-                                        val steps = safeLobes * 16
-                                        val scallopPath = Path().apply {
-                                            for (i in 0..steps) {
-                                                val angle = (2.0 * PI * i / steps) - (PI / 2.0)
-                                                val wave = 0.5 + 0.5 * cos(safeLobes * angle)
-                                                val r = maxR * (1f - safeDepth + safeDepth * wave.toFloat())
-                                                val x = cx + (r * cos(angle)).toFloat()
-                                                val y = cy + (r * sin(angle)).toFloat()
-                                                if (i == 0) moveTo(x, y) else lineTo(x, y)
+                                        val scallopPath = if (pathCache.size == size && pathCache.path != null) {
+                                            pathCache.path!!
+                                        } else {
+                                            val safeLobes = 9
+                                            val safeDepth = 0.085f
+                                            val cx = size.width / 2f
+                                            val cy = size.height / 2f
+                                            val maxR = (minOf(cx, cy) - strokePx * 0.5f).coerceAtLeast(1f)
+                                            val steps = safeLobes * 16
+                                            Path().apply {
+                                                for (i in 0..steps) {
+                                                    val angle = (2.0 * PI * i / steps) - (PI / 2.0)
+                                                    val wave = 0.5 + 0.5 * cos(safeLobes * angle)
+                                                    val r = maxR * (1f - safeDepth + safeDepth * wave.toFloat())
+                                                    val x = cx + (r * cos(angle)).toFloat()
+                                                    val y = cy + (r * sin(angle)).toFloat()
+                                                    if (i == 0) moveTo(x, y) else lineTo(x, y)
+                                                }
+                                                close()
+                                            }.also {
+                                                pathCache.size = size
+                                                pathCache.path = it
                                             }
-                                            close()
                                         }
                                         val radialWash = Brush.radialGradient(
                                             tokens.accentGradient.map { it.copy(alpha = 0.16f) } + Color.Transparent,
                                             radius = (size.maxDimension * 0.5f).coerceAtLeast(1f)
                                         )
-                                        val ringStroke = Stroke(
-                                            width = strokePx,
-                                            cap = StrokeCap.Round,
-                                            join = StrokeJoin.Round
+                                        drawPath(path = scallopPath, brush = radialWash)
+                                        drawPath(
+                                            path = scallopPath,
+                                            brush = ringBrush,
+                                            style = Stroke(
+                                                width = strokePx,
+                                                cap = StrokeCap.Round,
+                                                join = StrokeJoin.Round
+                                            )
                                         )
-                                        onDrawBehind {
-                                            if (size.minDimension > 2f) {
-                                                drawPath(path = scallopPath, brush = radialWash)
-                                                drawPath(path = scallopPath, brush = ringBrush, style = ringStroke)
-                                            }
-                                        }
                                     }
                             )
                             Box(

@@ -78,6 +78,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.example.core.designsystem.CustomGlyphIcon
+import com.example.core.designsystem.LocalFlowGradientConfig
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.i18n.AppStrings
 import com.example.core.i18n.LocalAppStrings
@@ -166,16 +167,38 @@ fun DynamicLiquidTopIsland(
         label = "m3e_island_dot_scale"
     )
 
+    val flowConfig = LocalFlowGradientConfig.current
+    val useFlowingBorder = flowConfig.enabled && (expanded || famCode.isNotBlank() || serverRunning)
+    val islandBorderBrush = if (useFlowingBorder) {
+        rememberFlowingGradientBrush(
+            colors = tokens.accentGradient.map { it.copy(alpha = 0.65f) },
+            spanPx = 720f,
+            verticalRatio = 0.22f
+        )
+    } else null
+    val safeCorner = islandCorner.coerceAtLeast(16.dp)
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .then(
+                if (islandBorderBrush != null) {
+                    Modifier.safeGradientRoundedBorder(
+                        brush = islandBorderBrush,
+                        cornerRadius = safeCorner,
+                        strokeWidth = 1.25.dp
+                    )
+                } else {
+                    Modifier
+                }
+            ),
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = if (expanded) 4.dp else 2.dp,
         shadowElevation = if (expanded) 6.dp else 2.dp,
-        border = BorderStroke(
+        border = if (islandBorderBrush != null) null else BorderStroke(
             width = if (expanded || famCode.isNotBlank()) 1.2.dp else 0.8.dp,
             color = if (famCode.isNotBlank() || serverRunning) {
                 MaterialTheme.colorScheme.primary.copy(alpha = 0.48f)
@@ -553,14 +576,36 @@ fun LiquidGlassBottomDock(
     val spatialIntSizeSpec = MaterialTheme.motionScheme.fastSpatialSpec<IntSize>()
     val effectsFloatSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
 
+    val tokens = LocalLiquidGlassTokens.current
+    val flowConfig = LocalFlowGradientConfig.current
+    val dockBorderBrush = if (flowConfig.enabled) {
+        rememberFlowingGradientBrush(
+            colors = tokens.accentGradient.map { it.copy(alpha = if (tokens.isDark) 0.72f else 0.56f) },
+            spanPx = 680f,
+            verticalRatio = 0.2f
+        )
+    } else null
+
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (dockBorderBrush != null) {
+                    Modifier.safeGradientRoundedBorder(
+                        brush = dockBorderBrush,
+                        cornerRadius = 32.dp,
+                        strokeWidth = 1.2.dp
+                    )
+                } else {
+                    Modifier
+                }
+            ),
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 6.dp,
         shadowElevation = 10.dp,
-        border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+        border = if (dockBorderBrush != null) null else BorderStroke(0.9.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
     ) {
         Row(
             modifier = Modifier

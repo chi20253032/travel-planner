@@ -8,6 +8,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -29,17 +31,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +57,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -59,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.core.designsystem.CustomGlyphIcon
+import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.i18n.LocalAppStrings
 import com.example.core.platform.platformClickableCursor
 import com.example.core.platform.platformPlayHaptic
@@ -77,6 +84,7 @@ fun ExpressiveGradientButton(
     enabled: Boolean = true,
     gradientColors: List<Color>? = null
 ) {
+    val tokens = LocalLiquidGlassTokens.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -89,56 +97,78 @@ fun ExpressiveGradientButton(
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "m3e_btn_shape_morph"
     )
-    val containerColor = gradientColors?.firstOrNull() ?: MaterialTheme.colorScheme.primary
-    val contentColor = if (gradientColors != null) {
-        if (containerColor.luminance() > 0.5f) Color(0xFF0F172A) else Color.White
+    val palette = (gradientColors ?: tokens.accentGradient).ifEmpty { listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary) }
+    val avgLuminance = palette.map { it.luminance() }.average().toFloat()
+    val resolvedContentColor = if (!enabled) {
+        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+    } else if (avgLuminance > 0.52f) {
+        Color(0xFF0F172A)
     } else {
-        MaterialTheme.colorScheme.onPrimary
+        Color.White
     }
     val shape = RoundedCornerShape(cornerRadius.coerceAtLeast(8.dp))
+    val flowingBrush = if (enabled) {
+        rememberFlowingGradientBrush(
+            colors = palette,
+            spanPx = 560f,
+            verticalRatio = 0.35f
+        )
+    } else null
 
-    Button(
-        onClick = {
-            platformPlayHaptic("CLICK")
-            onClick()
-        },
+    Box(
         modifier = modifier
             .heightIn(min = 50.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
+                shadowElevation = if (enabled) 2.dp.toPx() else 0f
+                this.shape = shape
+                clip = true
             }
-            .platformClickableCursor(enabled = enabled),
-        enabled = enabled,
-        shape = shape,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = containerColor,
-            contentColor = contentColor,
-            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-        ),
-        elevation = ButtonDefaults.buttonElevation(
-            defaultElevation = 2.dp,
-            pressedElevation = 0.dp,
-            hoveredElevation = 4.dp
-        ),
-        contentPadding = PaddingValues(horizontal = 22.dp, vertical = 12.dp),
-        interactionSource = interactionSource
-    ) {
-        if (icon != null) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(19.dp)
+            .then(
+                if (flowingBrush != null) {
+                    Modifier.background(flowingBrush)
+                } else {
+                    Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                }
             )
-            Spacer(Modifier.width(8.dp))
+            .platformClickableCursor(enabled = enabled)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(color = resolvedContentColor),
+                enabled = enabled,
+                role = Role.Button,
+                onClick = {
+                    platformPlayHaptic("CLICK")
+                    onClick()
+                }
+            )
+            .padding(horizontal = 22.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        ProvideTextStyle(MaterialTheme.typography.labelLarge) {
+            CompositionLocalProvider(LocalContentColor provides resolvedContentColor) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    if (icon != null) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(19.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
         }
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
 
