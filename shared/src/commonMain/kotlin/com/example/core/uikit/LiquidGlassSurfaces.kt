@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.testTag
@@ -273,7 +274,11 @@ fun LiquidGlassCard(
     val shape = RoundedCornerShape(morphedCorner.coerceAtLeast(4.dp))
 
     val containerColor = when {
-        glowAccent -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (tokens.isDark) 0.55f else 0.42f)
+        glowAccent -> lerp(
+            MaterialTheme.colorScheme.surfaceContainerLow,
+            MaterialTheme.colorScheme.primaryContainer,
+            if (tokens.isDark) 0.55f else 0.48f
+        )
         strong -> MaterialTheme.colorScheme.surfaceContainerLow
         else -> MaterialTheme.colorScheme.surfaceContainerLowest
     }
