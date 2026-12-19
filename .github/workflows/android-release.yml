@@ -131,6 +131,7 @@ jobs:
         with:
           gradle-version: "9.9.4"
           cache-provider: basic
+          cache-provider: basic
 
       - name: Prepare debug signing key
         if: needs.resolve.outputs.is_release != 'true'

@@ -54,6 +54,7 @@ jobs:
         with:
           gradle-version: "9.9.4"
           cache-provider: basic
+          cache-provider: basic
 
       - name: Create ephemeral debug signing key
         run: |
