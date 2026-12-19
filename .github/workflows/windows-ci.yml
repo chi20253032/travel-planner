@@ -42,12 +42,12 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-          cache: gradle
 
       - name: Set up Gradle 9.9.4
         uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "9.9.4"
+          cache-provider: basic
 
       - name: Set up Python
         uses: actions/setup-python@v7
