@@ -1,5 +1,5 @@
 Param(
-    [string]$Version = "7.0.0"
+    [string]$Version = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -8,6 +8,19 @@ $RootDir = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $DesktopDir = Join-Path $RootDir "desktop"
 $BuildDir = Join-Path $DesktopDir "build"
 $DistDir = Join-Path $RootDir "dist"
+
+if ([string]::IsNullOrWhiteSpace($Version)) {
+    $AppBuildFile = Join-Path $RootDir "app\build.gradle.kts"
+    if (-not (Test-Path $AppBuildFile)) {
+        throw "Could not find app/build.gradle.kts at $AppBuildFile"
+    }
+    $RawGradle = Get-Content $AppBuildFile -Raw
+    if ($RawGradle -match '(?m)^\s*versionName\s*=\s*"([^"]+)"') {
+        $Version = $Matches[1].Trim()
+    } else {
+        throw "Could not parse versionName from $AppBuildFile"
+    }
+}
 
 Write-Host "== Building Family Travel Planner CMP Windows M3E Installer v$Version =="
 

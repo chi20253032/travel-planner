@@ -7,8 +7,8 @@
 
 A modern, family-first **Android & Windows Desktop** travel planning suite—bringing itinerary design, live trip readiness analytics, split-expense settlement, printable travel booklets ("Shiori"), multi-turn Gemini AI assistance, bidirectional Wi-Fi LAN sync, and Shizuku power tools together in one cohesive ecosystem.
 
-- **Latest Signed Android APK**: [`travel-planner.apk` on GitHub Releases (`v7.0.0`)](https://github.com/chi20253032/travel-planner/releases/latest)
-- **Latest Windows Installer**: [`FamilyTravelPlanner-Setup.exe` & Portable ZIP on GitHub Releases (`v7.0.0`)](https://github.com/chi20253032/travel-planner/releases/latest)
+- **Latest Signed Android APK**: [`travel-planner.apk` on GitHub Releases (`v14.0.0`)](https://github.com/chi20253032/travel-planner/releases/latest)
+- **Latest Windows Installer**: [`FamilyTravelPlanner-Setup.exe` & Portable ZIP on GitHub Releases (`v14.0.0`)](https://github.com/chi20253032/travel-planner/releases/latest)
 - **Platforms**: Android 13–16 QPR2 (`minSdk 33`, `targetSdk 36`) & Windows 10/11 64-bit (standalone installer with bundled runtime)
 - **Open Distribution**: Proud supporter of [**Keep Android Open (`https://keepandroidopen.org`)**](https://keepandroidopen.org)
 
@@ -22,9 +22,9 @@ A modern, family-first **Android & Windows Desktop** travel planning suite—bri
 
 ---
 
-## What's New in v7.0.0
+## What's New in v14.0.0
 
-### Major Cross-Platform Feature Release (`v7.0.0`, `versionCode = 13`)
+### Major Cross-Platform Feature Release (`v14.0.0`, `versionCode = 14`)
 - **AI Streaming, Failover & Structured Planning**: Upgraded Gemini concierge to `gemini-4-hydrogen` / `gemini-3.5-flash-lite` failover streaming, transparent error/retry banners, structured JSON itinerary generation, and multimodal receipt OCR expense proposals.
 - **Drag-Reorder Itinerary, Delay Shift & Route Map**: Added long-press drag reorder, arrow controls, `+15m`/`+30m` delay shifting, interactive OSM zoom/pan map with ordered route overlay, and POI quick-add.
 - **Live Family Check-Ins, Notifications & 3-Way Merge**: Real-time family check-in statuses (`Safe`, `Moving`, `Resting`, `Arrived`, `Need Help`), live alerts feed + native Android/Tray alerts, and non-destructive 3-way conflict merge.
@@ -64,7 +64,7 @@ A modern, family-first **Android & Windows Desktop** travel planning suite—bri
   ```
 - **Windows standalone `.exe` Installer build** *(requires JDK 21 + Gradle 9.3.1 + built-in Windows .NET 4 `csc.exe`, zero Inno Setup required)*:
   ```powershell
-  .\desktop\scripts\build-windows-installer.ps1 -Version "7.0.0"
+  .\desktop\scripts\build-windows-installer.ps1 -Version "14.0.0"
   ```
   Outputs `dist\FamilyTravelPlanner-Setup.exe`, `dist\FamilyTravelPlanner-Windows-Portable.zip`, and `.sha256` checksums.
 

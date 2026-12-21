@@ -59,10 +59,11 @@ jobs:
         shell: pwsh
         run: |
           $raw = Get-Content app/build.gradle.kts -Raw
-          if ($raw -match 'versionName\s*=\s*"([^"]+)"') {
+          if ($raw -match '(?m)^\s*versionName\s*=\s*"([^"]+)"') {
             $ver = $Matches[1].Trim()
           } else {
-            $ver = "7.0.0"
+            Write-Error "Could not parse versionName from app/build.gradle.kts"
+            exit 1
           }
           "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 

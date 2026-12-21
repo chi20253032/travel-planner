@@ -17,6 +17,7 @@ import com.example.data.models.TimelineItem
 import com.example.data.models.TravelBudget
 import com.example.data.models.TravelPlan
 import com.example.data.models.WishPlace
+import com.example.shared.AppBuildInfo
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -182,7 +183,7 @@ object CloudShareCodeManager {
             val (code, body) = platformHttpPostText(
                 url = "https://paste.rs/",
                 body = payload,
-                userAgent = "FamilyTravelPlanner/7.0.0"
+                userAgent = "FamilyTravelPlanner/${AppBuildInfo.APP_VERSION_NAME}"
             ).getOrThrow()
             if (code !in 200..299) error(strings.extra.shareErrUploadFmt.fmt(code))
             val url = body.trim()
@@ -210,7 +211,7 @@ object CloudShareCodeManager {
             val targetUrl = if (trimmed.startsWith("http")) trimmed else "https://paste.rs/$trimmed"
             val (code, body) = platformHttpGetText(
                 url = targetUrl,
-                userAgent = "FamilyTravelPlanner/7.0.0"
+                userAgent = "FamilyTravelPlanner/${AppBuildInfo.APP_VERSION_NAME}"
             ).getOrThrow()
             if (code !in 200..299) error(strings.extra.shareErrDownloadFmt.fmt(code))
             decodeAnyFromShareString(body, language).getOrThrow()

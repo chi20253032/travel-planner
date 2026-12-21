@@ -26,13 +26,19 @@ kotlin {
     }
 }
 
+val appBuildGradleFile = rootProject.layout.projectDirectory.file("app/build.gradle.kts")
+val appBuildGradleText = providers.fileContents(appBuildGradleFile).asText.get()
+val parsedAppVersionName = Regex("""(?m)^\s*versionName\s*=\s*"([^"]+)"""")
+    .find(appBuildGradleText)?.groupValues?.get(1)?.trim()
+    ?: error("Could not parse versionName from app/build.gradle.kts")
+
 compose.desktop {
     application {
         mainClass = "com.example.desktop.MainKt"
         nativeDistributions {
             targetFormats(TargetFormat.Exe, TargetFormat.Msi)
             packageName = "FamilyTravelPlanner"
-            packageVersion = "7.0.0"
+            packageVersion = parsedAppVersionName
             description = "Family Outing Travel Planner — Compose Multiplatform M3E"
             vendor = "chi20253032"
             windows {

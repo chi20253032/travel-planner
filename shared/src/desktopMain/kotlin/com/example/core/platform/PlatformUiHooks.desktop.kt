@@ -63,6 +63,7 @@ import com.example.core.uikit.LiquidGlassCard
 import com.example.service.RealDeviceTelemetry
 import com.example.service.shiori.ShioriHtmlSanitizer
 import com.example.service.shiori.ShioriPaperSize
+import com.example.shared.AppBuildInfo
 import com.example.ui.state.TravelPlannerController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -217,7 +218,7 @@ actual fun PlatformPhotoImage(
                         val conn = (URI(uriString).toURL().openConnection() as HttpURLConnection).apply {
                             connectTimeout = 8000
                             readTimeout = 8000
-                            setRequestProperty("User-Agent", "FamilyTravelPlanner/7.0.0")
+                            setRequestProperty("User-Agent", "FamilyTravelPlanner/${AppBuildInfo.APP_VERSION_NAME}")
                         }
                         try {
                             conn.inputStream.use { it.readNBytes(8 * 1024 * 1024) }

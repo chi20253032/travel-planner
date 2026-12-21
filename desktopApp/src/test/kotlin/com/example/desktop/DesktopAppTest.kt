@@ -91,8 +91,19 @@ class DesktopAppTest {
 
     @Test
     fun smokeCheckAndVersionAreConsistent() {
-        assertEquals("7.0.0", AppBuildInfo.APP_VERSION_NAME)
-        assertEquals(13, AppBuildInfo.APP_VERSION_CODE)
+        val gradlePath = generateSequence(java.nio.file.Paths.get("").toAbsolutePath()) { it.parent }
+            .map { it.resolve("app/build.gradle.kts") }
+            .firstOrNull { Files.isRegularFile(it) }
+            ?: error("Could not locate app/build.gradle.kts")
+        val gradleText = Files.readString(gradlePath)
+        val expectedVersionName = Regex("""(?m)^\s*versionName\s*=\s*"([^"]+)"""")
+            .find(gradleText)?.groupValues?.get(1)?.trim()
+            ?: error("Could not parse versionName from $gradlePath")
+        val expectedVersionCode = Regex("""(?m)^\s*versionCode\s*=\s*([0-9]+)""")
+            .find(gradleText)?.groupValues?.get(1)?.toIntOrNull()
+            ?: error("Could not parse versionCode from $gradlePath")
+        assertEquals(expectedVersionName, AppBuildInfo.APP_VERSION_NAME)
+        assertEquals(expectedVersionCode, AppBuildInfo.APP_VERSION_CODE)
         runDesktopSmokeChecks(setupMode = false)
         runDesktopSmokeChecks(setupMode = true)
     }

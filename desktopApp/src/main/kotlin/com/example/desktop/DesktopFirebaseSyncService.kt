@@ -27,6 +27,7 @@ import com.example.data.prefs.PreferencesCloudBackupPayload
 import com.example.service.FamilyChatEntryUi
 import com.example.service.FamilyGroupMemberUi
 import com.example.service.FamilyGroupUi
+import com.example.shared.AppBuildInfo
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -642,7 +643,7 @@ class DesktopFirebaseSyncService(
                 "schemaVersion" to fsInt(bundle.schemaVersion.coerceAtLeast(1)),
                 "payloadJson" to fsString(payloadJson),
                 "planCount" to fsInt(bundle.plans.size.coerceAtLeast(0)),
-                "appVersion" to fsString(appVersion.ifBlank { "7.0.0" }.take(40))
+                "appVersion" to fsString(appVersion.ifBlank { AppBuildInfo.APP_VERSION_NAME }.take(40))
             )
             if (existing == null) {
                 fields["userId"] = fsString(uid)

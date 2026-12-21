@@ -1,6 +1,7 @@
 package com.example.core.platform
 
 import androidx.compose.ui.text.font.FontFamily
+import com.example.shared.AppBuildInfo
 
 expect val isDesktopPlatform: Boolean
 
@@ -58,12 +59,12 @@ expect fun platformPlayHaptic(patternKey: String)
 expect suspend fun platformHttpPostText(
     url: String,
     body: String,
-    userAgent: String = "FamilyTravelPlanner/7.0.0"
+    userAgent: String = "FamilyTravelPlanner/${AppBuildInfo.APP_VERSION_NAME}"
 ): Result<Pair<Int, String>>
 
 expect suspend fun platformHttpGetText(
     url: String,
-    userAgent: String = "FamilyTravelPlanner/7.0.0"
+    userAgent: String = "FamilyTravelPlanner/${AppBuildInfo.APP_VERSION_NAME}"
 ): Result<Pair<Int, String>>
 
 expect fun provideRoundedAppFontFamily(): FontFamily

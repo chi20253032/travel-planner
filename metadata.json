@@ -1,6 +1,6 @@
 {
   "name": "家族お出かけ・旅行プランナー",
-  "description": "v7.0.0 — Kotlin & Compose Multiplatform (Android + Windows Desktop) with authentic Material 3 Expressive UI, Gemini streaming & receipt OCR, drag-and-drop itinerary with route mapping, multi-window desktop tools, and real-time family check-ins & diff-merge sync.",
+  "description": "v14.0.0 — Kotlin & Compose Multiplatform (Android + Windows Desktop) with authentic Material 3 Expressive UI, Gemini streaming & receipt OCR, drag-and-drop itinerary with route mapping, multi-window desktop tools, and real-time family check-ins & diff-merge sync.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

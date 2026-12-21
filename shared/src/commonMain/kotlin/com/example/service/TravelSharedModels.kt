@@ -13,6 +13,7 @@ import com.example.core.platform.platformCurrentTimeMillis
 import com.example.core.platform.platformHttpGetText
 import com.example.core.platform.platformUrlEncode
 import com.example.data.models.TimelineItem
+import com.example.shared.AppBuildInfo
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -574,7 +575,7 @@ object SharedTravelApisService {
                 "&current=temperature_2m,weather_code" +
                 "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code" +
                 "&timezone=auto&forecast_days=1"
-            val (code, body) = platformHttpGetText(url, "FamilyTravelPlanner/7.0.0").getOrThrow()
+            val (code, body) = platformHttpGetText(url, "FamilyTravelPlanner/${AppBuildInfo.APP_VERSION_NAME}").getOrThrow()
             if (code !in 200..299) error(strings.extra.weatherHttpErrorFmt.fmt(code))
             val root = jsonParser.parseToJsonElement(body).jsonObject
             val current = root["current"]?.jsonObject ?: JsonObject(emptyMap())
@@ -611,7 +612,7 @@ object SharedTravelApisService {
             val encoded = platformUrlEncode(clean)
             val directRes = platformHttpGetText(
                 "https://$sub.wikipedia.org/api/rest_v1/page/summary/$encoded",
-                "FamilyTravelPlanner/7.0.0"
+                "FamilyTravelPlanner/${AppBuildInfo.APP_VERSION_NAME}"
             ).getOrNull()
             if (directRes != null && directRes.first in 200..299) {
                 val obj = jsonParser.parseToJsonElement(directRes.second).jsonObject
@@ -629,7 +630,7 @@ object SharedTravelApisService {
 
             val (searchCode, searchBody) = platformHttpGetText(
                 "https://$sub.wikipedia.org/w/api.php?action=opensearch&search=$encoded&limit=1&format=json",
-                "FamilyTravelPlanner/7.0.0"
+                "FamilyTravelPlanner/${AppBuildInfo.APP_VERSION_NAME}"
             ).getOrThrow()
             if (searchCode !in 200..299) error(strings.extra.wikiFetchFailFmt.fmt(searchCode))
             val searchArr = jsonParser.parseToJsonElement(searchBody).jsonArray
@@ -639,7 +640,7 @@ object SharedTravelApisService {
             val secondEncoded = platformUrlEncode(bestTitle)
             val (sumCode, sumBody) = platformHttpGetText(
                 "https://$sub.wikipedia.org/api/rest_v1/page/summary/$secondEncoded",
-                "FamilyTravelPlanner/7.0.0"
+                "FamilyTravelPlanner/${AppBuildInfo.APP_VERSION_NAME}"
             ).getOrThrow()
             if (sumCode !in 200..299) error(strings.extra.wikiFetchFailFmt.fmt(sumCode))
             val obj = jsonParser.parseToJsonElement(sumBody).jsonObject
@@ -663,7 +664,7 @@ object SharedTravelApisService {
             val acceptLang = strings.services.osmAcceptLanguage
             val (code, body) = platformHttpGetText(
                 "https://nominatim.openstreetmap.org/search?q=$encoded&format=json&limit=1&accept-language=$acceptLang",
-                "FamilyTravelPlanner/7.0.0"
+                "FamilyTravelPlanner/${AppBuildInfo.APP_VERSION_NAME}"
             ).getOrThrow()
             if (code !in 200..299) error(strings.extra.osmApiErrorFmt.fmt(code))
             val arr = jsonParser.parseToJsonElement(body).jsonArray
@@ -717,7 +718,7 @@ object SharedTravelApisService {
             val encoded = platformUrlEncode(queryBody)
             val (code, body) = platformHttpGetText(
                 "https://overpass-api.de/api/interpreter?data=$encoded",
-                "FamilyTravelPlanner/7.0.0"
+                "FamilyTravelPlanner/${AppBuildInfo.APP_VERSION_NAME}"
             ).getOrThrow()
             if (code !in 200..299) error(strings.extra.osmApiErrorFmt.fmt(code))
             val root = jsonParser.parseToJsonElement(body).jsonObject
@@ -771,7 +772,7 @@ object SharedTravelApisService {
         ) {
             val (code, body) = platformHttpGetText(
                 "https://api.frankfurter.app/latest?from=JPY&to=USD,EUR,KRW",
-                "FamilyTravelPlanner/7.0.0"
+                "FamilyTravelPlanner/${AppBuildInfo.APP_VERSION_NAME}"
             ).getOrThrow()
             if (code !in 200..299) error(strings.extra.fxErrorFmt.fmt(code))
             val root = jsonParser.parseToJsonElement(body).jsonObject
@@ -852,7 +853,7 @@ object SharedAstronomyEngine {
                 "&current=cloud_cover" +
                 "&daily=sunrise,sunset" +
                 "&timezone=auto&forecast_days=1"
-            val (code, body) = platformHttpGetText(url, "FamilyTravelPlanner/7.0.0").getOrThrow()
+            val (code, body) = platformHttpGetText(url, "FamilyTravelPlanner/${AppBuildInfo.APP_VERSION_NAME}").getOrThrow()
             if (code !in 200..299) error(strings.extra.weatherHttpErrorFmt.fmt(code))
             val json = jsonParser.parseToJsonElement(body).jsonObject
             val cloud = json["current"]?.jsonObject?.get("cloud_cover")?.jsonPrimitive?.intOrNull

@@ -62,6 +62,7 @@ import com.example.service.AppUpdateManager
 import com.example.service.LiveUpdatesManager
 import com.example.service.ShizukuManager
 import com.example.service.shiori.ShioriPrintManager
+import com.example.shared.AppBuildInfo
 import com.example.ui.features.KeepAndroidOpenBanner
 import com.example.ui.features.KeepAndroidOpenCard
 import com.example.ui.features.ShizukuUpdaterCard
@@ -238,7 +239,7 @@ class MainActivity : ComponentActivity() {
                     .data("https://tile.openstreetmap.org/$z/$x/$y.png")
                     .httpHeaders(
                         NetworkHeaders.Builder()
-                            .set("User-Agent", "FamilyTravelPlanner/7.0.0")
+                            .set("User-Agent", "FamilyTravelPlanner/${AppBuildInfo.APP_VERSION_NAME}")
                             .build()
                     )
                     .build(),
