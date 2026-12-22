@@ -9,6 +9,8 @@ import com.example.data.models.TravelPlan
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 enum class TripModePreset(
     val code: String,
@@ -27,23 +29,30 @@ enum class TripModePreset(
     OUTDOOR_ACTIVE(
         code = "OUTDOOR_ACTIVE",
         labelJa = "屋外満喫",
-        subtitleJa = "明るさUP・画面消灯5分・動作0.5x・重要通知のみ",
+        subtitleJa = "旅行カラー・大きめ文字・ライト表示・明るさUP・画面消灯5分・重要通知のみ",
         glyph = "sun",
         dndMode = "priority"
     ),
     TRANSIT_BALANCED(
         code = "TRANSIT_BALANCED",
         labelJa = "移動バランス",
-        subtitleJa = "標準輝度・画面消灯2分・動作0.5x・重要通知のみ",
+        subtitleJa = "旅行カラー・大きめ文字・標準輝度・画面消灯2分・重要通知のみ",
         glyph = "travel_train",
         dndMode = "priority"
     ),
     BATTERY_SAVER(
         code = "BATTERY_SAVER",
         labelJa = "電池温存",
-        subtitleJa = "省電力ON・明るさ控えめ・画面消灯30秒・アニメ最小",
+        subtitleJa = "旅行カラー・ダーク表示・省電力ON・明るさ控えめ・画面消灯30秒",
         glyph = "bolt",
         dndMode = "priority"
+    ),
+    UI_ONLY(
+        code = "UI_ONLY",
+        labelJa = "見た目だけ",
+        subtitleJa = "色・文字サイズだけ旅行仕様に。明るさ・通知・電池・位置情報は変更しません",
+        glyph = "sparkles",
+        dndMode = ""
     );
 
     companion object {
@@ -72,7 +81,14 @@ data class SystemTripSnapshot(
     val lowPower: String? = null,
     val locationMode: String? = null,
     val dndMode: String? = null,
-    val capturedAtMs: Long = 0L
+    val capturedAtMs: Long = 0L,
+    val fontScale: String? = null,
+    val nightMode: String? = null,
+    val themeOverlayJson: String? = null,
+    /** False for snapshots saved before phone UI settings were tracked: their originals are unknown. */
+    val uiCaptured: Boolean = false,
+    /** True while only the phone UI differs from the originals, so only the UI may be restored. */
+    val uiOnly: Boolean = false
 ) {
     fun hasAnySetting(): Boolean = listOf(
         screenOffTimeoutMs,
@@ -152,12 +168,24 @@ object TripModeEngine {
         encodeDefaults = true
     }
 
+    const val THEME_OVERLAY_KEY = "theme_customization_overlay_packages"
+
+    /** Value meaning "this setting did not exist": the key is deleted instead of written. */
+    const val UNSET_VALUE = "__unset__"
+
+    private const val TRAVEL_ACCENT_HEX = "0EA5E9"
+    private const val TRAVEL_FONT_SCALE = 1.15f
+    private const val MAX_THEME_JSON_CHARS = 2048
+    private val ALLOWED_NIGHT_MODES = setOf("yes", "no", "auto", "custom_schedule", "custom_bedtime")
+    private val UI_KEYS = setOf("font_scale", "night", THEME_OVERLAY_KEY)
+
     val ALLOWED_DND_MODES: Set<String> = setOf("off", "priority", "alarms", "none")
 
     private val ALLOWED_SYSTEM_KEYS: Set<String> = setOf(
         "screen_off_timeout",
         "screen_brightness",
-        "screen_brightness_mode"
+        "screen_brightness_mode",
+        "font_scale"
     )
     private val ALLOWED_GLOBAL_KEYS: Set<String> = setOf(
         "window_animation_scale",
@@ -166,7 +194,8 @@ object TripModeEngine {
         "low_power"
     )
     private val ALLOWED_SECURE_KEYS: Set<String> = setOf(
-        "location_mode"
+        "location_mode",
+        THEME_OVERLAY_KEY
     )
 
     /**
@@ -183,6 +212,7 @@ object TripModeEngine {
             "system" -> k in ALLOWED_SYSTEM_KEYS
             "global" -> k in ALLOWED_GLOBAL_KEYS
             "secure" -> k in ALLOWED_SECURE_KEYS
+            "uimode" -> k == "night"
             else -> false
         }
         if (!allowed) return false
@@ -192,6 +222,9 @@ object TripModeEngine {
             "screen_brightness" -> v.toIntOrNull()?.let { it in 1..255 } == true
             "screen_brightness_mode" -> v == "0" || v == "1"
             "low_power" -> v == "0" || v == "1"
+            "font_scale" -> v.toFloatOrNull()?.let { it in 0.5f..2.5f } == true
+            "night" -> v in ALLOWED_NIGHT_MODES
+            THEME_OVERLAY_KEY -> v == UNSET_VALUE || isSafeThemeOverlayJson(v)
             "location_mode" -> v.toIntOrNull()?.let { it in 0..3 } == true
             "window_animation_scale",
             "transition_animation_scale",
@@ -199,6 +232,11 @@ object TripModeEngine {
             else -> false
         }
     }
+
+    private fun isSafeThemeOverlayJson(value: String): Boolean =
+        value.length <= MAX_THEME_JSON_CHARS &&
+            value.none { it == '|' || it.isISOControl() } &&
+            runCatching { jsonCodec.parseToJsonElement(value) is JsonObject }.getOrDefault(false)
 
     fun validateDndMode(mode: String): Boolean =
         mode.trim().lowercase() in ALLOWED_DND_MODES
@@ -214,8 +252,80 @@ object TripModeEngine {
         return SystemSettingSpec(ns, key, value)
     }
 
+    /** Phone-wide look of a preset. Never shrinks text the user already made larger. */
+    fun buildPhoneUiCommands(preset: TripModePreset, original: SystemTripSnapshot): List<SystemSettingSpec> {
+        if (preset == TripModePreset.OFF || !original.uiCaptured) return emptyList()
+        val currentScale = original.fontScale?.toFloatOrNull() ?: 1f
+        val night = when (preset) {
+            TripModePreset.OUTDOOR_ACTIVE -> "no"
+            TripModePreset.BATTERY_SAVER -> "yes"
+            else -> null
+        }
+        return buildList {
+            add(SystemSettingSpec("secure", THEME_OVERLAY_KEY, travelThemeOverlayJson(original.themeOverlayJson)))
+            if (preset != TripModePreset.BATTERY_SAVER && currentScale < TRAVEL_FONT_SCALE) {
+                add(SystemSettingSpec("system", "font_scale", TRAVEL_FONT_SCALE.toString()))
+            }
+            // Without a known original the night mode could not be restored, so leave it alone.
+            if (night != null && original.nightMode != null) add(SystemSettingSpec("uimode", "night", night))
+        }.filter { validateSystemSetting(it.namespace, it.key, it.value) }
+    }
+
+    private fun travelThemeOverlayJson(originalJson: String?): String {
+        val base = originalJson
+            ?.let { runCatching { jsonCodec.parseToJsonElement(it) as? JsonObject }.getOrNull() }
+            .orEmpty()
+        return JsonObject(
+            base + mapOf(
+                "android.theme.customization.system_palette" to JsonPrimitive(TRAVEL_ACCENT_HEX),
+                "android.theme.customization.accent_color" to JsonPrimitive(TRAVEL_ACCENT_HEX),
+                "android.theme.customization.color_source" to JsonPrimitive("preset"),
+                "android.theme.customization.theme_style" to JsonPrimitive("VIBRANT")
+            )
+        ).toString()
+    }
+
+    /** Picks the originals to restore later, without ever recording trip-mode values as originals. */
+    fun resolveOriginalSnapshot(
+        existing: SystemTripSnapshot?,
+        fresh: SystemTripSnapshot?,
+        preset: TripModePreset
+    ): SystemTripSnapshot? = when {
+        existing == null -> fresh?.copy(uiOnly = preset == TripModePreset.UI_ONLY)
+        fresh == null -> existing
+        existing.uiOnly -> fresh.copy(
+            fontScale = existing.fontScale,
+            nightMode = existing.nightMode,
+            themeOverlayJson = existing.themeOverlayJson,
+            uiCaptured = existing.uiCaptured,
+            uiOnly = preset == TripModePreset.UI_ONLY
+        )
+        !existing.uiCaptured -> existing.copy(
+            fontScale = fresh.fontScale,
+            nightMode = fresh.nightMode,
+            themeOverlayJson = fresh.themeOverlayJson,
+            uiCaptured = fresh.uiCaptured
+        )
+        else -> existing
+    }
+
+    /**
+     * Commands for [preset]. When [switching] from another preset, everything the new preset does
+     * not set goes back to its original value, so nothing leaks from the previous preset.
+     */
+    fun buildActivationCommands(
+        preset: TripModePreset,
+        original: SystemTripSnapshot,
+        switching: Boolean
+    ): List<SystemSettingSpec> {
+        val merged = LinkedHashMap<String, SystemSettingSpec>()
+        if (switching) buildRestoreCommands(original).forEach { merged[it.key] = it }
+        (buildPresetCommands(preset) + buildPhoneUiCommands(preset, original)).forEach { merged[it.key] = it }
+        return merged.values.toList()
+    }
+
     fun buildPresetCommands(preset: TripModePreset): List<SystemSettingSpec> = when (preset) {
-        TripModePreset.OFF -> emptyList()
+        TripModePreset.OFF, TripModePreset.UI_ONLY -> emptyList()
         TripModePreset.OUTDOOR_ACTIVE -> listOf(
             SystemSettingSpec("system", "screen_off_timeout", "300000"),
             SystemSettingSpec("system", "screen_brightness_mode", "0"),
@@ -256,8 +366,18 @@ object TripModeEngine {
             snapshot.animatorDurationScale?.let { SystemSettingSpec("global", "animator_duration_scale", it) },
             snapshot.lowPower?.let { SystemSettingSpec("global", "low_power", it) },
             snapshot.locationMode?.let { SystemSettingSpec("secure", "location_mode", it) }
-        )
-        return candidates.filter { validateSystemSetting(it.namespace, it.key, it.value) }
+        ) + if (snapshot.uiCaptured) {
+            listOfNotNull(
+                SystemSettingSpec("system", "font_scale", snapshot.fontScale ?: "1.0"),
+                SystemSettingSpec("secure", THEME_OVERLAY_KEY, snapshot.themeOverlayJson ?: UNSET_VALUE),
+                snapshot.nightMode?.let { SystemSettingSpec("uimode", "night", it) }
+            )
+        } else {
+            emptyList()
+        }
+        return candidates.filter {
+            (!snapshot.uiOnly || it.key in UI_KEYS) && validateSystemSetting(it.namespace, it.key, it.value)
+        }
     }
 
     fun resolveRestoreDndMode(snapshot: SystemTripSnapshot): String {
@@ -289,7 +409,13 @@ object TripModeEngine {
             lowPower = clean("low_power"),
             locationMode = clean("location_mode"),
             dndMode = normalizeDndFromZenMode(clean("zen_mode")),
-            capturedAtMs = capturedAtMs
+            capturedAtMs = capturedAtMs,
+            fontScale = clean("font_scale"),
+            nightMode = clean("night")?.lowercase()?.takeIf { it in ALLOWED_NIGHT_MODES },
+            themeOverlayJson = clean(THEME_OVERLAY_KEY),
+            // A theme that could not be written back must not be replaced.
+            uiCaptured = map["ui_captured"] == "1" &&
+                clean(THEME_OVERLAY_KEY).let { it == null || isSafeThemeOverlayJson(it) }
         )
         return snap.takeIf { it.hasAnySetting() }
     }

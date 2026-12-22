@@ -95,6 +95,8 @@ import com.example.service.ShioriServerService
 import com.example.service.ShizukuConnectionState
 import com.example.service.ShizukuDiagnosticsSnapshot
 import com.example.service.ShizukuManager
+import com.example.service.TripModeController
+import com.example.receiver.TripModeAutoReceiver
 import com.example.service.SyncConflictDiffUi
 import com.example.service.TaxiDispatchService
 import com.example.service.TaxiProviderQuote
@@ -127,6 +129,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -578,6 +581,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
 
     init {
         initFirebaseObserversIfAvailable()
+        observeTripAutoMode()
         viewModelScope.launch {
             settings.stateFlow.collect { prefs ->
                 AppHapticsManager.syncEnabled(prefs.hapticsEnabled)
@@ -2191,6 +2195,8 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
     override fun setTheme(id: ExpressiveThemeId) {
         viewModelScope.launch {
             settings.setTheme(id)
+            // Picking a theme during a trip must show it, not the travel look on top of it.
+            if (uiState.value.prefs.tripModeEnabled) settings.setTripAppTheme(false)
             ShioriSyncBridge.notifyAppRevision()
             scheduleFullCloudAutoBackup()
         }
@@ -3549,72 +3555,63 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
             return
         }
         val lang = currentLanguage()
-        val prevSnapshotJson = uiState.value.prefs.tripModeSnapshotJson
         viewModelScope.launch {
             AppHapticsManager.play(appContext, HapticPattern.TICK)
-            if (ShizukuManager.isConnected()) {
-                val res = ShizukuManager.activateTripModePreset(
-                    context = appContext,
-                    preset = preset,
-                    existingSnapshotJson = prevSnapshotJson,
-                    language = lang
-                )
-                res.fold(
-                    onSuccess = { applied ->
-                        settings.setTripModeState(
-                            enabled = true,
-                            presetCode = preset.code,
-                            snapshotJson = applied.snapshotJson
-                        )
-                        AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
-                        showToast(applied.summary)
-                    },
-                    onFailure = { err ->
-                        settings.setTripModeState(enabled = true, presetCode = preset.code)
-                        showToast(
-                            "アプリ内旅行中モード「${preset.labelJa}」をONにしました（Shizuku適用スキップ: ${err.message ?: "未応答"}）"
-                        )
-                    }
-                )
-            } else {
-                settings.setTripModeState(enabled = true, presetCode = preset.code)
-                showToast("アプリ内旅行中モード「${preset.labelJa}」をONにしました（Shizuku接続でスマホ全体も最適化できます）")
-            }
+            val outcome = TripModeController.activateManually(appContext, settings, preset, lang)
+            if (outcome.success) AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
+            showToast(outcome.message)
             refreshLiveNotificationIfActive(languageOverride = lang)
         }
     }
 
     override fun deactivateTripModeAndRestore() {
         val lang = currentLanguage()
-        val savedSnap = uiState.value.prefs.tripModeSnapshotJson
         viewModelScope.launch {
             AppHapticsManager.play(appContext, HapticPattern.TICK)
-            if (savedSnap.isNotBlank() && ShizukuManager.isConnected()) {
-                val res = ShizukuManager.restoreSystemFromTripSnapshot(
-                    context = appContext,
-                    snapshotJson = savedSnap,
-                    language = lang
-                )
-                res.fold(
-                    onSuccess = { summary ->
-                        settings.setTripModeState(enabled = false, presetCode = TripModePreset.OFF.code, snapshotJson = "")
-                        AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
-                        showToast(summary)
-                    },
-                    onFailure = { err ->
-                        // Keep snapshot saved so user can safely retry restoration once Shizuku reconnects!
-                        settings.setTripModeState(enabled = false, presetCode = TripModePreset.OFF.code)
-                        showToast("復元を保留しました（再接続後に「元に戻す」を押してください: ${err.message ?: "未接続"}）")
-                    }
-                )
-            } else if (savedSnap.isNotBlank() && !ShizukuManager.isConnected()) {
-                settings.setTripModeState(enabled = false, presetCode = TripModePreset.OFF.code)
-                showToast("旅行中モードを終了しました。端末設定のバックアップは保持中のため、Shizuku接続後に「元に戻す」で復元できます")
-            } else {
-                settings.setTripModeState(enabled = false, presetCode = TripModePreset.OFF.code, snapshotJson = "")
-                showToast("旅行中モードを終了しました")
-            }
+            val outcome = TripModeController.deactivateManually(appContext, settings, lang)
+            if (outcome.success) AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
+            showToast(outcome.message)
             refreshLiveNotificationIfActive(languageOverride = lang)
+        }
+    }
+
+    /** Re-checks the trip dates while the app is open; [TripModeAutoReceiver] covers the rest. */
+    private fun observeTripAutoMode() {
+        viewModelScope.launch {
+            combine(
+                settings.stateFlow.map { it.tripAutoMode }.distinctUntilChanged(),
+                repo.allTravelPlans
+                    .map { plans -> plans.map { listOf(it.syncId, it.startDateString, it.days, it.reservationStatus) } }
+                    .distinctUntilChanged(),
+                ShizukuManager.state.map { it is ShizukuConnectionState.Connected }.distinctUntilChanged(),
+                flow {
+                    while (true) {
+                        emit(Unit)
+                        kotlinx.coroutines.delay(TRIP_AUTO_RECHECK_MS)
+                    }
+                }
+            ) { auto, _, _, _ -> auto }.collect { auto ->
+                if (!auto) {
+                    TripModeAutoReceiver.cancel(appContext)
+                    return@collect
+                }
+                TripModeAutoReceiver.schedule(appContext)
+                TripModeController.runAuto(appContext, settings)?.let { showToast(it.message) }
+            }
+        }
+    }
+
+    override fun setTripAutoMode(enabled: Boolean) {
+        viewModelScope.launch {
+            settings.setTripAutoMode(enabled)
+            AppHapticsManager.play(appContext, HapticPattern.TICK)
+        }
+    }
+
+    override fun setTripAppTheme(enabled: Boolean) {
+        viewModelScope.launch {
+            settings.setTripAppTheme(enabled)
+            AppHapticsManager.play(appContext, HapticPattern.TICK)
         }
     }
 
@@ -5259,6 +5256,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         }
 
     private companion object {
+        const val TRIP_AUTO_RECHECK_MS = 60_000L
         private val OUTDOOR_KEYWORDS = listOf(
             "公園", "海", "山", "ハイキング", "散策", "動物園", "屋外", "花火", "ビーチ",
             "park", "beach", "sea", "mountain", "hike", "hiking", "outdoor", "zoo", "firework", "walk",

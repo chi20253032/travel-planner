@@ -44,6 +44,8 @@ import com.example.domain.GlobalSearchHit
 import com.example.domain.SyncConflictMergeEngine
 import com.example.domain.SystemTripStatusUi
 import com.example.domain.TripAnalyticsEngine
+import com.example.domain.TripAutoAction
+import com.example.domain.TripAutoMode
 import com.example.domain.TripModeEngine
 import com.example.domain.TripModePreset
 import com.example.domain.TripSnapshotBundle
@@ -269,6 +271,7 @@ class DesktopPlannerController(
     private var autoSyncJob: Job? = null
     private var autoBackupJob: Job? = null
     private var pollingJob: Job? = null
+    private var tripAutoJob: Job? = null
     @Volatile
     private var onDesktopNotification: ((title: String, body: String, urgent: Boolean) -> Unit)? = null
 
@@ -389,7 +392,10 @@ class DesktopPlannerController(
     override fun showToast(msg: String) { _toastEvent.value = msg }
 
     override fun selectPlan(planId: Int) = mutate { it.copy(prefs = it.prefs.copy(activeTravelId = planId)) }
-    override fun setTheme(id: ExpressiveThemeId) = mutate { it.copy(prefs = it.prefs.copy(themeId = id)) }
+    override fun setTheme(id: ExpressiveThemeId) = mutate {
+        // Picking a theme during a trip must show it, not the travel look on top of it.
+        it.copy(prefs = it.prefs.copy(themeId = id, tripAppTheme = it.prefs.tripAppTheme && !it.prefs.tripModeEnabled))
+    }
     override fun setDarkMode(dark: Boolean) = mutate { it.copy(prefs = it.prefs.copy(isDarkMode = dark)) }
     override fun setOledBlack(oled: Boolean) = mutate { it.copy(prefs = it.prefs.copy(oledBlack = oled)) }
     override fun setFontScale(scale: Float) = mutate { it.copy(prefs = it.prefs.copy(fontScale = scale.coerceIn(0.85f, 1.35f))) }
@@ -2604,13 +2610,89 @@ class DesktopPlannerController(
             deactivateTripModeAndRestore()
             return
         }
-        mutate { it.copy(prefs = it.prefs.copy(tripModeEnabled = true, tripModePreset = preset.code)) }
+        mutate {
+            it.copy(
+                prefs = it.prefs.copy(
+                    tripModeEnabled = true,
+                    tripModePreset = preset.code,
+                    tripAutoPreset = preset.code,
+                    tripAutoActiveKey = ongoingTripKey(it),
+                    tripAutoSuppressedKey = ""
+                )
+            )
+        }
         showToast("旅行中モード「${preset.labelJa}」をONにしました（PC版はアプリ内最適化のみ適用）")
     }
 
     override fun deactivateTripModeAndRestore() {
-        mutate { it.copy(prefs = it.prefs.copy(tripModeEnabled = false, tripModePreset = TripModePreset.OFF.code)) }
+        mutate {
+            it.copy(
+                prefs = it.prefs.copy(
+                    tripModeEnabled = false,
+                    tripModePreset = TripModePreset.OFF.code,
+                    tripAutoActiveKey = "",
+                    tripAutoSuppressedKey = ongoingTripKey(it)
+                )
+            )
+        }
         showToast("旅行中モードを終了しました")
+    }
+
+    private fun ongoingTripKey(state: DesktopPlannerState): String =
+        TripAutoMode.ongoingTrip(state.plans)?.let { TripAutoMode.tripKey(it) }.orEmpty()
+
+    private fun runTripAutoMode() {
+        val prefs = store.prefs
+        when (val action = TripAutoMode.decide(prefs, store.plans, phoneReachable = false)) {
+            is TripAutoAction.Adopt -> mutate { it.copy(prefs = it.prefs.copy(tripAutoActiveKey = action.tripKey)) }
+            is TripAutoAction.TurnOn -> {
+                val preset = TripAutoMode.autoPreset(prefs)
+                mutate {
+                    it.copy(
+                        prefs = it.prefs.copy(
+                            tripModeEnabled = true,
+                            tripModePreset = preset.code,
+                            tripAutoActiveKey = action.tripKey,
+                            tripAutoSuppressedKey = ""
+                        )
+                    )
+                }
+                showToast("「${action.plan.title}」の日程になったため、旅行中モード「${preset.labelJa}」をONにしました")
+            }
+            TripAutoAction.TurnOff -> {
+                mutate {
+                    it.copy(
+                        prefs = it.prefs.copy(
+                            tripModeEnabled = false,
+                            tripModePreset = TripModePreset.OFF.code,
+                            tripAutoActiveKey = ""
+                        )
+                    )
+                }
+                showToast("旅行が終わったため、旅行中モードを終了しました")
+            }
+            else -> Unit
+        }
+    }
+
+    /** Started by the app window: checks the trip dates now and every minute. */
+    fun startTripAutoMode() {
+        if (tripAutoJob?.isActive == true) return
+        tripAutoJob = scope.launch {
+            while (true) {
+                runCatching { runTripAutoMode() }
+                delay(60_000L)
+            }
+        }
+    }
+
+    override fun setTripAutoMode(enabled: Boolean) {
+        mutate { it.copy(prefs = it.prefs.copy(tripAutoMode = enabled)) }
+        if (enabled) runTripAutoMode()
+    }
+
+    override fun setTripAppTheme(enabled: Boolean) = mutate {
+        it.copy(prefs = it.prefs.copy(tripAppTheme = enabled))
     }
 
     override fun refreshSystemTripStatus() {

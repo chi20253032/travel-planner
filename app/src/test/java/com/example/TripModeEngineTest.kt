@@ -61,7 +61,7 @@ class TripModeEngineTest {
     fun allPresetsProduceOnlyValidatedAllowlistedCommands() {
         TripModePreset.entries.forEach { preset ->
             val cmds = TripModeEngine.buildPresetCommands(preset)
-            if (preset == TripModePreset.OFF) {
+            if (preset == TripModePreset.OFF || preset == TripModePreset.UI_ONLY) {
                 assertTrue(cmds.isEmpty())
             } else {
                 assertTrue("Expected commands for $preset", cmds.isNotEmpty())

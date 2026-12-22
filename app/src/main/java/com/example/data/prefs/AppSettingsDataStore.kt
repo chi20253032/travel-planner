@@ -94,6 +94,11 @@ class AppSettingsDataStore(private val context: Context) {
         val EXP_LOW_POWER_GLASS = booleanPreferencesKey("exp_low_power_glass")
         val EXP_DEPARTURE_BUFFER_RADAR = booleanPreferencesKey("exp_departure_buffer_radar")
         val EXP_AUTO_REPAIR_ORDER = booleanPreferencesKey("exp_auto_repair_order")
+        val TRIP_AUTO_MODE = booleanPreferencesKey("trip_auto_mode")
+        val TRIP_AUTO_PRESET = stringPreferencesKey("trip_auto_preset")
+        val TRIP_AUTO_ACTIVE_KEY = stringPreferencesKey("trip_auto_active_key")
+        val TRIP_AUTO_SUPPRESSED_KEY = stringPreferencesKey("trip_auto_suppressed_key")
+        val TRIP_APP_THEME = booleanPreferencesKey("trip_app_theme")
         val SHIORI_TEMPLATE = intPreferencesKey("shiori_template")
         val SHIORI_COLOR = stringPreferencesKey("shiori_color")
         val SHIORI_TITLE = stringPreferencesKey("shiori_title")
@@ -193,6 +198,11 @@ class AppSettingsDataStore(private val context: Context) {
                 expLowPowerGlass = prefs[Keys.EXP_LOW_POWER_GLASS] ?: false,
                 expDepartureBufferRadar = prefs[Keys.EXP_DEPARTURE_BUFFER_RADAR] ?: true,
                 expAutoRepairOrder = prefs[Keys.EXP_AUTO_REPAIR_ORDER] ?: false,
+                tripAutoMode = prefs[Keys.TRIP_AUTO_MODE] ?: true,
+                tripAutoPreset = prefs[Keys.TRIP_AUTO_PRESET] ?: "",
+                tripAutoActiveKey = prefs[Keys.TRIP_AUTO_ACTIVE_KEY] ?: "",
+                tripAutoSuppressedKey = prefs[Keys.TRIP_AUTO_SUPPRESSED_KEY] ?: "",
+                tripAppTheme = prefs[Keys.TRIP_APP_THEME] ?: true,
                 shioriTemplateId = prefs[Keys.SHIORI_TEMPLATE] ?: legacyPrefs.getInt("shiori_template", 0),
                 shioriThemeColor = prefs[Keys.SHIORI_COLOR] ?: (legacyPrefs.getString("shiori_theme_color", "#FFF8E1") ?: "#FFF8E1"),
                 shioriCustomTitle = prefs[Keys.SHIORI_TITLE] ?: (legacyPrefs.getString("shiori_custom_title", "") ?: ""),
@@ -333,6 +343,27 @@ class AppSettingsDataStore(private val context: Context) {
         if (snapshotJson != null) {
             it[Keys.TRIP_MODE_SNAPSHOT_JSON] = snapshotJson
         }
+    }
+
+    suspend fun setTripModeSnapshot(snapshotJson: String) = context.travelDataStore.edit {
+        it[Keys.TRIP_MODE_SNAPSHOT_JSON] = snapshotJson
+    }
+
+    suspend fun setTripAutoMode(enabled: Boolean) = context.travelDataStore.edit {
+        it[Keys.TRIP_AUTO_MODE] = enabled
+    }
+
+    suspend fun setTripAutoPreset(presetCode: String) = context.travelDataStore.edit {
+        it[Keys.TRIP_AUTO_PRESET] = presetCode
+    }
+
+    suspend fun setTripAutoKeys(activeKey: String, suppressedKey: String? = null) = context.travelDataStore.edit {
+        it[Keys.TRIP_AUTO_ACTIVE_KEY] = activeKey
+        if (suppressedKey != null) it[Keys.TRIP_AUTO_SUPPRESSED_KEY] = suppressedKey
+    }
+
+    suspend fun setTripAppTheme(enabled: Boolean) = context.travelDataStore.edit {
+        it[Keys.TRIP_APP_THEME] = enabled
     }
 
     suspend fun setTripKeepScreenOn(enabled: Boolean) = context.travelDataStore.edit {

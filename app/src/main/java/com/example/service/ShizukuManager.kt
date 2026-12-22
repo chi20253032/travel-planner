@@ -23,6 +23,7 @@ import com.example.domain.TripModePreset
 import com.example.shizuku.IShizukuUpdaterService
 import com.example.shizuku.ShizukuUpdaterUserService
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -259,7 +260,7 @@ object ShizukuManager {
         context: Context,
         language: AppLanguage = AppLanguage.JA,
         timeoutMs: Long = 15_000L,
-        block: (IShizukuUpdaterService, ShizukuConnectionState.Connected) -> T
+        block: suspend (IShizukuUpdaterService, ShizukuConnectionState.Connected) -> T
     ): Result<T> = withContext(Dispatchers.IO) {
         val strings = AppLocalization.stringsFor(language)
         userServiceMutex.withLock {
@@ -305,6 +306,9 @@ object ShizukuManager {
                 Shizuku.bindUserService(args, connection)
                 val service = withTimeout(timeoutMs) { connectedService.await() }
                 Result.success(block(service, current))
+            } catch (e: TimeoutCancellationException) {
+                // Shizuku did not answer. This is a failure to report, not a cancellation of the caller.
+                Result.failure(IllegalStateException(strings.services.toastUpdateRequiresShizuku, e))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -613,7 +617,8 @@ object ShizukuManager {
         context: Context,
         preset: TripModePreset,
         existingSnapshotJson: String,
-        language: AppLanguage = activeLanguage
+        language: AppLanguage = activeLanguage,
+        onSnapshotReady: suspend (String) -> Unit = {}
     ): Result<TripModeApplyResult> {
         if (preset == TripModePreset.OFF) {
             return restoreSystemFromTripSnapshot(context, existingSnapshotJson, language).map { summary ->
@@ -629,36 +634,57 @@ object ShizukuManager {
         return try {
             withUserService(context, language = language, timeoutMs = 28_000L) { service, current ->
                 val pkg = context.packageName
-                var snapshotJson = existingSnapshotJson
-                if (snapshotJson.isBlank()) {
-                    val rawSnap = runCatching { service.captureSystemTripSnapshot() }.getOrDefault("")
-                    val parsedSnap = TripModeEngine.parseSnapshotPayload(rawSnap)
-                    if (parsedSnap != null) {
-                        snapshotJson = TripModeEngine.encodeSnapshotJson(parsedSnap)
-                    }
-                }
+                val existing = TripModeEngine.decodeSnapshotJson(existingSnapshotJson)
+                val fresh = TripModeEngine.parseSnapshotPayload(
+                    runCatching { service.captureSystemTripSnapshot() }.getOrDefault("")
+                )
+                // Never change the phone without knowing how to put it back.
+                val original = TripModeEngine.resolveOriginalSnapshot(existing, fresh, preset)
+                    ?: error("端末の現在の設定を読み取れませんでした")
+                val uiOnly = preset == TripModePreset.UI_ONLY
+                check(!uiOnly || original.uiCaptured) { "端末の表示設定を読み取れませんでした" }
+                // Saved before anything changes, so a killed process can still be restored.
+                onSnapshotReady(TripModeEngine.encodeSnapshotJson(original))
 
                 var warnings = 0
-                val missingPerms = MANAGED_RUNTIME_PERMISSIONS.filter { perm ->
-                    ContextCompat.checkSelfPermission(context, perm) != PackageManager.PERMISSION_GRANTED
+                if (!uiOnly) {
+                    val missingPerms = MANAGED_RUNTIME_PERMISSIONS.filter { perm ->
+                        ContextCompat.checkSelfPermission(context, perm) != PackageManager.PERMISSION_GRANTED
+                    }
+                    if (missingPerms.isNotEmpty()) {
+                        val permRaw = runCatching { service.grantAppPermissions(pkg, missingPerms.toTypedArray()) }.getOrDefault("")
+                        if (!permRaw.startsWith("OK:")) warnings++
+                    }
+                    val batRaw = runCatching { service.setBatteryWhitelist(pkg, true) }.getOrDefault("")
+                    if (!batRaw.startsWith("OK:") && !isIgnoringBatteryOptimizations(context)) warnings++
+                    val bucketRaw = runCatching { service.setAppStandbyBucketActive(pkg) }.getOrDefault("")
+                    if (!bucketRaw.startsWith("OK:")) warnings++
                 }
-                if (missingPerms.isNotEmpty()) {
-                    val permRaw = runCatching { service.grantAppPermissions(pkg, missingPerms.toTypedArray()) }.getOrDefault("")
-                    if (!permRaw.startsWith("OK:")) warnings++
-                }
-                val batRaw = runCatching { service.setBatteryWhitelist(pkg, true) }.getOrDefault("")
-                if (!batRaw.startsWith("OK:") && !isIgnoringBatteryOptimizations(context)) warnings++
-                val bucketRaw = runCatching { service.setAppStandbyBucketActive(pkg) }.getOrDefault("")
-                if (!bucketRaw.startsWith("OK:")) warnings++
 
-                val specs = TripModeEngine.buildPresetCommands(preset).map { it.encode() }.toTypedArray()
+                val specs = TripModeEngine.buildActivationCommands(preset, original, switching = existing != null)
+                    .map { it.encode() }
+                    .toTypedArray()
                 val applyRaw = if (specs.isNotEmpty()) {
                     runCatching { service.applySystemSettingsBatch(specs) }.getOrDefault("ERR:settings")
                 } else {
                     "OK:Applied 0"
                 }
-                val dndRaw = runCatching { service.setDndMode(preset.dndMode) }.getOrDefault("")
-                if (!dndRaw.startsWith("OK:")) warnings++
+                val dndTarget = when {
+                    !uiOnly -> preset.dndMode
+                    existing != null && !existing.uiOnly -> TripModeEngine.resolveRestoreDndMode(original)
+                    else -> null
+                }
+                if (dndTarget != null) {
+                    val dndRaw = runCatching { service.setDndMode(dndTarget) }.getOrDefault("")
+                    if (!dndRaw.startsWith("OK:")) warnings++
+                }
+                // From here only the look differs from the originals, so only the look is restored later.
+                val finalSnapshot = if (uiOnly && applyRaw.startsWith("OK:") && !applyRaw.contains("skipped")) {
+                    original.copy(uiOnly = true)
+                } else {
+                    original
+                }
+                val snapshotJson = TripModeEngine.encodeSnapshotJson(finalSnapshot)
                 val appliedCount = Regex("Applied\\s+(\\d+)").find(applyRaw)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
                 if (!applyRaw.startsWith("OK:")) warnings++
 
@@ -666,7 +692,7 @@ object ShizukuManager {
                 TripModeEngine.parseStatusPayload(statusRaw)?.let { _systemTripStatus.value = it }
 
                 val summary = if (AppLanguage.resolveEffective(language) == AppLanguage.JA) {
-                    "旅行中モード「${preset.labelJa}」を端末全体に適用しました（設定${appliedCount}件 / 保護ON / UID ${current.uid}" +
+                    "旅行中モード「${preset.labelJa}」を端末全体に適用しました（設定${appliedCount}件 / UID ${current.uid}" +
                         (if (warnings > 0) " / 一部制限${warnings}件" else "") + "）"
                 } else {
                     "Trip Mode '${preset.code}' applied system-wide ($appliedCount settings, UID ${current.uid}" +
@@ -706,9 +732,13 @@ object ShizukuManager {
                         restoredCount = Regex("Applied\\s+(\\d+)").find(applyRaw)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
                         if (!applyRaw.startsWith("OK:")) warnings++
                     }
-                    val dndTarget = TripModeEngine.resolveRestoreDndMode(snapshot)
-                    val dndRaw = runCatching { service.setDndMode(dndTarget) }.getOrDefault("")
-                    if (!dndRaw.startsWith("OK:")) warnings++
+                    if (!snapshot.uiOnly) {
+                        val dndTarget = TripModeEngine.resolveRestoreDndMode(snapshot)
+                        val dndRaw = runCatching { service.setDndMode(dndTarget) }.getOrDefault("")
+                        if (!dndRaw.startsWith("OK:")) warnings++
+                    }
+                    // Keep the backup for a retry when nothing could be written.
+                    check(specs.isEmpty() || restoredCount > 0) { "端末の設定を書き戻せませんでした" }
                 } else {
                     val dndRaw = runCatching { service.setDndMode("off") }.getOrDefault("")
                     if (!dndRaw.startsWith("OK:")) warnings++

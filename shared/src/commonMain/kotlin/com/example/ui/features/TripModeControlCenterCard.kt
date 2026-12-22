@@ -47,6 +47,7 @@ import com.example.core.designsystem.LiquidGlassCard
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.platform.isDesktopPlatform
 import com.example.domain.AuditSeverity
+import com.example.domain.TripAutoMode
 import com.example.domain.TripModeEngine
 import com.example.domain.TripModePreset
 import com.example.service.ShizukuConnectionState
@@ -108,6 +109,7 @@ fun TripModeLiveBanner(
                     )
                     Text(
                         text = when {
+                            enabled && preset == TripModePreset.UI_ONLY -> "見た目だけ旅行仕様です。明るさ・通知・電池の設定は変えていません"
                             enabled && isShizukuConnected -> "Shizuku連携中：画面・通知・省電力を最適化中"
                             enabled -> "アプリ内モード稼働中（Shizuku接続で端末全体も最適化）"
                             isShizukuConnected -> "Shizuku準備完了！出発時に1タップでスマホ全体を旅行モードへ"
@@ -163,6 +165,15 @@ fun TripModeLiveBanner(
                         tint = if (preset == TripModePreset.BATTERY_SAVER) tokens.successColor else MaterialTheme.colorScheme.primary,
                         onClick = { controller.activateTripModePreset(TripModePreset.BATTERY_SAVER) },
                         modifier = Modifier.testTag("trip_mode_banner_saver")
+                    )
+                }
+                if (enabled) {
+                    ExpressiveTonalButton(
+                        text = "見た目だけ",
+                        enabled = !isBusy,
+                        tint = if (preset == TripModePreset.UI_ONLY) tokens.successColor else MaterialTheme.colorScheme.primary,
+                        onClick = { controller.activateTripModePreset(TripModePreset.UI_ONLY) },
+                        modifier = Modifier.testTag("trip_mode_banner_ui_only")
                     )
                 }
                 if (tightBuffers.isNotEmpty()) {
@@ -287,7 +298,8 @@ fun TripModeControlCenterCard(
             listOf(
                 TripModePreset.OUTDOOR_ACTIVE to "trip_mode_preset_outdoor",
                 TripModePreset.TRANSIT_BALANCED to "trip_mode_preset_balanced",
-                TripModePreset.BATTERY_SAVER to "trip_mode_preset_saver"
+                TripModePreset.BATTERY_SAVER to "trip_mode_preset_saver",
+                TripModePreset.UI_ONLY to "trip_mode_preset_ui_only"
             ).forEach { (preset, tag) ->
                 val isSelected = enabled && activePreset == preset
                 ExpressiveBadgeChip(
@@ -307,6 +319,22 @@ fun TripModeControlCenterCard(
             text = (if (enabled) activePreset else TripModePreset.OUTDOOR_ACTIVE).subtitleJa,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        Spacer(Modifier.height(12.dp))
+        TripModeToggleRow(
+            title = "旅行の日程に合わせて自動でオン／オフ",
+            subtitle = "出発日に「${TripAutoMode.autoPreset(state.prefs).labelJa}」でオン、最終日の翌日にオフ。手動でオフにした旅行では再開しません（予約状況が「検討中」のプランは対象外）",
+            checked = state.prefs.tripAutoMode,
+            onCheckedChange = { controller.setTripAutoMode(it) },
+            testTag = "trip_auto_mode_switch"
+        )
+        TripModeToggleRow(
+            title = "アプリの見た目も旅行仕様にする",
+            subtitle = "旅行中モードの間だけ、旅行カラーと大きめの文字で表示します",
+            checked = state.prefs.tripAppTheme,
+            onCheckedChange = { controller.setTripAppTheme(it) },
+            testTag = "trip_app_theme_switch"
         )
 
         if (!isDesktopPlatform) {
@@ -397,7 +425,7 @@ fun TripModeControlCenterCard(
                         )
                     } else {
                         Text(
-                            text = "下のShizukuカードから接続すると、輝度・画面消灯・アニメ速度・通知集中・省電力モード・権限＆Doze保護まで一括で切り替え＆自動復元できます。",
+                            text = "下のShizukuカードから接続すると、スマホ全体の色・文字サイズ・ダーク表示・輝度・画面消灯・アニメ速度・通知集中・省電力モード・権限＆Doze保護まで一括で切り替え＆自動復元できます。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

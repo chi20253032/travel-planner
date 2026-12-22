@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.ParcelFileDescriptor
 import android.os.Process
 import androidx.annotation.Keep
+import com.example.domain.TripModeEngine
 import java.io.BufferedReader
 import java.io.IOException
 import java.io.InputStreamReader
@@ -239,9 +240,12 @@ class ShizukuUpdaterUserService : IShizukuUpdaterService.Stub {
             "global" to "animator_duration_scale",
             "global" to "low_power",
             "secure" to "location_mode",
-            "global" to "zen_mode"
+            "global" to "zen_mode",
+            "system" to "font_scale",
+            "secure" to THEME_OVERLAY_KEY
         )
         val entries = mutableListOf<String>()
+        var uiReadable = true
         for ((ns, key) in keys) {
             val (code, out) = runCommand(listOf("settings", "get", ns, key), timeoutSeconds = 5L)
             if (code == 0) {
@@ -249,8 +253,14 @@ class ShizukuUpdaterUserService : IShizukuUpdaterService.Stub {
                 if (cleaned.isNotEmpty() && !cleaned.equals("null", ignoreCase = true)) {
                     entries.add("$key=$cleaned")
                 }
+            } else if (key == "font_scale" || key == THEME_OVERLAY_KEY) {
+                uiReadable = false
             }
         }
+        val (nightCode, nightOut) = runCommand(listOf("cmd", "uimode", "night"), timeoutSeconds = 5L)
+        val night = nightOut.lines().firstOrNull().orEmpty().substringAfter("Night mode:", "").trim()
+        if (nightCode == 0 && night.isNotEmpty()) entries.add("night=$night")
+        if (uiReadable) entries.add("ui_captured=1")
         return if (entries.isNotEmpty()) {
             "OK:${entries.joinToString("|")}"
         } else {
@@ -275,7 +285,12 @@ class ShizukuUpdaterUserService : IShizukuUpdaterService.Stub {
                 continue
             }
             val (ns, key, value) = parsed
-            val (code, out) = runCommand(listOf("settings", "put", ns, key, value), timeoutSeconds = 6L)
+            val command = when {
+                ns == "uimode" -> listOf("cmd", "uimode", "night", value)
+                value == TripModeEngine.UNSET_VALUE -> listOf("settings", "delete", ns, key)
+                else -> listOf("settings", "put", ns, key, value)
+            }
+            val (code, out) = runCommand(command, timeoutSeconds = 6L)
             if (code == 0) {
                 applied++
             } else {
@@ -356,6 +371,7 @@ class ShizukuUpdaterUserService : IShizukuUpdaterService.Stub {
                 "screen_off_timeout" -> value.toIntOrNull()?.let { it in 15_000..1_800_000 } == true
                 "screen_brightness" -> value.toIntOrNull()?.let { it in 1..255 } == true
                 "screen_brightness_mode" -> value == "0" || value == "1"
+                "font_scale" -> TripModeEngine.validateSystemSetting(ns, key, value)
                 else -> false
             }
             "global" -> when (key) {
@@ -365,7 +381,9 @@ class ShizukuUpdaterUserService : IShizukuUpdaterService.Stub {
                 "low_power" -> value == "0" || value == "1"
                 else -> false
             }
+            "uimode" -> TripModeEngine.validateSystemSetting(ns, key, value)
             "secure" -> when (key) {
+                THEME_OVERLAY_KEY -> TripModeEngine.validateSystemSetting(ns, key, value)
                 "location_mode" -> value.toIntOrNull()?.let { it in 0..3 } == true
                 else -> false
             }
@@ -422,6 +440,7 @@ class ShizukuUpdaterUserService : IShizukuUpdaterService.Stub {
 
     companion object {
         private const val MAX_APK_SIZE_BYTES = 250L * 1024L * 1024L
+        private const val THEME_OVERLAY_KEY = TripModeEngine.THEME_OVERLAY_KEY
         private const val MAX_BATCH_SETTINGS = 16
         private const val MAX_COMMAND_OUTPUT_CHARS = 64 * 1024
         private val PACKAGE_NAME_REGEX = Regex("^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)+$")

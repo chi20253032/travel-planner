@@ -358,6 +358,8 @@ interface TravelPlannerController {
     fun activateTripModePreset(preset: TripModePreset)
     fun deactivateTripModeAndRestore()
     fun refreshSystemTripStatus()
+    fun setTripAutoMode(enabled: Boolean)
+    fun setTripAppTheme(enabled: Boolean)
     fun setTripKeepScreenOn(enabled: Boolean)
     fun setExpLowPowerGlass(enabled: Boolean)
     fun setExpDepartureBufferRadar(enabled: Boolean)

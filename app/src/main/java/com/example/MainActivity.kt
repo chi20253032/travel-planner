@@ -58,6 +58,7 @@ import com.example.core.platform.PickedMediaResult
 import com.example.core.platform.PlatformAndroidBridge
 import com.example.core.platform.PlatformAndroidUiBridge
 import com.example.core.uikit.BluetoothSyncSectionUi
+import com.example.domain.withTripAppUi
 import com.example.service.AppUpdateManager
 import com.example.service.LiveUpdatesManager
 import com.example.service.ShizukuManager
@@ -174,11 +175,12 @@ class MainActivity : ComponentActivity() {
                     window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 }
             }
+            val look = state.prefs.withTripAppUi()
             FamilyTravelExpressiveTheme(
-                themeId = state.prefs.themeId,
+                themeId = look.themeId,
                 isDark = state.prefs.isDarkMode,
                 oledBlack = state.prefs.oledBlack,
-                fontScale = state.prefs.fontScale,
+                fontScale = look.fontScale,
                 flowingGradientsEnabled = state.prefs.flowingGradientsEnabled && !state.prefs.expLowPowerGlass,
                 gradientFlowSpeed = state.prefs.gradientFlowSpeed,
                 appLanguage = appLanguage

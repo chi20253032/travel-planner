@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.example.domain.withTripAppUi
 import com.example.core.designsystem.FamilyTravelExpressiveTheme
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.AppLocalization
@@ -173,6 +174,7 @@ fun main(args: Array<String>) {
     }
 
     val controller = DesktopPlannerController()
+    controller.startTripAutoMode()
     application {
         val state by controller.uiState.collectAsState()
         val googleAuth by controller.googleAuthState.collectAsState()
@@ -396,11 +398,12 @@ fun main(args: Array<String>) {
                     runCatching { dropTarget.isActive = false }
                 }
             }
+            val look = state.prefs.withTripAppUi()
             FamilyTravelExpressiveTheme(
-                themeId = state.prefs.themeId,
+                themeId = look.themeId,
                 isDark = state.prefs.isDarkMode,
                 oledBlack = state.prefs.oledBlack,
-                fontScale = state.prefs.fontScale,
+                fontScale = look.fontScale,
                 flowingGradientsEnabled = state.prefs.flowingGradientsEnabled && !state.prefs.expLowPowerGlass,
                 gradientFlowSpeed = state.prefs.gradientFlowSpeed,
                 appLanguage = appLanguage
