@@ -1,0 +1,31 @@
+{
+  "revision": "2026.12.22.1",
+  "shioriPrompts": [
+    {
+      "id": "shiori_aurora_glass",
+      "title": "オーロラ冬旅パンフレット",
+      "badge": "冬限定",
+      "prompt": "静かな雪景色とオーロラのグラデーションを基調に、余白を活かした高品位A4旅しおり。雪の結晶の線画SVG、温かい温泉マーク、タイムラインの時刻バッジを美しく配置してください。"
+    },
+    {
+      "id": "shiori_spring_hanami",
+      "title": "春いろ桜ダイアリー",
+      "badge": "春限定",
+      "prompt": "淡い桜色と藍色インクの上品な和モダン日記風。SVGの花びら装飾、チェックボックス付き持ち物表、家族のひとことメモ欄を印刷映えするように設計してください。"
+    }
+  ],
+  "planScripts": [
+    {
+      "id": "script_rainy_backup",
+      "title": "雨天バックアップ（室内＋傘追加）",
+      "badge": "安全検証付",
+      "scriptJson": "{\n  \"description\": \"雨天対策の持ち物と室内休憩スポットを追加して検証\",\n  \"operations\": [\n    { \"op\": \"add\", \"target\": \"checklist\", \"name\": \"折りたたみ傘（全員分）\" },\n    { \"op\": \"add\", \"target\": \"checklist\", \"name\": \"速乾タオル\" },\n    { \"op\": \"add\", \"target\": \"wish\", \"title\": \"近隣の美術館・屋内施設（雨天候補）\", \"category\": \"観光\", \"note\": \"悪天候時の代替プラン\" }\n  ],\n  \"assertions\": [\n    { \"target\": \"checklist\", \"condition\": \"exists\", \"match\": \"折りたたみ傘\" },\n    { \"target\": \"wish\", \"condition\": \"exists\", \"match\": \"雨天候補\" }\n  ]\n}"
+    },
+    {
+      "id": "script_shift_day1_plus30",
+      "title": "1日目の予定をまとめて+30分",
+      "badge": "時短",
+      "scriptJson": "{\n  \"description\": \"1日目の全スケジュールを30分後ろ倒しして時刻順に整列\",\n  \"operations\": [\n    { \"op\": \"shift_day_minutes\", \"target\": \"timeline\", \"day\": 1, \"deltaMinutes\": 30 },\n    { \"op\": \"sort\", \"target\": \"timeline\" }\n  ],\n  \"assertions\": [\n    { \"target\": \"timeline\", \"condition\": \"count_gte\", \"day\": 1, \"number\": 1 }\n  ]\n}"
+    }
+  ]
+}

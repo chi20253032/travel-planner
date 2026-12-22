@@ -451,7 +451,11 @@ fun main(args: Array<String>) {
                             QuickDataUpdateStartupOverlay(
                                 phase = quickPhase,
                                 currentRevision = state.prefs.dataRevision,
-                                onDismiss = { controller.dismissQuickDataUpdate() }
+                                onDismiss = { controller.dismissQuickDataUpdate() },
+                                sduiTheme = remember(state.prefs.dataUpdateSduiJson) {
+                                    com.example.service.DataUpdateCodec.decodeTheme(state.prefs.dataUpdateSduiJson)
+                                },
+                                useDefaultTheme = state.prefs.useDefaultUpdateScreen
                             )
                         }
                     }

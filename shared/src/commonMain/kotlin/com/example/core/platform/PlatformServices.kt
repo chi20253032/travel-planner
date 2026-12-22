@@ -50,6 +50,8 @@ expect fun platformBase64Encode(bytes: ByteArray, noWrap: Boolean = true): Strin
 
 expect fun platformBase64Decode(text: String): ByteArray
 
+expect fun platformSha256Hex(text: String): String
+
 expect fun platformCopyToClipboard(label: String, text: String)
 
 expect fun platformOpenExternalUrl(url: String)

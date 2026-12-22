@@ -1,0 +1,23 @@
+{
+  "revision": "2026.12.22.1",
+  "notices": [
+    {
+      "id": "notice_v15_sdui",
+      "titleJa": "v15.0.0：データ更新画面の着せ替えに対応しました",
+      "titleEn": "v15.0.0: Customizable Data Update Screen (SDUI)",
+      "bodyJa": "アプリの再インストールなしで、データ更新画面のテーマ・演出・レイアウト、テンプレート、季節スポット、AIスクリプトひな形を更新できるようになりました。",
+      "bodyEn": "Update the data-update screen theme, layout, tips, templates, seasonal spots, and AI script presets without reinstalling the app.",
+      "level": "info",
+      "dateIso": "2026-12-22"
+    },
+    {
+      "id": "notice_models_v15",
+      "titleJa": "AIモデル構成を Helium / Hydrogen に整理しました",
+      "titleEn": "Streamlined AI Models to Helium / Hydrogen",
+      "bodyJa": "gemini-3.5-flash-lite を廃止し、Gemini Helium（標準）と Gemini 4 Hydrogen（クラシック）の2モデル構成＋相互フェイルオーバーに統一しました。",
+      "bodyEn": "Removed gemini-3.5-flash-lite and streamlined to Gemini Helium (default) and Gemini 4 Hydrogen (classic) with mutual failover.",
+      "level": "highlight",
+      "dateIso": "2026-12-22"
+    }
+  ]
+}

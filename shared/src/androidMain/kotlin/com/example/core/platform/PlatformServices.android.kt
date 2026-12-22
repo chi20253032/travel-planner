@@ -109,6 +109,12 @@ actual fun platformBase64Encode(bytes: ByteArray, noWrap: Boolean): String =
 actual fun platformBase64Decode(text: String): ByteArray =
     Base64.decode(text, Base64.DEFAULT)
 
+actual fun platformSha256Hex(text: String): String {
+    val digest = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(text.toByteArray(Charsets.UTF_8))
+    return digest.joinToString("") { "%02x".format(it) }
+}
+
 actual fun platformCopyToClipboard(label: String, text: String) {
     val ctx = PlatformAndroidBridge.contextOrNull() ?: return
     val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager

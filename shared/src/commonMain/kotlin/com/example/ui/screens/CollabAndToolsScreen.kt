@@ -1122,7 +1122,7 @@ fun CollabAndToolsScreen(
                         }
 
                         item(key = "lab_quick_data_update_card") {
-                            QuickDataUpdateCard(
+                            com.example.ui.features.UnifiedUpdateCenterCard(
                                 controller = controller,
                                 modifier = Modifier.animateItem()
                             )

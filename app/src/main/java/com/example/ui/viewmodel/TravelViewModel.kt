@@ -3197,31 +3197,41 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
     override fun runQuickDataUpdate(manual: Boolean) {
         if (isQuickDataUpdating) return
         val lang = currentLanguage()
-        val currentRev = uiState.value.prefs.dataRevision
+        val prefs = uiState.value.prefs
+        val currentRev = prefs.dataRevision
+        val existingBundle = com.example.service.DataUpdateCodec.decodeBundle(prefs.cachedDataPacksJson)
         isQuickDataUpdating = true
         viewModelScope.launch {
             try {
                 val outcome = QuickDataUpdateService.checkAndApply(
                     currentRevision = currentRev,
                     language = lang,
+                    existingThemeJson = prefs.dataUpdateSduiJson,
+                    existingBundle = existingBundle,
                     onPhase = { phase -> _quickDataUpdatePhase.value = phase }
                 )
                 if (outcome.shouldPersist) {
-                    settings.setDataUpdateInfo(
+                    val encodedBundle = com.example.service.DataUpdateCodec.encodeBundle(outcome.appliedContentBundle)
+                    settings.setDataUpdateBundle(
                         revision = outcome.appliedRevision,
                         updatedAtMs = System.currentTimeMillis(),
                         sizeBytes = outcome.appliedSizeBytes,
-                        notice = outcome.appliedNotice
+                        notice = outcome.appliedNotice,
+                        sduiThemeJson = outcome.appliedSduiThemeJson,
+                        cachedPacksJson = encodedBundle
                     )
                     ShioriSyncBridge.notifyAppRevision()
                 }
                 if (manual) {
                     when (val p = outcome.phase) {
                         is QuickDataUpdatePhase.Completed -> {
+                            val rejectedNote = if (outcome.rejectedPackIds.isNotEmpty()) {
+                                "（署名検証NGのためスキップ: ${outcome.rejectedPackIds.joinToString()}）"
+                            } else ""
                             val msg = if (p.wasUpdated) {
-                                "データ更新完了 (${p.revision} · ${QuickDataUpdateService.formatBytes(p.sizeBytes)})"
+                                "データ更新完了 (${p.revision} · ${QuickDataUpdateService.formatBytes(p.sizeBytes)})$rejectedNote"
                             } else {
-                                "最新データです (${p.revision})"
+                                "最新データです (${p.revision})$rejectedNote"
                             }
                             showToast(msg)
                         }
@@ -3239,6 +3249,89 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
 
     override fun dismissQuickDataUpdate() {
         _quickDataUpdatePhase.value = QuickDataUpdatePhase.Idle
+    }
+
+    override fun setUseDefaultUpdateScreen(useDefault: Boolean) {
+        viewModelScope.launch {
+            settings.setUseDefaultUpdateScreen(useDefault)
+            showToast(if (useDefault) "更新画面を標準デザインに戻しました" else "配信テーマの着せ替えを有効にしました")
+        }
+    }
+
+    override fun previewSduiUpdateScreen() {
+        if (isQuickDataUpdating) return
+        val rev = uiState.value.prefs.dataRevision.ifBlank { QuickDataUpdateService.BUNDLED_DATA_REVISION }
+        viewModelScope.launch {
+            _quickDataUpdatePhase.value = QuickDataUpdatePhase.Checking(progress = 0.25f)
+            kotlinx.coroutines.delay(500L)
+            _quickDataUpdatePhase.value = QuickDataUpdatePhase.Downloading(
+                progress = 0.62f,
+                revision = rev,
+                sizeBytes = 6728L,
+                activePackId = "templates",
+                completedCount = 2,
+                totalCount = 4
+            )
+            kotlinx.coroutines.delay(700L)
+            _quickDataUpdatePhase.value = QuickDataUpdatePhase.Applying(progress = 0.90f, revision = rev)
+            kotlinx.coroutines.delay(550L)
+            _quickDataUpdatePhase.value = QuickDataUpdatePhase.Completed(
+                revision = rev,
+                sizeBytes = 6728L,
+                elapsedMs = 420L,
+                wasUpdated = true,
+                notice = uiState.value.prefs.dataUpdateNotice.ifBlank { "更新画面テーマのプレビュー再生です" },
+                updatedPackCount = 4
+            )
+        }
+    }
+
+    override fun createPlanFromRemoteTemplate(template: com.example.service.RemoteTemplateBlueprint) {
+        createTravelPlan(
+            title = template.title,
+            destinations = template.destinations,
+            days = template.days,
+            transport = template.transport,
+            accommodation = template.accommodation,
+            reservationStatus = "未予約",
+            startDateString = "",
+            homeLocation = "",
+            memo = template.memo
+        )
+        showToast("配信テンプレートからプランを作成しました: ${template.title}")
+    }
+
+    override fun applyRemotePackingPreset(items: List<String>, label: String) {
+        val active = uiState.value.activePlan
+        if (active == null) {
+            showToast("先に旅行プランを選択してください")
+            return
+        }
+        val existingNames = uiState.value.checklist.map { it.name.trim().lowercase() }.toSet()
+        var added = 0
+        items.forEach { raw ->
+            val trimmed = raw.trim()
+            if (trimmed.isNotEmpty() && trimmed.lowercase() !in existingNames) {
+                addChecklistItem(trimmed)
+                added++
+            }
+        }
+        showToast("「$label」から持ち物 ${added}件を追加しました")
+    }
+
+    override fun addRemoteSeasonalSpotToWish(spot: com.example.service.RemoteSeasonalSpot) {
+        if (uiState.value.activePlan == null) {
+            showToast("先に旅行プランを選択してください")
+            return
+        }
+        addWishPlace(
+            name = spot.name,
+            category = spot.category.ifBlank { "観光" },
+            area = spot.area,
+            priority = 2,
+            note = spot.note
+        )
+        showToast("行きたい場所に「${spot.name}」を追加しました")
     }
 
     private var lastPlanScriptUndoSnapshot: com.example.service.PlanScriptSnapshot? = null

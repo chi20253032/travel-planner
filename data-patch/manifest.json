@@ -1,12 +1,84 @@
 {
-  "schemaVersion": 1,
-  "dataRevision": "2026.12.21.1",
+  "schemaVersion": 2,
+  "dataRevision": "2026.12.22.1",
+  "minAppVersion": "15.0.0",
   "defaultAiModel": "gemini-helium",
   "supportedAiModels": [
     "gemini-helium",
     "gemini-4-hydrogen"
   ],
-  "noticeJa": "Gemini Helium を標準モデルに設定しました。AI設定からいつでも Gemini 4 Hydrogen に戻せます。",
-  "noticeEn": "Gemini Helium is now the default model. Switch back to Gemini 4 Hydrogen anytime in AI settings.",
-  "updatedAtIso": "2026-12-21T00:00:00Z"
+  "noticeJa": "データ更新 v2 に対応しました。更新画面のデザイン着せ替え・季節スポット・旅テンプレート・AIスクリプトを本体更新なしで配信します。",
+  "noticeEn": "Data Update v2 is ready. Refresh the update screen design, seasonal spots, trip templates, and AI scripts without reinstalling.",
+  "updatedAtIso": "2026-12-22T00:00:00Z",
+  "updateScreen": {
+    "themeId": "winter_aurora_2026",
+    "layout": "SEASONAL_HERO",
+    "accentHex": "#38BDF8",
+    "gradientStartHex": "#0F172A",
+    "gradientEndHex": "#1E3A8A",
+    "motif": "AURORA",
+    "progressStyle": "SEGMENTED",
+    "titleJa": "冬のオーロラ・データ更新",
+    "titleEn": "Winter Aurora Data Sync",
+    "subtitleJa": "最新の季節スポット・しおりテンプレ・AIスクリプトを軽量差分でお届け",
+    "subtitleEn": "Delivering seasonal spots, templates & AI scripts via tiny patches",
+    "badgeLabel": "WINTER EDITION",
+    "tipsJa": [
+      "データ更新は差分パックのみ取得するため数ミリ秒〜数秒で完了します",
+      "更新画面の着せ替えはいつでも「標準デザインに戻す」で安全に切り替え可能",
+      "AIスクリプトスタジオから配信済みひな形を1タップで試せます"
+    ],
+    "tipsEn": [
+      "Only changed differential packs are downloaded for near-instant updates",
+      "Reset to the default update screen anytime in the Update Center",
+      "Load delivered AI script presets directly inside Plan Script Studio"
+    ],
+    "highlights": [
+      {
+        "labelJa": "冬旅テンプレ",
+        "labelEn": "Winter Templates",
+        "glyph": "sparkles"
+      },
+      {
+        "labelJa": "季節スポット4件",
+        "labelEn": "4 Seasonal Spots",
+        "glyph": "compass"
+      },
+      {
+        "labelJa": "AIスクリプト",
+        "labelEn": "AI Scripts",
+        "glyph": "check_shield"
+      }
+    ]
+  },
+  "packs": [
+    {
+      "id": "templates",
+      "revision": "2026.12.22.1",
+      "path": "packs/templates.json",
+      "sizeBytes": 1853,
+      "sha256": "33aac762af4bfcff4cbd6bdeb18dc95f63c9df4aa67531cadf26dfa60b9c6bdb"
+    },
+    {
+      "id": "seasonal_spots",
+      "revision": "2026.12.22.1",
+      "path": "packs/seasonal_spots.json",
+      "sizeBytes": 1301,
+      "sha256": "47119a94cdd00147abe540ad1b033ca3b984178e648c2ad58b2889d7353a1e6b"
+    },
+    {
+      "id": "shiori_ai_prompts",
+      "revision": "2026.12.22.1",
+      "path": "packs/shiori_ai_prompts.json",
+      "sizeBytes": 2285,
+      "sha256": "db35eb3dd6bb278086e0f39eb46afc109f08b6fa4358a91216424a8f1cfb4366"
+    },
+    {
+      "id": "notices",
+      "revision": "2026.12.22.1",
+      "path": "packs/notices.json",
+      "sizeBytes": 1289,
+      "sha256": "56c721b5fc178c1289afb4ab52127254247503d6cf1e4c0ae8a0b76ef16c57de"
+    }
+  ]
 }

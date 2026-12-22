@@ -84,6 +84,9 @@ class AppSettingsDataStore(private val context: Context) {
         val LAST_DATA_UPDATE_AT = androidx.datastore.preferences.core.longPreferencesKey("last_data_update_at")
         val LAST_DATA_UPDATE_BYTES = androidx.datastore.preferences.core.longPreferencesKey("last_data_update_bytes")
         val DATA_UPDATE_NOTICE = stringPreferencesKey("data_update_notice")
+        val DATA_UPDATE_SDUI_JSON = stringPreferencesKey("data_update_sdui_json")
+        val USE_DEFAULT_UPDATE_SCREEN = booleanPreferencesKey("use_default_update_screen")
+        val CACHED_DATA_PACKS_JSON = stringPreferencesKey("cached_data_packs_json")
         val SHIORI_TEMPLATE = intPreferencesKey("shiori_template")
         val SHIORI_COLOR = stringPreferencesKey("shiori_color")
         val SHIORI_TITLE = stringPreferencesKey("shiori_title")
@@ -173,6 +176,9 @@ class AppSettingsDataStore(private val context: Context) {
                 lastDataUpdateAt = prefs[Keys.LAST_DATA_UPDATE_AT] ?: 0L,
                 lastDataUpdateBytes = prefs[Keys.LAST_DATA_UPDATE_BYTES] ?: 0L,
                 dataUpdateNotice = prefs[Keys.DATA_UPDATE_NOTICE] ?: "",
+                dataUpdateSduiJson = prefs[Keys.DATA_UPDATE_SDUI_JSON] ?: "",
+                useDefaultUpdateScreen = prefs[Keys.USE_DEFAULT_UPDATE_SCREEN] ?: false,
+                cachedDataPacksJson = prefs[Keys.CACHED_DATA_PACKS_JSON] ?: "",
                 shioriTemplateId = prefs[Keys.SHIORI_TEMPLATE] ?: legacyPrefs.getInt("shiori_template", 0),
                 shioriThemeColor = prefs[Keys.SHIORI_COLOR] ?: (legacyPrefs.getString("shiori_theme_color", "#FFF8E1") ?: "#FFF8E1"),
                 shioriCustomTitle = prefs[Keys.SHIORI_TITLE] ?: (legacyPrefs.getString("shiori_custom_title", "") ?: ""),
@@ -281,6 +287,26 @@ class AppSettingsDataStore(private val context: Context) {
         it[Keys.LAST_DATA_UPDATE_AT] = updatedAtMs.coerceAtLeast(0L)
         it[Keys.LAST_DATA_UPDATE_BYTES] = sizeBytes.coerceAtLeast(0L)
         it[Keys.DATA_UPDATE_NOTICE] = notice
+    }
+
+    suspend fun setDataUpdateBundle(
+        revision: String,
+        updatedAtMs: Long,
+        sizeBytes: Long,
+        notice: String,
+        sduiThemeJson: String,
+        cachedPacksJson: String
+    ) = context.travelDataStore.edit {
+        it[Keys.DATA_REVISION] = revision.ifBlank { "bundled" }
+        it[Keys.LAST_DATA_UPDATE_AT] = updatedAtMs.coerceAtLeast(0L)
+        it[Keys.LAST_DATA_UPDATE_BYTES] = sizeBytes.coerceAtLeast(0L)
+        it[Keys.DATA_UPDATE_NOTICE] = notice
+        it[Keys.DATA_UPDATE_SDUI_JSON] = sduiThemeJson
+        it[Keys.CACHED_DATA_PACKS_JSON] = cachedPacksJson
+    }
+
+    suspend fun setUseDefaultUpdateScreen(useDefault: Boolean) = context.travelDataStore.edit {
+        it[Keys.USE_DEFAULT_UPDATE_SCREEN] = useDefault
     }
 
     suspend fun setShioriConfig(templateId: Int, color: String, title: String, stickersCsv: String) {

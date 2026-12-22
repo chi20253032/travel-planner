@@ -303,6 +303,23 @@ fun PlanScriptStudioModal(
                                 },
                                 modifier = Modifier.testTag("plan_script_insert_sample_btn")
                             )
+                            val remoteScripts = remember(state.prefs.cachedDataPacksJson) {
+                                com.example.service.DataUpdateCodec.decodeBundle(state.prefs.cachedDataPacksJson)
+                                    .shioriAiPrompts.planScripts
+                            }
+                            remoteScripts.forEach { preset ->
+                                ExpressiveBadgeChip(
+                                    text = "${preset.badge.ifBlank { "配信" }}: ${preset.title}",
+                                    glyph = "sparkles",
+                                    color = tokens.successColor,
+                                    onClick = {
+                                        scriptText = preset.scriptJson
+                                        report = controller.dryRunPlanScript(scriptText)
+                                        appliedBanner = null
+                                    },
+                                    modifier = Modifier.testTag("plan_script_remote_${preset.id}")
+                                )
+                            }
                         }
                         Spacer(Modifier.height(8.dp))
                         OutlinedTextField(

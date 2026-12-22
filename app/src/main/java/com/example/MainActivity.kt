@@ -210,7 +210,11 @@ class MainActivity : ComponentActivity() {
                         QuickDataUpdateStartupOverlay(
                             phase = quickDataUpdatePhase,
                             currentRevision = state.prefs.dataRevision,
-                            onDismiss = { viewModel.dismissQuickDataUpdate() }
+                            onDismiss = { viewModel.dismissQuickDataUpdate() },
+                            sduiTheme = androidx.compose.runtime.remember(state.prefs.dataUpdateSduiJson) {
+                                com.example.service.DataUpdateCodec.decodeTheme(state.prefs.dataUpdateSduiJson)
+                            },
+                            useDefaultTheme = state.prefs.useDefaultUpdateScreen
                         )
                     }
                 }

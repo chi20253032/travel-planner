@@ -1,10 +1,20 @@
 package com.example.ui.features
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,65 +28,98 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudDownload
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.LocalAppStrings
-import com.example.core.platform.platformFormatDateYmdHm
 import com.example.core.uikit.ExpressiveBadgeChip
-import com.example.core.uikit.ExpressiveSectionHeader
-import com.example.core.uikit.ExpressiveTonalButton
 import com.example.core.uikit.ExpressiveWaveProgressBar
 import com.example.core.uikit.LiquidGlassCard
 import com.example.service.QuickDataUpdatePhase
 import com.example.service.QuickDataUpdateService
-import com.example.ui.state.TravelPlannerController
+import com.example.service.UpdateProgressStyle
+import com.example.service.UpdateScreenLayout
+import com.example.service.UpdateScreenMotif
+import com.example.service.UpdateScreenThemeConfig
 import kotlinx.coroutines.delay
+import kotlin.math.PI
+import kotlin.math.sin
 
+/**
+ * Safe Server-Driven UI (SDUI) startup overlay for Data Update v2.
+ * Supports 4 declarative layouts, 5 animated Canvas motifs, 3 progress bar styles,
+ * validated hex accent/gradient colors, localized tips & highlights, and an instant
+ * safety fallback to the default Liquid Glass appearance when [useDefaultTheme] is enabled.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QuickDataUpdateStartupOverlay(
     phase: QuickDataUpdatePhase,
     currentRevision: String,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    sduiTheme: UpdateScreenThemeConfig = UpdateScreenThemeConfig.DEFAULT,
+    useDefaultTheme: Boolean = false
 ) {
     val strings = LocalAppStrings.current
     val tokens = LocalLiquidGlassTokens.current
-    val isJa = AppLanguage.resolveEffective(strings.language) == AppLanguage.JA
+    val language = strings.language
+    val isJa = AppLanguage.resolveEffective(language) == AppLanguage.JA
     val visible = phase !is QuickDataUpdatePhase.Idle
+
+    val activeTheme = if (useDefaultTheme) UpdateScreenThemeConfig.DEFAULT else sduiTheme.sanitized()
+    val layout = activeTheme.resolveLayout()
+    val motif = activeTheme.resolveMotif()
+    val progressStyle = activeTheme.resolveProgressStyle()
 
     LaunchedEffect(phase) {
         when (phase) {
             is QuickDataUpdatePhase.Completed -> {
-                delay(if (phase.wasUpdated) 1300L else 650L)
+                delay(if (phase.wasUpdated) 1700L else 850L)
                 onDismiss()
             }
             is QuickDataUpdatePhase.OfflineFallback -> {
-                delay(850L)
+                delay(950L)
                 onDismiss()
             }
             else -> Unit
         }
     }
 
+    val enterAnim = if (layout == UpdateScreenLayout.MINIMAL_STRIP) {
+        fadeIn() + slideInVertically { -it / 2 }
+    } else {
+        fadeIn() + scaleIn(initialScale = 0.94f)
+    }
+    val exitAnim = if (layout == UpdateScreenLayout.MINIMAL_STRIP) {
+        fadeOut() + slideOutVertically { -it / 2 }
+    } else {
+        fadeOut()
+    }
+
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn() + scaleIn(initialScale = 0.94f),
-        exit = fadeOut(),
+        enter = enterAnim,
+        exit = exitAnim,
         modifier = modifier
     ) {
         val progress = when (phase) {
@@ -86,8 +129,9 @@ fun QuickDataUpdateStartupOverlay(
             is QuickDataUpdatePhase.Applying -> phase.progress
             is QuickDataUpdatePhase.Completed -> 1f
             is QuickDataUpdatePhase.OfflineFallback -> 1f
-        }
-        val title = when (phase) {
+        }.coerceIn(0f, 1f)
+
+        val defaultTitle = when (phase) {
             is QuickDataUpdatePhase.Completed -> if (phase.wasUpdated) {
                 if (isJa) "データ更新完了" else "Data Updated"
             } else {
@@ -96,26 +140,43 @@ fun QuickDataUpdateStartupOverlay(
             is QuickDataUpdatePhase.OfflineFallback -> if (isJa) "オフラインモード" else "Offline Cache Active"
             else -> if (isJa) "データ更新チェック" else "Checking Data Update"
         }
+        val title = when (phase) {
+            is QuickDataUpdatePhase.Checking,
+            is QuickDataUpdatePhase.Downloading,
+            is QuickDataUpdatePhase.Applying -> activeTheme.localizedTitle(language, defaultTitle)
+            else -> defaultTitle
+        }
         val statusText = when (phase) {
-            is QuickDataUpdatePhase.Checking -> if (isJa) "軽量データマニフェストを確認中..." else "Checking lightweight data manifest..."
-            is QuickDataUpdatePhase.Downloading -> if (isJa) {
-                "差分データを取得中 (${QuickDataUpdateService.formatBytes(phase.sizeBytes)})..."
-            } else {
-                "Downloading patch (${QuickDataUpdateService.formatBytes(phase.sizeBytes)})..."
-            }
-            is QuickDataUpdatePhase.Applying -> if (isJa) "データを反映しています..." else "Applying data update..."
-            is QuickDataUpdatePhase.Completed -> when {
-                phase.remoteMissing -> if (isJa) "同梱データで起動します" else "Using bundled data"
-                phase.wasUpdated -> if (isJa) {
-                    "${QuickDataUpdateService.formatBytes(phase.sizeBytes)} · ${phase.elapsedMs}ms で更新しました"
+            is QuickDataUpdatePhase.Checking -> activeTheme.localizedSubtitle(
+                language,
+                if (isJa) "軽量データマニフェストを確認中..." else "Checking lightweight data manifest..."
+            )
+            is QuickDataUpdatePhase.Downloading -> when {
+                phase.totalCount > 0 -> if (isJa) {
+                    "差分パックを取得中 (${phase.completedCount}/${phase.totalCount} · ${QuickDataUpdateService.formatBytes(phase.sizeBytes)})"
                 } else {
-                    "Updated ${QuickDataUpdateService.formatBytes(phase.sizeBytes)} in ${phase.elapsedMs}ms"
+                    "Downloading packs (${phase.completedCount}/${phase.totalCount} · ${QuickDataUpdateService.formatBytes(phase.sizeBytes)})"
                 }
                 else -> if (isJa) {
-                    "確認完了 (${phase.elapsedMs}ms)"
+                    "差分データを取得中 (${QuickDataUpdateService.formatBytes(phase.sizeBytes)})..."
                 } else {
-                    "Verified in ${phase.elapsedMs}ms"
+                    "Downloading patch (${QuickDataUpdateService.formatBytes(phase.sizeBytes)})..."
                 }
+            }
+            is QuickDataUpdatePhase.Applying -> if (isJa) "安全なテーマとデータを反映しています..." else "Applying safe theme & content packs..."
+            is QuickDataUpdatePhase.Completed -> when {
+                phase.remoteMissing -> if (isJa) "同梱データで起動します" else "Using bundled data"
+                phase.wasUpdated -> {
+                    val packInfo = if (phase.updatedPackCount > 0) {
+                        if (isJa) " · パック${phase.updatedPackCount}件" else " · ${phase.updatedPackCount} packs"
+                    } else ""
+                    if (isJa) {
+                        "${QuickDataUpdateService.formatBytes(phase.sizeBytes)}$packInfo · ${phase.elapsedMs}ms で更新"
+                    } else {
+                        "Updated ${QuickDataUpdateService.formatBytes(phase.sizeBytes)}$packInfo in ${phase.elapsedMs}ms"
+                    }
+                }
+                else -> if (isJa) "確認完了 (${phase.elapsedMs}ms)" else "Verified in ${phase.elapsedMs}ms"
             }
             is QuickDataUpdatePhase.OfflineFallback -> if (isJa) {
                 "通信できないためローカルデータを使用します"
@@ -132,155 +193,407 @@ fun QuickDataUpdateStartupOverlay(
             else -> currentRevision.ifBlank { QuickDataUpdateService.BUNDLED_DATA_REVISION }
         }
         val noticeText = (phase as? QuickDataUpdatePhase.Completed)?.notice.orEmpty()
+        val accentColor = UpdateScreenThemeConfig.parseHexToArgbLong(activeTheme.validAccentHex())
+            ?.let { Color(it.toULong() shr 0) }
+            ?: MaterialTheme.colorScheme.primary
+        val gradStart = UpdateScreenThemeConfig.parseHexToArgbLong(activeTheme.validGradientStartHex())
+            ?.let { Color(it) }
+        val gradEnd = UpdateScreenThemeConfig.parseHexToArgbLong(activeTheme.validGradientEndHex())
+            ?.let { Color(it) }
+        val hasCustomHeroGradient = gradStart != null && gradEnd != null &&
+            (layout == UpdateScreenLayout.SEASONAL_HERO || layout == UpdateScreenLayout.EDITORIAL)
+        val tipText = activeTheme.localizedTips(language).let { tips ->
+            if (tips.isEmpty()) "" else tips[(progress * tips.size).toInt().coerceIn(0, tips.lastIndex)]
+        }
+        val highlights = activeTheme.sanitizedHighlights()
+
+        val alignment = if (layout == UpdateScreenLayout.MINIMAL_STRIP) {
+            Alignment.TopCenter
+        } else {
+            Alignment.Center
+        }
 
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.28f))
+                .background(
+                    if (layout == UpdateScreenLayout.MINIMAL_STRIP) Color.Transparent
+                    else Color.Black.copy(alpha = 0.34f)
+                )
                 .clickable { onDismiss() }
-                .padding(24.dp),
-            contentAlignment = Alignment.Center
+                .padding(horizontal = 20.dp, vertical = 28.dp),
+            contentAlignment = alignment
         ) {
-            LiquidGlassCard(
-                cornerRadius = 28.dp,
-                strong = true,
-                glowAccent = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 380.dp)
-                    .testTag("quick_data_update_overlay")
+            when (layout) {
+                UpdateScreenLayout.SEASONAL_HERO, UpdateScreenLayout.EDITORIAL -> {
+                    val start = gradStart ?: MaterialTheme.colorScheme.primaryContainer
+                    val end = gradEnd ?: MaterialTheme.colorScheme.secondaryContainer
+                    val onHero = if ((start.luminance() + end.luminance()) / 2f < 0.45f) {
+                        Color.White
+                    } else {
+                        Color(0xFF0F172A)
+                    }
+                    val cardShape = RoundedCornerShape(
+                        if (layout == UpdateScreenLayout.EDITORIAL) 20.dp else 30.dp
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 420.dp)
+                            .clip(cardShape)
+                            .background(Brush.linearGradient(listOf(start, end)))
+                            .border(1.dp, accentColor.copy(alpha = 0.42f), cardShape)
+                            .testTag("quick_data_update_overlay")
+                    ) {
+                        SduiMotifCanvas(
+                            motif = motif,
+                            accent = accentColor,
+                            modifier = Modifier.matchParentSize()
+                        )
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(22.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(99.dp),
+                                    color = accentColor.copy(alpha = 0.22f)
+                                ) {
+                                    Text(
+                                        text = activeTheme.badgeLabel.ifBlank { "Rev. $revisionLabel" },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (hasCustomHeroGradient) onHero else accentColor,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                                Text(
+                                    text = "Rev. $revisionLabel",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = onHero.copy(alpha = 0.78f)
+                                )
+                            }
+                            Text(
+                                text = title,
+                                style = if (layout == UpdateScreenLayout.EDITORIAL) {
+                                    MaterialTheme.typography.headlineSmall
+                                } else {
+                                    MaterialTheme.typography.titleLarge
+                                },
+                                fontWeight = FontWeight.ExtraBold,
+                                color = onHero
+                            )
+                            Text(
+                                text = statusText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = onHero.copy(alpha = 0.88f)
+                            )
+                            SduiProgressBar(
+                                style = progressStyle,
+                                progress = progress,
+                                accentColor = if (phase is QuickDataUpdatePhase.OfflineFallback) tokens.warningColor else accentColor,
+                                trackColor = onHero.copy(alpha = 0.20f)
+                            )
+                            if (highlights.isNotEmpty()) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    highlights.forEach { hl ->
+                                        ExpressiveBadgeChip(
+                                            text = hl.localizedLabel(language),
+                                            glyph = hl.glyph,
+                                            color = accentColor,
+                                            selected = false
+                                        )
+                                    }
+                                }
+                            }
+                            if (noticeText.isNotBlank()) {
+                                Text(
+                                    text = noticeText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = onHero.copy(alpha = 0.92f)
+                                )
+                            } else if (tipText.isNotBlank()) {
+                                Text(
+                                    text = "TIP: $tipText",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = onHero.copy(alpha = 0.76f)
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                Text(
+                                    text = strings.tapToSkip,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = onHero.copy(alpha = 0.72f)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                UpdateScreenLayout.MINIMAL_STRIP -> {
+                    LiquidGlassCard(
+                        cornerRadius = 22.dp,
+                        strong = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 460.dp)
+                            .testTag("quick_data_update_overlay")
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = statusText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            ExpressiveBadgeChip(
+                                text = "Rev. $revisionLabel",
+                                glyph = "sparkles",
+                                color = accentColor,
+                                selected = phase is QuickDataUpdatePhase.Completed
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        SduiProgressBar(
+                            style = progressStyle,
+                            progress = progress,
+                            accentColor = if (phase is QuickDataUpdatePhase.OfflineFallback) tokens.warningColor else accentColor,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
+                    }
+                }
+
+                UpdateScreenLayout.GLASS_CARD -> {
+                    LiquidGlassCard(
+                        cornerRadius = 28.dp,
+                        strong = true,
+                        glowAccent = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 390.dp)
+                            .testTag("quick_data_update_overlay")
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            ExpressiveBadgeChip(
+                                text = "Rev. $revisionLabel",
+                                glyph = "sparkles",
+                                selected = phase is QuickDataUpdatePhase.Completed,
+                                color = if (phase is QuickDataUpdatePhase.OfflineFallback) tokens.warningColor else accentColor
+                            )
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        SduiProgressBar(
+                            style = progressStyle,
+                            progress = progress,
+                            accentColor = if (phase is QuickDataUpdatePhase.OfflineFallback) tokens.warningColor else accentColor,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (noticeText.isNotBlank()) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = noticeText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        } else if (tipText.isNotBlank()) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "TIP: $tipText",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = strings.tapToSkip,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SduiProgressBar(
+    style: UpdateProgressStyle,
+    progress: Float,
+    accentColor: Color,
+    trackColor: Color
+) {
+    when (style) {
+        UpdateProgressStyle.WAVE -> {
+            ExpressiveWaveProgressBar(progress = progress, height = 10.dp)
+        }
+        UpdateProgressStyle.SEGMENTED -> {
+            val segments = 8
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    ExpressiveBadgeChip(
-                        text = "Rev. $revisionLabel",
-                        glyph = "sparkles",
-                        selected = phase is QuickDataUpdatePhase.Completed,
-                        color = if (phase is QuickDataUpdatePhase.OfflineFallback) tokens.warningColor else MaterialTheme.colorScheme.primary
+                for (i in 0 until segments) {
+                    val threshold = (i + 1).toFloat() / segments.toFloat()
+                    val fillAlpha = when {
+                        progress >= threshold -> 1f
+                        progress > i.toFloat() / segments.toFloat() -> 0.55f
+                        else -> 0f
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(99.dp))
+                            .background(if (fillAlpha > 0f) accentColor.copy(alpha = fillAlpha) else trackColor)
                     )
                 }
-                Spacer(Modifier.height(10.dp))
-                ExpressiveWaveProgressBar(
-                    progress = progress,
-                    height = 10.dp
+            }
+        }
+        UpdateProgressStyle.LINEAR -> {
+            LinearProgressIndicator(
+                progress = { progress },
+                color = accentColor,
+                trackColor = trackColor,
+                strokeCap = StrokeCap.Round,
+                modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(99.dp))
+            )
+        }
+    }
+}
+
+@Composable
+private fun SduiMotifCanvas(
+    motif: UpdateScreenMotif,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    val transition = rememberInfiniteTransition(label = "sdui_motif")
+    val drift by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 6400, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "sdui_drift"
+    )
+
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val phase = drift * 2f * PI.toFloat()
+        when (motif) {
+            UpdateScreenMotif.AURORA -> {
+                drawOval(
+                    brush = Brush.radialGradient(
+                        colors = listOf(accent.copy(alpha = 0.28f), Color.Transparent),
+                        center = Offset(w * (0.25f + 0.14f * sin(phase)), h * 0.18f),
+                        radius = w * 0.65f
+                    ),
+                    topLeft = Offset(-w * 0.2f, -h * 0.35f),
+                    size = Size(w * 1.1f, h * 0.9f)
                 )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = statusText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                drawOval(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color(0xFF818CF8).copy(alpha = 0.22f), Color.Transparent),
+                        center = Offset(w * (0.78f - 0.12f * sin(phase)), h * 0.85f),
+                        radius = w * 0.55f
+                    ),
+                    topLeft = Offset(w * 0.2f, h * 0.25f),
+                    size = Size(w * 0.95f, h * 0.8f)
                 )
-                if (noticeText.isNotBlank()) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = noticeText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface
+            }
+            UpdateScreenMotif.SNOW -> {
+                for (i in 0 until 14) {
+                    val x = ((i * 73 % 100) / 100f) * w + 10f * sin(phase + i)
+                    val y = (((i * 29 / 100f) + drift) % 1f) * h
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.30f),
+                        radius = (2.5f + (i % 3) * 1.6f),
+                        center = Offset(x, y)
                     )
                 }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = strings.tapToSkip,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+            }
+            UpdateScreenMotif.SAKURA -> {
+                for (i in 0 until 10) {
+                    val x = ((i * 83 % 100) / 100f) * w + 14f * sin(phase + i)
+                    val y = (((i * 19 / 100f) + drift) % 1f) * h
+                    drawOval(
+                        color = accent.copy(alpha = 0.24f),
+                        topLeft = Offset(x, y),
+                        size = Size(12f, 7f)
+                    )
+                }
+            }
+            UpdateScreenMotif.SUNSET -> {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(accent.copy(alpha = 0.30f), Color.Transparent),
+                        center = Offset(w * 0.82f, h * 0.18f),
+                        radius = w * 0.52f
+                    ),
+                    radius = w * 0.52f,
+                    center = Offset(w * 0.82f, h * 0.18f)
+                )
+            }
+            UpdateScreenMotif.WAVE -> {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(accent.copy(alpha = 0.18f), Color.Transparent),
+                        center = Offset(w * 0.85f, h * (0.25f + 0.08f * sin(phase))),
+                        radius = w * 0.6f
+                    ),
+                    radius = w * 0.6f,
+                    center = Offset(w * 0.85f, h * (0.25f + 0.08f * sin(phase)))
                 )
             }
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * Backward-compatible alias that delegates to the unified Data + App Update Center.
+ */
 @Composable
 fun QuickDataUpdateCard(
-    controller: TravelPlannerController,
+    controller: com.example.ui.state.TravelPlannerController,
     modifier: Modifier = Modifier
 ) {
-    val state by controller.uiState.collectAsState()
-    val phase by controller.quickDataUpdatePhase.collectAsState()
-    val strings = LocalAppStrings.current
-    val tokens = LocalLiquidGlassTokens.current
-    val isJa = AppLanguage.resolveEffective(strings.language) == AppLanguage.JA
-
-    val isBusy = phase is QuickDataUpdatePhase.Checking ||
-        phase is QuickDataUpdatePhase.Downloading ||
-        phase is QuickDataUpdatePhase.Applying
-    val progress = when (val currentPhase = phase) {
-        is QuickDataUpdatePhase.Checking -> currentPhase.progress
-        is QuickDataUpdatePhase.Downloading -> currentPhase.progress
-        is QuickDataUpdatePhase.Applying -> currentPhase.progress
-        is QuickDataUpdatePhase.Completed -> 1f
-        else -> 0f
-    }
-    val rev = state.prefs.dataRevision.ifBlank { QuickDataUpdateService.BUNDLED_DATA_REVISION }
-    val updatedText = if (state.prefs.lastDataUpdateAt > 0L) {
-        platformFormatDateYmdHm(state.prefs.lastDataUpdateAt)
-    } else {
-        if (isJa) "未確認" else "Not checked yet"
-    }
-
-    LiquidGlassCard(cornerRadius = 28.dp, modifier = modifier.testTag("quick_data_update_card")) {
-        ExpressiveSectionHeader(
-            title = if (isJa) "クイックデータ更新" else "Quick Data Update",
-            subtitle = if (isJa) {
-                "アプリ再インストール不要で軽量設定・案内データを即反映"
-            } else {
-                "Fast lightweight config & notice refresh without reinstalling"
-            },
-            emoji = "sparkles"
-        )
-        Spacer(Modifier.height(8.dp))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            ExpressiveBadgeChip(
-                text = "Rev. $rev",
-                glyph = "check_shield",
-                selected = true
-            )
-            ExpressiveBadgeChip(
-                text = if (isJa) "最終確認: $updatedText" else "Last: $updatedText",
-                glyph = "calendar"
-            )
-            if (state.prefs.lastDataUpdateBytes > 0L) {
-                ExpressiveBadgeChip(
-                    text = QuickDataUpdateService.formatBytes(state.prefs.lastDataUpdateBytes),
-                    glyph = "sparkles",
-                    color = tokens.successColor
-                )
-            }
-        }
-        if (state.prefs.dataUpdateNotice.isNotBlank()) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = state.prefs.dataUpdateNotice,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        if (isBusy) {
-            Spacer(Modifier.height(10.dp))
-            ExpressiveWaveProgressBar(progress = progress, height = 10.dp)
-        }
-        Spacer(Modifier.height(10.dp))
-        ExpressiveTonalButton(
-            text = if (isBusy) {
-                if (isJa) "確認中..." else "Checking..."
-            } else {
-                if (isJa) "今すぐデータ更新を確認" else "Check Data Update"
-            },
-            icon = if (isBusy) Icons.Default.CloudDownload else Icons.Default.Refresh,
-            enabled = !isBusy,
-            onClick = { controller.runQuickDataUpdate(manual = true) },
-            modifier = Modifier.fillMaxWidth().testTag("quick_data_update_btn")
-        )
-    }
+    UnifiedUpdateCenterCard(controller = controller, modifier = modifier)
 }

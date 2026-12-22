@@ -1,0 +1,41 @@
+{
+  "revision": "2026.12.22.1",
+  "spots": [
+    {
+      "id": "spot_karuizawa_outlet",
+      "name": "軽井沢・プリンスショッピングプラザ",
+      "area": "長野・軽井沢",
+      "season": "winter",
+      "category": "買い物・散歩",
+      "note": "広い芝生とフードコートあり。ベビーカーでも回りやすい",
+      "estimatedCost": 3000
+    },
+    {
+      "id": "spot_hakone_pola",
+      "name": "ポーラ美術館（室内安心）",
+      "area": "神奈川・箱根",
+      "season": "all",
+      "category": "雨天・観光",
+      "note": "エレベーター完備で雨の日や寒い日でも家族でゆっくり鑑賞",
+      "estimatedCost": 2000
+    },
+    {
+      "id": "spot_ueno_park",
+      "name": "上野恩賜公園・桜通り",
+      "area": "東京・上野",
+      "season": "spring",
+      "category": "自然・ピクニック",
+      "note": "午前中が比較的空いており写真撮影にぴったり",
+      "estimatedCost": 0
+    },
+    {
+      "id": "spot_arashiyama_bamboo",
+      "name": "嵐山・竹林の小径",
+      "area": "京都・嵐山",
+      "season": "autumn",
+      "category": "絶景・散歩",
+      "note": "朝8〜9時台の到着で混雑回避しやすい",
+      "estimatedCost": 0
+    }
+  ]
+}
