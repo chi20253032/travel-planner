@@ -13,7 +13,7 @@ internal object I18nPacksExtraEuPt {
             splashStep1Title = "Carteira de saúde, segurança e timer termal",
             splashStep1Body = "Cuide de todos com lembretes de hidratação, febre, triagem e pontos GPS.",
             splashStep2Title = "Concierge IA e Estúdio de impressão",
-            splashStep2Body = "Crie roteiros com Gemini 4 Hydrogen e gere livretos HTML imprimíveis em um toque.",
+            splashStep2Body = "Crie roteiros com Gemini Helium e gere livretos HTML imprimíveis em um toque.",
             splashNextBtn = "Avançar",
             splashPrevBtn = "Voltar",
             aiNoApiBannerTitle = "Firebase AI Logic em espera",

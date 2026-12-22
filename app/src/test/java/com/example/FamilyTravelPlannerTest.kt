@@ -298,10 +298,11 @@ class FamilyTravelPlannerTest {
     }
 
     @Test
-    fun `gemini defaults lock to gemini 4 hydrogen and parser extracts db actions`() {
-        assertEquals("gemini-4-hydrogen", GeminiService.DEFAULT_MODEL)
+    fun `gemini defaults lock to gemini helium with hydrogen switch and parser extracts db actions`() {
+        assertEquals("gemini-helium", GeminiService.DEFAULT_MODEL)
         assertEquals(2, GeminiService.RECOMMENDED_MODELS.size)
-        assertEquals("gemini-4-hydrogen", GeminiService.RECOMMENDED_MODELS.first().id)
+        assertEquals("gemini-helium", GeminiService.RECOMMENDED_MODELS[0].id)
+        assertEquals("gemini-4-hydrogen", GeminiService.RECOMMENDED_MODELS[1].id)
 
         val raw = """
             箱根の午後におすすめの美術館を追加しました！
@@ -1849,12 +1850,12 @@ class FamilyTravelPlannerTest {
         assertEquals(404, resp.statusCode)
         assertEquals(revBefore, ShioriServerService.dataRevision.value)
 
-        settings.setAiConfig("gemini-3.5-flash-lite", "Concierge", 0.5f, false)
-        assertEquals("gemini-3.5-flash-lite", settings.stateFlow.first().aiModel)
+        settings.setAiConfig("gemini-4-hydrogen", "Concierge", 0.5f, false)
+        assertEquals("gemini-4-hydrogen", settings.stateFlow.first().aiModel)
 
         val backupJson = settings.exportPreferencesJson(settings.stateFlow.first())
-        settings.setAiConfig("gemini-4-hydrogen", "Concierge", 0.7f, false)
+        settings.setAiConfig("gemini-helium", "Concierge", 0.7f, false)
         settings.restorePreferencesFromJson(backupJson)
-        assertEquals("gemini-3.5-flash-lite", settings.stateFlow.first().aiModel)
+        assertEquals("gemini-4-hydrogen", settings.stateFlow.first().aiModel)
     }
 }

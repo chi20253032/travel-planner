@@ -217,7 +217,7 @@ internal object ShioriWebI18nPt {
             collabShareBoxHint = "Cole SHIORI3:... ou JSON para importar",
             collabImportBtn = "Importar",
             collabKaoBody = "Apoiamos a distribuição livre de APKs via GitHub Releases, Obtainium e Shizuku. Defenda a liberdade de instalar o software que escolher (https://keepandroidopen.org).",
-            aiReadyBadge = "Firebase AI Logic · Gemini 4 Hydrogen",
+            aiReadyBadge = "Firebase AI Logic · Gemini Helium",
             aiOffBadge = "IA pausada",
             aiActiveOpt = "IA ativa",
             aiKillOpt = "Parada de emergência",

@@ -53,14 +53,32 @@ data class AiCodedShioriResult(
 }
 
 object AiPresetsCatalog {
-    const val DEFAULT_MODEL = "gemini-4-hydrogen"
-    const val FALLBACK_MODEL = "gemini-3.5-flash-lite"
-    const val MODEL_DISPLAY_NAME = "Gemini 4 Hydrogen"
+    const val HELIUM_MODEL = "gemini-helium"
+    const val HYDROGEN_MODEL = "gemini-4-hydrogen"
+    const val DEFAULT_MODEL = HELIUM_MODEL
+    const val MODEL_DISPLAY_NAME = "Gemini Helium"
+    const val HYDROGEN_DISPLAY_NAME = "Gemini 4 Hydrogen"
 
     val RECOMMENDED_MODELS: List<GeminiModelOption> = listOf(
-        GeminiModelOption(DEFAULT_MODEL, MODEL_DISPLAY_NAME, "Multimodal"),
-        GeminiModelOption(FALLBACK_MODEL, "Gemini 3.5 Flash-Lite", "Fast Fallback")
+        GeminiModelOption(HELIUM_MODEL, MODEL_DISPLAY_NAME, "Default"),
+        GeminiModelOption(HYDROGEN_MODEL, HYDROGEN_DISPLAY_NAME, "Classic")
     )
+
+    fun normalizeModelName(requested: String? = null): String = when (requested?.trim()) {
+        HYDROGEN_MODEL -> HYDROGEN_MODEL
+        HELIUM_MODEL -> HELIUM_MODEL
+        else -> DEFAULT_MODEL
+    }
+
+    fun displayNameFor(modelId: String?): String = when (normalizeModelName(modelId)) {
+        HYDROGEN_MODEL -> HYDROGEN_DISPLAY_NAME
+        else -> MODEL_DISPLAY_NAME
+    }
+
+    fun alternateModelFor(modelId: String?): String = when (normalizeModelName(modelId)) {
+        HYDROGEN_MODEL -> HELIUM_MODEL
+        else -> HYDROGEN_MODEL
+    }
 
     val AI_SHIORI_STYLE_PRESETS: List<AiShioriStylePreset> = listOf(
         AiShioriStylePreset(

@@ -13,7 +13,7 @@ internal object I18nPacksExtraEu2 {
             splashStep1Title = "Gesundheitspass, Treffpunkte & Bad-Timer",
             splashStep1Body = "Trinkerinnerungen, Fiebernotizen, Notfalltipps und GPS-Treffpunkte schützen alle.",
             splashStep2Title = "KI-Concierge & Druck-Studio",
-            splashStep2Body = "Plane per Chat mit Gemini 4 Hydrogen und erstelle druckfertige HTML-Hefte.",
+            splashStep2Body = "Plane per Chat mit Gemini Helium und erstelle druckfertige HTML-Hefte.",
             splashNextBtn = "Weiter",
             splashPrevBtn = "Zurück",
             aiNoApiBannerTitle = "Firebase AI Logic in Bereitschaft",

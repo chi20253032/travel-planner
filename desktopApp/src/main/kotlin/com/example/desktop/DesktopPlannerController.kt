@@ -57,7 +57,10 @@ import com.example.service.FamilyGroupUi
 import com.example.service.FamilyNotificationEventUi
 import com.example.service.GitHubReleaseInfo
 import com.example.service.ObtainiumStatus
+import com.example.service.AiPresetsCatalog
 import com.example.service.OsmPoiResult
+import com.example.service.QuickDataUpdatePhase
+import com.example.service.QuickDataUpdateService
 import com.example.service.SharedTaxiCatalog
 import com.example.service.SharedTravelApisService
 import com.example.service.ShioriPortableBundle
@@ -195,6 +198,9 @@ class DesktopPlannerController(
 
     private val _appUpdateState = MutableStateFlow<AppUpdateUiState>(AppUpdateUiState.Idle)
     override val appUpdateState: StateFlow<AppUpdateUiState> = _appUpdateState.asStateFlow()
+    private val _quickDataUpdatePhase = MutableStateFlow<QuickDataUpdatePhase>(QuickDataUpdatePhase.Idle)
+    override val quickDataUpdatePhase: StateFlow<QuickDataUpdatePhase> = _quickDataUpdatePhase.asStateFlow()
+    private var isQuickDataUpdating = false
 
     override val obtainiumStatus: StateFlow<ObtainiumStatus> = MutableStateFlow(ObtainiumStatus(false)).asStateFlow()
 
@@ -1134,7 +1140,14 @@ class DesktopPlannerController(
     }
 
     override fun updateAiConfig(model: String, persona: String, temperature: Float, killSwitch: Boolean) = mutate {
-        it.copy(prefs = it.prefs.copy(aiModel = model, aiPersona = persona, aiTemperature = temperature, aiKillSwitchActive = killSwitch))
+        it.copy(
+            prefs = it.prefs.copy(
+                aiModel = AiPresetsCatalog.normalizeModelName(model),
+                aiPersona = persona,
+                aiTemperature = temperature,
+                aiKillSwitchActive = killSwitch
+            )
+        )
     }
     override fun addAgentMemory(category: String, key: String, value: String) {
         if (key.isBlank()) return
@@ -1189,7 +1202,8 @@ class DesktopPlannerController(
                     daysCount = daysCount.coerceIn(1, 7),
                     styleHint = styleHint,
                     memories = store.agentMemories,
-                    language = lang
+                    language = lang,
+                    modelName = AiPresetsCatalog.normalizeModelName(store.prefs.aiModel)
                 ).onSuccess { (summary, proposals) ->
                     val display = summary.ifBlank { V70Translations.forLanguage(lang).aiStructuredPlanBtn }
                     _aiMessages.value = _aiMessages.value + AiChatBubble(
@@ -1225,7 +1239,8 @@ class DesktopPlannerController(
                 DesktopAiAndUpdateService.analyzeReceiptImage(
                     imageBase64 = imageBase64,
                     tripContext = contextText,
-                    language = lang
+                    language = lang,
+                    modelName = AiPresetsCatalog.normalizeModelName(store.prefs.aiModel)
                 ).onSuccess { (summary, proposal) ->
                     _aiMessages.value = _aiMessages.value + AiChatBubble(
                         isUser = false,
@@ -1270,6 +1285,7 @@ class DesktopPlannerController(
                     language = lang,
                     imageBase64 = imageBase64,
                     chatHistory = history,
+                    modelName = AiPresetsCatalog.normalizeModelName(store.prefs.aiModel),
                     onPartialText = { partial -> _aiStreamingText.value = partial }
                 )
                 if (reply.errorMessage != null) {
@@ -1447,7 +1463,13 @@ class DesktopPlannerController(
     override suspend fun refineAiCodedShiori(currentHtml: String, instruction: String): AiCodedShioriResult {
         _isGeneratingAiShiori.value = true
         return try {
-            DesktopAiAndUpdateService.refineBookletHtml(currentHtml, instruction, buildActiveShioriSnapshot(), currentLanguage())
+            DesktopAiAndUpdateService.refineBookletHtml(
+                currentHtml = currentHtml,
+                instruction = instruction,
+                snapshot = buildActiveShioriSnapshot(),
+                language = currentLanguage(),
+                modelName = AiPresetsCatalog.normalizeModelName(store.prefs.aiModel)
+            )
         } finally {
             _isGeneratingAiShiori.value = false
         }
@@ -2285,6 +2307,171 @@ class DesktopPlannerController(
                 .onFailure {
                     _appUpdateState.value = AppUpdateUiState.Error(it.message ?: "Error")
                 }
+        }
+    }
+
+    override fun runQuickDataUpdate(manual: Boolean) {
+        if (isQuickDataUpdating) return
+        val lang = currentLanguage()
+        val currentRev = store.prefs.dataRevision
+        isQuickDataUpdating = true
+        scope.launch {
+            try {
+                val outcome = QuickDataUpdateService.checkAndApply(
+                    currentRevision = currentRev,
+                    language = lang,
+                    onPhase = { phase -> _quickDataUpdatePhase.value = phase }
+                )
+                if (outcome.shouldPersist) {
+                    mutate {
+                        it.copy(
+                            prefs = it.prefs.copy(
+                                dataRevision = outcome.appliedRevision,
+                                lastDataUpdateAt = System.currentTimeMillis(),
+                                lastDataUpdateBytes = outcome.appliedSizeBytes,
+                                dataUpdateNotice = outcome.appliedNotice
+                            )
+                        )
+                    }
+                }
+                if (manual) {
+                    when (val p = outcome.phase) {
+                        is QuickDataUpdatePhase.Completed -> {
+                            val msg = if (p.wasUpdated) {
+                                "データ更新完了 (${p.revision} · ${QuickDataUpdateService.formatBytes(p.sizeBytes)})"
+                            } else {
+                                "最新データです (${p.revision})"
+                            }
+                            showToast(msg)
+                        }
+                        is QuickDataUpdatePhase.OfflineFallback -> {
+                            showToast("オフラインのためキャッシュデータを使用します (${p.revision})")
+                        }
+                        else -> Unit
+                    }
+                }
+            } finally {
+                isQuickDataUpdating = false
+            }
+        }
+    }
+
+    override fun dismissQuickDataUpdate() {
+        _quickDataUpdatePhase.value = QuickDataUpdatePhase.Idle
+    }
+
+    private var lastPlanScriptUndoSnapshot: com.example.service.PlanScriptSnapshot? = null
+    private val _canUndoPlanScript = MutableStateFlow(false)
+    override val canUndoPlanScript: StateFlow<Boolean> = _canUndoPlanScript.asStateFlow()
+
+    override fun buildPlanScriptSnapshot(): com.example.service.PlanScriptSnapshot {
+        val st = _uiState.value
+        return com.example.service.PlanScriptSnapshot(
+            plan = st.activePlan,
+            timeline = st.timeline,
+            checklist = st.checklist,
+            foodPlans = st.foodPlans,
+            wishPlaces = st.wishPlaces,
+            expenses = st.expenses,
+            budget = st.budget,
+            members = st.members,
+            rooms = st.roomAllocations,
+            stickyNotes = st.stickyNotes,
+            onsenPlans = st.onsenPlans,
+            stamps = st.stamps,
+            chatMessages = st.chatMessages,
+            agentMemories = st.agentMemories,
+            prefs = st.prefs
+        )
+    }
+
+    override fun dryRunPlanScript(rawScript: String): com.example.service.PlanScriptDryRunReport {
+        return com.example.service.PlanScriptEngine.executeDryRun(buildPlanScriptSnapshot(), rawScript)
+    }
+
+    override suspend fun generatePlanScriptWithAi(instruction: String): Result<String> {
+        val st = _uiState.value
+        if (st.prefs.aiKillSwitchActive) {
+            return Result.failure(IllegalStateException(currentStrings().aiKillSwitch))
+        }
+        return DesktopAiAndUpdateService.generatePlanScript(
+            snapshot = buildPlanScriptSnapshot(),
+            instruction = instruction,
+            modelName = st.prefs.aiModel,
+            temperature = st.prefs.aiTemperature.coerceIn(0.1f, 0.8f),
+            language = currentLanguage()
+        )
+    }
+
+    override fun applyPlanScript(rawScript: String): com.example.service.PlanScriptDryRunReport {
+        val source = buildPlanScriptSnapshot()
+        val report = com.example.service.PlanScriptEngine.executeDryRun(source, rawScript)
+        if (report.errors.isEmpty() && report.hasChanges) {
+            lastPlanScriptUndoSnapshot = source
+            _canUndoPlanScript.value = true
+            applyPlanScriptSnapshot(report.resultSnapshot, source)
+            showToast(
+                if (AppLanguage.resolveEffective(currentLanguage()) == AppLanguage.JA) {
+                    "スクリプト実行完了（${report.diffs.size}件変更）"
+                } else {
+                    "Applied ${report.diffs.size} script change(s)"
+                }
+            )
+        }
+        return report
+    }
+
+    override fun undoLastPlanScript(): Boolean {
+        val undoSnap = lastPlanScriptUndoSnapshot ?: return false
+        val current = buildPlanScriptSnapshot()
+        lastPlanScriptUndoSnapshot = null
+        _canUndoPlanScript.value = false
+        applyPlanScriptSnapshot(undoSnap, current)
+        return true
+    }
+
+    private fun applyPlanScriptSnapshot(
+        target: com.example.service.PlanScriptSnapshot,
+        previous: com.example.service.PlanScriptSnapshot
+    ) {
+        val travelId = target.plan?.id ?: previous.plan?.id ?: return
+        mutate { st ->
+            var allocId = st.nextId
+            fun realId(id: Int): Int = if (id < 0) allocId++ else id
+            val nextPlans = target.plan?.let { tp ->
+                st.plans.map { if (it.id == tp.id) tp else it }
+            } ?: st.plans
+            val nextBudgets = target.budget?.let { tb ->
+                st.budgets.filterNot { it.travelId == travelId } + tb.copy(travelId = travelId)
+            } ?: st.budgets
+            st.copy(
+                plans = nextPlans,
+                timeline = st.timeline.filterNot { it.travelId == travelId } +
+                    target.timeline.map { it.copy(id = realId(it.id), travelId = travelId) },
+                checklist = st.checklist.filterNot { it.travelId == travelId } +
+                    target.checklist.map { it.copy(id = realId(it.id), travelId = travelId) },
+                foodPlans = st.foodPlans.filterNot { it.travelId == travelId } +
+                    target.foodPlans.map { it.copy(id = realId(it.id), travelId = travelId) },
+                wishPlaces = st.wishPlaces.filterNot { it.travelId == travelId } +
+                    target.wishPlaces.map { it.copy(id = realId(it.id), travelId = travelId) },
+                expenses = st.expenses.filterNot { it.travelId == travelId } +
+                    target.expenses.map { it.copy(id = realId(it.id), travelId = travelId) },
+                budgets = nextBudgets,
+                members = target.members,
+                roomAllocations = st.roomAllocations.filterNot { it.travelId == travelId } +
+                    target.rooms.map { it.copy(id = realId(it.id), travelId = travelId) },
+                stickyNotes = st.stickyNotes.filterNot { it.travelId == travelId } +
+                    target.stickyNotes.map { it.copy(id = realId(it.id), travelId = travelId) },
+                onsenPlans = st.onsenPlans.filterNot { it.travelId == travelId } +
+                    target.onsenPlans.map { it.copy(id = realId(it.id), travelId = travelId) },
+                stamps = st.stamps.filterNot { it.travelId == travelId } +
+                    target.stamps.map { it.copy(id = realId(it.id), travelId = travelId) },
+                chatMessages = st.chatMessages.filterNot { it.travelId == travelId } +
+                    target.chatMessages.map { it.copy(id = realId(it.id), travelId = travelId) },
+                agentMemories = target.agentMemories.map { it.copy(id = realId(it.id)) },
+                prefs = target.prefs,
+                nextId = allocId
+            )
         }
     }
 

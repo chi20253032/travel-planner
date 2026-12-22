@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
 import android.util.Log
+import com.example.core.firebase.appCheckFailureHint
+import com.example.core.firebase.refreshAppCheckTokenOrNull
 import com.example.core.foundation.AppDiagnosticsLog
 import com.example.core.foundation.DiagnosticCategory
 import com.example.core.i18n.AppLanguage
@@ -54,9 +56,10 @@ private data class RawActionProposalDto(
 
 /**
  * Cloud Gemini agent service backed by Firebase AI Logic (`Firebase.ai`) and App Check.
- * Uses `gemini-4-hydrogen` (ThinkingLevel.LOW, 25s) paired with automatic transient failover
- * to `gemini-3.5-flash-lite` (ThinkingLevel.MINIMAL, 35s), token streaming, structured JSON
- * schema generation, and multimodal receipt OCR.
+ * Uses `gemini-helium` by default (ThinkingLevel.LOW, 25s) and lets users switch back to
+ * `gemini-4-hydrogen` (ThinkingLevel.LOW, 25s), paired with automatic transient failover
+ * between Helium and Hydrogen, single forced App Check token refresh retry on attestation errors,
+ * token streaming, structured JSON schema generation, and multimodal receipt OCR.
  */
 object GeminiService {
 
@@ -66,8 +69,9 @@ object GeminiService {
     private const val MAX_INLINE_IMAGE_BYTES = 18 * 1024 * 1024
     private const val MAX_DECODED_IMAGE_DIM = 1600
 
+    const val HELIUM_MODEL = AiPresetsCatalog.HELIUM_MODEL
+    const val HYDROGEN_MODEL = AiPresetsCatalog.HYDROGEN_MODEL
     const val DEFAULT_MODEL = AiPresetsCatalog.DEFAULT_MODEL
-    const val FALLBACK_MODEL = AiPresetsCatalog.FALLBACK_MODEL
     const val MODEL_DISPLAY_NAME = AiPresetsCatalog.MODEL_DISPLAY_NAME
 
     private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
@@ -141,10 +145,13 @@ object GeminiService {
 
     fun hasValidApiKey(): Boolean = true
 
-    fun normalizeModelName(requested: String? = null): String = when (requested?.trim()) {
-        FALLBACK_MODEL -> FALLBACK_MODEL
-        else -> DEFAULT_MODEL
-    }
+    fun normalizeModelName(requested: String? = null): String =
+        AiPresetsCatalog.normalizeModelName(requested)
+
+    // Both gemini-helium and gemini-4-hydrogen safely support ThinkingLevel.LOW (Hydrogen rejects MINIMAL with HTTP 400).
+    internal fun thinkingLevelFor(@Suppress("UNUSED_PARAMETER") modelName: String): ThinkingLevel = ThinkingLevel.LOW
+
+    fun alternateModelFor(modelName: String): String = AiPresetsCatalog.alternateModelFor(modelName)
 
     fun redactSecrets(text: String): String {
         var sanitized = text.replace(Regex("(?i)([?&]key=)[^&\\s\"']+"), "$1[REDACTED]")
@@ -157,13 +164,29 @@ object GeminiService {
         RECOMMENDED_MODELS.map { it.id }
     )
 
+    private fun isAppCheckError(e: Exception): Boolean {
+        val msg = (e.message ?: e.localizedMessage).orEmpty().lowercase()
+        return "app check" in msg || "appcheck" in msg || "token is invalid" in msg
+    }
+
+    private fun friendlyAiErrorMessage(e: Exception, language: AppLanguage): String {
+        val safeRaw = redactSecrets(e.localizedMessage ?: e.message ?: "Unknown error")
+        return if (isAppCheckError(e)) {
+            val isJa = AppLanguage.resolveEffective(language) == AppLanguage.JA
+            "${appCheckFailureHint(isJa)} ($safeRaw)"
+        } else {
+            safeRaw
+        }
+    }
+
     private fun isTransientAiFailure(e: Exception): Boolean {
+        if (isAppCheckError(e)) return false
         if (e is RequestTimeoutException || e is QuotaExceededException) {
             return true
         }
         if (e is ServerException) {
             val message = e.message.orEmpty().lowercase()
-            if ("app check" in message || NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message)) {
+            if (NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message)) {
                 return false
             }
             return TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message) ||
@@ -173,26 +196,40 @@ object GeminiService {
     }
 
     private suspend fun <T> runWithFallback(
+        primaryModelName: String,
         primaryFactory: () -> GenerativeModel,
         fallbackFactory: () -> GenerativeModel,
         block: suspend (GenerativeModel) -> T
     ): T {
+        val resolvedPrimary = normalizeModelName(primaryModelName)
+        val fallbackModel = alternateModelFor(resolvedPrimary)
         val primary by lazy(primaryFactory)
         val fallback by lazy(fallbackFactory)
+        var didRefreshAppCheck = false
         try {
             return withTimeout(PRIMARY_TIMEOUT_MS) { block(primary) }
         } catch (e: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
-            Log.w(TAG, "Primary model timed out after ${PRIMARY_TIMEOUT_MS}ms; failing over to $FALLBACK_MODEL", e)
-            AppDiagnosticsLog.warn(DiagnosticCategory.AI, "Primary $DEFAULT_MODEL timed out; failing over to $FALLBACK_MODEL")
+            Log.w(TAG, "Primary model $resolvedPrimary timed out after ${PRIMARY_TIMEOUT_MS}ms; failing over to $fallbackModel", e)
+            AppDiagnosticsLog.warn(DiagnosticCategory.AI, "Primary $resolvedPrimary timed out; failing over to $fallbackModel")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (isAppCheckError(e) && !didRefreshAppCheck) {
+                didRefreshAppCheck = true
+                Log.w(TAG, "App Check error detected; forcing token refresh and retrying once.", e)
+                AppDiagnosticsLog.warn(DiagnosticCategory.AI, "App Check error; retrying once after forced token refresh")
+                val refreshed = refreshAppCheckTokenOrNull(forceRefresh = true)
+                if (refreshed != null) {
+                    return withTimeout(PRIMARY_TIMEOUT_MS) { block(primary) }
+                }
+                throw e
+            }
             if (!isTransientAiFailure(e)) {
                 throw e
             }
-            Log.w(TAG, "Primary model hit transient error; failing over to $FALLBACK_MODEL", e)
-            AppDiagnosticsLog.warn(DiagnosticCategory.AI, "Transient failure on $DEFAULT_MODEL; failing over to $FALLBACK_MODEL")
+            Log.w(TAG, "Primary model $resolvedPrimary hit transient error; failing over to $fallbackModel", e)
+            AppDiagnosticsLog.warn(DiagnosticCategory.AI, "Transient failure on $resolvedPrimary; failing over to $fallbackModel")
         }
         return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallback) }
     }
@@ -306,7 +343,7 @@ object GeminiService {
      */
     suspend fun chatWithTravelAgentStream(
         userMessage: String,
-        @Suppress("UNUSED_PARAMETER") modelName: String = DEFAULT_MODEL,
+        modelName: String = DEFAULT_MODEL,
         persona: String,
         temperature: Float,
         planContext: String,
@@ -341,20 +378,23 @@ object GeminiService {
                 }
             }
 
+        val resolvedModel = normalizeModelName(modelName)
         try {
             val fullText = runWithFallback(
+                primaryModelName = resolvedModel,
                 primaryFactory = {
                     buildGenerativeModel(
-                        modelName = DEFAULT_MODEL,
-                        level = ThinkingLevel.LOW,
+                        modelName = resolvedModel,
+                        level = thinkingLevelFor(resolvedModel),
                         systemInstructionText = systemInstruction,
                         temperature = temperature
                     )
                 },
                 fallbackFactory = {
+                    val altModel = alternateModelFor(resolvedModel)
                     buildGenerativeModel(
-                        modelName = FALLBACK_MODEL,
-                        level = ThinkingLevel.MINIMAL,
+                        modelName = altModel,
+                        level = thinkingLevelFor(altModel),
                         systemInstructionText = systemInstruction,
                         temperature = temperature
                     )
@@ -401,7 +441,7 @@ object GeminiService {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Firebase AI Logic chat failed", e)
-            val safeMsg = redactSecrets(e.localizedMessage ?: "Unknown error")
+            val safeMsg = friendlyAiErrorMessage(e, language)
             AppDiagnosticsLog.error(DiagnosticCategory.AI, "AI chat failed: $safeMsg")
             GeminiReply(
                 displayText = strings.services.aiFailErrFmt.format(safeMsg),
@@ -422,7 +462,8 @@ object GeminiService {
         daysCount: Int,
         styleHint: String,
         memories: List<AiAgentMemory>,
-        language: AppLanguage = AppLanguage.JA
+        language: AppLanguage = AppLanguage.JA,
+        modelName: String = DEFAULT_MODEL
     ): Result<Pair<String, List<AiActionProposal>>> = withContext(Dispatchers.IO) {
         val effLang = AppLanguage.resolveEffective(language)
         val strings = AppLocalization.stringsFor(language)
@@ -443,12 +484,14 @@ object GeminiService {
             ${styleHint.ifBlank { "Balanced family sightseeing, local meals, and relaxed transit pace" }}
         """.trimIndent()
 
+        val resolvedModel = normalizeModelName(modelName)
         try {
             val jsonStr = runWithFallback(
+                primaryModelName = resolvedModel,
                 primaryFactory = {
                     buildGenerativeModel(
-                        modelName = DEFAULT_MODEL,
-                        level = ThinkingLevel.LOW,
+                        modelName = resolvedModel,
+                        level = thinkingLevelFor(resolvedModel),
                         systemInstructionText = systemInstruction,
                         temperature = 0.65f,
                         maxOutputTokens = 4096,
@@ -456,9 +499,10 @@ object GeminiService {
                     )
                 },
                 fallbackFactory = {
+                    val altModel = alternateModelFor(resolvedModel)
                     buildGenerativeModel(
-                        modelName = FALLBACK_MODEL,
-                        level = ThinkingLevel.MINIMAL,
+                        modelName = altModel,
+                        level = thinkingLevelFor(altModel),
                         systemInstructionText = systemInstruction,
                         temperature = 0.65f,
                         maxOutputTokens = 4096,
@@ -483,7 +527,7 @@ object GeminiService {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Structured itinerary JSON failed", e)
-            Result.failure(IllegalStateException(redactSecrets(e.localizedMessage ?: "Structured JSON failed")))
+            Result.failure(IllegalStateException(friendlyAiErrorMessage(e, language)))
         }
     }
 
@@ -493,7 +537,8 @@ object GeminiService {
     suspend fun analyzeReceiptImage(
         imageBase64: String,
         tripContext: String,
-        language: AppLanguage = AppLanguage.JA
+        language: AppLanguage = AppLanguage.JA,
+        modelName: String = DEFAULT_MODEL
     ): Result<Pair<String, AiActionProposal>> = withContext(Dispatchers.IO) {
         val effLang = AppLanguage.resolveEffective(language)
         val strings = AppLocalization.stringsFor(language)
@@ -510,21 +555,24 @@ object GeminiService {
                 """.trimIndent()
             )
         }
+        val resolvedModel = normalizeModelName(modelName)
         try {
             val jsonStr = runWithFallback(
+                primaryModelName = resolvedModel,
                 primaryFactory = {
                     buildGenerativeModel(
-                        modelName = DEFAULT_MODEL,
-                        level = ThinkingLevel.LOW,
+                        modelName = resolvedModel,
+                        level = thinkingLevelFor(resolvedModel),
                         temperature = 0.2f,
                         maxOutputTokens = 4096,
                         responseSchema = receiptOcrSchema
                     )
                 },
                 fallbackFactory = {
+                    val altModel = alternateModelFor(resolvedModel)
                     buildGenerativeModel(
-                        modelName = FALLBACK_MODEL,
-                        level = ThinkingLevel.MINIMAL,
+                        modelName = altModel,
+                        level = thinkingLevelFor(altModel),
                         temperature = 0.2f,
                         maxOutputTokens = 4096,
                         responseSchema = receiptOcrSchema
@@ -548,7 +596,7 @@ object GeminiService {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Receipt OCR failed", e)
-            Result.failure(IllegalStateException(redactSecrets(e.localizedMessage ?: "Receipt OCR failed")))
+            Result.failure(IllegalStateException(friendlyAiErrorMessage(e, language)))
         } finally {
             runCatching { bitmap.recycle() }
         }
@@ -626,12 +674,63 @@ object GeminiService {
         language = language
     )
 
+    suspend fun generatePlanScript(
+        snapshot: PlanScriptSnapshot,
+        instruction: String,
+        modelName: String = DEFAULT_MODEL,
+        temperature: Float = 0.25f,
+        language: AppLanguage = AppLanguage.JA
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val strings = AppLocalization.stringsFor(language)
+        val prompt = PlanScriptEngine.buildExternalAiPromptTemplate(snapshot, instruction)
+        val resolvedModel = normalizeModelName(modelName)
+        try {
+            val rawOut = runWithFallback(
+                primaryModelName = resolvedModel,
+                primaryFactory = {
+                    buildGenerativeModel(
+                        modelName = resolvedModel,
+                        level = thinkingLevelFor(resolvedModel),
+                        temperature = temperature.coerceIn(0.05f, 0.9f),
+                        maxOutputTokens = 8192
+                    )
+                },
+                fallbackFactory = {
+                    val altModel = alternateModelFor(resolvedModel)
+                    buildGenerativeModel(
+                        modelName = altModel,
+                        level = thinkingLevelFor(altModel),
+                        temperature = temperature.coerceIn(0.05f, 0.9f),
+                        maxOutputTokens = 8192
+                    )
+                }
+            ) { model ->
+                val buf = StringBuilder()
+                model.generateContentStream(prompt).collect { chunk ->
+                    buf.append(chunk.text.orEmpty())
+                }
+                buf.toString()
+            }
+            val extracted = PlanScriptEngine.extractPlanScriptJson(rawOut)
+                ?: return@withContext Result.failure(IllegalStateException(strings.services.shioriEmptyErr))
+            Result.success(extracted)
+        } catch (e: TimeoutCancellationException) {
+            Log.e(TAG, "Plan script generation timed out", e)
+            Result.failure(IllegalStateException(strings.services.aiTimeoutErr))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Plan script generation failed", e)
+            Result.failure(IllegalStateException(friendlyAiErrorMessage(e, language)))
+        }
+    }
+
     suspend fun generateCodedShioriHtml(
         tripContext: String,
         stylePrompt: String,
         paperSizeLabel: String = "A4 portrait",
         inkSaver: Boolean = false,
-        @Suppress("UNUSED_PARAMETER") modelName: String = DEFAULT_MODEL,
+        modelName: String = DEFAULT_MODEL,
         temperature: Float = 0.65f,
         language: AppLanguage = AppLanguage.JA
     ): AiCodedShioriResult = withContext(Dispatchers.IO) {
@@ -667,7 +766,8 @@ object GeminiService {
             userPrompt = userPrompt,
             temperature = temperature,
             successSummary = strings.services.shioriGeneratedOk,
-            language = language
+            language = language,
+            modelName = modelName
         )
     }
 
@@ -675,7 +775,7 @@ object GeminiService {
         currentHtml: String,
         refinementPrompt: String,
         tripContext: String,
-        @Suppress("UNUSED_PARAMETER") modelName: String = DEFAULT_MODEL,
+        modelName: String = DEFAULT_MODEL,
         temperature: Float = 0.5f,
         language: AppLanguage = AppLanguage.JA
     ): AiCodedShioriResult = withContext(Dispatchers.IO) {
@@ -711,7 +811,8 @@ object GeminiService {
             userPrompt = userPrompt,
             temperature = temperature,
             successSummary = strings.services.shioriRefinedOk,
-            language = language
+            language = language,
+            modelName = modelName
         )
     }
 
@@ -720,24 +821,28 @@ object GeminiService {
         userPrompt: String,
         temperature: Float,
         successSummary: String,
-        language: AppLanguage = AppLanguage.JA
+        language: AppLanguage = AppLanguage.JA,
+        modelName: String = DEFAULT_MODEL
     ): AiCodedShioriResult {
         val strings = AppLocalization.stringsFor(language)
+        val resolvedModel = normalizeModelName(modelName)
         return try {
             val fullText = runWithFallback(
+                primaryModelName = resolvedModel,
                 primaryFactory = {
                     buildGenerativeModel(
-                        modelName = DEFAULT_MODEL,
-                        level = ThinkingLevel.LOW,
+                        modelName = resolvedModel,
+                        level = thinkingLevelFor(resolvedModel),
                         systemInstructionText = systemInstruction,
                         temperature = temperature.coerceIn(0.1f, 1.2f),
                         maxOutputTokens = 8192
                     )
                 },
                 fallbackFactory = {
+                    val altModel = alternateModelFor(resolvedModel)
                     buildGenerativeModel(
-                        modelName = FALLBACK_MODEL,
-                        level = ThinkingLevel.MINIMAL,
+                        modelName = altModel,
+                        level = thinkingLevelFor(altModel),
                         systemInstructionText = systemInstruction,
                         temperature = temperature.coerceIn(0.1f, 1.2f),
                         maxOutputTokens = 8192
@@ -778,7 +883,7 @@ object GeminiService {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "AI coded shiori generation failed", e)
-            val safeMsg = redactSecrets(e.localizedMessage ?: "Unknown error")
+            val safeMsg = friendlyAiErrorMessage(e, language)
             AppDiagnosticsLog.error(DiagnosticCategory.SHIORI, "AI coded shiori failed: $safeMsg")
             AiCodedShioriResult(
                 html = "",

@@ -65,6 +65,7 @@ import com.example.service.shiori.ShioriPrintManager
 import com.example.shared.AppBuildInfo
 import com.example.ui.features.KeepAndroidOpenBanner
 import com.example.ui.features.KeepAndroidOpenCard
+import com.example.ui.features.QuickDataUpdateStartupOverlay
 import com.example.ui.features.ShizukuUpdaterCard
 import com.example.ui.foldable.DevicePosture
 import com.example.ui.foldable.rememberDevicePosture
@@ -83,6 +84,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        configureAppCheck(this, intent)
 
         PlatformAndroidBridge.bindContext(this)
         PlatformAndroidBridge.roundedFontFamilyProvider = {
@@ -106,7 +108,6 @@ class MainActivity : ComponentActivity() {
 
         bindPlatformUiBridge()
 
-        configureAppCheck(this, intent)
         ShizukuManager.initialize(this, activeAppLanguage)
         LiveUpdatesManager.refreshPromotedPermissionState(this)
         enableEdgeToEdge()
@@ -128,6 +129,8 @@ class MainActivity : ComponentActivity() {
             val posture by rememberDevicePosture()
 
             var showSplash by rememberSaveable { mutableStateOf(true) }
+            var didRunStartupDataCheck by rememberSaveable { mutableStateOf(false) }
+            val quickDataUpdatePhase by viewModel.quickDataUpdatePhase.collectAsStateWithLifecycle()
 
             val runtimePermLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -137,6 +140,10 @@ class MainActivity : ComponentActivity() {
 
             LaunchedEffect(state.prefs.onboardingCompleted, showSplash) {
                 if (!showSplash && state.prefs.onboardingCompleted) {
+                    if (!didRunStartupDataCheck) {
+                        didRunStartupDataCheck = true
+                        viewModel.runQuickDataUpdate(manual = false)
+                    }
                     val missing = buildList {
                         if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
                             add(Manifest.permission.ACCESS_FINE_LOCATION)
@@ -194,11 +201,18 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     )
-                    else -> MainShellScreen(
-                        controller = viewModel,
-                        widthClass = plannerWidthClass,
-                        isBookPosture = posture == DevicePosture.BOOK
-                    )
+                    else -> {
+                        MainShellScreen(
+                            controller = viewModel,
+                            widthClass = plannerWidthClass,
+                            isBookPosture = posture == DevicePosture.BOOK
+                        )
+                        QuickDataUpdateStartupOverlay(
+                            phase = quickDataUpdatePhase,
+                            currentRevision = state.prefs.dataRevision,
+                            onDismiss = { viewModel.dismissQuickDataUpdate() }
+                        )
+                    }
                 }
             }
         }
@@ -494,6 +508,12 @@ class MainActivity : ComponentActivity() {
         PlatformAndroidUiBridge.openPromotedNotificationSettingsHandler = { ctx ->
             LiveUpdatesManager.openPromotedNotificationSettings(ctx)
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        configureAppCheck(this, intent)
     }
 
     override fun onResume() {

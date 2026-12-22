@@ -13,7 +13,7 @@ internal object I18nPacksExtraEuFr {
             splashStep1Title = "Carnet santé, anti-perte et minuteur thermal",
             splashStep1Body = "Rappels d'hydratation, fièvre, conseils de tri et points GPS protègent chacun.",
             splashStep2Title = "Concierge IA et Studio d'impression",
-            splashStep2Body = "Planifiez avec Gemini 4 Hydrogen et générez des carnets HTML imprimables en un geste.",
+            splashStep2Body = "Planifiez avec Gemini Helium et générez des carnets HTML imprimables en un geste.",
             splashNextBtn = "Suivant",
             splashPrevBtn = "Retour",
             aiNoApiBannerTitle = "Firebase AI Logic en attente",

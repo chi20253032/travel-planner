@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "dataRevision": "2026.12.21.1",
+  "defaultAiModel": "gemini-helium",
+  "supportedAiModels": [
+    "gemini-helium",
+    "gemini-4-hydrogen"
+  ],
+  "noticeJa": "Gemini Helium を標準モデルに設定しました。AI設定からいつでも Gemini 4 Hydrogen に戻せます。",
+  "noticeEn": "Gemini Helium is now the default model. Switch back to Gemini 4 Hydrogen anytime in AI settings.",
+  "updatedAtIso": "2026-12-21T00:00:00Z"
+}

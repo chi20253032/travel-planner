@@ -13,7 +13,7 @@ internal object I18nPacksExtraCjk {
             splashStep1Title = "健康护照、防走失与温泉计时",
             splashStep1Body = "补水提醒、体温记录、急救指南与 GPS 会合点全方位守护家人。",
             splashStep2Title = "AI 礼宾与 AI 手账印刷工作室",
-            splashStep2Body = "搭载 Gemini 4 Hydrogen 智能对话规划，一键生成可打印 HTML 手账。",
+            splashStep2Body = "搭载 Gemini Helium 智能对话规划，一键生成可打印 HTML 手账。",
             splashNextBtn = "下一步",
             splashPrevBtn = "返回",
             aiNoApiBannerTitle = "Firebase AI Logic 待机中",

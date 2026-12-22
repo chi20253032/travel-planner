@@ -84,6 +84,8 @@ import com.example.service.LiveUpdatesManager
 import com.example.service.LocationService
 import com.example.service.OfficialTravelApisService
 import com.example.service.OsmPoiResult
+import com.example.service.QuickDataUpdatePhase
+import com.example.service.QuickDataUpdateService
 import com.example.service.SharedTravelApisService
 import com.example.service.ShioriPortableBundle
 import com.example.service.ShioriServerService
@@ -372,6 +374,9 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
     override val shizukuDiagnostics: StateFlow<ShizukuDiagnosticsSnapshot?> = ShizukuManager.diagnostics
     override val isShizukuToolBusy: StateFlow<Boolean> = ShizukuManager.isToolBusy
     override val appUpdateState: StateFlow<AppUpdateUiState> = AppUpdateManager.updateState
+    private val _quickDataUpdatePhase = MutableStateFlow<QuickDataUpdatePhase>(QuickDataUpdatePhase.Idle)
+    override val quickDataUpdatePhase: StateFlow<QuickDataUpdatePhase> = _quickDataUpdatePhase.asStateFlow()
+    private var isQuickDataUpdating = false
     override val obtainiumStatus: StateFlow<ObtainiumStatus> = AppUpdateManager.obtainiumStatus
     override val googleAuthState: StateFlow<GoogleAuthUiState> = _googleAuthState.asStateFlow()
     override val activeFamilyGroup: StateFlow<FamilyGroupUi?> = _activeFamilyGroup
@@ -3189,6 +3194,232 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         }
     }
 
+    override fun runQuickDataUpdate(manual: Boolean) {
+        if (isQuickDataUpdating) return
+        val lang = currentLanguage()
+        val currentRev = uiState.value.prefs.dataRevision
+        isQuickDataUpdating = true
+        viewModelScope.launch {
+            try {
+                val outcome = QuickDataUpdateService.checkAndApply(
+                    currentRevision = currentRev,
+                    language = lang,
+                    onPhase = { phase -> _quickDataUpdatePhase.value = phase }
+                )
+                if (outcome.shouldPersist) {
+                    settings.setDataUpdateInfo(
+                        revision = outcome.appliedRevision,
+                        updatedAtMs = System.currentTimeMillis(),
+                        sizeBytes = outcome.appliedSizeBytes,
+                        notice = outcome.appliedNotice
+                    )
+                    ShioriSyncBridge.notifyAppRevision()
+                }
+                if (manual) {
+                    when (val p = outcome.phase) {
+                        is QuickDataUpdatePhase.Completed -> {
+                            val msg = if (p.wasUpdated) {
+                                "データ更新完了 (${p.revision} · ${QuickDataUpdateService.formatBytes(p.sizeBytes)})"
+                            } else {
+                                "最新データです (${p.revision})"
+                            }
+                            showToast(msg)
+                        }
+                        is QuickDataUpdatePhase.OfflineFallback -> {
+                            showToast("オフラインのためキャッシュデータを使用します (${p.revision})")
+                        }
+                        else -> Unit
+                    }
+                }
+            } finally {
+                isQuickDataUpdating = false
+            }
+        }
+    }
+
+    override fun dismissQuickDataUpdate() {
+        _quickDataUpdatePhase.value = QuickDataUpdatePhase.Idle
+    }
+
+    private var lastPlanScriptUndoSnapshot: com.example.service.PlanScriptSnapshot? = null
+    private val _canUndoPlanScript = MutableStateFlow(false)
+    override val canUndoPlanScript: StateFlow<Boolean> = _canUndoPlanScript.asStateFlow()
+
+    override fun buildPlanScriptSnapshot(): com.example.service.PlanScriptSnapshot {
+        val st = uiState.value
+        return com.example.service.PlanScriptSnapshot(
+            plan = st.activePlan,
+            timeline = st.timeline,
+            checklist = st.checklist,
+            foodPlans = st.foodPlans,
+            wishPlaces = st.wishPlaces,
+            expenses = st.expenses,
+            budget = st.budget,
+            members = st.members,
+            rooms = st.roomAllocations,
+            stickyNotes = st.stickyNotes,
+            onsenPlans = st.onsenPlans,
+            stamps = st.stamps,
+            chatMessages = st.chatMessages,
+            agentMemories = st.agentMemories,
+            prefs = st.prefs
+        )
+    }
+
+    override fun dryRunPlanScript(rawScript: String): com.example.service.PlanScriptDryRunReport {
+        return com.example.service.PlanScriptEngine.executeDryRun(buildPlanScriptSnapshot(), rawScript)
+    }
+
+    override suspend fun generatePlanScriptWithAi(instruction: String): Result<String> {
+        val st = uiState.value
+        if (st.prefs.aiKillSwitchActive) {
+            return Result.failure(IllegalStateException(currentStrings().aiKillSwitch))
+        }
+        return GeminiService.generatePlanScript(
+            snapshot = buildPlanScriptSnapshot(),
+            instruction = instruction,
+            modelName = st.prefs.aiModel,
+            temperature = st.prefs.aiTemperature.coerceIn(0.1f, 0.8f),
+            language = currentLanguage()
+        )
+    }
+
+    override fun applyPlanScript(rawScript: String): com.example.service.PlanScriptDryRunReport {
+        val source = buildPlanScriptSnapshot()
+        val report = com.example.service.PlanScriptEngine.executeDryRun(source, rawScript)
+        if (report.errors.isEmpty() && report.hasChanges) {
+            lastPlanScriptUndoSnapshot = source
+            _canUndoPlanScript.value = true
+            viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                persistPlanScriptSnapshot(report.resultSnapshot, source)
+            }
+            showToast(
+                if (AppLanguage.resolveEffective(currentLanguage()) == AppLanguage.JA) {
+                    "スクリプト実行完了（${report.diffs.size}件変更）"
+                } else {
+                    "Applied ${report.diffs.size} script change(s)"
+                }
+            )
+        }
+        return report
+    }
+
+    override fun undoLastPlanScript(): Boolean {
+        val undoSnap = lastPlanScriptUndoSnapshot ?: return false
+        val current = buildPlanScriptSnapshot()
+        lastPlanScriptUndoSnapshot = null
+        _canUndoPlanScript.value = false
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            persistPlanScriptSnapshot(undoSnap, current)
+        }
+        return true
+    }
+
+    private suspend fun persistPlanScriptSnapshot(
+        target: com.example.service.PlanScriptSnapshot,
+        previous: com.example.service.PlanScriptSnapshot
+    ) {
+        val dao = db.travelDao()
+        val travelId = target.plan?.id ?: previous.plan?.id ?: return
+        target.plan?.let { updatedPlan ->
+            if (updatedPlan != previous.plan) {
+                dao.updateTravelPlan(updatedPlan)
+            }
+        }
+        if (target.timeline != previous.timeline) {
+            dao.deleteTimelineForTravel(travelId)
+            target.timeline.forEach { item ->
+                dao.insertTimelineItem(item.copy(id = if (item.id < 0) 0 else item.id, travelId = travelId))
+            }
+        }
+        if (target.checklist != previous.checklist) {
+            dao.deleteChecklistForTravel(travelId)
+            target.checklist.forEach { item ->
+                dao.insertChecklistItem(item.copy(id = if (item.id < 0) 0 else item.id, travelId = travelId))
+            }
+        }
+        if (target.foodPlans != previous.foodPlans) {
+            dao.deleteFoodPlansForTravel(travelId)
+            target.foodPlans.forEach { item ->
+                dao.insertFoodPlan(item.copy(id = if (item.id < 0) 0 else item.id, travelId = travelId))
+            }
+        }
+        if (target.wishPlaces != previous.wishPlaces) {
+            dao.deleteWishPlacesForTravel(travelId)
+            target.wishPlaces.forEach { item ->
+                dao.insertWishPlace(item.copy(id = if (item.id < 0) 0 else item.id, travelId = travelId))
+            }
+        }
+        if (target.expenses != previous.expenses) {
+            dao.deleteExpensesForTravel(travelId)
+            target.expenses.forEach { item ->
+                dao.insertExpense(item.copy(id = if (item.id < 0) 0 else item.id, travelId = travelId))
+            }
+        }
+        target.budget?.let { nextBudget ->
+            if (nextBudget != previous.budget) {
+                dao.insertBudget(nextBudget.copy(travelId = travelId))
+            }
+        }
+        if (target.members != previous.members) {
+            val keepCodes = target.members.map { it.code }.toSet()
+            previous.members.filter { it.code !in keepCodes }.forEach { dao.deleteMember(it) }
+            target.members.forEach { dao.insertMember(it) }
+        }
+        if (target.rooms != previous.rooms) {
+            dao.deleteRoomAllocationsForTravel(travelId)
+            target.rooms.forEach { item ->
+                dao.insertRoomAllocation(item.copy(id = if (item.id < 0) 0 else item.id, travelId = travelId))
+            }
+        }
+        if (target.stickyNotes != previous.stickyNotes) {
+            dao.deleteStickyNotesForTravel(travelId)
+            target.stickyNotes.forEach { item ->
+                dao.insertStickyNote(item.copy(id = if (item.id < 0) 0 else item.id, travelId = travelId))
+            }
+        }
+        if (target.onsenPlans != previous.onsenPlans) {
+            dao.deleteOnsenPlansForTravel(travelId)
+            target.onsenPlans.forEach { item ->
+                dao.insertOnsenPlan(item.copy(id = if (item.id < 0) 0 else item.id, travelId = travelId))
+            }
+        }
+        if (target.stamps != previous.stamps) {
+            dao.deleteStampsForTravel(travelId)
+            target.stamps.forEach { item ->
+                dao.insertStamp(item.copy(id = if (item.id < 0) 0 else item.id, travelId = travelId))
+            }
+        }
+        if (target.chatMessages != previous.chatMessages) {
+            dao.deleteChatMessagesForTravel(travelId)
+            target.chatMessages.forEach { item ->
+                dao.insertChatMessage(item.copy(id = if (item.id < 0) 0 else item.id, travelId = travelId))
+            }
+        }
+        if (target.agentMemories != previous.agentMemories) {
+            dao.clearAllAgentMemories()
+            target.agentMemories.forEach { item ->
+                dao.insertAgentMemory(item.copy(id = if (item.id < 0) 0 else item.id))
+            }
+        }
+        if (target.prefs != previous.prefs) {
+            val np = target.prefs
+            if (np.themeId != previous.prefs.themeId) settings.setTheme(np.themeId)
+            if (np.isDarkMode != previous.prefs.isDarkMode) settings.setDarkMode(np.isDarkMode)
+            if (np.oledBlack != previous.prefs.oledBlack) settings.setOledBlack(np.oledBlack)
+            if (np.appLanguageCode != previous.prefs.appLanguageCode) settings.setAppLanguage(np.appLanguageCode)
+            if (np.aiModel != previous.prefs.aiModel || np.aiPersona != previous.prefs.aiPersona || np.aiTemperature != previous.prefs.aiTemperature) {
+                settings.setAiConfig(np.aiModel, np.aiPersona, np.aiTemperature, np.aiKillSwitchActive)
+            }
+            if (np.shioriCustomTitle != previous.prefs.shioriCustomTitle || np.shioriThemeColor != previous.prefs.shioriThemeColor) {
+                settings.setShioriConfig(np.shioriTemplateId, np.shioriThemeColor, np.shioriCustomTitle, np.shioriStickersCsv)
+            }
+            if (np.hydrationTargetMl != previous.prefs.hydrationTargetMl) {
+                settings.setHydration(np.hydrationMl, np.hydrationTargetMl)
+            }
+        }
+    }
+
     override fun openObtainiumApp() = openObtainiumApp(appContext)
 
     fun openObtainiumApp(context: Context = appContext) {
@@ -3930,15 +4161,16 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         }
     }
 
-    // Real Gemini AI Chat & Memory (Fixed to Gemini 4 Hydrogen via Firebase AI Logic)
+    // Real Gemini AI Chat & Memory (Gemini Helium default, switchable to Gemini 4 Hydrogen via Firebase AI Logic)
     override fun updateAiConfig(
-        @Suppress("UNUSED_PARAMETER") model: String,
+        model: String,
         persona: String,
         temperature: Float,
         killSwitch: Boolean
     ) {
+        val normalizedModel = GeminiService.normalizeModelName(model)
         viewModelScope.launch {
-            settings.setAiConfig(GeminiService.DEFAULT_MODEL, persona, temperature.coerceIn(0f, 1.3f), killSwitch)
+            settings.setAiConfig(normalizedModel, persona, temperature.coerceIn(0f, 1.3f), killSwitch)
             ShioriSyncBridge.notifyAppRevision()
             scheduleFullCloudAutoBackup()
         }
@@ -4033,7 +4265,8 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                     daysCount = daysCount.coerceIn(1, 7),
                     styleHint = styleHint,
                     memories = state.agentMemories,
-                    language = lang
+                    language = lang,
+                    modelName = GeminiService.normalizeModelName(state.prefs.aiModel)
                 ).onSuccess { (summary, proposals) ->
                     val display = summary.ifBlank { V70Translations.forLanguage(lang).aiStructuredPlanBtn }
                     _aiMessages.value = _aiMessages.value + AiChatBubble(
@@ -4080,7 +4313,8 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                 GeminiService.analyzeReceiptImage(
                     imageBase64 = imageBase64,
                     tripContext = planContext,
-                    language = lang
+                    language = lang,
+                    modelName = GeminiService.normalizeModelName(state.prefs.aiModel)
                 ).onSuccess { (summary, proposal) ->
                     _aiMessages.value = _aiMessages.value + AiChatBubble(
                         isUser = false,

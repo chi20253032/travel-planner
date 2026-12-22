@@ -6,6 +6,7 @@ import com.example.data.catalog.ChildHealthPassport
 import com.example.data.catalog.RendezvousSpot
 import com.example.data.catalog.TimeCapsuleEntry
 import com.example.data.catalog.TravelCatalogs
+import com.example.service.AiPresetsCatalog
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -52,10 +53,14 @@ data class AppPreferencesState(
     val hydrationMl: Int = 0,
     val hydrationTargetMl: Int = 1500,
     val activeSafetyIntervalMin: Int = 0,
-    val aiModel: String = "gemini-4-hydrogen",
+    val aiModel: String = AiPresetsCatalog.DEFAULT_MODEL,
     val aiPersona: String = "優しい家族コンシェルジュ",
     val aiTemperature: Float = 0.7f,
     val aiKillSwitchActive: Boolean = false,
+    val dataRevision: String = "bundled",
+    val lastDataUpdateAt: Long = 0L,
+    val lastDataUpdateBytes: Long = 0L,
+    val dataUpdateNotice: String = "",
     val shioriTemplateId: Int = 0,
     val shioriThemeColor: String = "#FFF8E1",
     val shioriCustomTitle: String = "",
@@ -108,10 +113,14 @@ data class PreferencesCloudBackupPayload(
     val hydrationMl: Int = 0,
     val hydrationTargetMl: Int = 1500,
     val activeSafetyIntervalMin: Int = 0,
-    val aiModel: String = "gemini-4-hydrogen",
+    val aiModel: String = AiPresetsCatalog.DEFAULT_MODEL,
     val aiPersona: String = "優しい家族コンシェルジュ",
     val aiTemperature: Float = 0.7f,
     val aiKillSwitchActive: Boolean = false,
+    val dataRevision: String = "bundled",
+    val lastDataUpdateAt: Long = 0L,
+    val lastDataUpdateBytes: Long = 0L,
+    val dataUpdateNotice: String = "",
     val shioriTemplateId: Int = 0,
     val shioriThemeColor: String = "#FFF8E1",
     val shioriCustomTitle: String = "",

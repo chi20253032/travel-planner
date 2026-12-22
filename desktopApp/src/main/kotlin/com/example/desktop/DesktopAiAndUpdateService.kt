@@ -52,7 +52,6 @@ private class DesktopGeminiHttpException(
 object DesktopAiAndUpdateService {
 
     private const val PRIMARY_MODEL = AiPresetsCatalog.DEFAULT_MODEL
-    private const val FALLBACK_MODEL = AiPresetsCatalog.FALLBACK_MODEL
     private const val PRIMARY_TIMEOUT_MS = 25_000L
     private const val FALLBACK_TIMEOUT_MS = 35_000L
 
@@ -113,23 +112,26 @@ object DesktopAiAndUpdateService {
     }
 
     private suspend fun <T> runWithFailover(
+        primaryModel: String = PRIMARY_MODEL,
         block: suspend (model: String, thinkingLevel: String, timeoutMs: Long) -> T
     ): T {
+        val resolvedPrimary = AiPresetsCatalog.normalizeModelName(primaryModel)
+        val alternateModel = AiPresetsCatalog.alternateModelFor(resolvedPrimary)
         try {
             return withTimeout(PRIMARY_TIMEOUT_MS) {
-                block(PRIMARY_MODEL, "LOW", PRIMARY_TIMEOUT_MS)
+                block(resolvedPrimary, "LOW", PRIMARY_TIMEOUT_MS)
             }
         } catch (e: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
-            AppDiagnosticsLog.warn(DiagnosticCategory.AI, "Desktop primary $PRIMARY_MODEL timed out; falling back to $FALLBACK_MODEL")
+            AppDiagnosticsLog.warn(DiagnosticCategory.AI, "Desktop primary $resolvedPrimary timed out; failing over to $alternateModel")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             if (!isTransientFailure(e)) throw e
-            AppDiagnosticsLog.warn(DiagnosticCategory.AI, "Desktop primary $PRIMARY_MODEL transient error; falling back to $FALLBACK_MODEL")
+            AppDiagnosticsLog.warn(DiagnosticCategory.AI, "Desktop primary $resolvedPrimary transient error; failing over to $alternateModel")
         }
         return withTimeout(FALLBACK_TIMEOUT_MS) {
-            block(FALLBACK_MODEL, "MINIMAL", FALLBACK_TIMEOUT_MS)
+            block(alternateModel, "LOW", FALLBACK_TIMEOUT_MS)
         }
     }
 
@@ -142,6 +144,7 @@ object DesktopAiAndUpdateService {
         language: AppLanguage,
         imageBase64: String? = null,
         chatHistory: List<AiHistoryTurn> = emptyList(),
+        modelName: String = PRIMARY_MODEL,
         onPartialText: (String) -> Unit = {}
     ): GeminiReply = withContext(Dispatchers.IO) {
         val strings = AppLocalization.stringsFor(language)
@@ -196,7 +199,7 @@ object DesktopAiAndUpdateService {
         }
 
         try {
-            val fullText = runWithFailover { model, thinkingLevel, timeoutMs ->
+            val fullText = runWithFailover(primaryModel = modelName) { model, thinkingLevel, timeoutMs ->
                 val payload = buildJsonObject {
                     put("systemInstruction", buildJsonObject {
                         put("parts", buildJsonArray { add(buildJsonObject { put("text", systemText) }) })
@@ -250,7 +253,8 @@ object DesktopAiAndUpdateService {
         daysCount: Int,
         styleHint: String,
         memories: List<AiAgentMemory>,
-        language: AppLanguage
+        language: AppLanguage,
+        modelName: String = PRIMARY_MODEL
     ): Result<Pair<String, List<AiActionProposal>>> = withContext(Dispatchers.IO) {
         val strings = AppLocalization.stringsFor(language)
         val apiKey = resolveGeminiApiKey()
@@ -300,7 +304,7 @@ object DesktopAiAndUpdateService {
             })
         }
         try {
-            val rawJson = runWithFailover { model, thinkingLevel, timeoutMs ->
+            val rawJson = runWithFailover(primaryModel = modelName) { model, thinkingLevel, timeoutMs ->
                 val payload = buildJsonObject {
                     put("contents", buildJsonArray {
                         add(buildJsonObject {
@@ -341,7 +345,8 @@ object DesktopAiAndUpdateService {
     suspend fun analyzeReceiptImage(
         imageBase64: String,
         tripContext: String,
-        language: AppLanguage
+        language: AppLanguage,
+        modelName: String = PRIMARY_MODEL
     ): Result<Pair<String, AiActionProposal>> = withContext(Dispatchers.IO) {
         val strings = AppLocalization.stringsFor(language)
         val apiKey = resolveGeminiApiKey()
@@ -381,7 +386,7 @@ object DesktopAiAndUpdateService {
             })
         }
         try {
-            val rawJson = runWithFailover { model, thinkingLevel, timeoutMs ->
+            val rawJson = runWithFailover(primaryModel = modelName) { model, thinkingLevel, timeoutMs ->
                 val payload = buildJsonObject {
                     put("contents", buildJsonArray {
                         add(buildJsonObject {
@@ -552,6 +557,48 @@ object DesktopAiAndUpdateService {
         return GeminiReply(displayText = cleanText, proposals = proposals, isLiveApi = isLiveApi)
     }
 
+    suspend fun generatePlanScript(
+        snapshot: com.example.service.PlanScriptSnapshot,
+        instruction: String,
+        modelName: String = PRIMARY_MODEL,
+        temperature: Float = 0.25f,
+        language: AppLanguage = AppLanguage.JA
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val strings = AppLocalization.stringsFor(language)
+        val apiKey = resolveGeminiApiKey()
+        if (apiKey.isBlank()) {
+            return@withContext Result.failure(
+                IllegalStateException("GEMINI_API_KEY environment variable is not configured for Desktop AI script generation.")
+            )
+        }
+        val prompt = com.example.service.PlanScriptEngine.buildExternalAiPromptTemplate(snapshot, instruction)
+        try {
+            val rawOut = runWithFailover(primaryModel = modelName) { model, thinkingLevel, timeoutMs ->
+                val payload = buildJsonObject {
+                    put("contents", buildJsonArray {
+                        add(buildJsonObject {
+                            put("role", "user")
+                            put("parts", buildJsonArray { add(buildJsonObject { put("text", prompt) }) })
+                        })
+                    })
+                    put("generationConfig", buildJsonObject {
+                        put("temperature", temperature.toDouble().coerceIn(0.05, 0.9))
+                        put("maxOutputTokens", 8192)
+                        put("thinkingConfig", buildJsonObject { put("thinkingLevel", thinkingLevel) })
+                    })
+                }.toString()
+                streamGeminiSse(apiKey, model, payload, timeoutMs.toInt()) {}
+            }
+            val extracted = com.example.service.PlanScriptEngine.extractPlanScriptJson(rawOut)
+                ?: return@withContext Result.failure(IllegalStateException(strings.services.shioriEmptyErr))
+            Result.success(extracted)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(IllegalStateException(redactKey(e.message ?: strings.services.aiTimeoutErr)))
+        }
+    }
+
     fun generateBookletHtml(
         snapshot: ShioriTripSnapshot,
         stylePrompt: String,
@@ -582,7 +629,8 @@ object DesktopAiAndUpdateService {
         currentHtml: String,
         instruction: String,
         snapshot: ShioriTripSnapshot,
-        language: AppLanguage
+        language: AppLanguage,
+        modelName: String = PRIMARY_MODEL
     ): AiCodedShioriResult = withContext(Dispatchers.IO) {
         val strings = AppLocalization.stringsFor(language)
         val cleanInst = instruction.trim()
@@ -612,7 +660,7 @@ object DesktopAiAndUpdateService {
                 appendLine(baseHtml.take(28_000))
             }
             val liveResult = runCatching {
-                val rawOut = runWithFailover { model, thinkingLevel, timeoutMs ->
+                val rawOut = runWithFailover(primaryModel = modelName) { model, thinkingLevel, timeoutMs ->
                     val payload = buildJsonObject {
                         put("contents", buildJsonArray {
                             add(buildJsonObject {

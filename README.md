@@ -25,7 +25,7 @@ A modern, family-first **Android & Windows Desktop** travel planning suite—bri
 ## What's New in v14.0.0
 
 ### Major Cross-Platform Feature Release (`v14.0.0`, `versionCode = 14`)
-- **AI Streaming, Failover & Structured Planning**: Upgraded Gemini concierge to `gemini-4-hydrogen` / `gemini-3.5-flash-lite` failover streaming, transparent error/retry banners, structured JSON itinerary generation, and multimodal receipt OCR expense proposals.
+- **AI Streaming, Failover & Structured Planning**: Upgraded Gemini concierge to `gemini-helium` (default, switchable back to `gemini-4-hydrogen`) with automatic Helium/Hydrogen transient failover streaming, transparent error/retry banners, structured JSON itinerary generation, multimodal receipt OCR, and sandboxed AI plan script execution & verification.
 - **Drag-Reorder Itinerary, Delay Shift & Route Map**: Added long-press drag reorder, arrow controls, `+15m`/`+30m` delay shifting, interactive OSM zoom/pan map with ordered route overlay, and POI quick-add.
 - **Live Family Check-Ins, Notifications & 3-Way Merge**: Real-time family check-in statuses (`Safe`, `Moving`, `Resting`, `Arrived`, `Need Help`), live alerts feed + native Android/Tray alerts, and non-destructive 3-way conflict merge.
 - **PC Desktop Pro Suite**: Detachable multi-window Mode (Route Map, Shiori Preview, Family Chat), SystemTray menu & notifications, AWT file drag-and-drop (`.json`/`.ics`/images), and native HTML/ICS/JSON dialogs.

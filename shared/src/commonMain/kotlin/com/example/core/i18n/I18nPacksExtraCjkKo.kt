@@ -13,7 +13,7 @@ internal object I18nPacksExtraCjkKo {
             splashStep1Title = "건강 수첩, 미아 방지 & 온천 타이머",
             splashStep1Body = "수분 알림, 체온 기록, 응급 대처 가이드와 GPS 모임 장소로 가족 모두를 지켜줍니다.",
             splashStep2Title = "AI 컨시어지 & 인쇄용 가이드북 스튜디오",
-            splashStep2Body = "Gemini 4 Hydrogen 대화형 제안과 인쇄 가능한 HTML 가이드북을 원탭으로 생성합니다.",
+            splashStep2Body = "Gemini Helium 대화형 제안과 인쇄 가능한 HTML 가이드북을 원탭으로 생성합니다.",
             splashNextBtn = "다음",
             splashPrevBtn = "이전",
             aiNoApiBannerTitle = "Firebase AI Logic 대기 중",

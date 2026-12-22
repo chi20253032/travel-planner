@@ -74,6 +74,8 @@ import com.example.core.uikit.ExpressiveTonalButton
 import com.example.core.uikit.ExpressiveWaveProgressBar
 import com.example.core.uikit.LiquidGlassCard
 import com.example.service.AiPresetsCatalog
+import com.example.ui.features.PlanScriptStudioLaunchCard
+import com.example.ui.features.PlanScriptStudioModal
 import com.example.ui.state.TravelPlannerController
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -97,6 +99,7 @@ fun AiConciergeScreen(
     var prompt by remember { mutableStateOf("") }
     var attachedImageBase64 by remember { mutableStateOf<String?>(null) }
     var showSettingsAndMemory by remember { mutableStateOf(false) }
+    var showPlanScriptStudio by remember { mutableStateOf(false) }
 
     var memoryKey by remember { mutableStateOf("") }
     var memoryValue by remember { mutableStateOf("") }
@@ -138,9 +141,10 @@ fun AiConciergeScreen(
         ) {
             item {
                 LiquidGlassCard(cornerRadius = 28.dp, strong = true, glowAccent = true) {
+                    val activeModelLabel = AiPresetsCatalog.displayNameFor(state.prefs.aiModel)
                     ExpressiveSectionHeader(
                         title = strings.aiTitle,
-                        subtitle = strings.aiSubtitle,
+                        subtitle = "${strings.aiSubtitle} · [$activeModelLabel]",
                         emoji = "sparkles"
                     ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -176,6 +180,34 @@ fun AiConciergeScreen(
                                     controller.updateAiConfig(state.prefs.aiModel, state.prefs.aiPersona, state.prefs.aiTemperature, it)
                                 }
                             )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = if (strings.language == com.example.core.i18n.AppLanguage.JA) "Gemini モデル切替:" else "Gemini Model:",
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            AiPresetsCatalog.RECOMMENDED_MODELS.forEach { option ->
+                                val isSelected = AiPresetsCatalog.normalizeModelName(state.prefs.aiModel) == option.id
+                                ExpressiveBadgeChip(
+                                    text = "${option.label} (${option.badge})",
+                                    glyph = if (option.id == AiPresetsCatalog.HELIUM_MODEL) "sparkles" else null,
+                                    selected = isSelected,
+                                    onClick = {
+                                        controller.updateAiConfig(
+                                            option.id,
+                                            state.prefs.aiPersona,
+                                            state.prefs.aiTemperature,
+                                            state.prefs.aiKillSwitchActive
+                                        )
+                                        controller.showToast(option.label)
+                                    },
+                                    modifier = Modifier.testTag("ai_model_chip_${option.id}")
+                                )
+                            }
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(strings.aiPersonaLabel, style = MaterialTheme.typography.labelMedium)
@@ -260,6 +292,13 @@ fun AiConciergeScreen(
                         )
                     }
                 }
+            }
+
+            item(key = "plan_script_studio_launch_card") {
+                PlanScriptStudioLaunchCard(
+                    controller = controller,
+                    onOpenStudio = { showPlanScriptStudio = true }
+                )
             }
 
             // 6 Quick One-Tap AI Agent Workflows
@@ -492,7 +531,7 @@ fun AiConciergeScreen(
             if (isThinking) {
                 item(key = "ai_streaming_or_loading") {
                     LiquidGlassCard(cornerRadius = 22.dp, strong = streamingText.isNotBlank()) {
-                        ExpressiveLoadingPulse("${AiPresetsCatalog.MODEL_DISPLAY_NAME} · ${strings.aiThinkingLabel}")
+                        ExpressiveLoadingPulse("${AiPresetsCatalog.displayNameFor(state.prefs.aiModel)} · ${strings.aiThinkingLabel}")
                         if (streamingText.isNotBlank()) {
                             Spacer(Modifier.height(6.dp))
                             ExpressiveBadgeChip(
@@ -556,6 +595,13 @@ fun AiConciergeScreen(
         PlatformLazyVerticalScrollbar(
             state = listState,
             modifier = Modifier.align(Alignment.CenterEnd)
+        )
+    }
+
+    if (showPlanScriptStudio) {
+        PlanScriptStudioModal(
+            controller = controller,
+            onDismiss = { showPlanScriptStudio = false }
         )
     }
 }

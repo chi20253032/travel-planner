@@ -3,6 +3,7 @@ package com.example.desktop
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +35,7 @@ import com.example.service.ShioriHtmlGenerator
 import com.example.service.web.ShinkansenSeatCodec
 import com.example.shared.AppBuildInfo
 import com.example.ui.features.InteractiveMapModal
+import com.example.ui.features.QuickDataUpdateStartupOverlay
 import com.example.ui.features.ShioriPrintStudioModal
 import com.example.ui.navigation.MainTab
 import com.example.ui.navigation.ModalFeature
@@ -435,12 +437,23 @@ fun main(args: Array<String>) {
                                 )
                             }
                         )
-                        else -> MainShellScreen(
-                            controller = controller,
-                            widthClass = widthClass,
-                            isBookPosture = false,
-                            desktopSignal = commandSignal
-                        )
+                        else -> {
+                            val quickPhase by controller.quickDataUpdatePhase.collectAsState()
+                            LaunchedEffect(Unit) {
+                                controller.runQuickDataUpdate(manual = false)
+                            }
+                            MainShellScreen(
+                                controller = controller,
+                                widthClass = widthClass,
+                                isBookPosture = false,
+                                desktopSignal = commandSignal
+                            )
+                            QuickDataUpdateStartupOverlay(
+                                phase = quickPhase,
+                                currentRevision = state.prefs.dataRevision,
+                                onDismiss = { controller.dismissQuickDataUpdate() }
+                            )
+                        }
                     }
 
                     if (showSignInDialog) {

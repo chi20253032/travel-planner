@@ -40,6 +40,7 @@ import com.example.service.FamilyNotificationEventUi
 import com.example.service.GitHubReleaseInfo
 import com.example.service.ObtainiumStatus
 import com.example.service.OsmPoiResult
+import com.example.service.QuickDataUpdatePhase
 import com.example.service.ShioriPortableBundle
 import com.example.service.ShizukuConnectionState
 import com.example.service.ShizukuDiagnosticsSnapshot
@@ -152,6 +153,7 @@ interface TravelPlannerController {
     val shizukuDiagnostics: StateFlow<ShizukuDiagnosticsSnapshot?>
     val isShizukuToolBusy: StateFlow<Boolean>
     val appUpdateState: StateFlow<AppUpdateUiState>
+    val quickDataUpdatePhase: StateFlow<QuickDataUpdatePhase>
     val obtainiumStatus: StateFlow<ObtainiumStatus>
 
     val googleAuthState: StateFlow<GoogleAuthUiState>
@@ -306,6 +308,13 @@ interface TravelPlannerController {
     fun importExternalFileContent(fileName: String, textContent: String?, imageBase64: String?)
     fun deduplicateCurrentTrip()
 
+    val canUndoPlanScript: StateFlow<Boolean>
+    fun buildPlanScriptSnapshot(): com.example.service.PlanScriptSnapshot
+    fun dryRunPlanScript(rawScript: String): com.example.service.PlanScriptDryRunReport
+    suspend fun generatePlanScriptWithAi(instruction: String): Result<String>
+    fun applyPlanScript(rawScript: String): com.example.service.PlanScriptDryRunReport
+    fun undoLastPlanScript(): Boolean
+
     fun buildActiveShioriSnapshot(): ShioriTripSnapshot
     suspend fun generateAiCodedShiori(stylePrompt: String, paperSize: ShioriPaperSize, inkSaver: Boolean): AiCodedShioriResult
     suspend fun refineAiCodedShiori(currentHtml: String, instruction: String): AiCodedShioriResult
@@ -332,6 +341,8 @@ interface TravelPlannerController {
     fun dismissSyncConflict(conflict: SyncConflictUi)
 
     fun checkForAppUpdate(forceIgnoreObtainium: Boolean = false)
+    fun runQuickDataUpdate(manual: Boolean = false)
+    fun dismissQuickDataUpdate()
     fun openObtainiumApp()
     fun installAppUpdate(release: GitHubReleaseInfo)
     fun openUpdateReleasePage(release: GitHubReleaseInfo)

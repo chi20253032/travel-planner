@@ -546,7 +546,7 @@ fun ShioriPrintStudioModal(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(strings.modals.shioriAiStudioTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                     Text(
-                                        strings.modals.shioriAiStudioSubFmt.fmt(AiPresetsCatalog.MODEL_DISPLAY_NAME),
+                                        strings.modals.shioriAiStudioSubFmt.fmt(AiPresetsCatalog.displayNameFor(state.prefs.aiModel)),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

@@ -13,7 +13,7 @@ internal object I18nPacksExtraEu {
             splashStep1Title = "Cartilla de salud, seguridad y temporizador termal",
             splashStep1Body = "Cuida a todos con alertas de hidratación, registro térmico, triaje y puntos GPS.",
             splashStep2Title = "Conserje IA y Estudio de folletos imprimibles",
-            splashStep2Body = "Planifica con Gemini 4 Hydrogen y genera folletos HTML listos para imprimir en un toque.",
+            splashStep2Body = "Planifica con Gemini Helium y genera folletos HTML listos para imprimir en un toque.",
             splashNextBtn = "Siguiente",
             splashPrevBtn = "Atrás",
             aiNoApiBannerTitle = "Firebase AI Logic en espera",

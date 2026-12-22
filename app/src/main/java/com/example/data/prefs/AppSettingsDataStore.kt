@@ -16,6 +16,7 @@ import com.example.data.catalog.ChildHealthPassport
 import com.example.data.catalog.RendezvousSpot
 import com.example.data.catalog.TimeCapsuleEntry
 import com.example.data.catalog.TravelCatalogs
+import com.example.service.AiPresetsCatalog
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
@@ -79,6 +80,10 @@ class AppSettingsDataStore(private val context: Context) {
         val AI_PERSONA = stringPreferencesKey("ai_persona")
         val AI_TEMP = floatPreferencesKey("ai_temp")
         val AI_KILL = booleanPreferencesKey("ai_kill")
+        val DATA_REVISION = stringPreferencesKey("data_revision")
+        val LAST_DATA_UPDATE_AT = androidx.datastore.preferences.core.longPreferencesKey("last_data_update_at")
+        val LAST_DATA_UPDATE_BYTES = androidx.datastore.preferences.core.longPreferencesKey("last_data_update_bytes")
+        val DATA_UPDATE_NOTICE = stringPreferencesKey("data_update_notice")
         val SHIORI_TEMPLATE = intPreferencesKey("shiori_template")
         val SHIORI_COLOR = stringPreferencesKey("shiori_color")
         val SHIORI_TITLE = stringPreferencesKey("shiori_title")
@@ -159,10 +164,15 @@ class AppSettingsDataStore(private val context: Context) {
                 hydrationMl = prefs[Keys.HYDRATION_ML] ?: 0,
                 hydrationTargetMl = prefs[Keys.HYDRATION_TARGET_ML] ?: 1500,
                 activeSafetyIntervalMin = prefs[Keys.SAFETY_INTERVAL] ?: 0,
-                aiModel = prefs[Keys.AI_MODEL]?.takeIf { it.isNotBlank() } ?: "gemini-4-hydrogen",
+                aiModel = prefs[Keys.AI_MODEL]?.takeIf { it.isNotBlank() }?.let { AiPresetsCatalog.normalizeModelName(it) }
+                    ?: AiPresetsCatalog.DEFAULT_MODEL,
                 aiPersona = prefs[Keys.AI_PERSONA] ?: "優しい家族コンシェルジュ",
                 aiTemperature = prefs[Keys.AI_TEMP] ?: 0.7f,
                 aiKillSwitchActive = prefs[Keys.AI_KILL] ?: false,
+                dataRevision = prefs[Keys.DATA_REVISION]?.takeIf { it.isNotBlank() } ?: "bundled",
+                lastDataUpdateAt = prefs[Keys.LAST_DATA_UPDATE_AT] ?: 0L,
+                lastDataUpdateBytes = prefs[Keys.LAST_DATA_UPDATE_BYTES] ?: 0L,
+                dataUpdateNotice = prefs[Keys.DATA_UPDATE_NOTICE] ?: "",
                 shioriTemplateId = prefs[Keys.SHIORI_TEMPLATE] ?: legacyPrefs.getInt("shiori_template", 0),
                 shioriThemeColor = prefs[Keys.SHIORI_COLOR] ?: (legacyPrefs.getString("shiori_theme_color", "#FFF8E1") ?: "#FFF8E1"),
                 shioriCustomTitle = prefs[Keys.SHIORI_TITLE] ?: (legacyPrefs.getString("shiori_custom_title", "") ?: ""),
@@ -255,10 +265,22 @@ class AppSettingsDataStore(private val context: Context) {
     }
 
     suspend fun setAiConfig(model: String, persona: String, temp: Float, killSwitch: Boolean) = context.travelDataStore.edit {
-        it[Keys.AI_MODEL] = model
+        it[Keys.AI_MODEL] = AiPresetsCatalog.normalizeModelName(model)
         it[Keys.AI_PERSONA] = persona
         it[Keys.AI_TEMP] = temp.coerceIn(0.0f, 1.5f)
         it[Keys.AI_KILL] = killSwitch
+    }
+
+    suspend fun setDataUpdateInfo(
+        revision: String,
+        updatedAtMs: Long,
+        sizeBytes: Long,
+        notice: String
+    ) = context.travelDataStore.edit {
+        it[Keys.DATA_REVISION] = revision.ifBlank { "bundled" }
+        it[Keys.LAST_DATA_UPDATE_AT] = updatedAtMs.coerceAtLeast(0L)
+        it[Keys.LAST_DATA_UPDATE_BYTES] = sizeBytes.coerceAtLeast(0L)
+        it[Keys.DATA_UPDATE_NOTICE] = notice
     }
 
     suspend fun setShioriConfig(templateId: Int, color: String, title: String, stickersCsv: String) {
@@ -343,6 +365,10 @@ class AppSettingsDataStore(private val context: Context) {
             aiPersona = prefs.aiPersona,
             aiTemperature = prefs.aiTemperature,
             aiKillSwitchActive = prefs.aiKillSwitchActive,
+            dataRevision = prefs.dataRevision,
+            lastDataUpdateAt = prefs.lastDataUpdateAt,
+            lastDataUpdateBytes = prefs.lastDataUpdateBytes,
+            dataUpdateNotice = prefs.dataUpdateNotice,
             shioriTemplateId = prefs.shioriTemplateId,
             shioriThemeColor = prefs.shioriThemeColor,
             shioriCustomTitle = prefs.shioriCustomTitle,
@@ -385,10 +411,16 @@ class AppSettingsDataStore(private val context: Context) {
             prefs[Keys.HYDRATION_ML] = payload.hydrationMl.coerceAtLeast(0)
             prefs[Keys.HYDRATION_TARGET_ML] = payload.hydrationTargetMl.coerceAtLeast(500)
             prefs[Keys.SAFETY_INTERVAL] = payload.activeSafetyIntervalMin
-            prefs[Keys.AI_MODEL] = payload.aiModel.ifBlank { "gemini-4-hydrogen" }
+            prefs[Keys.AI_MODEL] = AiPresetsCatalog.normalizeModelName(payload.aiModel)
             prefs[Keys.AI_PERSONA] = payload.aiPersona
             prefs[Keys.AI_TEMP] = payload.aiTemperature.coerceIn(0.0f, 1.5f)
             prefs[Keys.AI_KILL] = payload.aiKillSwitchActive
+            if (payload.dataRevision.isNotBlank()) {
+                prefs[Keys.DATA_REVISION] = payload.dataRevision
+            }
+            prefs[Keys.LAST_DATA_UPDATE_AT] = payload.lastDataUpdateAt.coerceAtLeast(0L)
+            prefs[Keys.LAST_DATA_UPDATE_BYTES] = payload.lastDataUpdateBytes.coerceAtLeast(0L)
+            prefs[Keys.DATA_UPDATE_NOTICE] = payload.dataUpdateNotice
             prefs[Keys.SHIORI_TEMPLATE] = payload.shioriTemplateId
             prefs[Keys.SHIORI_COLOR] = payload.shioriThemeColor
             prefs[Keys.SHIORI_TITLE] = payload.shioriCustomTitle

@@ -338,4 +338,35 @@ class DesktopAppTest {
         assertTrue(decoded.isNotEmpty())
         assertEquals("uid_80", decoded.last().uid)
     }
+
+    @Test
+    fun geminiModelSwitchingAndQuickDataUpdateManifestWork() {
+        assertEquals("gemini-helium", com.example.service.AiPresetsCatalog.DEFAULT_MODEL)
+        assertEquals("gemini-4-hydrogen", com.example.service.AiPresetsCatalog.HYDROGEN_MODEL)
+        assertEquals("gemini-helium", com.example.service.AiPresetsCatalog.normalizeModelName(""))
+        assertEquals("gemini-helium", com.example.service.AiPresetsCatalog.normalizeModelName("gemini-helium"))
+        assertEquals("gemini-4-hydrogen", com.example.service.AiPresetsCatalog.normalizeModelName("gemini-4-hydrogen"))
+        assertEquals("gemini-helium", com.example.service.AiPresetsCatalog.normalizeModelName("gemini-3.5-flash-lite"))
+        assertEquals("Gemini Helium", com.example.service.AiPresetsCatalog.displayNameFor("gemini-helium"))
+        assertEquals("Gemini 4 Hydrogen", com.example.service.AiPresetsCatalog.displayNameFor("gemini-4-hydrogen"))
+
+        val sampleJson = """
+            {
+              "schemaVersion": 1,
+              "dataRevision": "2026.12.21.1",
+              "defaultAiModel": "gemini-helium",
+              "supportedAiModels": ["gemini-helium", "gemini-4-hydrogen"],
+              "noticeJa": "テスト更新",
+              "noticeEn": "Test update"
+            }
+        """.trimIndent()
+        val parsed = com.example.service.QuickDataUpdateService.parseManifest(sampleJson)
+        assertNotNull(parsed)
+        assertEquals("2026.12.21.1", parsed!!.dataRevision)
+        assertEquals("テスト更新", parsed.localizedNotice(AppLanguage.JA))
+        assertEquals("Test update", parsed.localizedNotice(AppLanguage.EN))
+        assertTrue(com.example.service.QuickDataUpdateService.isNewerOrDifferentRevision("bundled", "2026.12.21.1"))
+        assertFalse(com.example.service.QuickDataUpdateService.isNewerOrDifferentRevision("2026.12.21.1", "2026.12.21.1"))
+        assertEquals("1.5 KB", com.example.service.QuickDataUpdateService.formatBytes(1536L))
+    }
 }

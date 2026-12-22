@@ -99,6 +99,7 @@ import com.example.core.platform.rememberPlatformGenericFileImporter
 import com.example.service.CheckInStateCode
 import com.example.service.FamilyChatEntryUi
 import com.example.ui.navigation.ModalFeature
+import com.example.ui.features.QuickDataUpdateCard
 import com.example.ui.state.TravelPlannerController
 import com.example.ui.state.TravelUiState
 
@@ -1118,6 +1119,13 @@ fun CollabAndToolsScreen(
                                     )
                                 }
                             }
+                        }
+
+                        item(key = "lab_quick_data_update_card") {
+                            QuickDataUpdateCard(
+                                controller = controller,
+                                modifier = Modifier.animateItem()
+                            )
                         }
 
                         if (!isDesktopPlatform) {
