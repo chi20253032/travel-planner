@@ -194,7 +194,7 @@ fun QuickDataUpdateStartupOverlay(
         }
         val noticeText = (phase as? QuickDataUpdatePhase.Completed)?.notice.orEmpty()
         val accentColor = UpdateScreenThemeConfig.parseHexToArgbLong(activeTheme.validAccentHex())
-            ?.let { Color(it.toULong() shr 0) }
+            ?.let { Color(it) }
             ?: MaterialTheme.colorScheme.primary
         val gradStart = UpdateScreenThemeConfig.parseHexToArgbLong(activeTheme.validGradientStartHex())
             ?.let { Color(it) }
