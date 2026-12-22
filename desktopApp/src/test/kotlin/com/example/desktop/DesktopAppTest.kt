@@ -234,9 +234,9 @@ class DesktopAppTest {
         controller.importExternalFileContent("itinerary.ics", icsSample, null)
         assertEquals(beforeCount + 1, controller.uiState.value.timeline.size)
 
-        val imported = controller.uiState.value.timeline.last()
+        val imported = controller.uiState.value.timeline.first { it.activity == "Tokyo Tower" }
         controller.reorderTimelineItem(imported.id, imported.day, 0)
-        assertEquals(0, controller.uiState.value.timeline.find { it.id == imported.id }?.sortOrder)
+        assertEquals(1, controller.uiState.value.timeline.find { it.id == imported.id }?.sortOrder)
 
         controller.shiftRemainingTimelineToday(imported.day, 0, 15)
         assertTrue(controller.uiState.value.timeline.any { it.id == imported.id && it.time == "09:45" })

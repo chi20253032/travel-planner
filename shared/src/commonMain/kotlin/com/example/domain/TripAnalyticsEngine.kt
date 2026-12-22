@@ -85,15 +85,59 @@ object TripAnalyticsEngine {
         return h * 60 + min
     }
 
+    fun effectiveSortOrder(sortOrder: Int): Int =
+        if (sortOrder > 0) sortOrder else Int.MAX_VALUE
+
+    private fun normalizedTimeKey(raw: String): String {
+        val trimmed = raw.trim()
+        return if (trimmed.length == 4 && trimmed[1] == ':') "0$trimmed" else trimmed
+    }
+
+    val TIMELINE_DISPLAY_COMPARATOR: Comparator<TimelineItem> = compareBy<TimelineItem>(
+        { it.day },
+        { effectiveSortOrder(it.sortOrder) },
+        { parseTimeMinutes(it.time) ?: Int.MAX_VALUE },
+        { normalizedTimeKey(it.time) },
+        { it.id }
+    )
+
+    fun sortTimelineForDisplay(items: List<TimelineItem>): List<TimelineItem> =
+        items.sortedWith(TIMELINE_DISPLAY_COMPARATOR)
+
+    fun reindexTimelineSortOrders(items: List<TimelineItem>): List<TimelineItem> {
+        if (items.isEmpty()) return items
+        val result = mutableListOf<TimelineItem>()
+        items.groupBy { it.day }.entries.sortedBy { it.key }.forEach { (_, dayItems) ->
+            dayItems.forEachIndexed { idx, item ->
+                result.add(item.copy(sortOrder = idx + 1))
+            }
+        }
+        return result
+    }
+
+    /**
+     * Repairs legacy `sortOrder <= 0` rows into 1-based per-day order using display order,
+     * while leaving plans that already use positive `sortOrder` values completely untouched.
+     */
+    fun repairLegacyTimelineSortOrders(items: List<TimelineItem>): List<TimelineItem> {
+        if (items.none { it.sortOrder <= 0 }) return items
+        return reindexTimelineSortOrders(sortTimelineForDisplay(items))
+    }
+
+    fun nextSortOrderForDay(items: List<TimelineItem>, day: Int): Int =
+        (items.filter { it.day == day }.maxOfOrNull { it.sortOrder }?.coerceAtLeast(0) ?: 0) + 1
+
     fun sortTimelineChronologically(items: List<TimelineItem>): List<TimelineItem> {
-        return items.sortedWith(
+        val sorted = items.sortedWith(
             compareBy<TimelineItem>(
                 { it.day },
                 { parseTimeMinutes(it.time) ?: Int.MAX_VALUE },
-                { it.time },
+                { normalizedTimeKey(it.time) },
+                { effectiveSortOrder(it.sortOrder) },
                 { it.id }
             )
         )
+        return reindexTimelineSortOrders(sorted)
     }
 
     fun isTimelineChronologicallySorted(items: List<TimelineItem>): Boolean {
@@ -427,7 +471,7 @@ object TripAnalyticsEngine {
         val normalizedToDay = toDay.coerceIn(1, 99)
         val remaining = items.filterNot { it.id == itemId }
         val byDay = remaining
-            .sortedWith(compareBy<TimelineItem>({ it.day }, { it.sortOrder }, { parseTimeMinutes(it.time) ?: Int.MAX_VALUE }, { it.id }))
+            .sortedWith(TIMELINE_DISPLAY_COMPARATOR)
             .groupBy { it.day }
             .toMutableMap()
 
@@ -439,7 +483,7 @@ object TripAnalyticsEngine {
         val result = mutableListOf<TimelineItem>()
         byDay.entries.sortedBy { it.key }.forEach { (_, dayList) ->
             dayList.forEachIndexed { idx, item ->
-                result.add(item.copy(sortOrder = idx))
+                result.add(item.copy(sortOrder = idx + 1))
             }
         }
         return result
@@ -452,7 +496,7 @@ object TripAnalyticsEngine {
     ): Pair<TimelineItem?, TimelineItem?> {
         val dayItems = items
             .filter { it.day == currentDay }
-            .sortedWith(compareBy<TimelineItem>({ parseTimeMinutes(it.time) ?: Int.MAX_VALUE }, { it.sortOrder }, { it.id }))
+            .sortedWith(compareBy<TimelineItem>({ parseTimeMinutes(it.time) ?: Int.MAX_VALUE }, { effectiveSortOrder(it.sortOrder) }, { it.id }))
         if (dayItems.isEmpty()) {
             val fallbackNext = sortTimelineChronologically(items).firstOrNull()
             return null to fallbackNext
@@ -515,7 +559,7 @@ object TripAnalyticsEngine {
                     time = timeStr,
                     activity = cleanTitle.take(120),
                     note = noteStr,
-                    sortOrder = items.size
+                    sortOrder = nextSortOrderForDay(items, dayNum.coerceIn(1, 99))
                 )
             )
         }

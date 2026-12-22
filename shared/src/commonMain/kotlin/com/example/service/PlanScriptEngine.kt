@@ -464,7 +464,7 @@ object PlanScriptEngine {
                             val transitNote = rawOp.fields["transitNote"].orEmpty().trim()
                             val lat = rawOp.fields["latitude"]?.toDoubleOrNull()
                             val lon = rawOp.fields["longitude"]?.toDoubleOrNull()
-                            val maxOrder = timeline.filter { it.day == day }.maxOfOrNull { it.sortOrder } ?: -1
+                            val nextOrder = com.example.domain.TripAnalyticsEngine.nextSortOrderForDay(timeline, day)
                             val item = TimelineItem(
                                 id = allocId(),
                                 travelId = travelId,
@@ -472,7 +472,7 @@ object PlanScriptEngine {
                                 time = time,
                                 activity = title,
                                 note = note,
-                                sortOrder = maxOrder + 1,
+                                sortOrder = nextOrder,
                                 latitude = lat,
                                 longitude = lon,
                                 transitNote = transitNote
@@ -486,11 +486,18 @@ object PlanScriptEngine {
                             if (i < 0) { skip("一致するタイムライン項目が見つかりません。"); return@forEachIndexed }
                             val cur = timeline[i]
                             val f = rawOp.fields
+                            val nextDay = (rawOp.day ?: f["day"]?.toIntOrNull() ?: cur.day).coerceIn(1, 30)
+                            val nextSortOrder = if (nextDay != cur.day) {
+                                com.example.domain.TripAnalyticsEngine.nextSortOrderForDay(timeline.filterNot { it === cur }, nextDay)
+                            } else {
+                                cur.sortOrder
+                            }
                             val next = cur.copy(
-                                day = (rawOp.day ?: f["day"]?.toIntOrNull() ?: cur.day).coerceIn(1, 30),
+                                day = nextDay,
                                 time = (rawOp.time ?: f["time"] ?: cur.time).trim(),
                                 activity = (rawOp.title ?: rawOp.name ?: f["activity"] ?: f["title"] ?: cur.activity).trim(),
                                 note = (rawOp.note ?: f["note"] ?: cur.note).trim(),
+                                sortOrder = nextSortOrder,
                                 transitNote = (f["transitNote"] ?: cur.transitNote).trim(),
                                 latitude = f["latitude"]?.toDoubleOrNull() ?: cur.latitude,
                                 longitude = f["longitude"]?.toDoubleOrNull() ?: cur.longitude
@@ -541,8 +548,7 @@ object PlanScriptEngine {
                             ok("Day$day の ${changed} 件を ${delta} 分シフト")
                         }
                         "sort" -> {
-                            val sorted = timeline.sortedWith(compareBy({ it.day }, { parseTimeMinutes(it.time) ?: Int.MAX_VALUE }, { it.sortOrder }))
-                                .mapIndexed { sIdx, item -> item.copy(sortOrder = sIdx) }
+                            val sorted = com.example.domain.TripAnalyticsEngine.sortTimelineChronologically(timeline)
                             timeline.clear()
                             timeline.addAll(sorted)
                             diffs.add(PlanScriptDiffEntry("timeline", "UPDATE", "タイムラインを時刻順に整列", "", "${sorted.size}件"))

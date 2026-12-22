@@ -148,7 +148,14 @@ interface TravelDao {
     suspend fun deleteAllPhotos()
 
     // Timeline Items
-    @Query("SELECT * FROM timeline_items WHERE travelId = :travelId ORDER BY day ASC, CASE WHEN sortOrder > 0 THEN sortOrder ELSE 2147483647 END ASC, time ASC, id ASC")
+    @Query(
+        "SELECT * FROM timeline_items WHERE travelId = :travelId " +
+            "ORDER BY day ASC, " +
+            "CASE WHEN sortOrder > 0 THEN sortOrder ELSE 2147483647 END ASC, " +
+            "CASE WHEN TRIM(time) = '' THEN 1 ELSE 0 END ASC, " +
+            "CASE WHEN LENGTH(TRIM(time)) = 4 AND SUBSTR(TRIM(time), 2, 1) = ':' THEN '0' || TRIM(time) ELSE TRIM(time) END ASC, " +
+            "id ASC"
+    )
     fun getTimelineForTravel(travelId: Int): Flow<List<TimelineItem>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

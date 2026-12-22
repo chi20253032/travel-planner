@@ -152,4 +152,125 @@ class PlanScriptEngineTest {
         assertTrue(prompt.contains("gemini-helium"))
         assertFalse(prompt.contains("gemini-3.5-flash-lite"))
     }
+
+    @Test
+    fun emptyPlanMultiDayAddAndSortGeneratesOneBasedOrderWithoutMovingFirstItemLast() {
+        val emptySnapshot = PlanScriptSnapshot(
+            plan = TravelPlan(id = 1, title = "空プラン", destinations = "草津", year = "2026", days = "1泊2日", transport = "電車", accommodation = "旅館", reservationStatus = "未予約", memo = "")
+        )
+        val script = """
+            {
+              "description": "14:30出発から23:59就寝＋2日目を追加してsort",
+              "operations": [
+                { "op": "add", "target": "timeline", "day": 1, "time": "23:59", "title": "就寝" },
+                { "op": "add", "target": "timeline", "day": 1, "time": "14:30", "title": "出発" },
+                { "op": "add", "target": "timeline", "day": 1, "time": "18:00", "title": "夕食" },
+                { "op": "add", "target": "timeline", "day": 2, "time": "10:00", "title": "散策" },
+                { "op": "add", "target": "timeline", "day": 2, "time": "08:00", "title": "朝食" },
+                { "op": "sort", "target": "timeline" }
+              ]
+            }
+        """.trimIndent()
+
+        val report = PlanScriptEngine.executeDryRun(emptySnapshot, script)
+        assertTrue("Errors: ${report.errors}", report.errors.isEmpty())
+        val items = report.resultSnapshot.timeline
+        assertTrue("No sortOrder <= 0 allowed: $items", items.all { it.sortOrder >= 1 })
+
+        val display = com.example.domain.TripAnalyticsEngine.sortTimelineForDisplay(items)
+        val day1 = display.filter { it.day == 1 }
+        val day2 = display.filter { it.day == 2 }
+        assertEquals(listOf("出発", "夕食", "就寝"), day1.map { it.activity })
+        assertEquals(listOf(1, 2, 3), day1.map { it.sortOrder })
+        assertEquals(listOf("朝食", "散策"), day2.map { it.activity })
+        assertEquals(listOf(1, 2), day2.map { it.sortOrder })
+    }
+
+    @Test
+    fun clearDayReAddAndSortProducesCleanOneBasedOrder() {
+        val source = baseSnapshot().copy(
+            timeline = listOf(
+                TimelineItem(id = 1, travelId = 1, day = 1, time = "09:00", activity = "旧予定", sortOrder = 0),
+                TimelineItem(id = 2, travelId = 1, day = 2, time = "10:00", activity = "2日目予定", sortOrder = 1)
+            )
+        )
+        val script = """
+            {
+              "operations": [
+                { "op": "clear_day", "target": "timeline", "day": 1 },
+                { "op": "add", "target": "timeline", "day": 1, "time": "23:59", "title": "就寝" },
+                { "op": "add", "target": "timeline", "day": 1, "time": "14:30", "title": "出発" },
+                { "op": "add", "target": "timeline", "day": 1, "time": "14:30", "title": "写真撮影" },
+                { "op": "add", "target": "timeline", "day": 1, "fields": { "time": "" }, "title": "自由時間" },
+                { "op": "sort", "target": "timeline" }
+              ]
+            }
+        """.trimIndent()
+
+        val report = PlanScriptEngine.executeDryRun(source, script)
+        assertTrue(report.errors.isEmpty())
+        val day1 = com.example.domain.TripAnalyticsEngine.sortTimelineForDisplay(
+            report.resultSnapshot.timeline.filter { it.day == 1 }
+        )
+        assertTrue(day1.all { it.sortOrder >= 1 })
+        assertEquals(listOf("自由時間", "出発", "写真撮影", "就寝"), day1.map { it.activity })
+        assertEquals(listOf(1, 2, 3, 4), day1.map { it.sortOrder })
+        assertEquals("23:59", day1.last().time)
+    }
+
+    @Test
+    fun legacyZeroSortOrderRepairsWithoutWipingManualPositiveOrderAndSyncMergeIsOneBased() {
+        // Already positive manual order MUST be untouched by repairLegacyTimelineSortOrders
+        val manual = listOf(
+            TimelineItem(id = 1, travelId = 1, day = 1, time = "20:00", activity = "先にやりたい夜イベント", sortOrder = 1),
+            TimelineItem(id = 2, travelId = 1, day = 1, time = "10:00", activity = "後回し朝イベント", sortOrder = 2)
+        )
+        assertEquals(manual, com.example.domain.TripAnalyticsEngine.repairLegacyTimelineSortOrders(manual))
+
+        // Mixed legacy 0 + positive order repairs using display order (0 goes after positive items)
+        val mixed = listOf(
+            TimelineItem(id = 1, travelId = 1, day = 1, time = "09:00", activity = "旧0予定", sortOrder = 0),
+            TimelineItem(id = 2, travelId = 1, day = 1, time = "14:30", activity = "明示1予定", sortOrder = 1),
+            TimelineItem(id = 3, travelId = 1, day = 1, time = "18:00", activity = "明示2予定", sortOrder = 2)
+        )
+        val repaired = com.example.domain.TripAnalyticsEngine.repairLegacyTimelineSortOrders(mixed)
+        assertEquals(listOf("明示1予定", "明示2予定", "旧0予定"), repaired.map { it.activity })
+        assertEquals(listOf(1, 2, 3), repaired.map { it.sortOrder })
+
+        // Same-time + untimed + single-digit hour consistency
+        val messy = listOf(
+            TimelineItem(id = 1, travelId = 1, day = 1, time = "", activity = "時刻なし", sortOrder = 0),
+            TimelineItem(id = 2, travelId = 1, day = 1, time = "14:30", activity = "午後", sortOrder = 0),
+            TimelineItem(id = 3, travelId = 1, day = 1, time = "9:00", activity = "朝", sortOrder = 0),
+            TimelineItem(id = 4, travelId = 1, day = 1, time = "09:00", activity = "朝B", sortOrder = 0)
+        )
+        val chrono = com.example.domain.TripAnalyticsEngine.sortTimelineChronologically(messy)
+        assertEquals(listOf(1, 2, 3, 4), chrono.map { it.sortOrder })
+        assertEquals(listOf("朝", "朝B", "午後", "時刻なし"), chrono.map { it.activity })
+
+        // Sync conflict merge assigns 1-based per-day sortOrder
+        val local = com.example.domain.TripSnapshotBundle(
+            plan = TravelPlan(id = 1, title = "旅", destinations = "箱根", year = "2026", days = "1泊2日", transport = "電車", accommodation = "宿", reservationStatus = "予約済", memo = ""),
+            timeline = listOf(
+                TimelineItem(id = 1, travelId = 1, day = 1, time = "14:30", activity = "出発", sortOrder = 0),
+                TimelineItem(id = 2, travelId = 1, day = 2, time = "10:00", activity = "観光", sortOrder = 0)
+            )
+        )
+        val remote = com.example.domain.TripSnapshotBundle(
+            plan = TravelPlan(id = 1, title = "旅", destinations = "箱根", year = "2026", days = "1泊2日", transport = "電車", accommodation = "宿", reservationStatus = "予約済", memo = ""),
+            timeline = listOf(
+                TimelineItem(id = 3, travelId = 1, day = 1, time = "23:59", activity = "就寝", sortOrder = 0)
+            )
+        )
+        val merged = com.example.domain.SyncConflictMergeEngine.mergeNonDuplicates(local, remote)
+        assertTrue(merged.timeline.all { it.sortOrder >= 1 })
+        assertEquals(listOf("出発", "就寝"), merged.timeline.filter { it.day == 1 }.map { it.activity })
+        assertEquals(listOf(1, 2), merged.timeline.filter { it.day == 1 }.map { it.sortOrder })
+        assertEquals(listOf(1), merged.timeline.filter { it.day == 2 }.map { it.sortOrder })
+
+        // Manual reorder preserves 1-based order across day move
+        val reordered = com.example.domain.TripAnalyticsEngine.reorderTimelineItems(chrono, itemId = 2, toDay = 1, targetIndexInDay = 0)
+        assertEquals("午後", reordered.first().activity)
+        assertEquals(listOf(1, 2, 3, 4), reordered.map { it.sortOrder })
+    }
 }

@@ -336,7 +336,7 @@ class DesktopPlannerController(
         val lang = AppLanguage.fromCode(s.prefs.appLanguageCode)
         val activePlan = s.plans.find { it.id == s.prefs.activeTravelId } ?: s.plans.firstOrNull()
         val tid = activePlan?.id ?: -1
-        val tl = s.timeline.filter { it.travelId == tid }
+        val tl = TripAnalyticsEngine.sortTimelineForDisplay(s.timeline.filter { it.travelId == tid })
         val cl = s.checklist.filter { it.travelId == tid }
         val food = s.foodPlans.filter { it.travelId == tid }
         val budget = s.budgets.find { it.travelId == tid }
@@ -645,8 +645,11 @@ class DesktopPlannerController(
             memo = bp.description,
             startDateString = platformCurrentDateIso()
         )
+        val dayCounters = mutableMapOf<Int, Int>()
         val tl = bp.timelineSteps.map {
-            TimelineItem(id = nextEntityId(), travelId = newId, day = it.day, time = it.time, activity = it.activity, note = it.note)
+            val nextOrder = (dayCounters[it.day] ?: 0) + 1
+            dayCounters[it.day] = nextOrder
+            TimelineItem(id = nextEntityId(), travelId = newId, day = it.day, time = it.time, activity = it.activity, note = it.note, sortOrder = nextOrder)
         }
         val cl = bp.checklistItems.map {
             ChecklistItem(id = nextEntityId(), travelId = newId, name = it)
@@ -701,7 +704,17 @@ class DesktopPlannerController(
         }
         val tid = _uiState.value.activePlan?.id ?: return showToast(s.services.toastNeedPlanFirst)
         pushUndo(tid)
-        val item = TimelineItem(id = nextEntityId(), travelId = tid, day = day.coerceAtLeast(1), time = time.ifBlank { "10:00" }, activity = activity.trim(), note = note.trim())
+        val targetDay = day.coerceAtLeast(1)
+        val existingForPlan = store.timeline.filter { it.travelId == tid }
+        val item = TimelineItem(
+            id = nextEntityId(),
+            travelId = tid,
+            day = targetDay,
+            time = time.ifBlank { "10:00" },
+            activity = activity.trim(),
+            note = note.trim(),
+            sortOrder = TripAnalyticsEngine.nextSortOrderForDay(existingForPlan, targetDay)
+        )
         mutate { it.copy(timeline = it.timeline + item) }
         showToast(s.services.toastScheduleUpdatedFmt.fmt(item.activity))
     }
@@ -761,10 +774,10 @@ class DesktopPlannerController(
     override fun autoSortTimelineChronologically() {
         val tid = _uiState.value.activePlan?.id ?: return
         val s = currentStrings()
-        val cur = store.timeline.filter { it.travelId == tid }
+        val cur = TripAnalyticsEngine.sortTimelineForDisplay(store.timeline.filter { it.travelId == tid })
         if (cur.size <= 1) return showToast(s.services.toastSortNeedTwo)
         val sorted = TripAnalyticsEngine.sortTimelineChronologically(cur)
-        if (sorted.map { it.id } == cur.map { it.id }) return showToast(s.services.toastAlreadySorted)
+        if (sorted.map { Triple(it.id, it.day, it.sortOrder) } == cur.map { Triple(it.id, it.day, it.sortOrder) }) return showToast(s.services.toastAlreadySorted)
         pushUndo(tid)
         mutate { st -> st.copy(timeline = st.timeline.filterNot { it.travelId == tid } + sorted) }
         showToast(s.services.toastSortedChrono)
@@ -822,15 +835,16 @@ class DesktopPlannerController(
         val lang = currentLanguage()
         if (addToItinerary) {
             pushUndo(tid)
-            val curDayCount = store.timeline.count { it.travelId == tid && it.day == day }
+            val targetDay = day.coerceIn(1, 99)
+            val curPlanTimeline = store.timeline.filter { it.travelId == tid }
             val item = TimelineItem(
                 id = nextEntityId(),
                 travelId = tid,
-                day = day.coerceIn(1, 99),
+                day = targetDay,
                 time = "13:00",
                 activity = poi.name,
                 note = poi.addressOrNote,
-                sortOrder = curDayCount,
+                sortOrder = TripAnalyticsEngine.nextSortOrderForDay(curPlanTimeline, targetDay),
                 latitude = poi.latitude,
                 longitude = poi.longitude
             )
@@ -1403,7 +1417,12 @@ class DesktopPlannerController(
                     } else {
                         pushUndo(tid)
                         mutate { st ->
-                            val added = candidateAdditions.map { it.copy(id = nextEntityId(), travelId = tid) }
+                            val existingForPlan = st.timeline.filter { it.travelId == tid }.toMutableList()
+                            val added = candidateAdditions.map { raw ->
+                                val order = TripAnalyticsEngine.nextSortOrderForDay(existingForPlan, raw.day)
+                                raw.copy(id = nextEntityId(), travelId = tid, sortOrder = order)
+                                    .also { existingForPlan.add(it) }
+                            }
                             st.copy(timeline = st.timeline + added)
                         }
                         showToast(v70.desktopFileImportedFmt.fmt(fileName))
@@ -1900,7 +1919,10 @@ class DesktopPlannerController(
                             members = bundle.members,
                             accounts = bundle.accounts,
                             invites = bundle.invites,
-                            timeline = bundle.timelineItems,
+                            timeline = bundle.timelineItems
+                                .groupBy { it.travelId }
+                                .values
+                                .flatMap { TripAnalyticsEngine.repairLegacyTimelineSortOrders(it) },
                             checklist = bundle.checklistItems,
                             budgets = bundle.budgets,
                             foodPlans = bundle.foodPlans,
@@ -2274,7 +2296,9 @@ class DesktopPlannerController(
                 listOfNotNull(payload.budget?.copy(travelId = targetId))
             st.copy(
                 plans = nextPlans,
-                timeline = st.timeline.filterNot { it.travelId == targetId } + payload.timeline.map { it.copy(id = nextEntityId(), travelId = targetId) },
+                timeline = st.timeline.filterNot { it.travelId == targetId } +
+                    TripAnalyticsEngine.repairLegacyTimelineSortOrders(payload.timeline)
+                        .map { it.copy(id = nextEntityId(), travelId = targetId) },
                 checklist = st.checklist.filterNot { it.travelId == targetId } + payload.checklist.map { it.copy(id = nextEntityId(), travelId = targetId) },
                 foodPlans = st.foodPlans.filterNot { it.travelId == targetId } + payload.foodPlans.map { it.copy(id = nextEntityId(), travelId = targetId) },
                 wishPlaces = st.wishPlaces.filterNot { it.travelId == targetId } + payload.wishPlaces.map { it.copy(id = nextEntityId(), travelId = targetId) },
@@ -2538,7 +2562,8 @@ class DesktopPlannerController(
             st.copy(
                 plans = nextPlans,
                 timeline = st.timeline.filterNot { it.travelId == travelId } +
-                    target.timeline.map { it.copy(id = realId(it.id), travelId = travelId) },
+                    TripAnalyticsEngine.repairLegacyTimelineSortOrders(target.timeline)
+                        .map { it.copy(id = realId(it.id), travelId = travelId) },
                 checklist = st.checklist.filterNot { it.travelId == travelId } +
                     target.checklist.map { it.copy(id = realId(it.id), travelId = travelId) },
                 foodPlans = st.foodPlans.filterNot { it.travelId == travelId } +

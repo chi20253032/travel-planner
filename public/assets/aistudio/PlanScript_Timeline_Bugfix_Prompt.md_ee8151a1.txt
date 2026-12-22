@@ -1,0 +1,45 @@
+# Family Travel Planner — タイムライン表示順の根本修正
+
+Family Travel Plannerのタイムラインに発生している並び順のバグを根本修正してください。変更範囲はタイムラインの順序管理に限定し、既存機能・旅行データを維持してください。
+
+## 再現手順
+
+1. PlanScript JSONで1日目の14:30出発から23:59就寝までの予定を追加する。
+2. `timeline.sort` を実行する。
+3. 保存後、14:30の出発が23:59の就寝より後ろに表示される。再整列しても治らない。
+
+## 特定済みの原因
+
+`shared/src/commonMain/kotlin/com/example/service/PlanScriptEngine.kt` の `timeline.add` では、空の日の `maxOrder` が -1 なので最初の `sortOrder` が0になります。
+
+さらに `timeline.sort` では `mapIndexed` の `sIdx` をそのまま `sortOrder` に代入するため、先頭項目に0が再設定されます。
+
+一方、`app/src/main/java/com/example/data/dao/TravelDao.kt` の `getTimelineForTravel` では以下の順序で取得しているため、`sortOrder=0` の先頭予定が最後に移動します。
+
+```sql
+ORDER BY day ASC,
+    CASE WHEN sortOrder > 0 THEN sortOrder ELSE 2147483647 END ASC,
+    time ASC,
+    id ASC
+```
+
+仮の00:00の予定を挿入して時刻順に並べ替え、仮項目だけを削除することで実際に復旧できました。この回避策を不要にする修正が必要です。
+
+## 修正要件
+
+- `sortOrder` の仕様を1始まりに統一し、PlanScriptの追加・並べ替えで0を生成しない。
+- PlanScriptEngine、TripAnalyticsEngine、TravelViewModel、DesktopPlannerControllerなど、予定追加・移動・再整列・保存・同期に関係する処理を横断的に調査し、同じ仕様に揃える。
+- Android版とWindows版で表示順を一致させる。
+- 通常の並べ替えや手動並べ替え、Undo、データ同期、既存旅行プランの互換性を壊さない。
+- 既存の `sortOrder=0` のデータも正しい順序に修復できるようにする。ただし手動順序や予定内容を予告なく初期化しない。
+- 仮項目を追加して並べ替えた後に削除する回避策は不要にする。
+
+## テスト要件
+
+- 空のプランに複数日の予定をPlanScriptから追加して、先頭が正しく表示されること。
+- `clear_day → 再登録 → sort → 保存 → アプリ再起動` でも順序が維持されること。
+- 同時刻の予定、時刻なしの予定、既存の `sortOrder=0`、手動並べ替え、Undo、同期をテストすること。
+- エンジンのテストだけでなく、実際のDAO取得結果と画面の表示順も検証すること。
+- 既存の `PlanScriptEngineTest` を拡充し、AndroidとWindowsのビルド・テストを実行すること。
+
+調査、修正、回帰テストまで一括で実施してください。終了時には根本原因、変更ファイル、テスト結果、確認できなかった点を報告してください。

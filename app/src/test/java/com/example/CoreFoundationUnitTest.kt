@@ -858,12 +858,14 @@ class CoreFoundationUnitTest {
         }
 
         val items = listOf(
-            TimelineItem(id = 1, travelId = 1, day = 1, time = "09:00", activity = "Tokyo Station", latitude = 35.6812, longitude = 139.7671, sortOrder = 0),
-            TimelineItem(id = 2, travelId = 1, day = 1, time = "10:30", activity = "Asakusa", latitude = 35.7148, longitude = 139.7967, sortOrder = 1),
-            TimelineItem(id = 3, travelId = 1, day = 1, time = "13:00", activity = "Ueno Park", sortOrder = 2)
+            TimelineItem(id = 1, travelId = 1, day = 1, time = "09:00", activity = "Tokyo Station", latitude = 35.6812, longitude = 139.7671, sortOrder = 1),
+            TimelineItem(id = 2, travelId = 1, day = 1, time = "10:30", activity = "Asakusa", latitude = 35.7148, longitude = 139.7967, sortOrder = 2),
+            TimelineItem(id = 3, travelId = 1, day = 1, time = "13:00", activity = "Ueno Park", sortOrder = 3)
         )
         val reordered = TripAnalyticsEngine.reorderTimelineItems(items, itemId = 3, toDay = 1, targetIndexInDay = 0)
         assertEquals(listOf(3, 1, 2), reordered.map { it.id })
+        assertEquals(listOf(1, 2, 3), reordered.map { it.sortOrder })
+        assertEquals(listOf(1, 2, 3), reordered.map { it.sortOrder })
 
         val (shifted, count) = TripAnalyticsEngine.shiftTimelineItems(items, day = 1, fromTimeMinutes = 10 * 60, shiftMinutes = 30)
         assertEquals(2, count)

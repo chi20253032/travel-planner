@@ -392,7 +392,7 @@ object TravelGeoMath {
         val grouped = timeline
             .filter { dayFilter == null || dayFilter <= 0 || it.day == dayFilter }
             .filter { it.latitude != null && it.longitude != null }
-            .sortedWith(compareBy<TimelineItem>({ it.day }, { it.sortOrder }, { it.time }, { it.id }))
+            .sortedWith(com.example.domain.TripAnalyticsEngine.TIMELINE_DISPLAY_COMPARATOR)
             .groupBy { it.day }
 
         val legs = mutableListOf<TimelineRouteLeg>()

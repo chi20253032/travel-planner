@@ -1335,7 +1335,8 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                     repo.dao.insertTravelPlan(normalizedPlan.copy(id = 0, updatedAt = System.currentTimeMillis())).toInt()
                 }
 
-                payload.timeline.forEach { repo.dao.insertTimelineItem(it.copy(id = 0, travelId = targetId)) }
+                TripAnalyticsEngine.repairLegacyTimelineSortOrders(payload.timeline)
+                    .forEach { repo.dao.insertTimelineItem(it.copy(id = 0, travelId = targetId)) }
                 payload.checklist.forEach { repo.dao.insertChecklistItem(it.copy(id = 0, travelId = targetId)) }
                 payload.foodPlans.forEach { repo.dao.insertFoodPlan(it.copy(id = 0, travelId = targetId)) }
                 payload.wishPlaces.forEach { repo.dao.insertWishPlace(it.copy(id = 0, travelId = targetId)) }
@@ -1717,7 +1718,10 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                     bundle.checklistItems.forEach { repo.dao.insertChecklistItem(it.copy(id = 0, travelId = mapTid(it.travelId))) }
                     bundle.budgets.forEach { repo.dao.insertBudget(it.copy(travelId = mapTid(it.travelId))) }
                     bundle.photos.forEach { repo.dao.insertPhoto(it.copy(id = 0, travelId = mapTid(it.travelId))) }
-                    bundle.timelineItems.forEach { repo.dao.insertTimelineItem(it.copy(id = 0, travelId = mapTid(it.travelId))) }
+                    bundle.timelineItems.groupBy { mapTid(it.travelId) }.forEach { (mappedTid, items) ->
+                        TripAnalyticsEngine.repairLegacyTimelineSortOrders(items)
+                            .forEach { repo.dao.insertTimelineItem(it.copy(id = 0, travelId = mappedTid)) }
+                    }
                     bundle.chatMessages.forEach { repo.dao.insertChatMessage(it.copy(id = 0, travelId = mapTid(it.travelId))) }
                     bundle.stickyNotes.forEach { repo.dao.insertStickyNote(it.copy(id = 0, travelId = mapTid(it.travelId))) }
                     bundle.roomAllocations.forEach { repo.dao.insertRoomAllocation(it.copy(id = 0, travelId = mapTid(it.travelId))) }
@@ -2620,13 +2624,15 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
             timelineMutex.withLock {
                 val current = repo.getTimeline(travelId).first()
                 ShioriSyncBridge.pushUndoSnapshot(travelId, current)
+                val targetDay = day.coerceIn(1, 99)
                 repo.smartAddTimeline(
                     TimelineItem(
                         travelId = travelId,
-                        day = day.coerceIn(1, 99),
+                        day = targetDay,
                         time = time.ifBlank { "10:00" },
                         activity = activity.trim(),
-                        note = note.trim()
+                        note = note.trim(),
+                        sortOrder = TripAnalyticsEngine.nextSortOrderForDay(current, targetDay)
                     )
                 )
             }
@@ -2780,7 +2786,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                     return@withLock
                 }
                 val sorted = TripAnalyticsEngine.sortTimelineChronologically(current)
-                if (current.map { it.id } == sorted.map { it.id }) {
+                if (current.map { Triple(it.id, it.day, it.sortOrder) } == sorted.map { Triple(it.id, it.day, it.sortOrder) }) {
                     showToast(s.services.toastAlreadySorted)
                     return@withLock
                 }
@@ -2880,14 +2886,15 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                 timelineMutex.withLock {
                     val current = repo.getTimeline(travelId).first()
                     ShioriSyncBridge.pushUndoSnapshot(travelId, current)
+                    val targetDay = day.coerceIn(1, 99)
                     repo.smartAddTimeline(
                         TimelineItem(
                             travelId = travelId,
-                            day = day.coerceIn(1, 99),
+                            day = targetDay,
                             time = "13:00",
                             activity = poi.name,
                             note = poi.addressOrNote,
-                            sortOrder = current.count { it.day == day },
+                            sortOrder = TripAnalyticsEngine.nextSortOrderForDay(current, targetDay),
                             latitude = poi.latitude,
                             longitude = poi.longitude
                         )
@@ -3420,9 +3427,11 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
             }
         }
         if (target.timeline != previous.timeline) {
-            dao.deleteTimelineForTravel(travelId)
-            target.timeline.forEach { item ->
-                dao.insertTimelineItem(item.copy(id = if (item.id < 0) 0 else item.id, travelId = travelId))
+            timelineMutex.withLock {
+                dao.deleteTimelineForTravel(travelId)
+                TripAnalyticsEngine.repairLegacyTimelineSortOrders(target.timeline).forEach { item ->
+                    dao.insertTimelineItem(item.copy(id = if (item.id < 0) 0 else item.id, travelId = travelId))
+                }
             }
         }
         if (target.checklist != previous.checklist) {
@@ -4670,7 +4679,8 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                         updatedAt = System.currentTimeMillis()
                     )
                 ).toInt()
-                bundle.timeline.forEach { repo.dao.insertTimelineItem(it.copy(id = 0, travelId = newId)) }
+                TripAnalyticsEngine.repairLegacyTimelineSortOrders(bundle.timeline)
+                    .forEach { repo.dao.insertTimelineItem(it.copy(id = 0, travelId = newId)) }
                 bundle.checklist.forEach { repo.dao.insertChecklistItem(it.copy(id = 0, travelId = newId)) }
                 bundle.foodPlans.forEach { repo.dao.insertFoodPlan(it.copy(id = 0, travelId = newId)) }
                 bundle.wishPlaces.forEach { repo.dao.insertWishPlace(it.copy(id = 0, travelId = newId)) }

@@ -61,12 +61,13 @@ object SyncConflictMergeEngine {
             }
         )
 
-        val mergedTimeline = mergeLists(
-            local.timeline,
-            remote.timeline
-        ) { "${it.day}|${norm(it.time)}|${norm(it.activity)}" }
-            .sortedWith(compareBy<TimelineItem>({ it.day }, { it.sortOrder }, { TripAnalyticsEngine.parseTimeMinutes(it.time) ?: Int.MAX_VALUE }))
-            .mapIndexed { idx, item -> item.copy(sortOrder = idx) }
+        val mergedTimeline = com.example.domain.TripAnalyticsEngine.reindexTimelineSortOrders(
+            mergeLists(
+                local.timeline,
+                remote.timeline
+            ) { "${it.day}|${norm(it.time)}|${norm(it.activity)}" }
+                .sortedWith(TripAnalyticsEngine.TIMELINE_DISPLAY_COMPARATOR)
+        )
 
         val mergedChecklist = mergeLists(
             local.checklist,

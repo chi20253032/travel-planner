@@ -21,7 +21,12 @@ object DataDeduplicationManager {
                 it.activity.trim().lowercase() == normActivity
         }
         if (duplicate) return false
-        dao.insertTimelineItem(item)
+        val normalized = if (item.sortOrder > 0) {
+            item
+        } else {
+            item.copy(sortOrder = com.example.domain.TripAnalyticsEngine.nextSortOrderForDay(existing, item.day))
+        }
+        dao.insertTimelineItem(normalized)
         return true
     }
 

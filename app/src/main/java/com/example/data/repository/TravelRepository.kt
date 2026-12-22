@@ -92,9 +92,12 @@ class TravelRepository(val dao: TravelDao) {
             )
         ).toInt()
 
+        val dayCounters = mutableMapOf<Int, Int>()
         blueprint.timelineSteps.forEach { (day, time, activity, note) ->
+            val nextOrder = (dayCounters[day] ?: 0) + 1
+            dayCounters[day] = nextOrder
             dao.insertTimelineItem(
-                TimelineItem(travelId = newId, day = day, time = time, activity = activity, note = note)
+                TimelineItem(travelId = newId, day = day, time = time, activity = activity, note = note, sortOrder = nextOrder)
             )
         }
         blueprint.checklistItems.forEach { itemName ->
