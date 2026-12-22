@@ -251,6 +251,14 @@ fun HomeDashboardScreen(
                 }
             }
 
+            item(key = "home_trip_mode_live_banner") {
+                com.example.ui.features.TripModeLiveBanner(
+                    controller = controller,
+                    onOpenControlCenter = { onNavigateTab(MainTab.COLLAB_TOOLS) },
+                    modifier = Modifier.animateItem()
+                )
+            }
+
             // 1. Hero Flowing Banner Card
             item(key = "home_hero_card") {
                 LiquidGlassCard(

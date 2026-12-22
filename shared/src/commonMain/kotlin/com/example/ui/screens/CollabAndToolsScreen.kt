@@ -1121,6 +1121,13 @@ fun CollabAndToolsScreen(
                             }
                         }
 
+                        item(key = "lab_trip_mode_control_center_card") {
+                            com.example.ui.features.TripModeControlCenterCard(
+                                controller = controller,
+                                modifier = Modifier.animateItem()
+                            )
+                        }
+
                         item(key = "lab_quick_data_update_card") {
                             com.example.ui.features.UnifiedUpdateCenterCard(
                                 controller = controller,

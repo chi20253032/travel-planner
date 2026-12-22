@@ -42,7 +42,10 @@ import com.example.data.prefs.SavedShioriEdition
 import com.example.domain.GlobalSearchEngine
 import com.example.domain.GlobalSearchHit
 import com.example.domain.SyncConflictMergeEngine
+import com.example.domain.SystemTripStatusUi
 import com.example.domain.TripAnalyticsEngine
+import com.example.domain.TripModeEngine
+import com.example.domain.TripModePreset
 import com.example.domain.TripSnapshotBundle
 import com.example.service.AiActionProposal
 import com.example.service.AiCodedShioriResult
@@ -194,6 +197,7 @@ class DesktopPlannerController(
     ).asStateFlow()
 
     override val shizukuDiagnostics: StateFlow<ShizukuDiagnosticsSnapshot?> = MutableStateFlow(null).asStateFlow()
+    override val systemTripStatus: StateFlow<SystemTripStatusUi?> = MutableStateFlow(null).asStateFlow()
     override val isShizukuToolBusy: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
 
     private val _appUpdateState = MutableStateFlow<AppUpdateUiState>(AppUpdateUiState.Idle)
@@ -2594,6 +2598,76 @@ class DesktopPlannerController(
     override fun openObtainiumApp() {}
     override fun installAppUpdate(release: GitHubReleaseInfo) = openUpdateReleasePage(release)
     override fun openUpdateReleasePage(release: GitHubReleaseInfo) = platformOpenExternalUrl(release.htmlUrl)
+
+    override fun activateTripModePreset(preset: TripModePreset) {
+        if (preset == TripModePreset.OFF) {
+            deactivateTripModeAndRestore()
+            return
+        }
+        mutate { it.copy(prefs = it.prefs.copy(tripModeEnabled = true, tripModePreset = preset.code)) }
+        showToast("旅行中モード「${preset.labelJa}」をONにしました（PC版はアプリ内最適化のみ適用）")
+    }
+
+    override fun deactivateTripModeAndRestore() {
+        mutate { it.copy(prefs = it.prefs.copy(tripModeEnabled = false, tripModePreset = TripModePreset.OFF.code)) }
+        showToast("旅行中モードを終了しました")
+    }
+
+    override fun refreshSystemTripStatus() {
+        showToast("端末設定の取得はAndroid版（Shizuku接続時）で利用できます")
+    }
+
+    override fun setTripKeepScreenOn(enabled: Boolean) = mutate {
+        it.copy(prefs = it.prefs.copy(tripKeepScreenOn = enabled))
+    }
+
+    override fun setExpLowPowerGlass(enabled: Boolean) = mutate {
+        it.copy(prefs = it.prefs.copy(expLowPowerGlass = enabled))
+    }
+
+    override fun setExpDepartureBufferRadar(enabled: Boolean) = mutate {
+        it.copy(prefs = it.prefs.copy(expDepartureBufferRadar = enabled))
+    }
+
+    override fun runPreTripAuditAndRepair(autoRepair: Boolean) {
+        val state = uiState.value
+        val activeId = state.activePlan?.id ?: run {
+            showToast("診断する旅行プランを選択してください")
+            return
+        }
+        if (!autoRepair) {
+            val report = TripModeEngine.runPreTripReadinessAudit(
+                plan = state.activePlan,
+                timeline = state.timeline,
+                checklist = state.checklist,
+                foodPlans = state.foodPlans
+            )
+            showToast("出発前診断: スコア ${report.score}/100（${report.issues.size}項目チェック済）")
+            return
+        }
+        var fixedOrder = 0
+        var removedDups = 0
+        mutate { store ->
+            val targetItems = store.timeline.filter { it.travelId == activeId }
+            val otherItems = store.timeline.filter { it.travelId != activeId }
+            fixedOrder = targetItems.count { it.sortOrder <= 0 }
+            val repaired = TripAnalyticsEngine.repairLegacyTimelineSortOrders(targetItems)
+            val seen = HashSet<String>()
+            val deduped = repaired.filter { item ->
+                val key = "${item.day}|${item.time.trim()}|${item.activity.trim().lowercase()}"
+                seen.add(key)
+            }
+            removedDups = repaired.size - deduped.size
+            store.copy(timeline = otherItems + deduped)
+        }
+        showToast(
+            if (fixedOrder > 0 || removedDups > 0) {
+                "自動修復完了: 並び順${fixedOrder}件 / 重複${removedDups}件を整理しました"
+            } else {
+                "出発前チェック完了: 修復が必要なデータはありませんでした"
+            }
+        )
+    }
 
     override fun addTripToCalendar(plan: TravelPlan): Boolean {
         val dateStamp = plan.startDateString.replace("-", "").ifBlank { "${platformCurrentYear()}0801" }

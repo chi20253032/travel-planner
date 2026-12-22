@@ -401,7 +401,7 @@ fun main(args: Array<String>) {
                 isDark = state.prefs.isDarkMode,
                 oledBlack = state.prefs.oledBlack,
                 fontScale = state.prefs.fontScale,
-                flowingGradientsEnabled = state.prefs.flowingGradientsEnabled,
+                flowingGradientsEnabled = state.prefs.flowingGradientsEnabled && !state.prefs.expLowPowerGlass,
                 gradientFlowSpeed = state.prefs.gradientFlowSpeed,
                 appLanguage = appLanguage
             ) {

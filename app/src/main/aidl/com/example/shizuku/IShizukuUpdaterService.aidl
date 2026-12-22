@@ -12,4 +12,8 @@ interface IShizukuUpdaterService {
     String getPrivilegedDiagnostics(String targetPackageName) = 6;
     String setAppStandbyBucketActive(String targetPackageName) = 7;
     String trimSystemCachesForUpdate() = 8;
+    String captureSystemTripSnapshot() = 9;
+    String applySystemSettingsBatch(in String[] specs) = 10;
+    String setDndMode(String mode) = 11;
+    String getSystemTripStatus() = 12;
 }

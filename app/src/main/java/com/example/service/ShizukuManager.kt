@@ -17,6 +17,9 @@ import com.example.core.foundation.DiagnosticCategory
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.AppLocalization
 import com.example.core.i18n.V61Translations
+import com.example.domain.SystemTripStatusUi
+import com.example.domain.TripModeEngine
+import com.example.domain.TripModePreset
 import com.example.shizuku.IShizukuUpdaterService
 import com.example.shizuku.ShizukuUpdaterUserService
 import kotlinx.coroutines.CancellationException
@@ -66,6 +69,16 @@ object ShizukuManager {
 
     private val _isToolBusy = MutableStateFlow(false)
     val isToolBusy: StateFlow<Boolean> = _isToolBusy.asStateFlow()
+
+    private val _systemTripStatus = MutableStateFlow<SystemTripStatusUi?>(null)
+    val systemTripStatus: StateFlow<SystemTripStatusUi?> = _systemTripStatus.asStateFlow()
+
+    data class TripModeApplyResult(
+        val snapshotJson: String,
+        val summary: String,
+        val appliedSettingsCount: Int,
+        val warningCount: Int
+    )
 
     @Volatile
     private var initialized = false
@@ -172,6 +185,7 @@ object ShizukuManager {
         _state.value = next
         if (next !is ShizukuConnectionState.Connected) {
             _diagnostics.value = null
+            _systemTripStatus.value = null
         } else {
             val existing = _diagnostics.value
             val grantedNow = countGrantedManagedPermissions(appCtx)
@@ -586,6 +600,162 @@ object ShizukuManager {
                 AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, summary)
                 summary
             }
+        } finally {
+            _isToolBusy.value = false
+        }
+    }
+
+    /**
+     * Applies a whole-phone Trip Mode preset via Shizuku while preserving the user's
+     * exact original pre-trip settings snapshot (never overwrites an existing snapshot).
+     */
+    suspend fun activateTripModePreset(
+        context: Context,
+        preset: TripModePreset,
+        existingSnapshotJson: String,
+        language: AppLanguage = activeLanguage
+    ): Result<TripModeApplyResult> {
+        if (preset == TripModePreset.OFF) {
+            return restoreSystemFromTripSnapshot(context, existingSnapshotJson, language).map { summary ->
+                TripModeApplyResult(
+                    snapshotJson = "",
+                    summary = summary,
+                    appliedSettingsCount = 0,
+                    warningCount = 0
+                )
+            }
+        }
+        _isToolBusy.value = true
+        return try {
+            withUserService(context, language = language, timeoutMs = 28_000L) { service, current ->
+                val pkg = context.packageName
+                var snapshotJson = existingSnapshotJson
+                if (snapshotJson.isBlank()) {
+                    val rawSnap = runCatching { service.captureSystemTripSnapshot() }.getOrDefault("")
+                    val parsedSnap = TripModeEngine.parseSnapshotPayload(rawSnap)
+                    if (parsedSnap != null) {
+                        snapshotJson = TripModeEngine.encodeSnapshotJson(parsedSnap)
+                    }
+                }
+
+                var warnings = 0
+                val missingPerms = MANAGED_RUNTIME_PERMISSIONS.filter { perm ->
+                    ContextCompat.checkSelfPermission(context, perm) != PackageManager.PERMISSION_GRANTED
+                }
+                if (missingPerms.isNotEmpty()) {
+                    val permRaw = runCatching { service.grantAppPermissions(pkg, missingPerms.toTypedArray()) }.getOrDefault("")
+                    if (!permRaw.startsWith("OK:")) warnings++
+                }
+                val batRaw = runCatching { service.setBatteryWhitelist(pkg, true) }.getOrDefault("")
+                if (!batRaw.startsWith("OK:") && !isIgnoringBatteryOptimizations(context)) warnings++
+                val bucketRaw = runCatching { service.setAppStandbyBucketActive(pkg) }.getOrDefault("")
+                if (!bucketRaw.startsWith("OK:")) warnings++
+
+                val specs = TripModeEngine.buildPresetCommands(preset).map { it.encode() }.toTypedArray()
+                val applyRaw = if (specs.isNotEmpty()) {
+                    runCatching { service.applySystemSettingsBatch(specs) }.getOrDefault("ERR:settings")
+                } else {
+                    "OK:Applied 0"
+                }
+                val dndRaw = runCatching { service.setDndMode(preset.dndMode) }.getOrDefault("")
+                if (!dndRaw.startsWith("OK:")) warnings++
+                val appliedCount = Regex("Applied\\s+(\\d+)").find(applyRaw)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+                if (!applyRaw.startsWith("OK:")) warnings++
+
+                val statusRaw = runCatching { service.getSystemTripStatus() }.getOrDefault("")
+                TripModeEngine.parseStatusPayload(statusRaw)?.let { _systemTripStatus.value = it }
+
+                val summary = if (AppLanguage.resolveEffective(language) == AppLanguage.JA) {
+                    "旅行中モード「${preset.labelJa}」を端末全体に適用しました（設定${appliedCount}件 / 保護ON / UID ${current.uid}" +
+                        (if (warnings > 0) " / 一部制限${warnings}件" else "") + "）"
+                } else {
+                    "Trip Mode '${preset.code}' applied system-wide ($appliedCount settings, UID ${current.uid}" +
+                        (if (warnings > 0) ", $warnings skipped" else "") + ")"
+                }
+                AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, summary)
+                TripModeApplyResult(
+                    snapshotJson = snapshotJson,
+                    summary = summary,
+                    appliedSettingsCount = appliedCount,
+                    warningCount = warnings
+                )
+            }
+        } finally {
+            _isToolBusy.value = false
+        }
+    }
+
+    /**
+     * Restores exact pre-trip device settings captured before Trip Mode was enabled.
+     */
+    suspend fun restoreSystemFromTripSnapshot(
+        context: Context,
+        snapshotJson: String,
+        language: AppLanguage = activeLanguage
+    ): Result<String> {
+        _isToolBusy.value = true
+        return try {
+            withUserService(context, language = language, timeoutMs = 24_000L) { service, _ ->
+                val snapshot = TripModeEngine.decodeSnapshotJson(snapshotJson)
+                var restoredCount = 0
+                var warnings = 0
+                if (snapshot != null) {
+                    val specs = TripModeEngine.buildRestoreCommands(snapshot).map { it.encode() }.toTypedArray()
+                    if (specs.isNotEmpty()) {
+                        val applyRaw = runCatching { service.applySystemSettingsBatch(specs) }.getOrDefault("ERR:restore")
+                        restoredCount = Regex("Applied\\s+(\\d+)").find(applyRaw)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+                        if (!applyRaw.startsWith("OK:")) warnings++
+                    }
+                    val dndTarget = TripModeEngine.resolveRestoreDndMode(snapshot)
+                    val dndRaw = runCatching { service.setDndMode(dndTarget) }.getOrDefault("")
+                    if (!dndRaw.startsWith("OK:")) warnings++
+                } else {
+                    val dndRaw = runCatching { service.setDndMode("off") }.getOrDefault("")
+                    if (!dndRaw.startsWith("OK:")) warnings++
+                }
+
+                val statusRaw = runCatching { service.getSystemTripStatus() }.getOrDefault("")
+                TripModeEngine.parseStatusPayload(statusRaw)?.let { _systemTripStatus.value = it }
+
+                val summary = if (AppLanguage.resolveEffective(language) == AppLanguage.JA) {
+                    if (snapshot != null) {
+                        "スマホ設定を旅行前の状態に復元しました（復元${restoredCount}件" +
+                            (if (warnings > 0) " / 一部制限${warnings}件" else "") + "）"
+                    } else {
+                        "旅行中モードを終了し、おやすみモードを通常へ戻しました"
+                    }
+                } else {
+                    "Device settings restored ($restoredCount restored" +
+                        (if (warnings > 0) ", $warnings skipped" else "") + ")"
+                }
+                AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, summary)
+                summary
+            }
+        } finally {
+            _isToolBusy.value = false
+        }
+    }
+
+    suspend fun fetchSystemTripStatus(
+        context: Context,
+        language: AppLanguage = activeLanguage
+    ): Result<SystemTripStatusUi> {
+        _isToolBusy.value = true
+        return try {
+            withUserService(context, language = language, timeoutMs = 15_000L) { service, _ ->
+                service.getSystemTripStatus()
+            }.fold(
+                onSuccess = { raw ->
+                    val parsed = TripModeEngine.parseStatusPayload(raw)
+                    if (parsed != null) {
+                        _systemTripStatus.value = parsed
+                        Result.success(parsed)
+                    } else {
+                        Result.failure(IllegalStateException(raw.removePrefix("ERR:").ifBlank { "Status unavailable" }))
+                    }
+                },
+                onFailure = { Result.failure(it) }
+            )
         } finally {
             _isToolBusy.value = false
         }

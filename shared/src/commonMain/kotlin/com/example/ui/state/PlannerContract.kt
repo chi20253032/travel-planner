@@ -28,7 +28,9 @@ import com.example.data.models.WishPlace
 import com.example.data.prefs.AppPreferencesState
 import com.example.data.prefs.ExpressiveThemeId
 import com.example.domain.GlobalSearchHit
+import com.example.domain.SystemTripStatusUi
 import com.example.domain.TripHealthReport
+import com.example.domain.TripModePreset
 import com.example.service.AiActionProposal
 import com.example.service.AiCodedShioriResult
 import com.example.service.AppUpdateUiState
@@ -151,6 +153,7 @@ interface TravelPlannerController {
 
     val shizukuState: StateFlow<ShizukuConnectionState>
     val shizukuDiagnostics: StateFlow<ShizukuDiagnosticsSnapshot?>
+    val systemTripStatus: StateFlow<SystemTripStatusUi?>
     val isShizukuToolBusy: StateFlow<Boolean>
     val appUpdateState: StateFlow<AppUpdateUiState>
     val quickDataUpdatePhase: StateFlow<QuickDataUpdatePhase>
@@ -351,6 +354,14 @@ interface TravelPlannerController {
     fun openObtainiumApp()
     fun installAppUpdate(release: GitHubReleaseInfo)
     fun openUpdateReleasePage(release: GitHubReleaseInfo)
+
+    fun activateTripModePreset(preset: TripModePreset)
+    fun deactivateTripModeAndRestore()
+    fun refreshSystemTripStatus()
+    fun setTripKeepScreenOn(enabled: Boolean)
+    fun setExpLowPowerGlass(enabled: Boolean)
+    fun setExpDepartureBufferRadar(enabled: Boolean)
+    fun runPreTripAuditAndRepair(autoRepair: Boolean)
 
     fun addTripToCalendar(plan: TravelPlan): Boolean
     fun launchExternalMapNavigation(lat: Double, lon: Double, destinationQuery: String, turnByTurn: Boolean = false): Boolean

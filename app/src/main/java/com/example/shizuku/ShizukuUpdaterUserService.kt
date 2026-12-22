@@ -229,6 +229,151 @@ class ShizukuUpdaterUserService : IShizukuUpdaterService.Stub {
         }
     }
 
+    override fun captureSystemTripSnapshot(): String {
+        val keys = listOf(
+            "system" to "screen_off_timeout",
+            "system" to "screen_brightness",
+            "system" to "screen_brightness_mode",
+            "global" to "window_animation_scale",
+            "global" to "transition_animation_scale",
+            "global" to "animator_duration_scale",
+            "global" to "low_power",
+            "secure" to "location_mode",
+            "global" to "zen_mode"
+        )
+        val entries = mutableListOf<String>()
+        for ((ns, key) in keys) {
+            val (code, out) = runCommand(listOf("settings", "get", ns, key), timeoutSeconds = 5L)
+            if (code == 0) {
+                val cleaned = out.lines().firstOrNull()?.trim().orEmpty()
+                if (cleaned.isNotEmpty() && !cleaned.equals("null", ignoreCase = true)) {
+                    entries.add("$key=$cleaned")
+                }
+            }
+        }
+        return if (entries.isNotEmpty()) {
+            "OK:${entries.joinToString("|")}"
+        } else {
+            "ERR:Could not read device settings snapshot"
+        }
+    }
+
+    override fun applySystemSettingsBatch(specs: Array<out String>?): String {
+        val requested = specs?.filterNotNull().orEmpty()
+        if (requested.isEmpty()) {
+            return "ERR:No settings specified"
+        }
+        if (requested.size > MAX_BATCH_SETTINGS) {
+            return "ERR:Too many settings in batch (${requested.size})"
+        }
+        var applied = 0
+        val failed = mutableListOf<String>()
+        for (rawSpec in requested) {
+            val parsed = parseAllowlistedSpec(rawSpec)
+            if (parsed == null) {
+                failed.add("rejected(${rawSpec.take(40)})")
+                continue
+            }
+            val (ns, key, value) = parsed
+            val (code, out) = runCommand(listOf("settings", "put", ns, key, value), timeoutSeconds = 6L)
+            if (code == 0) {
+                applied++
+            } else {
+                failed.add("$key(${out.lines().firstOrNull().orEmpty().ifBlank { "exit=$code" }})")
+            }
+        }
+        return if (applied > 0 && failed.isEmpty()) {
+            "OK:Applied $applied setting(s) via Shizuku (UID ${Process.myUid()})"
+        } else if (applied > 0) {
+            "OK:Applied $applied / skipped: ${failed.joinToString(", ")}"
+        } else {
+            "ERR:Failed to apply settings: ${failed.joinToString(", ")}"
+        }
+    }
+
+    override fun setDndMode(mode: String?): String {
+        val safeMode = mode?.trim()?.lowercase().orEmpty()
+        if (safeMode !in ALLOWED_DND_MODES) {
+            return "ERR:Disallowed DND mode"
+        }
+        val (code, out) = runCommand(listOf("cmd", "notification", "set_dnd", safeMode), timeoutSeconds = 8L)
+        return if (code == 0) {
+            "OK:DND=$safeMode"
+        } else {
+            "ERR:DND change failed (exit=$code): ${out.lines().firstOrNull().orEmpty().ifBlank { "Unsupported" }}"
+        }
+    }
+
+    override fun getSystemTripStatus(): String {
+        val uid = Process.myUid()
+        val (_, batteryOut) = runCommand(listOf("dumpsys", "battery"), timeoutSeconds = 6L)
+        val batteryLines = batteryOut.lines()
+        val batteryPct = batteryLines
+            .firstOrNull { it.trim().startsWith("level:") }
+            ?.substringAfter("level:")
+            ?.trim()
+            ?.toIntOrNull() ?: -1
+        val charging = batteryLines.any { line ->
+            val t = line.trim()
+            (t.startsWith("AC powered:") || t.startsWith("USB powered:") || t.startsWith("Wireless powered:")) &&
+                t.endsWith("true", ignoreCase = true)
+        }
+
+        val (_, dfOut) = runCommand(listOf("df", "-k", "/data"), timeoutSeconds = 6L)
+        val freeMb = dfOut.lines().drop(1).firstOrNull()
+            ?.trim()
+            ?.split(Regex("\\s+"))
+            ?.getOrNull(3)
+            ?.toLongOrNull()
+            ?.div(1024L) ?: -1L
+
+        val readSetting = { ns: String, key: String ->
+            val (code, out) = runCommand(listOf("settings", "get", ns, key), timeoutSeconds = 4L)
+            if (code == 0) out.lines().firstOrNull()?.trim().orEmpty().ifBlank { "null" } else "null"
+        }
+
+        val timeout = readSetting("system", "screen_off_timeout")
+        val brightness = readSetting("system", "screen_brightness")
+        val brightnessMode = readSetting("system", "screen_brightness_mode")
+        val winScale = readSetting("global", "window_animation_scale")
+        val lowPower = readSetting("global", "low_power")
+        val zenMode = readSetting("global", "zen_mode")
+        val locMode = readSetting("secure", "location_mode")
+
+        return "OK:uid=$uid|battery_pct=$batteryPct|charging=$charging|free_mb=$freeMb|screen_off_timeout=$timeout|screen_brightness=$brightness|screen_brightness_mode=$brightnessMode|window_animation_scale=$winScale|low_power=$lowPower|zen_mode=$zenMode|location_mode=$locMode"
+    }
+
+    private fun parseAllowlistedSpec(encoded: String): Triple<String, String, String>? {
+        val colonIdx = encoded.indexOf(':')
+        val eqIdx = encoded.indexOf('=')
+        if (colonIdx <= 0 || eqIdx <= colonIdx + 1 || eqIdx >= encoded.lastIndex) return null
+        val ns = encoded.substring(0, colonIdx).trim().lowercase()
+        val key = encoded.substring(colonIdx + 1, eqIdx).trim().lowercase()
+        val value = encoded.substring(eqIdx + 1).trim()
+        if (value.isEmpty() || value.equals("null", ignoreCase = true)) return null
+        val valid = when (ns) {
+            "system" -> when (key) {
+                "screen_off_timeout" -> value.toIntOrNull()?.let { it in 15_000..1_800_000 } == true
+                "screen_brightness" -> value.toIntOrNull()?.let { it in 1..255 } == true
+                "screen_brightness_mode" -> value == "0" || value == "1"
+                else -> false
+            }
+            "global" -> when (key) {
+                "window_animation_scale",
+                "transition_animation_scale",
+                "animator_duration_scale" -> value.toFloatOrNull()?.let { !it.isNaN() && !it.isInfinite() && it in 0.0f..2.0f } == true
+                "low_power" -> value == "0" || value == "1"
+                else -> false
+            }
+            "secure" -> when (key) {
+                "location_mode" -> value.toIntOrNull()?.let { it in 0..3 } == true
+                else -> false
+            }
+            else -> false
+        }
+        return if (valid) Triple(ns, key, value) else null
+    }
+
     private fun validatePackageName(raw: String?): String? {
         val trimmed = raw?.trim().orEmpty()
         return if (trimmed.isNotEmpty() && PACKAGE_NAME_REGEX.matches(trimmed)) trimmed else null
@@ -237,18 +382,36 @@ class ShizukuUpdaterUserService : IShizukuUpdaterService.Stub {
     private fun runCommand(command: List<String>, timeoutSeconds: Long): Pair<Int, String> {
         var process: java.lang.Process? = null
         return try {
-            process = ProcessBuilder(command)
+            val started = ProcessBuilder(command)
                 .redirectErrorStream(true)
                 .start()
-            val text = BufferedReader(InputStreamReader(process.inputStream, Charsets.UTF_8)).use { reader ->
-                reader.readText().trim()
+            process = started
+            val outputBuilder = StringBuilder()
+            val readerThread = Thread {
+                runCatching {
+                    BufferedReader(InputStreamReader(started.inputStream, Charsets.UTF_8)).use { reader ->
+                        val buf = CharArray(2048)
+                        while (outputBuilder.length < MAX_COMMAND_OUTPUT_CHARS) {
+                            val n = reader.read(buf)
+                            if (n <= 0) break
+                            val remaining = MAX_COMMAND_OUTPUT_CHARS - outputBuilder.length
+                            outputBuilder.append(buf, 0, minOf(n, remaining))
+                        }
+                    }
+                }
+            }.apply {
+                isDaemon = true
+                start()
             }
-            val finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS)
+
+            val finished = started.waitFor(timeoutSeconds, TimeUnit.SECONDS)
             if (!finished) {
-                process.destroyForcibly()
+                started.destroyForcibly()
+                readerThread.join(500L)
                 -1 to "timeout (${timeoutSeconds}s)"
             } else {
-                process.exitValue() to text
+                readerThread.join(1_000L)
+                started.exitValue() to outputBuilder.toString().trim()
             }
         } catch (e: Exception) {
             -1 to (e.localizedMessage ?: e.javaClass.simpleName)
@@ -259,7 +422,10 @@ class ShizukuUpdaterUserService : IShizukuUpdaterService.Stub {
 
     companion object {
         private const val MAX_APK_SIZE_BYTES = 250L * 1024L * 1024L
+        private const val MAX_BATCH_SETTINGS = 16
+        private const val MAX_COMMAND_OUTPUT_CHARS = 64 * 1024
         private val PACKAGE_NAME_REGEX = Regex("^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)+$")
+        private val ALLOWED_DND_MODES = setOf("off", "priority", "alarms", "none")
         private val ALLOWED_RUNTIME_PERMISSIONS = setOf(
             "android.permission.POST_NOTIFICATIONS",
             "android.permission.ACCESS_FINE_LOCATION",

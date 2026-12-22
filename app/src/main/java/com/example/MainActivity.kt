@@ -166,12 +166,20 @@ class MainActivity : ComponentActivity() {
                 activeAppLanguage = appLanguage
                 ShizukuManager.refreshStatus(this@MainActivity, appLanguage)
             }
+            val keepScreenOn = state.prefs.tripModeEnabled && state.prefs.tripKeepScreenOn
+            LaunchedEffect(keepScreenOn) {
+                if (keepScreenOn) {
+                    window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                } else {
+                    window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+            }
             FamilyTravelExpressiveTheme(
                 themeId = state.prefs.themeId,
                 isDark = state.prefs.isDarkMode,
                 oledBlack = state.prefs.oledBlack,
                 fontScale = state.prefs.fontScale,
-                flowingGradientsEnabled = state.prefs.flowingGradientsEnabled,
+                flowingGradientsEnabled = state.prefs.flowingGradientsEnabled && !state.prefs.expLowPowerGlass,
                 gradientFlowSpeed = state.prefs.gradientFlowSpeed,
                 appLanguage = appLanguage
             ) {

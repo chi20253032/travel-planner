@@ -60,6 +60,9 @@ import com.example.data.sync.FamilyGroupDoc
 import com.example.data.sync.FamilySyncStateDoc
 import com.example.data.sync.FamilySyncTripPayload
 import com.example.data.sync.FirestoreFamilySyncRepository
+import com.example.domain.SystemTripStatusUi
+import com.example.domain.TripModeEngine
+import com.example.domain.TripModePreset
 import com.example.service.AiActionProposal
 import com.example.service.AiCodedShioriResult
 import com.example.service.AiHistoryTurn
@@ -372,6 +375,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
     override val shioriServerUrl: StateFlow<String> = ShioriServerService.serverUrl
     override val shizukuState: StateFlow<ShizukuConnectionState> = ShizukuManager.state
     override val shizukuDiagnostics: StateFlow<ShizukuDiagnosticsSnapshot?> = ShizukuManager.diagnostics
+    override val systemTripStatus: StateFlow<SystemTripStatusUi?> = ShizukuManager.systemTripStatus
     override val isShizukuToolBusy: StateFlow<Boolean> = ShizukuManager.isToolBusy
     override val appUpdateState: StateFlow<AppUpdateUiState> = AppUpdateManager.updateState
     private val _quickDataUpdatePhase = MutableStateFlow<QuickDataUpdatePhase>(QuickDataUpdatePhase.Idle)
@@ -3537,6 +3541,155 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
 
     override fun openUpdateReleasePage(release: GitHubReleaseInfo) {
         ExternalBrowserHelper.launchSystemBrowser(appContext, release.htmlUrl)
+    }
+
+    override fun activateTripModePreset(preset: TripModePreset) {
+        if (preset == TripModePreset.OFF) {
+            deactivateTripModeAndRestore()
+            return
+        }
+        val lang = currentLanguage()
+        val prevSnapshotJson = uiState.value.prefs.tripModeSnapshotJson
+        viewModelScope.launch {
+            AppHapticsManager.play(appContext, HapticPattern.TICK)
+            if (ShizukuManager.isConnected()) {
+                val res = ShizukuManager.activateTripModePreset(
+                    context = appContext,
+                    preset = preset,
+                    existingSnapshotJson = prevSnapshotJson,
+                    language = lang
+                )
+                res.fold(
+                    onSuccess = { applied ->
+                        settings.setTripModeState(
+                            enabled = true,
+                            presetCode = preset.code,
+                            snapshotJson = applied.snapshotJson
+                        )
+                        AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
+                        showToast(applied.summary)
+                    },
+                    onFailure = { err ->
+                        settings.setTripModeState(enabled = true, presetCode = preset.code)
+                        showToast(
+                            "アプリ内旅行中モード「${preset.labelJa}」をONにしました（Shizuku適用スキップ: ${err.message ?: "未応答"}）"
+                        )
+                    }
+                )
+            } else {
+                settings.setTripModeState(enabled = true, presetCode = preset.code)
+                showToast("アプリ内旅行中モード「${preset.labelJa}」をONにしました（Shizuku接続でスマホ全体も最適化できます）")
+            }
+            refreshLiveNotificationIfActive(languageOverride = lang)
+        }
+    }
+
+    override fun deactivateTripModeAndRestore() {
+        val lang = currentLanguage()
+        val savedSnap = uiState.value.prefs.tripModeSnapshotJson
+        viewModelScope.launch {
+            AppHapticsManager.play(appContext, HapticPattern.TICK)
+            if (savedSnap.isNotBlank() && ShizukuManager.isConnected()) {
+                val res = ShizukuManager.restoreSystemFromTripSnapshot(
+                    context = appContext,
+                    snapshotJson = savedSnap,
+                    language = lang
+                )
+                res.fold(
+                    onSuccess = { summary ->
+                        settings.setTripModeState(enabled = false, presetCode = TripModePreset.OFF.code, snapshotJson = "")
+                        AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
+                        showToast(summary)
+                    },
+                    onFailure = { err ->
+                        // Keep snapshot saved so user can safely retry restoration once Shizuku reconnects!
+                        settings.setTripModeState(enabled = false, presetCode = TripModePreset.OFF.code)
+                        showToast("復元を保留しました（再接続後に「元に戻す」を押してください: ${err.message ?: "未接続"}）")
+                    }
+                )
+            } else if (savedSnap.isNotBlank() && !ShizukuManager.isConnected()) {
+                settings.setTripModeState(enabled = false, presetCode = TripModePreset.OFF.code)
+                showToast("旅行中モードを終了しました。端末設定のバックアップは保持中のため、Shizuku接続後に「元に戻す」で復元できます")
+            } else {
+                settings.setTripModeState(enabled = false, presetCode = TripModePreset.OFF.code, snapshotJson = "")
+                showToast("旅行中モードを終了しました")
+            }
+            refreshLiveNotificationIfActive(languageOverride = lang)
+        }
+    }
+
+    override fun refreshSystemTripStatus() {
+        if (!ShizukuManager.isConnected()) {
+            showToast("Shizuku未接続のため端末ステータスを取得できません")
+            return
+        }
+        viewModelScope.launch {
+            ShizukuManager.fetchSystemTripStatus(appContext, currentLanguage()).onFailure { err ->
+                showToast("端末状態の取得に失敗しました: ${err.message ?: "-"}")
+            }
+        }
+    }
+
+    override fun setTripKeepScreenOn(enabled: Boolean) {
+        viewModelScope.launch {
+            settings.setTripKeepScreenOn(enabled)
+            AppHapticsManager.play(appContext, HapticPattern.TICK)
+        }
+    }
+
+    override fun setExpLowPowerGlass(enabled: Boolean) {
+        viewModelScope.launch {
+            settings.setExpLowPowerGlass(enabled)
+            AppHapticsManager.play(appContext, HapticPattern.TICK)
+        }
+    }
+
+    override fun setExpDepartureBufferRadar(enabled: Boolean) {
+        viewModelScope.launch {
+            settings.setExpDepartureBufferRadar(enabled)
+            AppHapticsManager.play(appContext, HapticPattern.TICK)
+        }
+    }
+
+    override fun runPreTripAuditAndRepair(autoRepair: Boolean) {
+        val travelId = uiState.value.activePlan?.id
+        if (travelId == null) {
+            showToast("診断する旅行プランを選択してください")
+            return
+        }
+        viewModelScope.launch {
+            if (!autoRepair) {
+                val report = TripModeEngine.runPreTripReadinessAudit(
+                    plan = uiState.value.activePlan,
+                    timeline = uiState.value.timeline,
+                    checklist = uiState.value.checklist,
+                    foodPlans = uiState.value.foodPlans
+                )
+                showToast("出発前診断: スコア ${report.score}/100（${report.issues.size}項目チェック済）")
+                return@launch
+            }
+            var fixedOrderCount = 0
+            var removedDupCount = 0
+            timelineMutex.withLock {
+                val currentItems = repo.dao.getTimelineForTravel(travelId).first()
+                val repaired = TripAnalyticsEngine.repairLegacyTimelineSortOrders(currentItems)
+                if (repaired.any { it != currentItems.find { c -> c.id == it.id } }) {
+                    fixedOrderCount = currentItems.count { it.sortOrder <= 0 }
+                    repaired.forEach { repo.dao.updateTimelineItem(it) }
+                }
+                removedDupCount = repo.deduplicate(travelId)
+            }
+            ShioriSyncBridge.notifyAppRevision()
+            scheduleCloudSync(travelId)
+            AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
+            showToast(
+                if (fixedOrderCount > 0 || removedDupCount > 0) {
+                    "自動修復完了: 並び順${fixedOrderCount}件 / 重複${removedDupCount}件を整理しました"
+                } else {
+                    "出発前チェック完了: 修復が必要なデータはありませんでした"
+                }
+            )
+        }
     }
 
     fun installAppUpdateViaShizuku(release: GitHubReleaseInfo) {

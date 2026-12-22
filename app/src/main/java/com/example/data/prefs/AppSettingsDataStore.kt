@@ -87,6 +87,13 @@ class AppSettingsDataStore(private val context: Context) {
         val DATA_UPDATE_SDUI_JSON = stringPreferencesKey("data_update_sdui_json")
         val USE_DEFAULT_UPDATE_SCREEN = booleanPreferencesKey("use_default_update_screen")
         val CACHED_DATA_PACKS_JSON = stringPreferencesKey("cached_data_packs_json")
+        val TRIP_MODE_ENABLED = booleanPreferencesKey("trip_mode_enabled")
+        val TRIP_MODE_PRESET = stringPreferencesKey("trip_mode_preset")
+        val TRIP_MODE_SNAPSHOT_JSON = stringPreferencesKey("trip_mode_snapshot_json")
+        val TRIP_KEEP_SCREEN_ON = booleanPreferencesKey("trip_keep_screen_on")
+        val EXP_LOW_POWER_GLASS = booleanPreferencesKey("exp_low_power_glass")
+        val EXP_DEPARTURE_BUFFER_RADAR = booleanPreferencesKey("exp_departure_buffer_radar")
+        val EXP_AUTO_REPAIR_ORDER = booleanPreferencesKey("exp_auto_repair_order")
         val SHIORI_TEMPLATE = intPreferencesKey("shiori_template")
         val SHIORI_COLOR = stringPreferencesKey("shiori_color")
         val SHIORI_TITLE = stringPreferencesKey("shiori_title")
@@ -179,6 +186,13 @@ class AppSettingsDataStore(private val context: Context) {
                 dataUpdateSduiJson = prefs[Keys.DATA_UPDATE_SDUI_JSON] ?: "",
                 useDefaultUpdateScreen = prefs[Keys.USE_DEFAULT_UPDATE_SCREEN] ?: false,
                 cachedDataPacksJson = prefs[Keys.CACHED_DATA_PACKS_JSON] ?: "",
+                tripModeEnabled = prefs[Keys.TRIP_MODE_ENABLED] ?: false,
+                tripModePreset = prefs[Keys.TRIP_MODE_PRESET]?.takeIf { it.isNotBlank() } ?: "OFF",
+                tripModeSnapshotJson = prefs[Keys.TRIP_MODE_SNAPSHOT_JSON] ?: "",
+                tripKeepScreenOn = prefs[Keys.TRIP_KEEP_SCREEN_ON] ?: false,
+                expLowPowerGlass = prefs[Keys.EXP_LOW_POWER_GLASS] ?: false,
+                expDepartureBufferRadar = prefs[Keys.EXP_DEPARTURE_BUFFER_RADAR] ?: true,
+                expAutoRepairOrder = prefs[Keys.EXP_AUTO_REPAIR_ORDER] ?: false,
                 shioriTemplateId = prefs[Keys.SHIORI_TEMPLATE] ?: legacyPrefs.getInt("shiori_template", 0),
                 shioriThemeColor = prefs[Keys.SHIORI_COLOR] ?: (legacyPrefs.getString("shiori_theme_color", "#FFF8E1") ?: "#FFF8E1"),
                 shioriCustomTitle = prefs[Keys.SHIORI_TITLE] ?: (legacyPrefs.getString("shiori_custom_title", "") ?: ""),
@@ -307,6 +321,34 @@ class AppSettingsDataStore(private val context: Context) {
 
     suspend fun setUseDefaultUpdateScreen(useDefault: Boolean) = context.travelDataStore.edit {
         it[Keys.USE_DEFAULT_UPDATE_SCREEN] = useDefault
+    }
+
+    suspend fun setTripModeState(
+        enabled: Boolean,
+        presetCode: String,
+        snapshotJson: String? = null
+    ) = context.travelDataStore.edit {
+        it[Keys.TRIP_MODE_ENABLED] = enabled
+        it[Keys.TRIP_MODE_PRESET] = presetCode.ifBlank { "OFF" }
+        if (snapshotJson != null) {
+            it[Keys.TRIP_MODE_SNAPSHOT_JSON] = snapshotJson
+        }
+    }
+
+    suspend fun setTripKeepScreenOn(enabled: Boolean) = context.travelDataStore.edit {
+        it[Keys.TRIP_KEEP_SCREEN_ON] = enabled
+    }
+
+    suspend fun setExpLowPowerGlass(enabled: Boolean) = context.travelDataStore.edit {
+        it[Keys.EXP_LOW_POWER_GLASS] = enabled
+    }
+
+    suspend fun setExpDepartureBufferRadar(enabled: Boolean) = context.travelDataStore.edit {
+        it[Keys.EXP_DEPARTURE_BUFFER_RADAR] = enabled
+    }
+
+    suspend fun setExpAutoRepairOrder(enabled: Boolean) = context.travelDataStore.edit {
+        it[Keys.EXP_AUTO_REPAIR_ORDER] = enabled
     }
 
     suspend fun setShioriConfig(templateId: Int, color: String, title: String, stickersCsv: String) {
