@@ -1532,10 +1532,15 @@ class DesktopPlannerController(
         }
     }
 
+    /** Set before the work is queued, so an error from an earlier attempt never looks like the new result. */
+    private fun beginSignIn() {
+        _signInError.value = null
+        _googleAuthState.value = _googleAuthState.value.copy(isBusy = true)
+    }
+
     fun signInWithGoogleBrowser(clientId: String = "", clientSecret: String = "") {
+        beginSignIn()
         scope.launch {
-            _signInError.value = null
-            _googleAuthState.value = _googleAuthState.value.copy(isBusy = true)
             syncService.signInWithGoogleBrowserLoopback(clientId, clientSecret, currentLanguage())
                 .onSuccess { sess ->
                     onSignedInSessionReady(sess, quiet = false)
@@ -1549,9 +1554,8 @@ class DesktopPlannerController(
     }
 
     fun signInWithEmail(email: String, password: String, createAccount: Boolean, displayNameHint: String = "") {
+        beginSignIn()
         scope.launch {
-            _signInError.value = null
-            _googleAuthState.value = _googleAuthState.value.copy(isBusy = true)
             syncService.signInWithEmailPassword(email, password, createAccount, displayNameHint)
                 .onSuccess { sess ->
                     onSignedInSessionReady(sess, quiet = false)
@@ -1565,9 +1569,8 @@ class DesktopPlannerController(
     }
 
     fun signInWithGoogleIdToken(rawIdToken: String) {
+        beginSignIn()
         scope.launch {
-            _signInError.value = null
-            _googleAuthState.value = _googleAuthState.value.copy(isBusy = true)
             syncService.signInWithGoogleIdTokenPaste(rawIdToken)
                 .onSuccess { sess ->
                     onSignedInSessionReady(sess, quiet = false)

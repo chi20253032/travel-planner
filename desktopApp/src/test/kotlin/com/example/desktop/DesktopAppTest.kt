@@ -1,5 +1,10 @@
 package com.example.desktop
 
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.CountDownLatch
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
 import com.example.core.i18n.AppLanguage
 import com.example.data.prefs.ExpressiveThemeId
 import com.example.service.CheckInStateCode
@@ -210,6 +215,46 @@ class DesktopAppTest {
         controller.dismissSignInDialog()
         assertFalse(controller.showSignInDialog.value)
         assertEquals(null, controller.signInError.value)
+    }
+
+    @Test
+    fun startingSignInClearsThePreviousErrorBeforeBackgroundWorkRuns() {
+        val tempDir = Files.createTempDirectory("ftp_desktop_auth_retry")
+        val controller = DesktopPlannerController(
+            tempDir.resolve("planner_state.json"),
+            DesktopFirebaseSyncService(tempDir.resolve("auth_session.json"))
+        )
+        fun waitForFailure() {
+            val deadline = System.currentTimeMillis() + 5_000L
+            while ((controller.signInError.value == null || controller.googleAuthState.value.isBusy) &&
+                System.currentTimeMillis() < deadline
+            ) {
+                Thread.sleep(20)
+            }
+            assertNotNull(controller.signInError.value)
+        }
+        controller.signInWithEmail(" ", "123", createAccount = false)
+        waitForFailure()
+
+        // Occupy every IO thread, as on a slow machine, so the next attempt cannot start yet.
+        val release = CountDownLatch(1)
+        val ioThreads = maxOf(64, Runtime.getRuntime().availableProcessors())
+        val occupied = CountDownLatch(ioThreads)
+        repeat(ioThreads) {
+            CoroutineScope(Dispatchers.IO).launch {
+                occupied.countDown()
+                release.await()
+            }
+        }
+        try {
+            assertTrue(occupied.await(10, TimeUnit.SECONDS))
+            controller.signInWithGoogleIdToken("   ")
+            assertEquals(null, controller.signInError.value)
+            assertTrue(controller.googleAuthState.value.isBusy)
+        } finally {
+            release.countDown()
+        }
+        waitForFailure()
     }
 
     @Test
