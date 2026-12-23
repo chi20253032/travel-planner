@@ -60,6 +60,9 @@ import com.example.data.sync.FamilyGroupDoc
 import com.example.data.sync.FamilySyncStateDoc
 import com.example.data.sync.FamilySyncTripPayload
 import com.example.data.sync.FirestoreFamilySyncRepository
+import com.example.data.sync.OperationType
+import com.example.data.sync.handleFirestoreError
+import com.example.data.sync.isTransientFirestoreError
 import com.example.domain.SystemTripStatusUi
 import com.example.domain.TripModeEngine
 import com.example.domain.TripLook
@@ -120,9 +123,12 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -136,6 +142,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -261,6 +268,8 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
     private var myGroupsJob: Job? = null
     private var activeGroupObserversJob: Job? = null
     private var autoPushJob: Job? = null
+    private var pushRetryJob: Job? = null
+    private var pushRetryAttempt: Int = 0
     private var autoBackupJob: Job? = null
     private var suppressAutoPush = false
     private var suppressAutoBackup = false
@@ -269,6 +278,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
     private val lastSyncedContentHashBySyncId = mutableMapOf<String, Int>()
     private val lastSyncedSemanticBySyncId = mutableMapOf<String, String>()
     private val lastKnownVersionBySyncId = mutableMapOf<String, Int>()
+    private val lastObservedDocSigById = mutableMapOf<String, String>()
     private val recentLocalMutationTokens = LinkedHashSet<String>()
     private val recentLocalSemanticDigestsBySyncId = mutableMapOf<String, LinkedHashSet<String>>()
     private val latestEditSeqByPlanId = mutableMapOf<Int, Long>()
@@ -835,15 +845,31 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         if (observedGroupCode == groupCode && activeGroupObserversJob?.isActive == true) return
         observedGroupCode = groupCode
         activeGroupObserversJob?.cancel()
+        lastObservedDocSigById.clear()
         _syncStatusLabel.value = currentStrings().services.syncConnectingFmt.format(groupCode)
         activeGroupObserversJob = viewModelScope.launch {
             launch {
                 familySyncRepo.observeFamilyGroup(groupCode)
+                    .retryWhen { cause, attempt ->
+                        if (cause is CancellationException) false
+                        else if (isTransientFirestoreError(cause)) {
+                            _syncStatusLabel.value = currentStrings().services.syncConnectingFmt.format(groupCode)
+                            delay(minOf(30_000L, 1_500L shl attempt.toInt().coerceAtMost(4)))
+                            true
+                        } else {
+                            handleFirestoreError(cause, OperationType.GET, "familyGroups/$groupCode")
+                            false
+                        }
+                    }
                     .catch { _syncStatusLabel.value = currentStrings().services.syncLoadGroupError }
                     .collect { group ->
+                        val wasDisconnected = _activeFamilyGroup.value == null
                         _activeFamilyGroup.value = group
                         if (group != null) {
                             _syncStatusLabel.value = currentStrings().services.syncRealtimeActiveFmt.format(group.inviteCode)
+                            if (wasDisconnected) {
+                                flushPendingPushesIfAny(group)
+                            }
                             val myUid = _googleAuthState.value.uid
                             val lang = currentLanguage()
                             FirestoreFamilySyncRepository.parseMembersMeta(group.membersJson).forEach { m ->
@@ -874,15 +900,47 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
             }
             launch {
                 familySyncRepo.observeAllSharedTripStates(groupCode)
+                    .retryWhen { cause, attempt ->
+                        if (cause is CancellationException) false
+                        else if (isTransientFirestoreError(cause)) {
+                            _syncStatusLabel.value = currentStrings().services.syncConnectingFmt.format(groupCode)
+                            delay(minOf(30_000L, 1_500L shl attempt.toInt().coerceAtMost(4)))
+                            true
+                        } else {
+                            handleFirestoreError(cause, OperationType.LIST, "familyGroups/$groupCode/syncState")
+                            false
+                        }
+                    }
                     .catch { _syncStatusLabel.value = currentStrings().services.syncShioriError }
                     .collect { syncDocs ->
-                        syncDocs.forEach { syncDoc ->
-                            applyRemoteTripSnapshotIfNew(syncDoc)
+                        // Fast-skip unchanged server-acked documents BEFORE JSON decode, SHA-256, or Room reads
+                        val changedDocs = syncDocs.filter { doc ->
+                            if (doc.hasPendingWrites) return@filter false
+                            val sig = "${doc.version}:${doc.payloadJson.length}:${doc.payloadJson.hashCode()}"
+                            if (lastObservedDocSigById[doc.id] == sig) false
+                            else true
+                        }
+                        if (changedDocs.isEmpty()) return@collect
+                        val plansSnapshot = repo.allTravelPlans.first()
+                        changedDocs.forEach { syncDoc ->
+                            val sig = "${syncDoc.version}:${syncDoc.payloadJson.length}:${syncDoc.payloadJson.hashCode()}"
+                            applyRemoteTripSnapshotIfNew(syncDoc, cachedPlans = plansSnapshot)
+                            lastObservedDocSigById[syncDoc.id] = sig
                         }
                     }
             }
             launch {
                 familySyncRepo.observeFamilyChat(groupCode)
+                    .retryWhen { cause, attempt ->
+                        if (cause is CancellationException) false
+                        else if (isTransientFirestoreError(cause)) {
+                            delay(minOf(30_000L, 2_000L shl attempt.toInt().coerceAtMost(4)))
+                            true
+                        } else {
+                            handleFirestoreError(cause, OperationType.LIST, "familyGroups/$groupCode/chatMessages")
+                            false
+                        }
+                    }
                     .catch { }
                     .collect { msgs ->
                         _familyChatMessages.value = msgs
@@ -902,10 +960,31 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         }
     }
 
+    private fun flushPendingPushesIfAny(group: FamilyGroupDoc) {
+        val idsToFlush = synchronized(pendingPushPlanIds) {
+            if (pendingPushPlanIds.isEmpty()) emptyList()
+            else {
+                val copy = pendingPushPlanIds.toList()
+                pendingPushPlanIds.clear()
+                copy
+            }
+        }
+        if (idsToFlush.isEmpty()) return
+        viewModelScope.launch {
+            idsToFlush.forEach { pid ->
+                pushPlanByIdToCloudInternal(group, pid, notifyOnSuccess = false)
+            }
+        }
+    }
+
     private fun stopGroupObservers() {
         observedGroupCode = ""
         activeGroupObserversJob?.cancel()
         activeGroupObserversJob = null
+        pushRetryJob?.cancel()
+        pushRetryJob = null
+        pushRetryAttempt = 0
+        lastObservedDocSigById.clear()
         _activeFamilyGroup.value = null
         _familyChatMessages.value = emptyList()
         _pendingSyncConflicts.value = emptyList()
@@ -1074,7 +1153,10 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         applyRemoteTripSnapshotIfNew(syncDoc)
     }
 
-    private suspend fun applyRemoteTripSnapshotIfNew(syncDoc: FamilySyncStateDoc) {
+    private suspend fun applyRemoteTripSnapshotIfNew(
+        syncDoc: FamilySyncStateDoc,
+        cachedPlans: List<TravelPlan>? = null
+    ) {
         val currentUid = _googleAuthState.value.uid
             .ifBlank { familySyncRepo.currentUserUid().orEmpty() }
             .ifBlank { testAuthOverride?.first.orEmpty() }
@@ -1098,7 +1180,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
             syncDoc.updatedByUid.isNotBlank() &&
             syncDoc.updatedByUid == currentUid
 
-        val existingPlans = repo.allTravelPlans.first()
+        val existingPlans = cachedPlans ?: repo.allTravelPlans.first()
         val exactSyncMatch = existingPlans.find { it.syncId.isNotBlank() && it.syncId == remoteSyncId }
         val fallbackMatch = if (exactSyncMatch == null) {
             existingPlans.find {
@@ -1330,31 +1412,24 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                     payload.plan
                 }
 
-                val targetId = if (existingMatch != null) {
-                    val tid = existingMatch.id
-                    repo.dao.updateTravelPlan(normalizedPlan.copy(id = tid, updatedAt = System.currentTimeMillis()))
-                    repo.dao.deleteTimelineForTravel(tid)
-                    repo.dao.deleteChecklistForTravel(tid)
-                    repo.dao.deleteFoodPlansForTravel(tid)
-                    repo.dao.deleteWishPlacesForTravel(tid)
-                    repo.dao.deleteStickyNotesForTravel(tid)
-                    repo.dao.deleteRoomAllocationsForTravel(tid)
-                    repo.dao.deleteExpensesForTravel(tid)
-                    repo.dao.deleteBudgetForTravel(tid)
-                    tid
-                } else {
-                    repo.dao.insertTravelPlan(normalizedPlan.copy(id = 0, updatedAt = System.currentTimeMillis())).toInt()
-                }
-
-                TripAnalyticsEngine.repairLegacyTimelineSortOrders(payload.timeline)
-                    .forEach { repo.dao.insertTimelineItem(it.copy(id = 0, travelId = targetId)) }
-                payload.checklist.forEach { repo.dao.insertChecklistItem(it.copy(id = 0, travelId = targetId)) }
-                payload.foodPlans.forEach { repo.dao.insertFoodPlan(it.copy(id = 0, travelId = targetId)) }
-                payload.wishPlaces.forEach { repo.dao.insertWishPlace(it.copy(id = 0, travelId = targetId)) }
-                payload.stickyNotes.forEach { repo.dao.insertStickyNote(it.copy(id = 0, travelId = targetId)) }
-                payload.roomAllocations.forEach { repo.dao.insertRoomAllocation(it.copy(id = 0, travelId = targetId)) }
-                payload.expenses.forEach { repo.dao.insertExpense(it.copy(id = 0, travelId = targetId)) }
-                payload.budget?.let { repo.dao.insertBudget(it.copy(travelId = targetId)) }
+                val nowMs = System.currentTimeMillis()
+                val repairedTimeline = TripAnalyticsEngine.repairLegacyTimelineSortOrders(payload.timeline)
+                val targetId = repo.dao.replaceTripSyncData(
+                    targetPlan = if (existingMatch != null) {
+                        normalizedPlan.copy(id = existingMatch.id, updatedAt = nowMs)
+                    } else {
+                        normalizedPlan.copy(id = 0, updatedAt = nowMs)
+                    },
+                    insertNewPlan = existingMatch == null,
+                    timeline = repairedTimeline,
+                    checklist = payload.checklist,
+                    foodPlans = payload.foodPlans,
+                    wishPlaces = payload.wishPlaces,
+                    stickyNotes = payload.stickyNotes,
+                    roomAllocations = payload.roomAllocations,
+                    expenses = payload.expenses,
+                    budget = payload.budget
+                )
 
                 if (!preserveLocalDirty) {
                     _dirtyPlanSyncIds.value = _dirtyPlanSyncIds.value - syncIdKey
@@ -1557,7 +1632,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
 
         autoPushJob?.cancel()
         autoPushJob = viewModelScope.launch {
-            delay(650L)
+            delay(250L)
             val idsToPush = synchronized(pendingPushPlanIds) {
                 val copy = pendingPushPlanIds.toList()
                 pendingPushPlanIds.clear()
@@ -1763,17 +1838,25 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         }
     }
 
-    private suspend fun buildPayloadForPlan(plan: TravelPlan): FamilySyncTripPayload {
-        return FamilySyncTripPayload(
+    private suspend fun buildPayloadForPlan(plan: TravelPlan): FamilySyncTripPayload = coroutineScope {
+        val timelineDef = async { repo.getTimeline(plan.id).first() }
+        val checklistDef = async { repo.getChecklist(plan.id).first() }
+        val foodDef = async { repo.getFoodPlans(plan.id).first() }
+        val wishDef = async { repo.getWishPlaces(plan.id).first() }
+        val stickyDef = async { repo.getStickyNotes(plan.id).first() }
+        val roomDef = async { repo.getRoomAllocations(plan.id).first() }
+        val expensesDef = async { repo.getExpenses(plan.id).first() }
+        val budgetDef = async { repo.getBudget(plan.id).first() }
+        FamilySyncTripPayload(
             plan = plan,
-            timeline = repo.getTimeline(plan.id).first(),
-            checklist = repo.getChecklist(plan.id).first(),
-            foodPlans = repo.getFoodPlans(plan.id).first(),
-            wishPlaces = repo.getWishPlaces(plan.id).first(),
-            stickyNotes = repo.getStickyNotes(plan.id).first(),
-            roomAllocations = repo.getRoomAllocations(plan.id).first(),
-            expenses = repo.getExpenses(plan.id).first(),
-            budget = repo.getBudget(plan.id).first()
+            timeline = timelineDef.await(),
+            checklist = checklistDef.await(),
+            foodPlans = foodDef.await(),
+            wishPlaces = wishDef.await(),
+            stickyNotes = stickyDef.await(),
+            roomAllocations = roomDef.await(),
+            expenses = expensesDef.await(),
+            budget = budgetDef.await()
         )
     }
 
@@ -1854,6 +1937,8 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                     } else {
                         _dirtyPlanSyncIds.value = _dirtyPlanSyncIds.value - syncKey
                     }
+                    pushRetryAttempt = 0
+                    pushRetryJob?.cancel()
                     _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == syncKey }
                     _syncStatusLabel.value = s.services.syncCompleteFmt.format(group.inviteCode)
                     if (notifyOnSuccess) showToast(s.services.toastSyncSuccessFmt.format(group.inviteCode))
@@ -1862,6 +1947,11 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                     if (prevJson != null) lastSyncedPayloadBySyncId[syncKey] = prevJson else lastSyncedPayloadBySyncId.remove(syncKey)
                     if (prevHash != null) lastSyncedContentHashBySyncId[syncKey] = prevHash else lastSyncedContentHashBySyncId.remove(syncKey)
                     if (prevSemantic != null) lastSyncedSemanticBySyncId[syncKey] = prevSemantic else lastSyncedSemanticBySyncId.remove(syncKey)
+                    if (isTransientFirestoreError(err) && payload.plan.id > 0) {
+                        synchronized(pendingPushPlanIds) { pendingPushPlanIds.add(payload.plan.id) }
+                        _dirtyPlanSyncIds.value = _dirtyPlanSyncIds.value + syncKey
+                        scheduleTransientPushRetry(group)
+                    }
                     _syncStatusLabel.value = s.services.syncErrorShort
                     if (notifyOnSuccess) showToast(s.services.toastSyncFailFmt.format(err.localizedMessage ?: err.message ?: ""))
                 }
@@ -1869,6 +1959,19 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                 synchronized(pendingPushPlanIds) { inFlightPushSyncIds.remove(syncKey) }
             }
             succeeded
+        }
+    }
+
+    private fun scheduleTransientPushRetry(group: FamilyGroupDoc) {
+        if (pushRetryAttempt >= 4) return
+        val backoffMs = listOf(1_500L, 4_000L, 10_000L, 25_000L)[pushRetryAttempt]
+        pushRetryAttempt++
+        pushRetryJob?.cancel()
+        pushRetryJob = viewModelScope.launch {
+            delay(backoffMs)
+            val currentGroup = _activeFamilyGroup.value ?: group
+            if (!_googleAuthState.value.isSignedIn || observedGroupCode != currentGroup.inviteCode) return@launch
+            flushPendingPushesIfAny(currentGroup)
         }
     }
 
@@ -2060,7 +2163,11 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
             showToast(currentStrings().services.toastNeedAuthAndGroup)
             return
         }
+        if (activeGroupObserversJob?.isActive != true) {
+            ensureGroupObservers(group.inviteCode)
+        }
         viewModelScope.launch {
+            pushRetryAttempt = 0
             pushActiveTripToCloudInternal(group, notifyOnSuccess = true)
         }
     }
