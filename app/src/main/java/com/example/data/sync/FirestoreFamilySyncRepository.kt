@@ -82,6 +82,24 @@ fun handleFirestoreError(exception: Throwable, operationType: OperationType, pat
     return jsonString
 }
 
+fun isTransientFirestoreError(exception: Throwable): Boolean {
+    if (exception is CancellationException) return false
+    val root = generateSequence(exception) { it.cause }
+        .firstOrNull { it is FirebaseFirestoreException } as? FirebaseFirestoreException
+    if (root == null) {
+        return exception is java.io.IOException || exception is java.net.SocketTimeoutException
+    }
+    return when (root.code) {
+        FirebaseFirestoreException.Code.UNAVAILABLE,
+        FirebaseFirestoreException.Code.DEADLINE_EXCEEDED,
+        FirebaseFirestoreException.Code.ABORTED,
+        FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED,
+        FirebaseFirestoreException.Code.INTERNAL,
+        FirebaseFirestoreException.Code.UNKNOWN -> true
+        else -> false
+    }
+}
+
 data class FamilyGroupMemberMeta(
     val uid: String = "",
     val name: String = "",

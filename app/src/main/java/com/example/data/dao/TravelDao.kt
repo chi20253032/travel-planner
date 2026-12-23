@@ -5,6 +5,7 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import com.example.data.models.AiAgentMemory
 import com.example.data.models.ChecklistItem
@@ -196,6 +197,9 @@ interface TravelDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertStickyNote(note: StickyNote): Long
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertStickyNotes(notes: List<StickyNote>)
+
     @Delete
     suspend fun deleteStickyNote(note: StickyNote)
 
@@ -211,6 +215,9 @@ interface TravelDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertRoomAllocation(allocation: RoomAllocation): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRoomAllocations(allocations: List<RoomAllocation>)
 
     @Update
     suspend fun updateRoomAllocation(allocation: RoomAllocation)
@@ -230,6 +237,9 @@ interface TravelDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertFoodPlan(foodPlan: FoodPlan): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertFoodPlans(foodPlans: List<FoodPlan>)
 
     @Update
     suspend fun updateFoodPlan(foodPlan: FoodPlan)
@@ -269,6 +279,9 @@ interface TravelDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertWishPlace(place: WishPlace): Long
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertWishPlaces(places: List<WishPlace>)
+
     @Update
     suspend fun updateWishPlace(place: WishPlace)
 
@@ -303,6 +316,48 @@ interface TravelDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertExpense(expense: ExpenseRecord): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertExpenses(expenses: List<ExpenseRecord>)
+
+    @Transaction
+    suspend fun replaceTripSyncData(
+        targetPlan: TravelPlan,
+        insertNewPlan: Boolean,
+        timeline: List<TimelineItem>,
+        checklist: List<ChecklistItem>,
+        foodPlans: List<FoodPlan>,
+        wishPlaces: List<WishPlace>,
+        stickyNotes: List<StickyNote>,
+        roomAllocations: List<RoomAllocation>,
+        expenses: List<ExpenseRecord>,
+        budget: TravelBudget?
+    ): Int {
+        val targetId = if (insertNewPlan) {
+            insertTravelPlan(targetPlan).toInt()
+        } else {
+            val tid = targetPlan.id
+            updateTravelPlan(targetPlan)
+            deleteTimelineForTravel(tid)
+            deleteChecklistForTravel(tid)
+            deleteFoodPlansForTravel(tid)
+            deleteWishPlacesForTravel(tid)
+            deleteStickyNotesForTravel(tid)
+            deleteRoomAllocationsForTravel(tid)
+            deleteExpensesForTravel(tid)
+            deleteBudgetForTravel(tid)
+            tid
+        }
+        if (timeline.isNotEmpty()) insertTimelineItems(timeline.map { it.copy(id = 0, travelId = targetId) })
+        if (checklist.isNotEmpty()) insertChecklistItems(checklist.map { it.copy(id = 0, travelId = targetId) })
+        if (foodPlans.isNotEmpty()) insertFoodPlans(foodPlans.map { it.copy(id = 0, travelId = targetId) })
+        if (wishPlaces.isNotEmpty()) insertWishPlaces(wishPlaces.map { it.copy(id = 0, travelId = targetId) })
+        if (stickyNotes.isNotEmpty()) insertStickyNotes(stickyNotes.map { it.copy(id = 0, travelId = targetId) })
+        if (roomAllocations.isNotEmpty()) insertRoomAllocations(roomAllocations.map { it.copy(id = 0, travelId = targetId) })
+        if (expenses.isNotEmpty()) insertExpenses(expenses.map { it.copy(id = 0, travelId = targetId) })
+        if (budget != null) insertBudget(budget.copy(travelId = targetId))
+        return targetId
+    }
 
     @Update
     suspend fun updateExpense(expense: ExpenseRecord)

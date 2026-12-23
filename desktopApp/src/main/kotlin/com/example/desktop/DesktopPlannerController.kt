@@ -2100,17 +2100,32 @@ class DesktopPlannerController(
         pollingJob?.cancel()
         if (!syncService.currentSession().isSignedIn) return
         pollingJob = scope.launch {
+            var pollDelayMs = 4_000L
             while (isActive) {
-                delay(12_000L)
+                delay(pollDelayMs)
                 val code = store.prefs.activeFamilyGroupCode
                 if (syncService.currentSession().isSignedIn && DesktopFirebaseSyncService.isValidFamCode(code)) {
-                    syncService.fetchFamilyGroup(code).onSuccess { grp ->
-                        if (grp != null) {
-                            remoteGroupsByCode[code] = grp
-                            _activeFamilyGroup.value = grp.toUi()
+                    var ok = true
+                    kotlinx.coroutines.coroutineScope {
+                        val grpJob = launch {
+                            syncService.fetchFamilyGroup(code)
+                                .onSuccess { grp ->
+                                    if (grp != null) {
+                                        remoteGroupsByCode[code] = grp
+                                        _activeFamilyGroup.value = grp.toUi()
+                                    }
+                                }
+                                .onFailure { ok = false }
                         }
+                        val stateJob = launch {
+                            runCatching { pullGroupRemoteStateAndChat(code) }.onFailure { ok = false }
+                        }
+                        grpJob.join()
+                        stateJob.join()
                     }
-                    pullGroupRemoteStateAndChat(code)
+                    pollDelayMs = if (ok) 4_000L else (pollDelayMs * 2).coerceAtMost(16_000L)
+                } else {
+                    pollDelayMs = 6_000L
                 }
             }
         }
@@ -2121,16 +2136,35 @@ class DesktopPlannerController(
         if (!DesktopFirebaseSyncService.isValidFamCode(code)) return
         autoSyncJob?.cancel()
         autoSyncJob = scope.launch {
-            delay(850L)
+            delay(300L)
             val grp = remoteGroupsByCode[code] ?: syncService.fetchFamilyGroup(code).getOrNull() ?: return@launch
             val ids = synchronized(dirtyPlanIds) {
                 val c = dirtyPlanIds.toList()
                 dirtyPlanIds.clear()
                 c
             }
+            val failed = mutableListOf<Int>()
             ids.forEach { pid ->
                 val plan = store.plans.find { it.id == pid } ?: return@forEach
-                pushPlanPayloadToGroup(grp, plan)
+                if (!pushPlanPayloadToGroup(grp, plan)) {
+                    failed.add(pid)
+                }
+            }
+            if (failed.isNotEmpty()) {
+                synchronized(dirtyPlanIds) { dirtyPlanIds.addAll(failed) }
+                delay(2_500L)
+                val retryGrp = remoteGroupsByCode[code] ?: return@launch
+                val retryIds = synchronized(dirtyPlanIds) {
+                    val c = dirtyPlanIds.toList()
+                    dirtyPlanIds.clear()
+                    c
+                }
+                retryIds.forEach { pid ->
+                    val plan = store.plans.find { it.id == pid } ?: return@forEach
+                    if (!pushPlanPayloadToGroup(retryGrp, plan)) {
+                        synchronized(dirtyPlanIds) { dirtyPlanIds.add(pid) }
+                    }
+                }
             }
         }
     }
@@ -2231,6 +2265,12 @@ class DesktopPlannerController(
         syncService.listGroupSyncStates(groupCode).onSuccess { docs ->
             val myUid = syncService.currentSession().uid
             docs.forEach { doc ->
+                val docKey = doc.id.removePrefix("plan_")
+                val preKnownVer = knownVersionBySyncId[docKey] ?: 0
+                val preKnownJson = lastSyncedJsonBySyncId[docKey]
+                if (doc.version <= preKnownVer && preKnownJson != null && doc.payloadJson == preKnownJson) {
+                    return@forEach
+                }
                 val payload = runCatching {
                     DesktopFirebaseSyncService.jsonCodec.decodeFromString<DesktopSyncTripPayload>(doc.payloadJson)
                 }.getOrNull() ?: return@forEach
