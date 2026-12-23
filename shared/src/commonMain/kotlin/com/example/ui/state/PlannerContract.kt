@@ -30,6 +30,7 @@ import com.example.data.prefs.ExpressiveThemeId
 import com.example.domain.GlobalSearchHit
 import com.example.domain.SystemTripStatusUi
 import com.example.domain.TripHealthReport
+import com.example.domain.MealAmount
 import com.example.domain.TripAutoMode
 import com.example.domain.TripLook
 import com.example.domain.TripModePreset
@@ -286,6 +287,14 @@ interface TravelPlannerController {
 
     fun addHydration(deltaMl: Int)
     fun resetHydration()
+
+    /** Starts a meal and reminds the user to pause after a while. */
+    fun startMeal()
+    fun logMeal(amount: MealAmount)
+    /** Drops the meal in progress, or the latest log entry when none is in progress. */
+    fun undoMeal()
+    /** Deletes log entries older than a day. */
+    fun pruneMealLog()
     fun updateChildTemp(memberName: String, newTemp: Float)
     fun addChildPassport(passport: ChildHealthPassport)
     fun addTimeCapsule(title: String, openYear: Int, author: String, message: String)

@@ -82,6 +82,9 @@ data class AppPreferencesState(
     val tripThemeCode: String = "BY_PRESET",
     /** What the phone was last set to ([com.example.domain.TripLook.signature]); blank when nothing. */
     val tripPhoneApplied: String = "",
+    val mealLogJson: String = "",
+    /** When the current meal began; 0 when not eating. */
+    val mealStartedAtMs: Long = 0L,
     val shioriTemplateId: Int = 0,
     val shioriThemeColor: String = "#FFF8E1",
     val shioriCustomTitle: String = "",

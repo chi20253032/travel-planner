@@ -259,6 +259,21 @@ fun HomeDashboardScreen(
                 )
             }
 
+            if (
+                state.prefs.tripModeEnabled ||
+                com.example.domain.MealGuard.isEating(state.prefs.mealStartedAtMs, com.example.core.platform.platformCurrentTimeMillis()) ||
+                com.example.domain.TripAutoMode.ongoingTrip(state.plans) != null ||
+                com.example.domain.MealGuard.decode(state.prefs.mealLogJson).isNotEmpty()
+            ) {
+                item(key = "home_meal_guard") {
+                    com.example.ui.features.MealGuardCard(
+                        controller = controller,
+                        showPlanWarnings = false,
+                        modifier = Modifier.animateItem()
+                    )
+                }
+            }
+
             // 1. Hero Flowing Banner Card
             item(key = "home_hero_card") {
                 LiquidGlassCard(

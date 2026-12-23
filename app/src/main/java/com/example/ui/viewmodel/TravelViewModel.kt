@@ -61,6 +61,8 @@ import com.example.data.sync.FamilySyncStateDoc
 import com.example.data.sync.FamilySyncTripPayload
 import com.example.data.sync.FirestoreFamilySyncRepository
 import com.example.domain.SystemTripStatusUi
+import com.example.domain.MealAmount
+import com.example.domain.MealGuard
 import com.example.domain.TripModeEngine
 import com.example.domain.TripLook
 import com.example.domain.TripModePreset
@@ -99,6 +101,7 @@ import com.example.service.ShizukuManager
 import com.example.service.TripModeController
 import com.example.service.TripModeTileService
 import android.app.StatusBarManager
+import com.example.receiver.MealPaceReceiver
 import com.example.receiver.TripModeAutoReceiver
 import com.example.service.SyncConflictDiffUi
 import com.example.service.TaxiDispatchService
@@ -4323,6 +4326,41 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
             }
             ShioriSyncBridge.notifyAppRevision()
             scheduleFullCloudAutoBackup()
+        }
+    }
+
+    override fun pruneMealLog() {
+        viewModelScope.launch { settings.pruneMealLog(System.currentTimeMillis()) }
+    }
+
+    override fun startMeal() {
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            settings.setMealStarted(now)
+            MealPaceReceiver.schedule(appContext, now)
+            AppHapticsManager.play(appContext, HapticPattern.TICK)
+            if (!AppNotificationHelper.hasNotificationPermission(appContext)) {
+                showToast("通知が許可されていないため、15分後のお知らせは届きません")
+            }
+        }
+    }
+
+    override fun logMeal(amount: MealAmount) {
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            MealPaceReceiver.cancel(appContext)
+            settings.updateMealLog { MealGuard.add(it, amount, now) }
+            AppHapticsManager.play(appContext, HapticPattern.TICK)
+            showToast(MealGuard.status(settings.stateFlow.first().mealLogJson, 0L, now).title)
+        }
+    }
+
+    override fun undoMeal() {
+        viewModelScope.launch {
+            MealPaceReceiver.cancel(appContext)
+            val eating = MealGuard.isEating(settings.stateFlow.first().mealStartedAtMs, System.currentTimeMillis())
+            settings.updateMealLog { if (eating) it else MealGuard.removeLast(it) }
+            AppHapticsManager.play(appContext, HapticPattern.TICK)
         }
     }
 

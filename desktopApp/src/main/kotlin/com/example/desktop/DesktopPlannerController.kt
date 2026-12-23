@@ -44,6 +44,8 @@ import com.example.domain.GlobalSearchHit
 import com.example.domain.SyncConflictMergeEngine
 import com.example.domain.SystemTripStatusUi
 import com.example.domain.TripAnalyticsEngine
+import com.example.domain.MealAmount
+import com.example.domain.MealGuard
 import com.example.domain.TripAutoAction
 import com.example.domain.TripAutoMode
 import com.example.domain.TripModeEngine
@@ -1127,6 +1129,40 @@ class DesktopPlannerController(
     }
 
     override fun addHydration(deltaMl: Int) = mutate { it.copy(prefs = it.prefs.copy(hydrationMl = (it.prefs.hydrationMl + deltaMl).coerceAtLeast(0))) }
+    override fun pruneMealLog() {
+        val now = platformCurrentTimeMillis()
+        if (MealGuard.prune(store.prefs.mealLogJson, now) == store.prefs.mealLogJson) return
+        mutate { it.copy(prefs = it.prefs.copy(mealLogJson = MealGuard.prune(it.prefs.mealLogJson, now))) }
+    }
+
+    override fun startMeal() {
+        val now = platformCurrentTimeMillis()
+        mutate { it.copy(prefs = it.prefs.copy(mealStartedAtMs = now)) }
+        scope.launch {
+            delay(MealGuard.PACE_REMINDER_MS)
+            if (store.prefs.mealStartedAtMs == now) {
+                showToast(MealGuard.PACE_TITLE)
+                runCatching { onDesktopNotification?.invoke(MealGuard.PACE_TITLE, MealGuard.PACE_BODY, false) }
+            }
+        }
+    }
+
+    override fun logMeal(amount: MealAmount) {
+        val now = platformCurrentTimeMillis()
+        mutate { it.copy(prefs = it.prefs.copy(mealLogJson = MealGuard.add(it.prefs.mealLogJson, amount, now), mealStartedAtMs = 0L)) }
+        showToast(MealGuard.status(store.prefs.mealLogJson, 0L, now).title)
+    }
+
+    override fun undoMeal() = mutate {
+        val eating = MealGuard.isEating(it.prefs.mealStartedAtMs, platformCurrentTimeMillis())
+        it.copy(
+            prefs = it.prefs.copy(
+                mealLogJson = if (eating) it.prefs.mealLogJson else MealGuard.removeLast(it.prefs.mealLogJson),
+                mealStartedAtMs = 0L
+            )
+        )
+    }
+
     override fun resetHydration() = mutate { it.copy(prefs = it.prefs.copy(hydrationMl = 0)) }
     override fun updateChildTemp(memberName: String, newTemp: Float) = mutate { st ->
         st.copy(prefs = st.prefs.copy(childPassports = st.prefs.childPassports.map { if (it.memberName == memberName) it.copy(latestTempC = newTemp) else it }))

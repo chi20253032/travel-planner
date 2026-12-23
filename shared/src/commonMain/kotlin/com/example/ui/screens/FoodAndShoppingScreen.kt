@@ -137,6 +137,9 @@ fun FoodAndShoppingScreen(
                                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
                                 verticalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
+                        item(key = "food_meal_guard") {
+                            com.example.ui.features.MealGuardCard(controller = controller)
+                        }
                         item {
                             LiquidGlassCard(cornerRadius = 28.dp) {
                                 ExpressiveSectionHeader(

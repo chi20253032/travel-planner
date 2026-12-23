@@ -1,10 +1,9 @@
 package com.example.data.prefs
 
-import com.example.domain.TripLook
-
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -18,13 +17,17 @@ import com.example.data.catalog.ChildHealthPassport
 import com.example.data.catalog.RendezvousSpot
 import com.example.data.catalog.TimeCapsuleEntry
 import com.example.data.catalog.TravelCatalogs
+import com.example.domain.MealGuard
+import com.example.domain.TripLook
 import com.example.service.AiPresetsCatalog
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import java.io.IOException
 
 private val Context.travelDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -34,6 +37,13 @@ private val Context.travelDataStore: DataStore<Preferences> by preferencesDataSt
 
 
 class AppSettingsDataStore(private val context: Context) {
+
+    /**
+     * Writes run off the main thread. DataStore runs [transform] on the caller's dispatcher, so a write
+     * started from the UI would otherwise hold up every later write until the main thread is free.
+     */
+    private suspend fun edit(transform: (MutablePreferences) -> Unit): Preferences =
+        withContext(Dispatchers.Default) { context.travelDataStore.edit { transform(it) } }
 
     private val legacyPrefs = context.getSharedPreferences("family_travel_settings", Context.MODE_PRIVATE)
     private val moshi = Moshi.Builder().add(KotlinJsonAdapterFactory()).build()
@@ -75,6 +85,8 @@ class AppSettingsDataStore(private val context: Context) {
         val ACTIVE_TRAVEL_ID = intPreferencesKey("active_travel_id")
         val SELECTED_ACCOUNT_ID = stringPreferencesKey("selected_account_id")
         val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
+        val MEAL_LOG_JSON = stringPreferencesKey("meal_log_json")
+        val MEAL_STARTED_AT = androidx.datastore.preferences.core.longPreferencesKey("meal_started_at")
         val HYDRATION_ML = intPreferencesKey("hydration_ml")
         val HYDRATION_TARGET_ML = intPreferencesKey("hydration_target_ml")
         val SAFETY_INTERVAL = intPreferencesKey("safety_interval")
@@ -183,6 +195,8 @@ class AppSettingsDataStore(private val context: Context) {
                 activeTravelId = prefs[Keys.ACTIVE_TRAVEL_ID] ?: legacyPrefs.getInt("selected_travel_id", -1),
                 selectedAccountId = prefs[Keys.SELECTED_ACCOUNT_ID] ?: "main_user",
                 onboardingCompleted = prefs[Keys.ONBOARDING_DONE] ?: false,
+                mealLogJson = prefs[Keys.MEAL_LOG_JSON] ?: "",
+                mealStartedAtMs = prefs[Keys.MEAL_STARTED_AT] ?: 0L,
                 hydrationMl = prefs[Keys.HYDRATION_ML] ?: 0,
                 hydrationTargetMl = prefs[Keys.HYDRATION_TARGET_ML] ?: 1500,
                 activeSafetyIntervalMin = prefs[Keys.SAFETY_INTERVAL] ?: 0,
@@ -232,81 +246,97 @@ class AppSettingsDataStore(private val context: Context) {
             )
         }
 
-    suspend fun setTheme(themeId: ExpressiveThemeId) = context.travelDataStore.edit {
+    suspend fun setTheme(themeId: ExpressiveThemeId) = edit {
         it[Keys.THEME_ID] = themeId.name
     }
 
-    suspend fun setDarkMode(dark: Boolean) = context.travelDataStore.edit {
+    suspend fun setDarkMode(dark: Boolean) = edit {
         it[Keys.DARK_MODE] = dark
     }
 
-    suspend fun setOledBlack(oled: Boolean) = context.travelDataStore.edit {
+    suspend fun setOledBlack(oled: Boolean) = edit {
         it[Keys.OLED_BLACK] = oled
     }
 
-    suspend fun setFontScale(scale: Float) = context.travelDataStore.edit {
+    suspend fun setFontScale(scale: Float) = edit {
         it[Keys.FONT_SCALE] = scale.coerceIn(0.85f, 1.35f)
     }
 
-    suspend fun setDisableInAppBrowser(disabled: Boolean) = context.travelDataStore.edit {
+    suspend fun setDisableInAppBrowser(disabled: Boolean) = edit {
         it[Keys.DISABLE_IN_APP_BROWSER] = disabled
     }
 
-    suspend fun setUseDefaultExternalBrowser(useExternal: Boolean) = context.travelDataStore.edit {
+    suspend fun setUseDefaultExternalBrowser(useExternal: Boolean) = edit {
         it[Keys.USE_DEFAULT_EXTERNAL_BROWSER] = useExternal
     }
 
-    suspend fun setFlowingGradients(enabled: Boolean, speed: Float) = context.travelDataStore.edit {
+    suspend fun setFlowingGradients(enabled: Boolean, speed: Float) = edit {
         it[Keys.FLOWING_GRADIENTS] = enabled
         it[Keys.GRADIENT_FLOW_SPEED] = speed.coerceIn(0.4f, 2.5f)
     }
 
-    suspend fun setHapticsEnabled(enabled: Boolean) = context.travelDataStore.edit {
+    suspend fun setHapticsEnabled(enabled: Boolean) = edit {
         it[Keys.HAPTICS_ENABLED] = enabled
     }
 
-    suspend fun setAppLanguage(languageCode: String) = context.travelDataStore.edit {
+    suspend fun setAppLanguage(languageCode: String) = edit {
         it[Keys.APP_LANGUAGE] = languageCode.ifBlank { "system" }
     }
 
-    suspend fun setShizukuAutoCheckUpdates(enabled: Boolean) = context.travelDataStore.edit {
+    suspend fun setShizukuAutoCheckUpdates(enabled: Boolean) = edit {
         it[Keys.SHIZUKU_AUTO_CHECK_UPDATES] = enabled
     }
 
-    suspend fun setDynamicIslandExpanded(expanded: Boolean) = context.travelDataStore.edit {
+    suspend fun setDynamicIslandExpanded(expanded: Boolean) = edit {
         it[Keys.DYNAMIC_ISLAND_EXPANDED] = expanded
     }
 
     suspend fun setActiveFamilyGroupCode(code: String) {
         legacyPrefs.edit().putString("active_family_group_code", code).apply()
-        context.travelDataStore.edit {
+        edit {
             it[Keys.ACTIVE_FAMILY_GROUP_CODE] = code
         }
     }
 
     suspend fun setActiveTravelId(id: Int) {
         legacyPrefs.edit().putInt("selected_travel_id", id).apply()
-        context.travelDataStore.edit { it[Keys.ACTIVE_TRAVEL_ID] = id }
+        edit { it[Keys.ACTIVE_TRAVEL_ID] = id }
     }
 
-    suspend fun setSelectedAccountId(accountId: String) = context.travelDataStore.edit {
+    suspend fun setSelectedAccountId(accountId: String) = edit {
         it[Keys.SELECTED_ACCOUNT_ID] = accountId.ifBlank { "main_user" }
     }
 
-    suspend fun setOnboardingCompleted(done: Boolean) = context.travelDataStore.edit {
+    suspend fun setOnboardingCompleted(done: Boolean) = edit {
         it[Keys.ONBOARDING_DONE] = done
     }
 
-    suspend fun setHydration(ml: Int, targetMl: Int? = null) = context.travelDataStore.edit {
+    suspend fun setMealStarted(atMs: Long) = edit {
+        it[Keys.MEAL_STARTED_AT] = atMs
+    }
+
+    suspend fun pruneMealLog(nowMs: Long) = edit {
+        val raw = it[Keys.MEAL_LOG_JSON] ?: ""
+        val kept = MealGuard.prune(raw, nowMs)
+        if (kept != raw) it[Keys.MEAL_LOG_JSON] = kept
+    }
+
+    /** Changes the log in one step, so quick taps never overwrite each other. */
+    suspend fun updateMealLog(transform: (String) -> String) = edit {
+        it[Keys.MEAL_LOG_JSON] = transform(it[Keys.MEAL_LOG_JSON] ?: "")
+        it[Keys.MEAL_STARTED_AT] = 0L
+    }
+
+    suspend fun setHydration(ml: Int, targetMl: Int? = null) = edit {
         it[Keys.HYDRATION_ML] = ml.coerceAtLeast(0)
         if (targetMl != null) it[Keys.HYDRATION_TARGET_ML] = targetMl.coerceAtLeast(500)
     }
 
-    suspend fun setSafetyInterval(minutes: Int) = context.travelDataStore.edit {
+    suspend fun setSafetyInterval(minutes: Int) = edit {
         it[Keys.SAFETY_INTERVAL] = minutes
     }
 
-    suspend fun setAiConfig(model: String, persona: String, temp: Float, killSwitch: Boolean) = context.travelDataStore.edit {
+    suspend fun setAiConfig(model: String, persona: String, temp: Float, killSwitch: Boolean) = edit {
         it[Keys.AI_MODEL] = AiPresetsCatalog.normalizeModelName(model)
         it[Keys.AI_PERSONA] = persona
         it[Keys.AI_TEMP] = temp.coerceIn(0.0f, 1.5f)
@@ -318,7 +348,7 @@ class AppSettingsDataStore(private val context: Context) {
         updatedAtMs: Long,
         sizeBytes: Long,
         notice: String
-    ) = context.travelDataStore.edit {
+    ) = edit {
         it[Keys.DATA_REVISION] = revision.ifBlank { "bundled" }
         it[Keys.LAST_DATA_UPDATE_AT] = updatedAtMs.coerceAtLeast(0L)
         it[Keys.LAST_DATA_UPDATE_BYTES] = sizeBytes.coerceAtLeast(0L)
@@ -332,7 +362,7 @@ class AppSettingsDataStore(private val context: Context) {
         notice: String,
         sduiThemeJson: String,
         cachedPacksJson: String
-    ) = context.travelDataStore.edit {
+    ) = edit {
         it[Keys.DATA_REVISION] = revision.ifBlank { "bundled" }
         it[Keys.LAST_DATA_UPDATE_AT] = updatedAtMs.coerceAtLeast(0L)
         it[Keys.LAST_DATA_UPDATE_BYTES] = sizeBytes.coerceAtLeast(0L)
@@ -341,7 +371,7 @@ class AppSettingsDataStore(private val context: Context) {
         it[Keys.CACHED_DATA_PACKS_JSON] = cachedPacksJson
     }
 
-    suspend fun setUseDefaultUpdateScreen(useDefault: Boolean) = context.travelDataStore.edit {
+    suspend fun setUseDefaultUpdateScreen(useDefault: Boolean) = edit {
         it[Keys.USE_DEFAULT_UPDATE_SCREEN] = useDefault
     }
 
@@ -349,7 +379,7 @@ class AppSettingsDataStore(private val context: Context) {
         enabled: Boolean,
         presetCode: String,
         snapshotJson: String? = null
-    ) = context.travelDataStore.edit {
+    ) = edit {
         it[Keys.TRIP_MODE_ENABLED] = enabled
         it[Keys.TRIP_MODE_PRESET] = presetCode.ifBlank { "OFF" }
         if (snapshotJson != null) {
@@ -357,54 +387,54 @@ class AppSettingsDataStore(private val context: Context) {
         }
     }
 
-    suspend fun setTripModeSnapshot(snapshotJson: String) = context.travelDataStore.edit {
+    suspend fun setTripModeSnapshot(snapshotJson: String) = edit {
         it[Keys.TRIP_MODE_SNAPSHOT_JSON] = snapshotJson
     }
 
-    suspend fun setTripAutoMode(enabled: Boolean) = context.travelDataStore.edit {
+    suspend fun setTripAutoMode(enabled: Boolean) = edit {
         it[Keys.TRIP_AUTO_MODE] = enabled
     }
 
-    suspend fun setTripAutoPreset(presetCode: String) = context.travelDataStore.edit {
+    suspend fun setTripAutoPreset(presetCode: String) = edit {
         it[Keys.TRIP_AUTO_PRESET] = presetCode
     }
 
-    suspend fun setTripAutoKeys(activeKey: String, suppressedKey: String? = null) = context.travelDataStore.edit {
+    suspend fun setTripAutoKeys(activeKey: String, suppressedKey: String? = null) = edit {
         it[Keys.TRIP_AUTO_ACTIVE_KEY] = activeKey
         if (suppressedKey != null) it[Keys.TRIP_AUTO_SUPPRESSED_KEY] = suppressedKey
     }
 
-    suspend fun setTripSmartMode(enabled: Boolean) = context.travelDataStore.edit {
+    suspend fun setTripSmartMode(enabled: Boolean) = edit {
         it[Keys.TRIP_SMART_MODE] = enabled
     }
 
-    suspend fun setTripLook(look: TripLook) = context.travelDataStore.edit {
+    suspend fun setTripLook(look: TripLook) = edit {
         it[Keys.TRIP_COLOR] = look.color.code
         it[Keys.TRIP_TEXT_SIZE] = look.textSize.code
         it[Keys.TRIP_THEME] = look.theme.code
     }
 
-    suspend fun setTripPhoneApplied(signature: String) = context.travelDataStore.edit {
+    suspend fun setTripPhoneApplied(signature: String) = edit {
         it[Keys.TRIP_PHONE_APPLIED] = signature
     }
 
-    suspend fun setTripAppTheme(enabled: Boolean) = context.travelDataStore.edit {
+    suspend fun setTripAppTheme(enabled: Boolean) = edit {
         it[Keys.TRIP_APP_THEME] = enabled
     }
 
-    suspend fun setTripKeepScreenOn(enabled: Boolean) = context.travelDataStore.edit {
+    suspend fun setTripKeepScreenOn(enabled: Boolean) = edit {
         it[Keys.TRIP_KEEP_SCREEN_ON] = enabled
     }
 
-    suspend fun setExpLowPowerGlass(enabled: Boolean) = context.travelDataStore.edit {
+    suspend fun setExpLowPowerGlass(enabled: Boolean) = edit {
         it[Keys.EXP_LOW_POWER_GLASS] = enabled
     }
 
-    suspend fun setExpDepartureBufferRadar(enabled: Boolean) = context.travelDataStore.edit {
+    suspend fun setExpDepartureBufferRadar(enabled: Boolean) = edit {
         it[Keys.EXP_DEPARTURE_BUFFER_RADAR] = enabled
     }
 
-    suspend fun setExpAutoRepairOrder(enabled: Boolean) = context.travelDataStore.edit {
+    suspend fun setExpAutoRepairOrder(enabled: Boolean) = edit {
         it[Keys.EXP_AUTO_REPAIR_ORDER] = enabled
     }
 
@@ -415,7 +445,7 @@ class AppSettingsDataStore(private val context: Context) {
             .putString("shiori_custom_title", title)
             .putString("shiori_stickers", stickersCsv)
             .apply()
-        context.travelDataStore.edit {
+        edit {
             it[Keys.SHIORI_TEMPLATE] = templateId
             it[Keys.SHIORI_COLOR] = color
             it[Keys.SHIORI_TITLE] = title
@@ -425,44 +455,44 @@ class AppSettingsDataStore(private val context: Context) {
 
     suspend fun setCustomBathTypes(types: List<String>) {
         val cleaned = types.map { it.trim() }.filter { it.isNotEmpty() }.distinct().ifEmpty { listOf("内湯") }
-        context.travelDataStore.edit {
+        edit {
             it[Keys.CUSTOM_BATH_TYPES_JSON] = stringListAdapter.toJson(cleaned)
         }
     }
 
-    suspend fun setFullCloudAutoSaveEnabled(enabled: Boolean) = context.travelDataStore.edit {
+    suspend fun setFullCloudAutoSaveEnabled(enabled: Boolean) = edit {
         it[Keys.FULL_CLOUD_AUTOSAVE] = enabled
     }
 
-    suspend fun setLastCloudBackupAt(epochMs: Long) = context.travelDataStore.edit {
+    suspend fun setLastCloudBackupAt(epochMs: Long) = edit {
         it[Keys.LAST_CLOUD_BACKUP_AT] = epochMs
     }
 
-    suspend fun saveChildPassports(list: List<ChildHealthPassport>) = context.travelDataStore.edit {
+    suspend fun saveChildPassports(list: List<ChildHealthPassport>) = edit {
         it[Keys.PASSPORTS_JSON] = passportAdapter.toJson(list)
     }
 
-    suspend fun saveTimeCapsules(list: List<TimeCapsuleEntry>) = context.travelDataStore.edit {
+    suspend fun saveTimeCapsules(list: List<TimeCapsuleEntry>) = edit {
         it[Keys.CAPSULES_JSON] = capsuleAdapter.toJson(list)
     }
 
-    suspend fun saveBingoItems(list: List<BingoCellItem>) = context.travelDataStore.edit {
+    suspend fun saveBingoItems(list: List<BingoCellItem>) = edit {
         it[Keys.BINGO_JSON] = bingoAdapter.toJson(list)
     }
 
-    suspend fun saveCustomSpots(list: List<RendezvousSpot>) = context.travelDataStore.edit {
+    suspend fun saveCustomSpots(list: List<RendezvousSpot>) = edit {
         it[Keys.CUSTOM_SPOTS_JSON] = spotAdapter.toJson(list)
     }
 
-    suspend fun saveEnabledExtensions(set: Set<String>) = context.travelDataStore.edit {
+    suspend fun saveEnabledExtensions(set: Set<String>) = edit {
         it[Keys.EXTENSIONS_JSON] = stringListAdapter.toJson(set.toList())
     }
 
-    suspend fun saveCustomStickers(list: List<String>) = context.travelDataStore.edit {
+    suspend fun saveCustomStickers(list: List<String>) = edit {
         it[Keys.CUSTOM_STICKERS_JSON] = stringListAdapter.toJson(list)
     }
 
-    suspend fun saveShioriEditions(list: List<SavedShioriEdition>) = context.travelDataStore.edit {
+    suspend fun saveShioriEditions(list: List<SavedShioriEdition>) = edit {
         val capped = list.sortedByDescending { item -> item.updatedAt }.take(24)
         it[Keys.SAVED_SHIORI_EDITIONS_JSON] = shioriEditionAdapter.toJson(capped)
     }
@@ -515,7 +545,7 @@ class AppSettingsDataStore(private val context: Context) {
         val payload = runCatching { backupPrefsAdapter.fromJson(json) }.getOrNull() ?: return
         val bathTypes = payload.customBathTypes.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
             .ifEmpty { listOf("内湯", "露天") }
-        context.travelDataStore.edit { prefs ->
+        edit { prefs ->
             prefs[Keys.THEME_ID] = payload.themeId
             prefs[Keys.DARK_MODE] = payload.isDarkMode
             prefs[Keys.OLED_BLACK] = payload.oledBlack

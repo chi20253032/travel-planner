@@ -216,6 +216,10 @@ fun CareAndSafetyScreen(
                 )
             }
 
+            item(key = "care_meal_guard") {
+                com.example.ui.features.MealGuardCard(controller = controller, modifier = Modifier.animateItem())
+            }
+
             // 3. Dynamic Onsen Tracker (+1/-1 & Custom Bath Types) & Bath Timer
             item {
                 LiquidGlassCard(cornerRadius = 28.dp) {
