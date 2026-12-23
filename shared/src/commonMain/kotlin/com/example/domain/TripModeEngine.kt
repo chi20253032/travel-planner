@@ -29,14 +29,14 @@ enum class TripModePreset(
     OUTDOOR_ACTIVE(
         code = "OUTDOOR_ACTIVE",
         labelJa = "屋外満喫",
-        subtitleJa = "旅行カラー・大きめ文字・ライト表示・明るさUP・画面消灯5分・重要通知のみ",
+        subtitleJa = "旅行カラー・ライト表示・明るさUP・画面消灯5分・重要通知のみ",
         glyph = "sun",
         dndMode = "priority"
     ),
     TRANSIT_BALANCED(
         code = "TRANSIT_BALANCED",
         labelJa = "移動バランス",
-        subtitleJa = "旅行カラー・大きめ文字・標準輝度・画面消灯2分・重要通知のみ",
+        subtitleJa = "旅行カラー・標準輝度・画面消灯2分・重要通知のみ",
         glyph = "travel_train",
         dndMode = "priority"
     ),
@@ -53,6 +53,13 @@ enum class TripModePreset(
         subtitleJa = "色・文字サイズだけ旅行仕様に。明るさ・通知・電池・位置情報は変更しません",
         glyph = "sparkles",
         dndMode = ""
+    ),
+    NIGHT_REST(
+        code = "NIGHT_REST",
+        labelJa = "夜・宿",
+        subtitleJa = "旅行カラー・ダーク表示・明るさ自動・画面消灯1分・重要通知のみ",
+        glyph = "travel_onsen",
+        dndMode = "priority"
     );
 
     companion object {
@@ -173,8 +180,6 @@ object TripModeEngine {
     /** Value meaning "this setting did not exist": the key is deleted instead of written. */
     const val UNSET_VALUE = "__unset__"
 
-    private const val TRAVEL_ACCENT_HEX = "0EA5E9"
-    private const val TRAVEL_FONT_SCALE = 1.15f
     private const val MAX_THEME_JSON_CHARS = 2048
     private val ALLOWED_NIGHT_MODES = setOf("yes", "no", "auto", "custom_schedule", "custom_bedtime")
     private val UI_KEYS = setOf("font_scale", "night", THEME_OVERLAY_KEY)
@@ -253,32 +258,35 @@ object TripModeEngine {
     }
 
     /** Phone-wide look of a preset. Never shrinks text the user already made larger. */
-    fun buildPhoneUiCommands(preset: TripModePreset, original: SystemTripSnapshot): List<SystemSettingSpec> {
+    fun buildPhoneUiCommands(
+        preset: TripModePreset,
+        original: SystemTripSnapshot,
+        look: TripLook = TripLook()
+    ): List<SystemSettingSpec> {
         if (preset == TripModePreset.OFF || !original.uiCaptured) return emptyList()
         val currentScale = original.fontScale?.toFloatOrNull() ?: 1f
-        val night = when (preset) {
-            TripModePreset.OUTDOOR_ACTIVE -> "no"
-            TripModePreset.BATTERY_SAVER -> "yes"
-            else -> null
-        }
+        val night = look.isDark(preset)?.let { if (it) "yes" else "no" }
+        val textScale = look.textSize.phoneScale
         return buildList {
-            add(SystemSettingSpec("secure", THEME_OVERLAY_KEY, travelThemeOverlayJson(original.themeOverlayJson)))
-            if (preset != TripModePreset.BATTERY_SAVER && currentScale < TRAVEL_FONT_SCALE) {
-                add(SystemSettingSpec("system", "font_scale", TRAVEL_FONT_SCALE.toString()))
+            look.color.accentHex?.let {
+                add(SystemSettingSpec("secure", THEME_OVERLAY_KEY, travelThemeOverlayJson(original.themeOverlayJson, it)))
+            }
+            if (textScale != null && currentScale < textScale) {
+                add(SystemSettingSpec("system", "font_scale", textScale.toString()))
             }
             // Without a known original the night mode could not be restored, so leave it alone.
             if (night != null && original.nightMode != null) add(SystemSettingSpec("uimode", "night", night))
         }.filter { validateSystemSetting(it.namespace, it.key, it.value) }
     }
 
-    private fun travelThemeOverlayJson(originalJson: String?): String {
+    private fun travelThemeOverlayJson(originalJson: String?, accentHex: String): String {
         val base = originalJson
             ?.let { runCatching { jsonCodec.parseToJsonElement(it) as? JsonObject }.getOrNull() }
             .orEmpty()
         return JsonObject(
             base + mapOf(
-                "android.theme.customization.system_palette" to JsonPrimitive(TRAVEL_ACCENT_HEX),
-                "android.theme.customization.accent_color" to JsonPrimitive(TRAVEL_ACCENT_HEX),
+                "android.theme.customization.system_palette" to JsonPrimitive(accentHex),
+                "android.theme.customization.accent_color" to JsonPrimitive(accentHex),
                 "android.theme.customization.color_source" to JsonPrimitive("preset"),
                 "android.theme.customization.theme_style" to JsonPrimitive("VIBRANT")
             )
@@ -316,11 +324,12 @@ object TripModeEngine {
     fun buildActivationCommands(
         preset: TripModePreset,
         original: SystemTripSnapshot,
-        switching: Boolean
+        switching: Boolean,
+        look: TripLook = TripLook()
     ): List<SystemSettingSpec> {
         val merged = LinkedHashMap<String, SystemSettingSpec>()
         if (switching) buildRestoreCommands(original).forEach { merged[it.key] = it }
-        (buildPresetCommands(preset) + buildPhoneUiCommands(preset, original)).forEach { merged[it.key] = it }
+        (buildPresetCommands(preset) + buildPhoneUiCommands(preset, original, look)).forEach { merged[it.key] = it }
         return merged.values.toList()
     }
 
@@ -353,6 +362,11 @@ object TripModeEngine {
             SystemSettingSpec("global", "transition_animation_scale", "0.0"),
             SystemSettingSpec("global", "animator_duration_scale", "0.0"),
             SystemSettingSpec("global", "low_power", "1")
+        )
+        TripModePreset.NIGHT_REST -> listOf(
+            SystemSettingSpec("system", "screen_off_timeout", "60000"),
+            SystemSettingSpec("system", "screen_brightness_mode", "1"),
+            SystemSettingSpec("global", "low_power", "0")
         )
     }
 

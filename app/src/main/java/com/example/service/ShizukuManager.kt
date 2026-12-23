@@ -19,6 +19,7 @@ import com.example.core.i18n.AppLocalization
 import com.example.core.i18n.V61Translations
 import com.example.domain.SystemTripStatusUi
 import com.example.domain.TripModeEngine
+import com.example.domain.TripLook
 import com.example.domain.TripModePreset
 import com.example.shizuku.IShizukuUpdaterService
 import com.example.shizuku.ShizukuUpdaterUserService
@@ -618,6 +619,7 @@ object ShizukuManager {
         preset: TripModePreset,
         existingSnapshotJson: String,
         language: AppLanguage = activeLanguage,
+        look: TripLook = TripLook(),
         onSnapshotReady: suspend (String) -> Unit = {}
     ): Result<TripModeApplyResult> {
         if (preset == TripModePreset.OFF) {
@@ -661,7 +663,7 @@ object ShizukuManager {
                     if (!bucketRaw.startsWith("OK:")) warnings++
                 }
 
-                val specs = TripModeEngine.buildActivationCommands(preset, original, switching = existing != null)
+                val specs = TripModeEngine.buildActivationCommands(preset, original, switching = existing != null, look = look)
                     .map { it.encode() }
                     .toTypedArray()
                 val applyRaw = if (specs.isNotEmpty()) {

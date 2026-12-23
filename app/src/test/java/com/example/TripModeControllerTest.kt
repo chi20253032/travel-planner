@@ -31,6 +31,7 @@ class TripModeControllerTest {
         val settings = AppSettingsDataStore(context)
         val dao = AppDatabase.getDatabase(context).travelDao()
         settings.setTripAutoMode(true)
+        settings.setTripSmartMode(false)
         settings.setTripAutoPreset("")
         settings.setTripAutoKeys(activeKey = "", suppressedKey = "")
         settings.setTripModeState(enabled = false, presetCode = "OFF", snapshotJson = "")
@@ -56,6 +57,18 @@ class TripModeControllerTest {
         dao.updateTravelPlan(saved.copy(startDateString = LocalDate.now().minusDays(2).toString()))
         assertNotNull(TripModeController.runAuto(context, settings))
         assertFalse(settings.stateFlow.first().tripModeEnabled)
+
+        dao.updateTravelPlan(saved)
+        TripModeController.setSmartMode(context, settings, true, AppLanguage.JA)
+        settings.stateFlow.first().let { assertTrue(it.tripModeEnabled && it.tripSmartMode) }
+        TripModeController.toggle(context, settings)
+        settings.stateFlow.first().let { assertTrue(!it.tripModeEnabled && it.tripSmartMode) }
+        TripModeController.toggle(context, settings)
+        TripModeController.activateManually(context, settings, TripModePreset.UI_ONLY, AppLanguage.JA)
+        settings.stateFlow.first().let { assertTrue(it.tripModeEnabled && !it.tripSmartMode) }
+        TripModeController.activateManually(context, settings, TripModePreset.NIGHT_REST, AppLanguage.JA)
+        assertEquals(TripModePreset.UI_ONLY.code, settings.stateFlow.first().tripAutoPreset)
+        TripModeController.deactivateManually(context, settings, AppLanguage.JA)
         dao.deleteTravelPlan(saved)
     }
 }

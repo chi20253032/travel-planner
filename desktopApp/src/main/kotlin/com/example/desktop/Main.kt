@@ -177,6 +177,7 @@ fun main(args: Array<String>) {
     controller.startTripAutoMode()
     application {
         val state by controller.uiState.collectAsState()
+        val look = state.prefs.withTripAppUi()
         val googleAuth by controller.googleAuthState.collectAsState()
         val showSignInDialog by controller.showSignInDialog.collectAsState()
         val signInError by controller.signInError.collectAsState()
@@ -398,10 +399,9 @@ fun main(args: Array<String>) {
                     runCatching { dropTarget.isActive = false }
                 }
             }
-            val look = state.prefs.withTripAppUi()
             FamilyTravelExpressiveTheme(
                 themeId = look.themeId,
-                isDark = state.prefs.isDarkMode,
+                isDark = look.isDarkMode,
                 oledBlack = state.prefs.oledBlack,
                 fontScale = look.fontScale,
                 flowingGradientsEnabled = state.prefs.flowingGradientsEnabled && !state.prefs.expLowPowerGlass,
@@ -483,10 +483,10 @@ fun main(args: Array<String>) {
             ) {
                 window.minimumSize = Dimension(680, 520)
                 FamilyTravelExpressiveTheme(
-                    themeId = state.prefs.themeId,
-                    isDark = state.prefs.isDarkMode,
+                    themeId = look.themeId,
+                    isDark = look.isDarkMode,
                     oledBlack = state.prefs.oledBlack,
-                    fontScale = state.prefs.fontScale,
+                    fontScale = look.fontScale,
                     flowingGradientsEnabled = state.prefs.flowingGradientsEnabled,
                     gradientFlowSpeed = state.prefs.gradientFlowSpeed,
                     appLanguage = appLanguage
@@ -510,10 +510,10 @@ fun main(args: Array<String>) {
             ) {
                 window.minimumSize = Dimension(720, 560)
                 FamilyTravelExpressiveTheme(
-                    themeId = state.prefs.themeId,
-                    isDark = state.prefs.isDarkMode,
+                    themeId = look.themeId,
+                    isDark = look.isDarkMode,
                     oledBlack = state.prefs.oledBlack,
-                    fontScale = state.prefs.fontScale,
+                    fontScale = look.fontScale,
                     flowingGradientsEnabled = state.prefs.flowingGradientsEnabled,
                     gradientFlowSpeed = state.prefs.gradientFlowSpeed,
                     appLanguage = appLanguage
@@ -538,10 +538,10 @@ fun main(args: Array<String>) {
             ) {
                 window.minimumSize = Dimension(520, 520)
                 FamilyTravelExpressiveTheme(
-                    themeId = state.prefs.themeId,
-                    isDark = state.prefs.isDarkMode,
+                    themeId = look.themeId,
+                    isDark = look.isDarkMode,
                     oledBlack = state.prefs.oledBlack,
-                    fontScale = state.prefs.fontScale,
+                    fontScale = look.fontScale,
                     flowingGradientsEnabled = state.prefs.flowingGradientsEnabled,
                     gradientFlowSpeed = state.prefs.gradientFlowSpeed,
                     appLanguage = appLanguage

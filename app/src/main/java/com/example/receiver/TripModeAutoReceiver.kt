@@ -10,8 +10,6 @@ import com.example.core.foundation.DiagnosticCategory
 import com.example.core.i18n.AppLanguage
 import com.example.data.prefs.AppSettingsDataStore
 import com.example.service.AppNotificationHelper
-import com.example.service.ShizukuConnectionState
-import com.example.service.ShizukuManager
 import com.example.service.TripModeController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,15 +40,14 @@ class TripModeAutoReceiver : BroadcastReceiver() {
     private suspend fun check(context: Context) {
         val settings = AppSettingsDataStore(context)
         val prefs = settings.stateFlow.first()
-        if (!prefs.tripAutoMode) return
-        schedule(context)
+        if (!prefs.tripAutoMode && !prefs.tripSmartMode) return
+        schedule(context, frequent = prefs.tripModeEnabled && prefs.tripSmartMode)
         val language = AppLanguage.fromCode(prefs.appLanguageCode)
-        ShizukuManager.initialize(context, language)
-        // A freshly started process receives the Shizuku binder a moment later.
-        withTimeoutOrNull(BINDER_WAIT_MS) {
-            ShizukuManager.state.first { it is ShizukuConnectionState.Connected }
-        }
-        TripModeController.runAuto(context, settings)?.let { outcome ->
+        TripModeController.awaitPhone(context, language)
+        val outcome = TripModeController.runAuto(context, settings) ?: return
+        val after = settings.stateFlow.first()
+        schedule(context, frequent = after.tripModeEnabled && after.tripSmartMode)
+        if (!outcome.quiet) {
             AppNotificationHelper.showCareAlert(context, "旅行中モード", outcome.message, language)
         }
     }
@@ -59,8 +56,8 @@ class TripModeAutoReceiver : BroadcastReceiver() {
         private const val ACTION_CHECK = "com.example.action.TRIP_MODE_AUTO_CHECK"
         private const val REQUEST_CODE = 2021
         private const val MAX_RUN_MS = 50_000L
-        private const val BINDER_WAIT_MS = 4_000L
         private const val CHECK_INTERVAL_HOURS = 6
+        private const val SMART_INTERVAL_MS = 30 * 60_000L
         private val HANDLED_ACTIONS = setOf(
             ACTION_CHECK,
             Intent.ACTION_BOOT_COMPLETED,
@@ -75,9 +72,14 @@ class TripModeAutoReceiver : BroadcastReceiver() {
             return generateSequence(first) { it.plusHours(CHECK_INTERVAL_HOURS.toLong()) }.first { it.isAfter(now) }
         }
 
-        fun schedule(context: Context) {
+        /** [frequent] is for smart mode: every 30 minutes, but never waking a sleeping phone. */
+        fun schedule(context: Context, frequent: Boolean) {
             runCatching {
                 val alarms = context.getSystemService(AlarmManager::class.java) ?: return
+                if (frequent) {
+                    alarms.set(AlarmManager.RTC, System.currentTimeMillis() + SMART_INTERVAL_MS, pendingIntent(context))
+                    return
+                }
                 alarms.setAndAllowWhileIdle(
                     AlarmManager.RTC_WAKEUP,
                     nextCheck(ZonedDateTime.now()).toInstant().toEpochMilli(),

@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Familien-Reiseplaner</string>
+    <string name="trip_mode_tile_label">Reisemodus</string>
 </resources>

@@ -76,6 +76,12 @@ data class AppPreferencesState(
     val tripAutoActiveKey: String = "",
     val tripAutoSuppressedKey: String = "",
     val tripAppTheme: Boolean = true,
+    val tripSmartMode: Boolean = false,
+    val tripColorCode: String = "SEA",
+    val tripTextSizeCode: String = "LARGE",
+    val tripThemeCode: String = "BY_PRESET",
+    /** What the phone was last set to ([com.example.domain.TripLook.signature]); blank when nothing. */
+    val tripPhoneApplied: String = "",
     val shioriTemplateId: Int = 0,
     val shioriThemeColor: String = "#FFF8E1",
     val shioriCustomTitle: String = "",

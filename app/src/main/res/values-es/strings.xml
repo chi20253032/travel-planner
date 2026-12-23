@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Planificador de Viajes</string>
+    <string name="trip_mode_tile_label">Modo viaje</string>
 </resources>

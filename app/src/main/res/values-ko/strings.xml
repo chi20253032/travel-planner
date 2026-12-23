@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">가족 여행 플래너</string>
+    <string name="trip_mode_tile_label">여행 모드</string>
 </resources>

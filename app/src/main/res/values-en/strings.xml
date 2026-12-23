@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">Family Travel Planner</string>
     <string name="app_build_info">Liquid Glass x M3E UI Kit + Multi-Language + Shizuku Power Suite + Gemini Helium</string>
+    <string name="trip_mode_tile_label">Trip mode</string>
 </resources>

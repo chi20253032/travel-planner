@@ -28,7 +28,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,7 +50,15 @@ import com.example.core.designsystem.LiquidGlassCard
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.platform.isDesktopPlatform
 import com.example.domain.AuditSeverity
+import com.example.core.platform.platformCurrentTimeMillis
+import com.example.core.platform.platformFormatHms
+import com.example.domain.TripAnalyticsEngine
 import com.example.domain.TripAutoMode
+import com.example.domain.TripBrightnessTheme
+import com.example.domain.TripColor
+import com.example.domain.TripTextSize
+import com.example.domain.tripLook
+import kotlinx.coroutines.delay
 import com.example.domain.TripModeEngine
 import com.example.domain.TripModePreset
 import com.example.service.ShizukuConnectionState
@@ -78,6 +89,21 @@ fun TripModeLiveBanner(
         if (state.prefs.expDepartureBufferRadar) TripModeEngine.findTightBuffers(state.timeline) else emptyList()
     }
 
+    var nowMs by remember { mutableStateOf(platformCurrentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000L)
+            nowMs = platformCurrentTimeMillis()
+        }
+    }
+    val progress = remember(state.activePlan, state.timeline, nowMs) {
+        TripAutoMode.progressLabel(
+            plan = state.activePlan,
+            timeline = state.timeline,
+            nowMinutes = TripAnalyticsEngine.parseTimeMinutes(platformFormatHms(nowMs)) ?: 0
+        )
+    }
+
     LiquidGlassCard(
         cornerRadius = 26.dp,
         strong = enabled,
@@ -101,7 +127,7 @@ fun TripModeLiveBanner(
                 )
                 Column {
                     Text(
-                        text = if (enabled) "旅行中モード ON — ${preset.labelJa}" else "旅行中モード（スマホ全体＋アプリ統合）",
+                        text = if (enabled) "旅行中モード ON — ${if (state.prefs.tripSmartMode) "おまかせ・" else ""}${preset.labelJa}" else "旅行中モード（スマホ全体＋アプリ統合）",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -109,6 +135,7 @@ fun TripModeLiveBanner(
                     )
                     Text(
                         text = when {
+                            enabled && progress != null -> progress
                             enabled && preset == TripModePreset.UI_ONLY -> "見た目だけ旅行仕様です。明るさ・通知・電池の設定は変えていません"
                             enabled && isShizukuConnected -> "Shizuku連携中：画面・通知・省電力を最適化中"
                             enabled -> "アプリ内モード稼働中（Shizuku接続で端末全体も最適化）"
@@ -131,7 +158,7 @@ fun TripModeLiveBanner(
                     if (enabled) {
                         controller.deactivateTripModeAndRestore()
                     } else {
-                        controller.activateTripModePreset(TripModePreset.OUTDOOR_ACTIVE)
+                        controller.startTripMode()
                     }
                 },
                 modifier = Modifier.testTag("trip_mode_quick_toggle")
@@ -145,6 +172,13 @@ fun TripModeLiveBanner(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (enabled) {
+                    ExpressiveTonalButton(
+                        text = "おまかせ",
+                        enabled = !isBusy,
+                        tint = if (state.prefs.tripSmartMode) tokens.successColor else MaterialTheme.colorScheme.primary,
+                        onClick = { controller.setTripSmartMode(!state.prefs.tripSmartMode) },
+                        modifier = Modifier.testTag("trip_mode_banner_smart")
+                    )
                     ExpressiveTonalButton(
                         text = "屋外満喫",
                         enabled = !isBusy,
@@ -168,6 +202,13 @@ fun TripModeLiveBanner(
                     )
                 }
                 if (enabled) {
+                    ExpressiveTonalButton(
+                        text = "夜・宿",
+                        enabled = !isBusy,
+                        tint = if (preset == TripModePreset.NIGHT_REST) tokens.successColor else MaterialTheme.colorScheme.primary,
+                        onClick = { controller.activateTripModePreset(TripModePreset.NIGHT_REST) },
+                        modifier = Modifier.testTag("trip_mode_banner_night")
+                    )
                     ExpressiveTonalButton(
                         text = "見た目だけ",
                         enabled = !isBusy,
@@ -266,7 +307,8 @@ fun TripModeControlCenterCard(
             text = when {
                 isBusy -> "処理中..."
                 enabled -> "旅行中モードを終了して元に戻す"
-                else -> "旅行中モードをONにする（屋外満喫）"
+                state.prefs.tripSmartMode || state.prefs.tripAutoPreset.isBlank() -> "旅行中モードをONにする（おまかせ）"
+                else -> "旅行中モードをONにする（${TripAutoMode.autoPreset(state.prefs).labelJa}）"
             },
             icon = if (enabled) Icons.Default.Restore else Icons.Default.PowerSettingsNew,
             enabled = !isBusy,
@@ -274,7 +316,7 @@ fun TripModeControlCenterCard(
                 if (enabled) {
                     controller.deactivateTripModeAndRestore()
                 } else {
-                    controller.activateTripModePreset(TripModePreset.OUTDOOR_ACTIVE)
+                    controller.startTripMode()
                 }
             },
             modifier = Modifier
@@ -295,10 +337,19 @@ fun TripModeControlCenterCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            ExpressiveBadgeChip(
+                text = "おまかせ",
+                glyph = "sparkles",
+                color = if (state.prefs.tripSmartMode) tokens.successColor else MaterialTheme.colorScheme.primary,
+                selected = state.prefs.tripSmartMode,
+                onClick = { if (!isBusy) controller.setTripSmartMode(!(enabled && state.prefs.tripSmartMode)) },
+                modifier = Modifier.testTag("trip_mode_smart")
+            )
             listOf(
                 TripModePreset.OUTDOOR_ACTIVE to "trip_mode_preset_outdoor",
                 TripModePreset.TRANSIT_BALANCED to "trip_mode_preset_balanced",
                 TripModePreset.BATTERY_SAVER to "trip_mode_preset_saver",
+                TripModePreset.NIGHT_REST to "trip_mode_preset_night",
                 TripModePreset.UI_ONLY to "trip_mode_preset_ui_only"
             ).forEach { (preset, tag) ->
                 val isSelected = enabled && activePreset == preset
@@ -316,7 +367,11 @@ fun TripModeControlCenterCard(
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            text = (if (enabled) activePreset else TripModePreset.OUTDOOR_ACTIVE).subtitleJa,
+            text = if (state.prefs.tripSmartMode || !enabled) {
+                "おまかせ：移動の予定中は「移動バランス」、22時〜6時は「夜・宿」、電池20%以下は「電池温存」、それ以外は「屋外満喫」に自動で切り替えます"
+            } else {
+                activePreset.subtitleJa
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -324,18 +379,37 @@ fun TripModeControlCenterCard(
         Spacer(Modifier.height(12.dp))
         TripModeToggleRow(
             title = "旅行の日程に合わせて自動でオン／オフ",
-            subtitle = "出発日に「${TripAutoMode.autoPreset(state.prefs).labelJa}」でオン、最終日の翌日にオフ。手動でオフにした旅行では再開しません（予約状況が「検討中」のプランは対象外）",
+            subtitle = "出発日に「${if (state.prefs.tripSmartMode) "おまかせ" else TripAutoMode.autoPreset(state.prefs).labelJa}」でオン、最終日の翌日にオフ。手動でオフにした旅行では再開しません（予約状況が「検討中」のプランは対象外）",
             checked = state.prefs.tripAutoMode,
             onCheckedChange = { controller.setTripAutoMode(it) },
             testTag = "trip_auto_mode_switch"
         )
         TripModeToggleRow(
             title = "アプリの見た目も旅行仕様にする",
-            subtitle = "旅行中モードの間だけ、旅行カラーと大きめの文字で表示します",
+            subtitle = "旅行中モードの間だけ、下で選んだ色・文字サイズ・明暗で表示します",
             checked = state.prefs.tripAppTheme,
             onCheckedChange = { controller.setTripAppTheme(it) },
             testTag = "trip_app_theme_switch"
         )
+
+        Spacer(Modifier.height(10.dp))
+        val look = state.prefs.tripLook
+        TripLookRow("旅行カラー", TripColor.entries, look.color, { it.labelJa }, isBusy, "trip_color") {
+            controller.setTripLook(look.copy(color = it))
+        }
+        TripLookRow("文字の大きさ", TripTextSize.entries, look.textSize, { it.labelJa }, isBusy, "trip_text") {
+            controller.setTripLook(look.copy(textSize = it))
+        }
+        TripLookRow("明暗", TripBrightnessTheme.entries, look.theme, { it.labelJa }, isBusy, "trip_theme") {
+            controller.setTripLook(look.copy(theme = it))
+        }
+        if (!isDesktopPlatform) {
+            ExpressiveTonalButton(
+                text = "クイック設定にボタンを追加",
+                onClick = { controller.requestTripModeTile() },
+                modifier = Modifier.testTag("trip_mode_add_tile")
+            )
+        }
 
         if (!isDesktopPlatform) {
             Spacer(Modifier.height(12.dp))
@@ -606,6 +680,40 @@ fun TripModeControlCenterCard(
             }
         }
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun <T : Enum<T>> TripLookRow(
+    title: String,
+    options: List<T>,
+    selected: T,
+    label: (T) -> String,
+    isBusy: Boolean,
+    testTag: String,
+    onSelect: (T) -> Unit
+) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    Spacer(Modifier.height(4.dp))
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        options.forEach { option ->
+            ExpressiveBadgeChip(
+                text = label(option),
+                color = if (option == selected) LocalLiquidGlassTokens.current.successColor else MaterialTheme.colorScheme.primary,
+                selected = option == selected,
+                onClick = { if (!isBusy && option != selected) onSelect(option) },
+                modifier = Modifier.testTag("${testTag}_${option.name.lowercase()}")
+            )
+        }
+    }
+    Spacer(Modifier.height(10.dp))
 }
 
 @Composable

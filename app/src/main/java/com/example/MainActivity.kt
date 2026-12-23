@@ -178,7 +178,7 @@ class MainActivity : ComponentActivity() {
             val look = state.prefs.withTripAppUi()
             FamilyTravelExpressiveTheme(
                 themeId = look.themeId,
-                isDark = state.prefs.isDarkMode,
+                isDark = look.isDarkMode,
                 oledBlack = state.prefs.oledBlack,
                 fontScale = look.fontScale,
                 flowingGradientsEnabled = state.prefs.flowingGradientsEnabled && !state.prefs.expLowPowerGlass,

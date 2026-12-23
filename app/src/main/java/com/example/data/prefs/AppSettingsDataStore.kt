@@ -1,5 +1,7 @@
 package com.example.data.prefs
 
+import com.example.domain.TripLook
+
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
@@ -99,6 +101,11 @@ class AppSettingsDataStore(private val context: Context) {
         val TRIP_AUTO_ACTIVE_KEY = stringPreferencesKey("trip_auto_active_key")
         val TRIP_AUTO_SUPPRESSED_KEY = stringPreferencesKey("trip_auto_suppressed_key")
         val TRIP_APP_THEME = booleanPreferencesKey("trip_app_theme")
+        val TRIP_SMART_MODE = booleanPreferencesKey("trip_smart_mode")
+        val TRIP_COLOR = stringPreferencesKey("trip_color")
+        val TRIP_TEXT_SIZE = stringPreferencesKey("trip_text_size")
+        val TRIP_THEME = stringPreferencesKey("trip_theme")
+        val TRIP_PHONE_APPLIED = stringPreferencesKey("trip_phone_applied")
         val SHIORI_TEMPLATE = intPreferencesKey("shiori_template")
         val SHIORI_COLOR = stringPreferencesKey("shiori_color")
         val SHIORI_TITLE = stringPreferencesKey("shiori_title")
@@ -203,6 +210,11 @@ class AppSettingsDataStore(private val context: Context) {
                 tripAutoActiveKey = prefs[Keys.TRIP_AUTO_ACTIVE_KEY] ?: "",
                 tripAutoSuppressedKey = prefs[Keys.TRIP_AUTO_SUPPRESSED_KEY] ?: "",
                 tripAppTheme = prefs[Keys.TRIP_APP_THEME] ?: true,
+                tripSmartMode = prefs[Keys.TRIP_SMART_MODE] ?: false,
+                tripColorCode = prefs[Keys.TRIP_COLOR] ?: "SEA",
+                tripTextSizeCode = prefs[Keys.TRIP_TEXT_SIZE] ?: "LARGE",
+                tripThemeCode = prefs[Keys.TRIP_THEME] ?: "BY_PRESET",
+                tripPhoneApplied = prefs[Keys.TRIP_PHONE_APPLIED] ?: "",
                 shioriTemplateId = prefs[Keys.SHIORI_TEMPLATE] ?: legacyPrefs.getInt("shiori_template", 0),
                 shioriThemeColor = prefs[Keys.SHIORI_COLOR] ?: (legacyPrefs.getString("shiori_theme_color", "#FFF8E1") ?: "#FFF8E1"),
                 shioriCustomTitle = prefs[Keys.SHIORI_TITLE] ?: (legacyPrefs.getString("shiori_custom_title", "") ?: ""),
@@ -360,6 +372,20 @@ class AppSettingsDataStore(private val context: Context) {
     suspend fun setTripAutoKeys(activeKey: String, suppressedKey: String? = null) = context.travelDataStore.edit {
         it[Keys.TRIP_AUTO_ACTIVE_KEY] = activeKey
         if (suppressedKey != null) it[Keys.TRIP_AUTO_SUPPRESSED_KEY] = suppressedKey
+    }
+
+    suspend fun setTripSmartMode(enabled: Boolean) = context.travelDataStore.edit {
+        it[Keys.TRIP_SMART_MODE] = enabled
+    }
+
+    suspend fun setTripLook(look: TripLook) = context.travelDataStore.edit {
+        it[Keys.TRIP_COLOR] = look.color.code
+        it[Keys.TRIP_TEXT_SIZE] = look.textSize.code
+        it[Keys.TRIP_THEME] = look.theme.code
+    }
+
+    suspend fun setTripPhoneApplied(signature: String) = context.travelDataStore.edit {
+        it[Keys.TRIP_PHONE_APPLIED] = signature
     }
 
     suspend fun setTripAppTheme(enabled: Boolean) = context.travelDataStore.edit {

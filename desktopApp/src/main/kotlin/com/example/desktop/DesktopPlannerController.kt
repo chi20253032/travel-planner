@@ -47,7 +47,9 @@ import com.example.domain.TripAnalyticsEngine
 import com.example.domain.TripAutoAction
 import com.example.domain.TripAutoMode
 import com.example.domain.TripModeEngine
+import com.example.domain.TripLook
 import com.example.domain.TripModePreset
+import java.time.LocalTime
 import com.example.domain.TripSnapshotBundle
 import com.example.service.AiActionProposal
 import com.example.service.AiCodedShioriResult
@@ -396,7 +398,9 @@ class DesktopPlannerController(
         // Picking a theme during a trip must show it, not the travel look on top of it.
         it.copy(prefs = it.prefs.copy(themeId = id, tripAppTheme = it.prefs.tripAppTheme && !it.prefs.tripModeEnabled))
     }
-    override fun setDarkMode(dark: Boolean) = mutate { it.copy(prefs = it.prefs.copy(isDarkMode = dark)) }
+    override fun setDarkMode(dark: Boolean) = mutate {
+        it.copy(prefs = it.prefs.copy(isDarkMode = dark, tripAppTheme = it.prefs.tripAppTheme && !it.prefs.tripModeEnabled))
+    }
     override fun setOledBlack(oled: Boolean) = mutate { it.copy(prefs = it.prefs.copy(oledBlack = oled)) }
     override fun setFontScale(scale: Float) = mutate { it.copy(prefs = it.prefs.copy(fontScale = scale.coerceIn(0.85f, 1.35f))) }
     override fun setDisableInAppBrowser(disabled: Boolean) = mutate { it.copy(prefs = it.prefs.copy(disableInAppBrowser = disabled)) }
@@ -2615,7 +2619,8 @@ class DesktopPlannerController(
                 prefs = it.prefs.copy(
                     tripModeEnabled = true,
                     tripModePreset = preset.code,
-                    tripAutoPreset = preset.code,
+                    tripAutoPreset = if (preset == TripModePreset.NIGHT_REST) it.prefs.tripAutoPreset else preset.code,
+                    tripSmartMode = false,
                     tripAutoActiveKey = ongoingTripKey(it),
                     tripAutoSuppressedKey = ""
                 )
@@ -2641,12 +2646,57 @@ class DesktopPlannerController(
     private fun ongoingTripKey(state: DesktopPlannerState): String =
         TripAutoMode.ongoingTrip(state.plans)?.let { TripAutoMode.tripKey(it) }.orEmpty()
 
+    private fun smartTripPreset(): TripModePreset {
+        val trip = TripAutoMode.ongoingTrip(store.plans)
+        return TripAutoMode.smartPreset(
+            current = TripModePreset.fromCode(store.prefs.tripModePreset),
+            day = trip?.let { TripAutoMode.dayNumber(it) },
+            timeline = trip?.let { plan -> store.timeline.filter { it.travelId == plan.id } }.orEmpty(),
+            nowMinutes = LocalTime.now().let { it.hour * 60 + it.minute },
+            batteryPercent = -1,
+            charging = false
+        )
+    }
+
+    override fun setTripSmartMode(enabled: Boolean) {
+        if (!enabled) {
+            mutate { it.copy(prefs = it.prefs.copy(tripSmartMode = false)) }
+            return
+        }
+        val preset = smartTripPreset()
+        mutate {
+            it.copy(
+                prefs = it.prefs.copy(
+                    tripModeEnabled = true,
+                    tripModePreset = preset.code,
+                    tripSmartMode = true,
+                    tripAutoActiveKey = ongoingTripKey(it),
+                    tripAutoSuppressedKey = ""
+                )
+            )
+        }
+        showToast("おまかせ：旅行中モード「${preset.labelJa}」をONにしました")
+    }
+
+    override fun setTripLook(look: TripLook) = mutate {
+        it.copy(
+            prefs = it.prefs.copy(
+                tripColorCode = look.color.code,
+                tripTextSizeCode = look.textSize.code,
+                tripThemeCode = look.theme.code
+            )
+        )
+    }
+
+    override fun requestTripModeTile() = Unit
+
     private fun runTripAutoMode() {
         val prefs = store.prefs
-        when (val action = TripAutoMode.decide(prefs, store.plans, phoneReachable = false)) {
+        val smart = if (prefs.tripSmartMode) smartTripPreset() else null
+        when (val action = TripAutoMode.decide(prefs, store.plans, phoneReachable = false, smartPreset = smart)) {
             is TripAutoAction.Adopt -> mutate { it.copy(prefs = it.prefs.copy(tripAutoActiveKey = action.tripKey)) }
             is TripAutoAction.TurnOn -> {
-                val preset = TripAutoMode.autoPreset(prefs)
+                val preset = smart ?: TripAutoMode.autoPreset(prefs)
                 mutate {
                     it.copy(
                         prefs = it.prefs.copy(
@@ -2659,6 +2709,8 @@ class DesktopPlannerController(
                 }
                 showToast("「${action.plan.title}」の日程になったため、旅行中モード「${preset.labelJa}」をONにしました")
             }
+            is TripAutoAction.SwitchTo ->
+                mutate { it.copy(prefs = it.prefs.copy(tripModePreset = action.preset.code)) }
             TripAutoAction.TurnOff -> {
                 mutate {
                     it.copy(

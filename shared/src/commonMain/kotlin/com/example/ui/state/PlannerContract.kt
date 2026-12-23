@@ -30,6 +30,8 @@ import com.example.data.prefs.ExpressiveThemeId
 import com.example.domain.GlobalSearchHit
 import com.example.domain.SystemTripStatusUi
 import com.example.domain.TripHealthReport
+import com.example.domain.TripAutoMode
+import com.example.domain.TripLook
 import com.example.domain.TripModePreset
 import com.example.service.AiActionProposal
 import com.example.service.AiCodedShioriResult
@@ -360,6 +362,21 @@ interface TravelPlannerController {
     fun refreshSystemTripStatus()
     fun setTripAutoMode(enabled: Boolean)
     fun setTripAppTheme(enabled: Boolean)
+    /** Smart mode picks the preset from the itinerary, the time and the battery. */
+    fun setTripSmartMode(enabled: Boolean)
+    fun setTripLook(look: TripLook)
+    /** Asks Android to add the trip mode tile to the quick settings panel. */
+    fun requestTripModeTile()
+
+    /** One-tap start: the preset the user picked last, or smart mode when none was picked yet. */
+    fun startTripMode() {
+        val prefs = uiState.value.prefs
+        if (prefs.tripSmartMode || prefs.tripAutoPreset.isBlank()) {
+            setTripSmartMode(true)
+        } else {
+            activateTripModePreset(TripAutoMode.autoPreset(prefs))
+        }
+    }
     fun setTripKeepScreenOn(enabled: Boolean)
     fun setExpLowPowerGlass(enabled: Boolean)
     fun setExpDepartureBufferRadar(enabled: Boolean)

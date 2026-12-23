@@ -62,6 +62,7 @@ import com.example.data.sync.FamilySyncTripPayload
 import com.example.data.sync.FirestoreFamilySyncRepository
 import com.example.domain.SystemTripStatusUi
 import com.example.domain.TripModeEngine
+import com.example.domain.TripLook
 import com.example.domain.TripModePreset
 import com.example.service.AiActionProposal
 import com.example.service.AiCodedShioriResult
@@ -96,6 +97,8 @@ import com.example.service.ShizukuConnectionState
 import com.example.service.ShizukuDiagnosticsSnapshot
 import com.example.service.ShizukuManager
 import com.example.service.TripModeController
+import com.example.service.TripModeTileService
+import android.app.StatusBarManager
 import com.example.receiver.TripModeAutoReceiver
 import com.example.service.SyncConflictDiffUi
 import com.example.service.TaxiDispatchService
@@ -2204,6 +2207,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
     override fun setDarkMode(dark: Boolean) {
         viewModelScope.launch {
             settings.setDarkMode(dark)
+            if (uiState.value.prefs.tripModeEnabled) settings.setTripAppTheme(false)
             ShioriSyncBridge.notifyAppRevision()
             scheduleFullCloudAutoBackup()
         }
@@ -3579,7 +3583,9 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
     private fun observeTripAutoMode() {
         viewModelScope.launch {
             combine(
-                settings.stateFlow.map { it.tripAutoMode }.distinctUntilChanged(),
+                settings.stateFlow
+                    .map { (it.tripAutoMode || it.tripSmartMode) to (it.tripSmartMode && it.tripModeEnabled) }
+                    .distinctUntilChanged(),
                 repo.allTravelPlans
                     .map { plans -> plans.map { listOf(it.syncId, it.startDateString, it.days, it.reservationStatus) } }
                     .distinctUntilChanged(),
@@ -3590,12 +3596,12 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                         kotlinx.coroutines.delay(TRIP_AUTO_RECHECK_MS)
                     }
                 }
-            ) { auto, _, _, _ -> auto }.collect { auto ->
+            ) { mode, _, _, _ -> mode }.collect { (auto, smart) ->
                 if (!auto) {
                     TripModeAutoReceiver.cancel(appContext)
                     return@collect
                 }
-                TripModeAutoReceiver.schedule(appContext)
+                TripModeAutoReceiver.schedule(appContext, frequent = smart)
                 TripModeController.runAuto(appContext, settings)?.let { showToast(it.message) }
             }
         }
@@ -3606,6 +3612,37 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
             settings.setTripAutoMode(enabled)
             AppHapticsManager.play(appContext, HapticPattern.TICK)
         }
+    }
+
+    override fun setTripSmartMode(enabled: Boolean) {
+        val lang = currentLanguage()
+        viewModelScope.launch {
+            AppHapticsManager.play(appContext, HapticPattern.TICK)
+            showToast(TripModeController.setSmartMode(appContext, settings, enabled, lang).message)
+            refreshLiveNotificationIfActive(languageOverride = lang)
+        }
+    }
+
+    override fun setTripLook(look: TripLook) {
+        val lang = currentLanguage()
+        viewModelScope.launch {
+            AppHapticsManager.play(appContext, HapticPattern.TICK)
+            TripModeController.setLook(appContext, settings, look, lang)?.let { if (!it.success) showToast(it.message) }
+        }
+    }
+
+    override fun requestTripModeTile() {
+        runCatching {
+            TripModeTileService.requestAdd(appContext) { result ->
+                val message = when (result) {
+                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> "クイック設定に「旅行モード」を追加しました"
+                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> "クイック設定に追加済みです"
+                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> null
+                    else -> TILE_MANUAL_HINT
+                }
+                message?.let { showToast(it) }
+            }
+        }.onFailure { showToast(TILE_MANUAL_HINT) }
     }
 
     override fun setTripAppTheme(enabled: Boolean) {
@@ -5256,6 +5293,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         }
 
     private companion object {
+        const val TILE_MANUAL_HINT = "自動で追加できませんでした。クイック設定の編集画面から「旅行モード」を追加してください"
         const val TRIP_AUTO_RECHECK_MS = 60_000L
         private val OUTDOOR_KEYWORDS = listOf(
             "公園", "海", "山", "ハイキング", "散策", "動物園", "屋外", "花火", "ビーチ",
