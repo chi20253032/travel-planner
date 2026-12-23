@@ -20,6 +20,7 @@ import androidx.car.app.model.Template
 import androidx.car.app.validation.HostValidator
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
+import com.example.domain.TripDay
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.AppLocalization
 import com.example.core.i18n.CatalogTranslationsC
@@ -155,7 +156,7 @@ class CarTripOverviewScreen(carContext: CarContext) : Screen(carContext) {
             Row.Builder()
                 .setTitle("${strings.itinerary.subTabTimeline} (${snapshot.timeline.size})")
                 .addText(
-                    snapshot.timeline.firstOrNull()?.let {
+                    nextStop(snapshot.plan, snapshot.timeline)?.let {
                         strings.extra.carNextStopFmt.format("Day${it.day} ${it.time}", it.activity)
                     } ?: strings.extra.carNoNextStop
                 )
@@ -204,6 +205,11 @@ class CarTripOverviewScreen(carContext: CarContext) : Screen(carContext) {
     }
 }
 
+private fun nextStop(plan: TravelPlan?, timeline: List<TimelineItem>): TimelineItem? {
+    val today = TripDay.current(plan, timeline) ?: return timeline.firstOrNull()
+    return TripDay.nextStop(timeline, today, TripDay.nowMinutes())
+}
+
 class CarItineraryScreen(
     carContext: CarContext,
     private val plan: TravelPlan?,
@@ -224,7 +230,10 @@ class CarItineraryScreen(
         }
 
         val listBuilder = ItemList.Builder()
-        timeline.take(6).forEach { item ->
+        // The screen holds six rows: start at the next stop once the trip is under way.
+        val next = nextStop(plan, timeline)
+        val shown = timeline.drop(timeline.indexOf(next).coerceAtLeast(0)).ifEmpty { timeline }
+        shown.take(6).forEach { item ->
             listBuilder.addItem(
                 Row.Builder()
                     .setTitle("Day${item.day} ${item.time}  ${item.activity}")

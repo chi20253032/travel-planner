@@ -414,6 +414,9 @@ interface TravelDao {
     suspend fun getAllPhotosOnce(): List<TravelPhoto>
 
     @Query("SELECT * FROM timeline_items")
+    fun observeAllTimelineItems(): Flow<List<TimelineItem>>
+
+    @Query("SELECT * FROM timeline_items")
     suspend fun getAllTimelineItemsOnce(): List<TimelineItem>
 
     @Query("SELECT * FROM group_chat_messages")

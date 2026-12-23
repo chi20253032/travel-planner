@@ -182,7 +182,8 @@ data class TimelineItem(
     val sortOrder: Int = 0,
     val latitude: Double? = null,
     val longitude: Double? = null,
-    val transitNote: String = ""
+    val transitNote: String = "",
+    val isDone: Boolean = false
 )
 
 @Serializable

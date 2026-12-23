@@ -47,7 +47,7 @@ import com.example.data.models.WishPlace
         AiAgentMemory::class,
         TaxiBooking::class
     ],
-    version = 14,
+    version = 15,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -57,22 +57,37 @@ abstract class AppDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
+        val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.addColumn("timeline_items", "isDone", "INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        /** A database upgraded from version 1 was already created with the later columns. */
+        private fun SupportSQLiteDatabase.addColumn(table: String, name: String, definition: String) {
+            val exists = query("PRAGMA table_info(`$table`)").use { rows ->
+                val column = rows.getColumnIndexOrThrow("name")
+                generateSequence { if (rows.moveToNext()) rows.getString(column) else null }.any { it == name }
+            }
+            if (!exists) execSQL("ALTER TABLE `$table` ADD COLUMN `$name` $definition")
+        }
+
         val MIGRATION_13_14 = object : Migration(13, 14) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE `timeline_items` ADD COLUMN `sortOrder` INTEGER NOT NULL DEFAULT 0")
-                db.execSQL("ALTER TABLE `timeline_items` ADD COLUMN `latitude` REAL")
-                db.execSQL("ALTER TABLE `timeline_items` ADD COLUMN `longitude` REAL")
-                db.execSQL("ALTER TABLE `timeline_items` ADD COLUMN `transitNote` TEXT NOT NULL DEFAULT ''")
+                db.addColumn("timeline_items", "sortOrder", "INTEGER NOT NULL DEFAULT 0")
+                db.addColumn("timeline_items", "latitude", "REAL")
+                db.addColumn("timeline_items", "longitude", "REAL")
+                db.addColumn("timeline_items", "transitNote", "TEXT NOT NULL DEFAULT ''")
             }
         }
 
         val MIGRATION_12_13 = object : Migration(12, 13) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE `travel_plans` ADD COLUMN `syncId` TEXT NOT NULL DEFAULT ''")
-                db.execSQL("ALTER TABLE `travel_plans` ADD COLUMN `updatedAt` INTEGER NOT NULL DEFAULT 0")
+                db.addColumn("travel_plans", "syncId", "TEXT NOT NULL DEFAULT ''")
+                db.addColumn("travel_plans", "updatedAt", "INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("UPDATE `travel_plans` SET `syncId` = 'plan_' || `id` || '_' || `timestamp` WHERE `syncId` = ''")
                 db.execSQL("UPDATE `travel_plans` SET `updatedAt` = `timestamp` WHERE `updatedAt` = 0")
-                db.execSQL("ALTER TABLE `onsen_plans` ADD COLUMN `bathCountsJson` TEXT NOT NULL DEFAULT '{}'")
+                db.addColumn("onsen_plans", "bathCountsJson", "TEXT NOT NULL DEFAULT '{}'")
             }
         }
 
@@ -180,7 +195,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "travel_planner_database"
                 )
-                    .addMigrations(MIGRATION_1_11, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
+                    .addMigrations(MIGRATION_1_11, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                 INSTANCE = instance

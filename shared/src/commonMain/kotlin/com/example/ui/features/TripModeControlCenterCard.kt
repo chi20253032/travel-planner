@@ -54,6 +54,7 @@ import com.example.core.platform.platformCurrentTimeMillis
 import com.example.core.platform.platformFormatHms
 import com.example.domain.TripAnalyticsEngine
 import com.example.domain.TripAutoMode
+import com.example.domain.TripReminders
 import com.example.domain.TripBrightnessTheme
 import com.example.domain.TripColor
 import com.example.domain.TripTextSize
@@ -383,6 +384,13 @@ fun TripModeControlCenterCard(
             checked = state.prefs.tripAutoMode,
             onCheckedChange = { controller.setTripAutoMode(it) },
             testTag = "trip_auto_mode_switch"
+        )
+        TripModeToggleRow(
+            title = "旅行中に予定をお知らせ",
+            subtitle = "日程の間だけ、朝に今日の予定、各予定の${TripReminders.LEAD_MINUTES}分前、夜に翌日の予定を通知します（パソコン版はアプリを開いている間だけ）",
+            checked = state.prefs.tripReminders,
+            onCheckedChange = { controller.setTripReminders(it) },
+            testTag = "trip_reminders_switch"
         )
         TripModeToggleRow(
             title = "アプリの見た目も旅行仕様にする",

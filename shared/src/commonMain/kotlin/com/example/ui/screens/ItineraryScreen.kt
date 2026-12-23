@@ -83,7 +83,9 @@ import com.example.core.platform.PlatformLazyVerticalScrollbar
 import com.example.core.platform.fmt
 import com.example.core.platform.platformClickableCursor
 import com.example.data.models.TimelineItem
+import com.example.domain.TripDay
 import com.example.service.TravelGeoMath
+import com.example.ui.features.rememberTripClock
 import com.example.service.web.ShinkansenSeatCodec
 import com.example.ui.navigation.ModalFeature
 import com.example.ui.state.TravelPlannerController
@@ -109,6 +111,15 @@ fun ItineraryScreen(
     var inputTime by remember { mutableStateOf("10:30") }
     var inputActivity by remember { mutableStateOf("") }
     var inputNote by remember { mutableStateOf("") }
+
+    // During the trip the screen opens on today, and new stops go to today.
+    val today = remember(state.activePlan, state.timeline, rememberTripClock().dateIso) {
+        TripDay.current(state.activePlan, state.timeline)
+    }
+    LaunchedEffect(state.activePlan?.id, today) {
+        dayFilter = today ?: 0
+        inputDay = (today ?: 1).toString()
+    }
 
     var editingItem by remember { mutableStateOf<TimelineItem?>(null) }
 
@@ -799,6 +810,7 @@ private fun TimelineItemCard(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     ExpressiveBadgeChip("${strings.extra.itDayPickerFmt.fmt(item.day)} ${item.time}", selected = true)
+                    if (item.isDone) ExpressiveBadgeChip("済", color = MaterialTheme.colorScheme.secondary)
                     if (hasConflict) {
                         ExpressiveBadgeChip(strings.extra.itTimeWarnBadge, glyph = "warn_amber", color = dangerColor, selected = true)
                     }

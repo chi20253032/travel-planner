@@ -1,5 +1,6 @@
 package com.example.service.web
 
+import com.example.domain.TripDay
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.AppLocalization
 import com.example.core.i18n.AppStrings
@@ -116,11 +117,13 @@ object ShioriWebSections {
         } ?: ""
 
         val daysUntil = platformDaysBetweenIsoDate(state.plan.startDateString)
+        val ongoingDay = TripDay.current(state.plan, state.timeline)
         val islandDaysPill = when {
             !state.hasRealPlan -> ""
             daysUntil == null -> """<span class="island-days-pill">${esc(w.daysAdjusting)}</span>"""
             daysUntil > 0L -> """<span class="island-days-pill">${esc(w.daysUntilFmt.fmt(daysUntil))}</span>"""
             daysUntil == 0L -> """<span class="island-days-pill">${esc(w.todayShort)}</span>"""
+            ongoingDay != null -> """<span class="island-days-pill">${esc(TripDay.dayLabel(ongoingDay, state.strings))}</span>"""
             else -> """<span class="island-days-pill">${esc(w.archiveShort)}</span>"""
         }
 
@@ -253,11 +256,13 @@ object ShioriWebSections {
         val w = state.web
         val plan = state.plan
         val daysUntil = platformDaysBetweenIsoDate(plan.startDateString)
+        val ongoingDay = TripDay.current(plan, state.timeline)
         val countdownBadge = when {
             !state.hasRealPlan -> "${svgIcon("sparkles", 14)} ${esc(w.createFirstTrip)}"
             daysUntil == null -> "${svgIcon("calendar", 14)} ${esc(w.daysAdjusting)}"
             daysUntil > 0L -> "${svgIcon("clock", 14)} ${esc(w.daysUntilFmt.fmt(daysUntil))}"
             daysUntil == 0L -> "${svgIcon("sparkles", 14)} ${esc(s.departingToday)}"
+            ongoingDay != null -> "${svgIcon("sparkles", 14)} ${esc(TripDay.dayLabel(ongoingDay, s))}"
             else -> "${svgIcon("camera", 14)} ${esc(s.memoriesBadge)}"
         }
 

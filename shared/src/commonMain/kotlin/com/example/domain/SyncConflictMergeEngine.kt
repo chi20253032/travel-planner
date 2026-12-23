@@ -64,14 +64,16 @@ object SyncConflictMergeEngine {
         val mergedTimeline = com.example.domain.TripAnalyticsEngine.reindexTimelineSortOrders(
             mergeLists(
                 local.timeline,
-                remote.timeline
+                remote.timeline,
+                { l, r -> l.copy(isDone = l.isDone || r.isDone) }
             ) { "${it.day}|${norm(it.time)}|${norm(it.activity)}" }
                 .sortedWith(TripAnalyticsEngine.TIMELINE_DISPLAY_COMPARATOR)
         )
 
         val mergedChecklist = mergeLists(
             local.checklist,
-            remote.checklist
+            remote.checklist,
+            { l, r -> l.copy(isChecked = l.isChecked || r.isChecked) }
         ) { norm(it.name) }
 
         val mergedFood = mergeLists(
@@ -127,6 +129,7 @@ object SyncConflictMergeEngine {
     private inline fun <T> mergeLists(
         local: List<T>,
         remote: List<T>,
+        crossinline both: (T, T) -> T = { l, _ -> l },
         crossinline keySelector: (T) -> String
     ): List<T> {
         val seen = LinkedHashMap<String, T>(local.size + remote.size)
@@ -134,7 +137,9 @@ object SyncConflictMergeEngine {
             seen.putIfAbsent(keySelector(item), item)
         }
         remote.forEach { item ->
-            seen.putIfAbsent(keySelector(item), item)
+            val key = keySelector(item)
+            val mine = seen[key]
+            seen[key] = if (mine == null) item else both(mine, item)
         }
         return seen.values.toList()
     }

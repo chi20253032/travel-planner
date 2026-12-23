@@ -305,6 +305,16 @@ class DesktopFirebaseSyncService(
         }
     }
 
+    private val changeStream by lazy {
+        FirestoreChangeStream(firestoreOrigin, "projects/$FIREBASE_PROJECT_ID/databases/$FIRESTORE_DATABASE_ID")
+    }
+
+    /** Watches one group until the connection ends; [onChange] says that something in it is new. */
+    suspend fun watchGroup(groupCode: String, onReady: () -> Unit, onChange: () -> Unit) {
+        val token = withContext(Dispatchers.IO) { ensureFreshIdToken().getOrThrow() }
+        changeStream.listen(token, session.uid, normalizeFamCode(groupCode), onReady, onChange)
+    }
+
     internal fun firestoreBaseUrl(): String = "$firestoreOrigin/v1/${docPathPrefix()}"
 
     private val tokenMutex = Mutex()

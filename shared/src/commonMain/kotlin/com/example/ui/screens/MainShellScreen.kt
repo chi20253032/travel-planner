@@ -53,6 +53,8 @@ import com.example.core.uikit.ExpressiveNavigationRail
 import com.example.core.uikit.ExpressiveTonalButton
 import com.example.core.uikit.HapticUtils
 import com.example.core.uikit.LiquidGlassBottomDock
+import com.example.domain.TripDay
+import com.example.ui.features.rememberTripClock
 import com.example.ui.features.BluetoothAndShareModal
 import com.example.ui.features.CrowdGuardianModal
 import com.example.ui.features.DriverHudModal
@@ -156,14 +158,15 @@ fun MainShellScreen(
         }
     }
 
-    val daysBadge = remember(state.activePlan?.startDateString, strings.language) {
+    val clock = rememberTripClock()
+    val daysBadge = remember(state.activePlan, state.timeline, clock.dateIso, strings.language) {
         val s = state.activePlan?.startDateString.orEmpty()
         val days = platformDaysBetweenIsoDate(s)
         if (days != null) {
             when {
                 days > 0 -> strings.daysLeftTemplate.fmt(days.toInt())
                 days == 0L -> strings.departingToday
-                else -> strings.memoriesBadge
+                else -> TripDay.current(state.activePlan, state.timeline)?.let { TripDay.dayLabel(it, strings) } ?: strings.memoriesBadge
             }
         } else {
             null

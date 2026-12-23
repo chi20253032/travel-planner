@@ -872,9 +872,7 @@ class CoreFoundationUnitTest {
         assertEquals("11:00", shifted.find { it.id == 2 }?.time)
         assertEquals("09:00", shifted.find { it.id == 1 }?.time)
 
-        val (nowStop, nextStop) = TripAnalyticsEngine.resolveNowAndNext(items, currentDay = 1, nowMinutes = 9 * 60 + 30)
-        assertEquals(1, nowStop?.id)
-        assertEquals(2, nextStop?.id)
+        assertEquals(2, com.example.domain.TripDay.nextStop(items, day = 1, nowMinutes = 9 * 60 + 30)?.id)
 
         val legs = TravelGeoMath.computeTimelineRouteLegs(items, dayFilter = 1)
         assertEquals(1, legs.size)

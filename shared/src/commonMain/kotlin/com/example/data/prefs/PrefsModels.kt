@@ -85,6 +85,9 @@ data class AppPreferencesState(
     val mealLogJson: String = "",
     /** When the current meal began; 0 when not eating. */
     val mealStartedAtMs: Long = 0L,
+    /** The date [hydrationMl] belongs to; it starts over every day. */
+    val hydrationDate: String = "",
+    val tripReminders: Boolean = true,
     val shioriTemplateId: Int = 0,
     val shioriThemeColor: String = "#FFF8E1",
     val shioriCustomTitle: String = "",

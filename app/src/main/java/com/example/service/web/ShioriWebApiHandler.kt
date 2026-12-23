@@ -1054,7 +1054,7 @@ object ShioriWebApiHandler {
             }
             "/api/hydration-add" -> {
                 val delta = params["delta"]?.toIntOrNull() ?: 200
-                req.settings.setHydration((req.settings.stateFlow.first().hydrationMl + delta).coerceAtLeast(0))
+                req.settings.addHydration(delta)
                 req.eventType = ShioriSyncBridge.WebMutationEvent.GlobalChanged
             }
             "/api/hydration-reset" -> {

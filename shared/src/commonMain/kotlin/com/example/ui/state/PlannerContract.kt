@@ -225,6 +225,11 @@ interface TravelPlannerController {
     fun addTimelineItem(day: Int, time: String, activity: String, note: String)
     fun updateTimelineItem(updated: TimelineItem)
     fun deleteTimelineItem(item: TimelineItem)
+    fun setTimelineItemDone(item: TimelineItem, done: Boolean)
+    /** Moves stops that were not reached to another day, after the ones already planned there. */
+    fun moveTimelineItemsToDay(itemIds: Set<Int>, toDay: Int)
+    fun addCheckoutChecklist()
+    fun setTripReminders(enabled: Boolean)
     fun undoTimeline()
     fun redoTimeline()
     fun reorderTimelineItem(itemId: Int, toDay: Int, targetIndexInDay: Int)
@@ -294,7 +299,7 @@ interface TravelPlannerController {
     fun logMeal(amount: MealAmount)
     /** Drops the meal in progress, or the latest log entry when none is in progress. */
     fun undoMeal()
-    /** Deletes log entries older than a day. */
+    /** Deletes meal log entries older than a day and starts the water count over on a new day. */
     fun pruneMealLog()
     fun updateChildTemp(memberName: String, newTemp: Float)
     fun addChildPassport(passport: ChildHealthPassport)

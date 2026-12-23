@@ -72,6 +72,7 @@ import com.example.core.platform.fmt
 import com.example.core.platform.formatGrouped
 import com.example.data.models.ChecklistItem
 import com.example.data.models.FoodPlan
+import com.example.domain.TripDay
 import com.example.ui.navigation.ModalFeature
 import com.example.ui.state.TravelPlannerController
 
@@ -89,6 +90,7 @@ fun FoodAndShoppingScreen(
     val strings = LocalAppStrings.current
 
     var subTab by remember { mutableIntStateOf(0) } // 0=Meals & Delivery, 1=Ekiben & Souvenirs, 2=Smart Packing
+    val today = TripDay.current(state.activePlan, state.timeline) ?: 1
     var restaurantInput by remember { mutableStateOf("") }
     var mealType by remember { mutableStateOf("昼食") }
     var foodNote by remember { mutableStateOf("") }
@@ -193,7 +195,7 @@ fun FoodAndShoppingScreen(
                                                         append(strings.food.mealAllergyPrefixFmt.fmt(localizedAl))
                                                     }
                                                 }
-                                                controller.addFoodPlan(1, mealType, restaurantInput, "12:00", false, noteWithAllergen, 0L)
+                                                controller.addFoodPlan(today, mealType, restaurantInput, "12:00", false, noteWithAllergen, 0L)
                                                 restaurantInput = ""
                                                 foodNote = ""
                                             } else {
@@ -268,7 +270,7 @@ fun FoodAndShoppingScreen(
                                                 Text(poi.addressOrNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                             ExpressiveBadgeChip(strings.extra.foodAddToScheduleShort, glyph = "pin", onClick = {
-                                                controller.addFoodPlan(1, mealType, poi.name, "12:30", false, poi.addressOrNote, 0L)
+                                                controller.addFoodPlan(today, mealType, poi.name, "12:30", false, poi.addressOrNote, 0L)
                                                 controller.showToast(strings.services.toastSpotSavedFmt.fmt(poi.name))
                                             })
                                         }
@@ -357,7 +359,7 @@ fun FoodAndShoppingScreen(
                                             item = item,
                                             strings = strings,
                                             onAdd = {
-                                                controller.addFoodPlan(1, "昼食", item.name, "", false, item.stationOrSpot, item.priceYen.toLong())
+                                                controller.addFoodPlan(today, "昼食", item.name, "", false, item.stationOrSpot, item.priceYen.toLong())
                                                 controller.showToast(strings.services.toastSpotSavedFmt.fmt(item.name))
                                             },
                                             modifier = Modifier.weight(1f)
@@ -372,7 +374,7 @@ fun FoodAndShoppingScreen(
                                     item = item,
                                     strings = strings,
                                     onAdd = {
-                                        controller.addFoodPlan(1, "昼食", item.name, "", false, item.stationOrSpot, item.priceYen.toLong())
+                                        controller.addFoodPlan(today, "昼食", item.name, "", false, item.stationOrSpot, item.priceYen.toLong())
                                         controller.showToast(strings.services.toastSpotSavedFmt.fmt(item.name))
                                     },
                                     modifier = Modifier.animateItem()

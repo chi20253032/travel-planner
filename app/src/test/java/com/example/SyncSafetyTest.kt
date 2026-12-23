@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.dao.TravelDao
 import com.example.data.db.AppDatabase
+import com.example.data.models.ChecklistItem
 import com.example.data.models.FoodPlan
 import com.example.data.models.TravelPlan
 import com.example.data.sync.FamilyGroupDoc
@@ -170,5 +171,31 @@ class SyncSafetyTest {
         }
         assertTrue(cloud.accepted.last().checklist.any { it.name == "雨具" })
         until("mark cleared") { ShioriSyncBridge.getUnsyncedTrips(app, code).isEmpty() }
+    }
+
+    @Test
+    fun bothAddToTheSameListAndTheAppWasRestartedInBetween(): Unit = runBlocking {
+        val (first, cloud, id) = openSharedTrip("restart")
+        cloud.offline = true
+        first.addChecklistItem("帽子")
+        until("edit marked unsent") { "restart" in ShioriSyncBridge.getUnsyncedTrips(app, code) }
+        until("item saved") { dao.getChecklistForTravel(id).first().isNotEmpty() }
+        until("base saved") { java.io.File(app.filesDir, "sync_base").list().orEmpty().any { "restart" in it && it.endsWith(".json") } }
+        first.pushTransportForTest = { _, _ -> Result.failure(IOException("closed")) }
+
+        val second = TravelViewModel(app)
+        second.setAuthStateForTest("me", "自分")
+        second.pushTransportForTest = { payload, version -> cloud.push(payload, version) }
+        second.setActiveFamilyGroupForTest(FamilyGroupDoc(id = code, inviteCode = code, memberUids = listOf("me", "mama")))
+        second.selectPlan(id)
+        until("still marked") { "restart" in second.dirtyPlanSyncIds.value }
+        cloud.offline = false
+        cloud.doc = cloud.doc(
+            FamilySyncTripPayload(plan = cloud.plan, checklist = listOf(ChecklistItem(id = 1, travelId = 0, name = "水筒"))), 4
+        )
+        second.handleIncomingRemoteSyncDoc(cloud.doc)
+        until("both items sent") { cloud.doc.version > 4 }
+        assertEquals(setOf("帽子", "水筒"), cloud.accepted.last().checklist.map { it.name }.toSet())
+        assertTrue("nobody has to choose", second.pendingSyncConflicts.value.isEmpty())
     }
 }

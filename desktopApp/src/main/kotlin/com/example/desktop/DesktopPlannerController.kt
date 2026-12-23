@@ -48,6 +48,9 @@ import com.example.domain.MealAmount
 import com.example.domain.MealGuard
 import com.example.domain.TripAutoAction
 import com.example.domain.TripAutoMode
+import com.example.domain.TripDay
+import com.example.domain.TripReminders
+import com.example.domain.TripThreeWayMerge
 import com.example.domain.TripModeEngine
 import com.example.domain.TripLook
 import com.example.domain.TripModePreset
@@ -88,10 +91,12 @@ import com.example.ui.state.SyncConflictUi
 import com.example.ui.state.TravelPlannerController
 import com.example.ui.state.TravelUiState
 import com.example.data.prefs.PreferencesCloudBackupPayload
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -100,6 +105,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.NonCancellable
@@ -112,6 +118,7 @@ import java.nio.file.Path
 private const val SYNC_POLL_ACTIVE_MS = 3_000L
 private const val SYNC_POLL_IDLE_MS = 10_000L
 private const val SYNC_POLL_MAX_MS = 60_000L
+private const val REALTIME_RETRY_MIN_MS = 5_000L
 private const val SYNC_IDLE_AFTER_MS = 3 * 60_000L
 
 class DesktopPlannerController(
@@ -280,7 +287,6 @@ class DesktopPlannerController(
     private val deferredConflicts = ConcurrentHashMap<String, Int>()
     private val seenMemberCheckInTimestamps = ConcurrentHashMap<String, Long>()
     private val seenImportantChatIds: MutableSet<String> = ConcurrentHashMap.newKeySet()
-    private val sharedWithMembers: MutableSet<String> = ConcurrentHashMap.newKeySet()
     /** Group and newest message id of the chat on screen; null until the first load. */
     @Volatile
     private var loadedChat: Pair<String, String?>? = null
@@ -293,6 +299,14 @@ class DesktopPlannerController(
     private var autoBackupJob: Job? = null
     private var pollingJob: Job? = null
     private var tripAutoJob: Job? = null
+    /** Ends the wait of the polling loop: something changed in the cloud, or the group was switched. */
+    private val cloudWake = Channel<Unit>(Channel.CONFLATED)
+    @Volatile
+    private var watchedGroupCode = ""
+    @Volatile
+    private var realtimeLive = false
+    internal val isRealtimeLive: Boolean get() = realtimeLive
+    private var remindedUntilMinute = 0L
     @Volatile
     private var onDesktopNotification: ((title: String, body: String, urgent: Boolean) -> Unit)? = null
 
@@ -356,6 +370,7 @@ class DesktopPlannerController(
             _canUndoTimeline.value = !undoStacks[tid].isNullOrEmpty()
             _canRedoTimeline.value = !redoStacks[tid].isNullOrEmpty()
         }
+        if (store.prefs.activeFamilyGroupCode != watchedGroupCode) cloudWake.trySend(Unit)
         if (tripsChanged) {
             lastSyncActivityMs = platformCurrentTimeMillis()
             scheduleCloudAutoPush()
@@ -774,6 +789,45 @@ class DesktopPlannerController(
         mutate { st -> st.copy(timeline = st.timeline.filterNot { it.id == item.id }) }
     }
 
+    override fun setTimelineItemDone(item: TimelineItem, done: Boolean) = mutate { st ->
+        st.copy(timeline = st.timeline.map { if (it.id == item.id) it.copy(isDone = done) else it })
+    }
+
+    override fun moveTimelineItemsToDay(itemIds: Set<Int>, toDay: Int) {
+        val tid = _uiState.value.activePlan?.id ?: return
+        val cur = store.timeline.filter { it.travelId == tid }
+        if (cur.none { it.id in itemIds }) return
+        pushUndo(tid)
+        mutate { st -> st.copy(timeline = st.timeline.filterNot { it.travelId == tid } + TripDay.moveToDay(cur, itemIds, toDay)) }
+        showToast("${toDay}日目の予定に移しました")
+    }
+
+    override fun addCheckoutChecklist() {
+        val tid = _uiState.value.activePlan?.id ?: return
+        val existing = store.checklist.filter { it.travelId == tid }.map { it.name }.toSet()
+        val toAdd = TripDay.CHECKOUT_ITEMS.filterNot { it in existing }
+            .map { ChecklistItem(id = nextEntityId(), travelId = tid, name = it) }
+        mutate { it.copy(checklist = it.checklist + toAdd) }
+    }
+
+    override fun setTripReminders(enabled: Boolean) = mutate { it.copy(prefs = it.prefs.copy(tripReminders = enabled)) }
+
+    /** Only while the app runs; the phone app also reminds when it is closed. */
+    private fun showDueTripReminders() {
+        val trip = TripAutoMode.ongoingTrip(store.plans) ?: return
+        val day = TripAutoMode.dayNumber(trip) ?: return
+        val now = (day - 1) * 24 * 60 + TripDay.nowMinutes()
+        val clock = platformCurrentTimeMillis() / 60_000L
+        val handled = (now - (clock - remindedUntilMinute)).toInt()
+        val due = if (!store.prefs.tripReminders) emptyList()
+        else TripReminders.due(TripReminders.forTrip(trip, store.timeline.filter { it.travelId == trip.id }), now, handled)
+        remindedUntilMinute = clock
+        due.forEach {
+            showToast(it.title)
+            runCatching { onDesktopNotification?.invoke(it.title, it.body, false) }
+        }
+    }
+
     override fun undoTimeline() {
         val tid = _uiState.value.activePlan?.id ?: return
         val stack = undoStacks[tid] ?: return
@@ -1174,8 +1228,17 @@ class DesktopPlannerController(
         mutate { it.copy(taxiBookings = it.taxiBookings + TaxiBooking(id = nextEntityId(), travelId = tid, provider = quote.displayName, origin = origin, destination = destination, estimatedFareJpy = quote.estimatedFareJpy, estimatedMinutes = quote.estimatedMinutes, vehicleType = quote.vehicleType, hasChildSeat = hasChildSeat, status = currentStrings().services.defaultTaxCalledStatus, deepLinkUrl = quote.deepLinkUrl, webFallbackUrl = quote.webFallbackUrl)) }
     }
 
-    override fun addHydration(deltaMl: Int) = mutate { it.copy(prefs = it.prefs.copy(hydrationMl = (it.prefs.hydrationMl + deltaMl).coerceAtLeast(0))) }
+    private fun setHydration(change: (Int) -> Int) {
+        val today = platformCurrentDateIso()
+        mutate {
+            val current = if (it.prefs.hydrationDate == today) it.prefs.hydrationMl else 0
+            it.copy(prefs = it.prefs.copy(hydrationMl = change(current).coerceAtLeast(0), hydrationDate = today))
+        }
+    }
+
+    override fun addHydration(deltaMl: Int) = setHydration { it + deltaMl }
     override fun pruneMealLog() {
+        if (store.prefs.hydrationMl > 0 && store.prefs.hydrationDate != platformCurrentDateIso()) resetHydration()
         val now = platformCurrentTimeMillis()
         if (MealGuard.prune(store.prefs.mealLogJson, now) == store.prefs.mealLogJson) return
         mutate { it.copy(prefs = it.prefs.copy(mealLogJson = MealGuard.prune(it.prefs.mealLogJson, now))) }
@@ -1209,7 +1272,7 @@ class DesktopPlannerController(
         )
     }
 
-    override fun resetHydration() = mutate { it.copy(prefs = it.prefs.copy(hydrationMl = 0)) }
+    override fun resetHydration() = setHydration { 0 }
     override fun updateChildTemp(memberName: String, newTemp: Float) = mutate { st ->
         st.copy(prefs = st.prefs.copy(childPassports = st.prefs.childPassports.map { if (it.memberName == memberName) it.copy(latestTempC = newTemp) else it }))
     }
@@ -1986,7 +2049,6 @@ class DesktopPlannerController(
                                 activeFamilyGroupCode = restoredPrefs.activeFamilyGroupCode.ifBlank { prev.prefs.activeFamilyGroupCode },
                                 selectedAccountId = restoredPrefs.selectedAccountId.ifBlank { prev.prefs.selectedAccountId },
                                 activeTravelId = bundle.plans.firstOrNull()?.id ?: -1,
-                                hydrationMl = restoredPrefs.hydrationMl,
                                 hydrationTargetMl = restoredPrefs.hydrationTargetMl,
                                 customBathTypes = restoredPrefs.customBathTypes.ifEmpty { prev.prefs.customBathTypes },
                                 fullCloudAutoSaveEnabled = restoredPrefs.fullCloudAutoSaveEnabled,
@@ -2049,15 +2111,59 @@ class DesktopPlannerController(
     }
 
     /** The user chose the local trip, so the next push may replace this remote version. */
-    private fun acceptLocalOver(remote: DesktopRemoteSyncStateDoc) {
+    private fun acceptLocalOver(entry: Pair<DesktopSyncTripPayload, DesktopRemoteSyncStateDoc>) {
+        val (payload, remote) = entry
         val key = "${remote.groupCode}:${remote.id}"
         mutate(cloudHooks = false) {
-            it.copy(syncVersions = it.syncVersions + (key to remote.version), unsyncedTrips = it.unsyncedTrips + key)
+            it.copy(
+                syncVersions = it.syncVersions + (key to remote.version),
+                syncedTrips = it.syncedTrips + (key to payload),
+                unsyncedTrips = it.unsyncedTrips + key
+            )
         }
     }
 
+    private fun snapshotOf(plan: TravelPlan): TripSnapshotBundle {
+        val tid = plan.id
+        return TripSnapshotBundle(
+            plan = plan,
+            timeline = store.timeline.filter { it.travelId == tid },
+            checklist = store.checklist.filter { it.travelId == tid },
+            foodPlans = store.foodPlans.filter { it.travelId == tid },
+            wishPlaces = store.wishPlaces.filter { it.travelId == tid },
+            stickyNotes = store.stickyNotes.filter { it.travelId == tid },
+            roomAllocations = store.roomAllocations.filter { it.travelId == tid },
+            expenses = store.expenses.filter { it.travelId == tid },
+            budget = store.budgets.find { it.travelId == tid }
+        )
+    }
+
+    private fun DesktopSyncTripPayload.toBundle() = TripSnapshotBundle(
+        plan = plan,
+        timeline = timeline,
+        checklist = checklist,
+        foodPlans = foodPlans,
+        wishPlaces = wishPlaces,
+        stickyNotes = stickyNotes,
+        roomAllocations = roomAllocations,
+        expenses = expenses,
+        budget = budget
+    )
+
+    private fun DesktopSyncTripPayload.withContent(content: TripSnapshotBundle) = copy(
+        plan = content.plan,
+        timeline = content.timeline,
+        checklist = content.checklist,
+        foodPlans = content.foodPlans,
+        wishPlaces = content.wishPlaces,
+        stickyNotes = content.stickyNotes,
+        roomAllocations = content.roomAllocations,
+        expenses = content.expenses,
+        budget = content.budget
+    )
+
     override fun resolveSyncConflictKeepLocal(conflict: SyncConflictUi) {
-        pendingConflictsMap.remove(conflict.planSyncId)?.let { acceptLocalOver(it.second) }
+        pendingConflictsMap.remove(conflict.planSyncId)?.let { acceptLocalOver(it) }
         _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == conflict.planSyncId }
         scheduleCloudAutoPush()
         showToast(currentStrings().services.toastConflictsKeepLocalFmt.fmt(conflict.planTitle))
@@ -2075,7 +2181,7 @@ class DesktopPlannerController(
         )
         applyRemotePayloadToStore(cloned, remote = null)
         pendingConflictsMap.remove(conflict.planSyncId)
-        acceptLocalOver(entry.second)
+        acceptLocalOver(entry)
         scheduleCloudAutoPush()
         _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == conflict.planSyncId }
         showToast(currentStrings().services.toastConflictsDuplicateFmt.fmt(cloned.plan.title))
@@ -2085,46 +2191,13 @@ class DesktopPlannerController(
         val entry = pendingConflictsMap[conflict.planSyncId] ?: return
         val match = store.plans.find { it.syncId == conflict.planSyncId }
         val localSnap = if (match != null) {
-            val tid = match.id
-            TripSnapshotBundle(
-                plan = match,
-                timeline = store.timeline.filter { it.travelId == tid },
-                checklist = store.checklist.filter { it.travelId == tid },
-                foodPlans = store.foodPlans.filter { it.travelId == tid },
-                wishPlaces = store.wishPlaces.filter { it.travelId == tid },
-                stickyNotes = store.stickyNotes.filter { it.travelId == tid },
-                roomAllocations = store.roomAllocations.filter { it.travelId == tid },
-                expenses = store.expenses.filter { it.travelId == tid },
-                budget = store.budgets.find { it.travelId == tid }
-            )
+            snapshotOf(match)
         } else {
             TripSnapshotBundle(plan = entry.first.plan)
         }
-        val remoteSnap = TripSnapshotBundle(
-            plan = entry.first.plan,
-            timeline = entry.first.timeline,
-            checklist = entry.first.checklist,
-            foodPlans = entry.first.foodPlans,
-            wishPlaces = entry.first.wishPlaces,
-            stickyNotes = entry.first.stickyNotes,
-            roomAllocations = entry.first.roomAllocations,
-            expenses = entry.first.expenses,
-            budget = entry.first.budget
-        )
-        val merged = SyncConflictMergeEngine.mergeNonDuplicates(localSnap, remoteSnap)
-        val mergedPayload = entry.first.copy(
-            plan = merged.plan,
-            timeline = merged.timeline,
-            checklist = merged.checklist,
-            foodPlans = merged.foodPlans,
-            wishPlaces = merged.wishPlaces,
-            stickyNotes = merged.stickyNotes,
-            roomAllocations = merged.roomAllocations,
-            expenses = merged.expenses,
-            budget = merged.budget
-        )
-        applyRemotePayloadToStore(mergedPayload, entry.second)
-        acceptLocalOver(entry.second)
+        val merged = SyncConflictMergeEngine.mergeNonDuplicates(localSnap, entry.first.toBundle())
+        applyRemotePayloadToStore(entry.first.withContent(merged), entry.second)
+        acceptLocalOver(entry)
         pendingConflictsMap.remove(conflict.planSyncId)
         _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == conflict.planSyncId }
         scheduleCloudAutoPush()
@@ -2143,11 +2216,23 @@ class DesktopPlannerController(
         if (!syncService.currentSession().isSignedIn) return
         pollingJob = scope.launch {
             var failures = 0
+            var watcher: Job? = null
             while (isActive) {
                 val idle = platformCurrentTimeMillis() - lastSyncActivityMs > SYNC_IDLE_AFTER_MS
                 val base = if (idle) SYNC_POLL_IDLE_MS else SYNC_POLL_ACTIVE_MS
-                delay((base shl failures.coerceAtMost(4)).coerceAtMost(SYNC_POLL_MAX_MS))
+                // With the realtime channel up, changes announce themselves and polling is only a safety net.
+                val wait = if (realtimeLive && failures == 0) SYNC_POLL_MAX_MS
+                else (base shl failures.coerceAtMost(4)).coerceAtMost(SYNC_POLL_MAX_MS)
+                withTimeoutOrNull(wait) { cloudWake.receive() }
                 val code = store.prefs.activeFamilyGroupCode
+                if (watchedGroupCode != code || watcher?.isActive != true) {
+                    watcher?.cancel()
+                    realtimeLive = false
+                    watchedGroupCode = code
+                    if (syncService.currentSession().isSignedIn && DesktopFirebaseSyncService.isValidFamCode(code)) {
+                        watcher = launch { watchCloud(code) }
+                    }
+                }
                 if (!syncService.currentSession().isSignedIn || !DesktopFirebaseSyncService.isValidFamCode(code)) continue
                 val group = syncService.fetchFamilyGroup(code).onSuccess { grp ->
                     if (grp != null) {
@@ -2163,12 +2248,40 @@ class DesktopPlannerController(
         }
     }
 
+    /** Keeps the realtime channel open. While it is down, the polling loop falls back to its short interval. */
+    private suspend fun watchCloud(code: String) {
+        var retryMs = REALTIME_RETRY_MIN_MS
+        while (true) {
+            try {
+                syncService.watchGroup(
+                    code,
+                    onReady = {
+                        retryMs = REALTIME_RETRY_MIN_MS
+                        if (watchedGroupCode == code) realtimeLive = true
+                        cloudWake.trySend(Unit)
+                    },
+                    onChange = { cloudWake.trySend(Unit) }
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Blocked by a proxy, offline or expired: try again below.
+            }
+            if (watchedGroupCode == code) {
+                realtimeLive = false
+                cloudWake.trySend(Unit)
+            }
+            delay(retryMs)
+            retryMs = (retryMs * 2).coerceAtMost(SYNC_POLL_MAX_MS)
+        }
+    }
+
     private fun scheduleCloudAutoPush() {
         val code = store.prefs.activeFamilyGroupCode
         if (!syncService.currentSession().isSignedIn || !DesktopFirebaseSyncService.isValidFamCode(code)) return
         autoSyncJob?.cancel()
         autoSyncJob = scope.launch {
-            delay(300L)
+            delay(150L)
             // Not cancelled by the next edit: that edit is still marked unsynced and gets its own push.
             withContext(NonCancellable) { pushUnsyncedTrips(code) }
         }
@@ -2277,6 +2390,7 @@ class DesktopPlannerController(
                     val sent = now.sharedTripContent(tid) == st.sharedTripContent(tid)
                     now.copy(
                         syncVersions = now.syncVersions + (key to newVer),
+                        syncedTrips = now.syncedTrips + (key to payload),
                         unsyncedTrips = if (sent) now.unsyncedTrips - key else now.unsyncedTrips
                     )
                 }
@@ -2329,7 +2443,9 @@ class DesktopPlannerController(
         val key = "${doc.groupCode}:${doc.id}"
         // Our own write whose answer was lost on the way back.
         if (payload.clientDeviceId == deviceId) {
-            mutate(cloudHooks = false) { it.copy(syncVersions = it.syncVersions + (key to doc.version)) }
+            mutate(cloudHooks = false) {
+                it.copy(syncVersions = it.syncVersions + (key to doc.version), syncedTrips = it.syncedTrips + (key to payload))
+            }
             return
         }
         val remoteSyncId = payload.plan.syncId.ifBlank { doc.id }
@@ -2338,30 +2454,18 @@ class DesktopPlannerController(
             applyRemotePayloadToStore(payload, doc)
             return
         }
+        val localSnap = snapshotOf(match)
+        val remoteSnap = payload.toBundle()
+        val sameUser = doc.updatedByUid.isNotBlank() && doc.updatedByUid == syncService.currentSession().uid
+        store.syncedTrips[key]?.let { base ->
+            TripThreeWayMerge.merge(base.toBundle(), localSnap, remoteSnap, preferLocal = sameUser)
+        }?.let { merged ->
+            applyRemotePayloadToStore(payload.withContent(merged), doc, cloudContent = payload)
+            mutate(cloudHooks = false) { it.copy(unsyncedTrips = it.unsyncedTrips + key) }
+            scheduleCloudAutoPush()
+            return
+        }
         pendingConflictsMap[remoteSyncId] = payload to doc
-        val tid = match.id
-        val localSnap = TripSnapshotBundle(
-            plan = match,
-            timeline = store.timeline.filter { it.travelId == tid },
-            checklist = store.checklist.filter { it.travelId == tid },
-            foodPlans = store.foodPlans.filter { it.travelId == tid },
-            wishPlaces = store.wishPlaces.filter { it.travelId == tid },
-            stickyNotes = store.stickyNotes.filter { it.travelId == tid },
-            roomAllocations = store.roomAllocations.filter { it.travelId == tid },
-            expenses = store.expenses.filter { it.travelId == tid },
-            budget = store.budgets.find { it.travelId == tid }
-        )
-        val remoteSnap = TripSnapshotBundle(
-            plan = payload.plan,
-            timeline = payload.timeline,
-            checklist = payload.checklist,
-            foodPlans = payload.foodPlans,
-            wishPlaces = payload.wishPlaces,
-            stickyNotes = payload.stickyNotes,
-            roomAllocations = payload.roomAllocations,
-            expenses = payload.expenses,
-            budget = payload.budget
-        )
         val diff = SyncConflictMergeEngine.computeDiffUi(localSnap, remoteSnap)
         val conflictUi = SyncConflictUi(
             docId = doc.id,
@@ -2378,9 +2482,8 @@ class DesktopPlannerController(
 
     private suspend fun shareTripsWithNewMembers(grp: DesktopRemoteGroupDoc, heads: List<DesktopRemoteSyncHead>) {
         heads.filterNot { it.memberUids.containsAll(grp.memberUids) }.forEach { head ->
-            if (sharedWithMembers.add("${grp.inviteCode}/${head.id}/${grp.memberUids.sorted()}")) {
-                syncService.shareTripWithMembers(grp.inviteCode, head.id, grp.memberUids)
-            }
+            // Checked on every pull: a push that was under way when someone joined still writes the old member list.
+            syncService.shareTripWithMembers(grp.inviteCode, head.id, grp.memberUids)
         }
     }
 
@@ -2433,7 +2536,11 @@ class DesktopPlannerController(
     }
 
     /** Replaces the trip with [payload]. With no [remote] it is added as a new trip the cloud does not have. */
-    private fun applyRemotePayloadToStore(payload: DesktopSyncTripPayload, remote: DesktopRemoteSyncStateDoc?) {
+    private fun applyRemotePayloadToStore(
+        payload: DesktopSyncTripPayload,
+        remote: DesktopRemoteSyncStateDoc?,
+        cloudContent: DesktopSyncTripPayload = payload
+    ) {
         val syncIdKey = payload.plan.syncId.ifBlank { remote?.id ?: platformUuid() }
         mutate(cloudHooks = false) { st ->
             val match = if (remote == null) null else st.plans.find { it.syncId == syncIdKey }
@@ -2461,6 +2568,8 @@ class DesktopPlannerController(
                 prefs = if (st.prefs.activeTravelId <= 0) st.prefs.copy(activeTravelId = targetId) else st.prefs,
                 syncVersions = if (remote == null) st.syncVersions
                 else st.syncVersions + ("${remote.groupCode}:${remote.id}" to remote.version),
+                syncedTrips = if (remote == null) st.syncedTrips
+                else st.syncedTrips + ("${remote.groupCode}:${remote.id}" to cloudContent),
                 unsyncedTrips = if (remote == null) st.unsyncedTrips
                 else st.unsyncedTrips - "${remote.groupCode}:${remote.id}"
             )
@@ -2874,7 +2983,8 @@ class DesktopPlannerController(
         tripAutoJob = scope.launch {
             while (true) {
                 runCatching { runTripAutoMode() }
-                delay(60_000L)
+                runCatching { showDueTripReminders() }
+                delay(30_000L)
             }
         }
     }

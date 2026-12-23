@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.domain.TripDay
 import com.example.core.designsystem.ExpressiveBadgeChip
 import com.example.core.designsystem.ExpressiveDialogShell
 import com.example.core.designsystem.ExpressiveGlassIconButton
@@ -374,12 +375,12 @@ fun InteractiveMapModal(
                                 glyph = "calendar",
                                 color = MaterialTheme.colorScheme.primary,
                                 selected = true,
-                                onClick = { controller.addPoiFromMapToTrip(poi, day = 1, addToItinerary = true) },
+                                onClick = { controller.addPoiFromMapToTrip(poi, day = TripDay.current(state.activePlan, state.timeline) ?: 1, addToItinerary = true) },
                                 modifier = Modifier.testTag("map_poi_add_day_${poi.name}")
                             )
                             ExpressiveBadgeChip(
                                 text = v70.mapAddToWishBtn,
-                                onClick = { controller.addPoiFromMapToTrip(poi, day = 1, addToItinerary = false) },
+                                onClick = { controller.addPoiFromMapToTrip(poi, day = TripDay.current(state.activePlan, state.timeline) ?: 1, addToItinerary = false) },
                                 modifier = Modifier.testTag("map_poi_add_wish_${poi.name}")
                             )
                         }

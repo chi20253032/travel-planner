@@ -241,7 +241,9 @@ object TripAnalyticsEngine {
         val isSorted = isTimelineChronologicallySorted(timeline)
         val issues = detectTimelineIssues(timeline)
         val daysCovered = timeline.map { it.day }.distinct().size
-        val nextEvent = sortedTimeline.firstOrNull()
+        val today = TripDay.current(activePlan, timeline)
+        val nextEvent = if (today == null) sortedTimeline.firstOrNull()
+        else TripDay.nextStop(timeline, today, TripDay.nowMinutes())
 
         val packingTotal = checklist.size
         val packingDone = checklist.count { it.isChecked }
@@ -428,7 +430,8 @@ object TripAnalyticsEngine {
     }
 
     fun formatTimeMinutes(totalMinutes: Int): String {
-        val safe = ((totalMinutes % (24 * 60)) + (24 * 60)) % (24 * 60)
+        // Up to 29:59 is how this app writes the small hours that still belong to the evening before.
+        val safe = if (totalMinutes in 0 until 30 * 60) totalMinutes else ((totalMinutes % (24 * 60)) + (24 * 60)) % (24 * 60)
         val h = safe / 60
         val m = safe % 60
         val hh = h.toString().padStart(2, '0')
@@ -447,7 +450,7 @@ object TripAnalyticsEngine {
         val updated = items.map { item ->
             if (item.day == day) {
                 val mins = parseTimeMinutes(item.time)
-                if (mins != null && mins >= fromTimeMinutes) {
+                if (mins != null && mins >= fromTimeMinutes && !item.isDone) {
                     shiftedCount++
                     val newTime = formatTimeMinutes((mins + shiftMinutes).coerceAtLeast(0))
                     item.copy(time = newTime)
@@ -489,35 +492,6 @@ object TripAnalyticsEngine {
         return result
     }
 
-    fun resolveNowAndNext(
-        items: List<TimelineItem>,
-        currentDay: Int,
-        nowMinutes: Int
-    ): Pair<TimelineItem?, TimelineItem?> {
-        val dayItems = items
-            .filter { it.day == currentDay }
-            .sortedWith(compareBy<TimelineItem>({ parseTimeMinutes(it.time) ?: Int.MAX_VALUE }, { effectiveSortOrder(it.sortOrder) }, { it.id }))
-        if (dayItems.isEmpty()) {
-            val fallbackNext = sortTimelineChronologically(items).firstOrNull()
-            return null to fallbackNext
-        }
-        var current: TimelineItem? = null
-        var next: TimelineItem? = null
-        for (item in dayItems) {
-            val mins = parseTimeMinutes(item.time)
-            if (mins == null || mins <= nowMinutes) {
-                current = item
-            } else {
-                next = item
-                break
-            }
-        }
-        if (current == null && next == null) {
-            current = dayItems.firstOrNull()
-        }
-        return current to next
-    }
-
     fun parseIcsEventsToTimeline(
         icsText: String,
         travelId: Int
@@ -529,19 +503,13 @@ object TripAnalyticsEngine {
         var dtStart = ""
         var location = ""
         var description = ""
-        val firstDayKey = mutableListOf<String>()
+        val dates = mutableListOf<Int?>()
 
         fun flushEvent() {
             val cleanTitle = summary.trim()
             if (cleanTitle.isBlank()) return
             val datePart = dtStart.substringBefore('T').filter { it.isDigit() }.take(8)
-            if (datePart.length == 8 && !firstDayKey.contains(datePart)) {
-                firstDayKey.add(datePart)
-                firstDayKey.sort()
-            }
-            val dayNum = if (datePart.length == 8) {
-                (firstDayKey.indexOf(datePart).takeIf { it >= 0 } ?: 0) + 1
-            } else 1
+            dates.add(if (datePart.length == 8) epochDay(datePart) else null)
             val timeRaw = dtStart.substringAfter('T', "")
             val timeStr = if (timeRaw.length >= 4 && timeRaw.take(4).all { it.isDigit() }) {
                 "${timeRaw.substring(0, 2)}:${timeRaw.substring(2, 4)}"
@@ -555,11 +523,10 @@ object TripAnalyticsEngine {
             items.add(
                 TimelineItem(
                     travelId = travelId,
-                    day = dayNum.coerceIn(1, 99),
+                    day = 1,
                     time = timeStr,
                     activity = cleanTitle.take(120),
-                    note = noteStr,
-                    sortOrder = nextSortOrderForDay(items, dayNum.coerceIn(1, 99))
+                    note = noteStr
                 )
             )
         }
@@ -595,6 +562,18 @@ object TripAnalyticsEngine {
                 }
             }
         }
-        return items
+        // Events may come in any order and skip days, so the day comes from the calendar date.
+        val firstDate = dates.filterNotNull().minOrNull() ?: 0
+        return sortTimelineChronologically(
+            items.zip(dates) { item, date -> item.copy(day = ((date ?: firstDate) - firstDate + 1).coerceIn(1, 99)) }
+        )
+    }
+
+    /** Days since 1970 of a yyyyMMdd date. */
+    private fun epochDay(yyyymmdd: String): Int {
+        val month = yyyymmdd.substring(4, 6).toInt()
+        val year = yyyymmdd.substring(0, 4).toInt() - if (month <= 2) 1 else 0
+        val dayOfYear = (153 * (month + if (month > 2) -3 else 9) + 2) / 5 + yyyymmdd.substring(6, 8).toInt() - 1
+        return year * 365 + year / 4 - year / 100 + year / 400 + dayOfYear - 719468
     }
 }

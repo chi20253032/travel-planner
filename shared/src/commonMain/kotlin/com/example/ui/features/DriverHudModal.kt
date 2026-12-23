@@ -67,7 +67,7 @@ fun DriverHudModal(
         }
     }
 
-    val nextEvent = state.timeline.firstOrNull()
+    val nextEvent = state.healthReport.nextEvent
     val lat = destLat
     val lon = destLon
     val distKm = if (lat != null && lon != null) {

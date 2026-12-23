@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.core.platform.platformCurrentDateIso
 import com.example.data.catalog.BingoCellItem
 import com.example.data.catalog.ChildHealthPassport
 import com.example.data.catalog.RendezvousSpot
@@ -88,6 +89,8 @@ class AppSettingsDataStore(private val context: Context) {
         val MEAL_LOG_JSON = stringPreferencesKey("meal_log_json")
         val MEAL_STARTED_AT = androidx.datastore.preferences.core.longPreferencesKey("meal_started_at")
         val HYDRATION_ML = intPreferencesKey("hydration_ml")
+        val HYDRATION_DATE = stringPreferencesKey("hydration_date")
+        val TRIP_REMINDERS = booleanPreferencesKey("trip_reminders")
         val HYDRATION_TARGET_ML = intPreferencesKey("hydration_target_ml")
         val SAFETY_INTERVAL = intPreferencesKey("safety_interval")
         val AI_MODEL = stringPreferencesKey("ai_model")
@@ -197,7 +200,9 @@ class AppSettingsDataStore(private val context: Context) {
                 onboardingCompleted = prefs[Keys.ONBOARDING_DONE] ?: false,
                 mealLogJson = prefs[Keys.MEAL_LOG_JSON] ?: "",
                 mealStartedAtMs = prefs[Keys.MEAL_STARTED_AT] ?: 0L,
-                hydrationMl = prefs[Keys.HYDRATION_ML] ?: 0,
+                hydrationMl = hydrationToday(prefs),
+                hydrationDate = prefs[Keys.HYDRATION_DATE] ?: "",
+                tripReminders = prefs[Keys.TRIP_REMINDERS] ?: true,
                 hydrationTargetMl = prefs[Keys.HYDRATION_TARGET_ML] ?: 1500,
                 activeSafetyIntervalMin = prefs[Keys.SAFETY_INTERVAL] ?: 0,
                 aiModel = prefs[Keys.AI_MODEL]?.takeIf { it.isNotBlank() }?.let { AiPresetsCatalog.normalizeModelName(it) }
@@ -319,6 +324,7 @@ class AppSettingsDataStore(private val context: Context) {
         val raw = it[Keys.MEAL_LOG_JSON] ?: ""
         val kept = MealGuard.prune(raw, nowMs)
         if (kept != raw) it[Keys.MEAL_LOG_JSON] = kept
+        if ((it[Keys.HYDRATION_ML] ?: 0) > 0 && hydrationToday(it) == 0) it[Keys.HYDRATION_ML] = 0
     }
 
     /** Changes the log in one step, so quick taps never overwrite each other. */
@@ -327,8 +333,27 @@ class AppSettingsDataStore(private val context: Context) {
         it[Keys.MEAL_STARTED_AT] = 0L
     }
 
+    private fun hydrationToday(prefs: Preferences): Int =
+        if (prefs[Keys.HYDRATION_DATE] == platformCurrentDateIso()) prefs[Keys.HYDRATION_ML] ?: 0 else 0
+
+    /** Adds in one step, so quick taps are all counted. Returns the amount before and after. */
+    suspend fun addHydration(deltaMl: Int): Pair<Int, Int> {
+        var before = 0
+        var after = 0
+        edit {
+            before = hydrationToday(it)
+            after = (before + deltaMl).coerceAtLeast(0)
+            it[Keys.HYDRATION_ML] = after
+            it[Keys.HYDRATION_DATE] = platformCurrentDateIso()
+        }
+        return before to after
+    }
+
+    suspend fun setTripReminders(enabled: Boolean) = edit { it[Keys.TRIP_REMINDERS] = enabled }
+
     suspend fun setHydration(ml: Int, targetMl: Int? = null) = edit {
         it[Keys.HYDRATION_ML] = ml.coerceAtLeast(0)
+        it[Keys.HYDRATION_DATE] = platformCurrentDateIso()
         if (targetMl != null) it[Keys.HYDRATION_TARGET_ML] = targetMl.coerceAtLeast(500)
     }
 
@@ -563,7 +588,6 @@ class AppSettingsDataStore(private val context: Context) {
                 prefs[Keys.ACTIVE_FAMILY_GROUP_CODE] = payload.activeFamilyGroupCode
             }
             prefs[Keys.SELECTED_ACCOUNT_ID] = payload.selectedAccountId.ifBlank { "main_user" }
-            prefs[Keys.HYDRATION_ML] = payload.hydrationMl.coerceAtLeast(0)
             prefs[Keys.HYDRATION_TARGET_ML] = payload.hydrationTargetMl.coerceAtLeast(500)
             prefs[Keys.SAFETY_INTERVAL] = payload.activeSafetyIntervalMin
             prefs[Keys.AI_MODEL] = AiPresetsCatalog.normalizeModelName(payload.aiModel)

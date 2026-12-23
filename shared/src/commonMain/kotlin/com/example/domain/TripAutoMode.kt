@@ -50,13 +50,15 @@ object TripAutoMode {
 
     fun tripKey(plan: TravelPlan): String = "${plan.syncId}|${plan.startDateString.trim()}"
 
+    fun isDecided(plan: TravelPlan): Boolean = plan.reservationStatus != UNDECIDED_STATUS
+
     fun ongoingTrip(
         plans: List<TravelPlan>,
         daysUntil: (String) -> Long? = ::platformDaysBetweenIsoDate
     ): TravelPlan? = plans
         .filter { plan ->
             val until = daysUntil(plan.startDateString)
-            plan.reservationStatus != UNDECIDED_STATUS &&
+            isDecided(plan) &&
                 until != null && -until in 0L until tripLengthDays(plan.days).toLong()
         }
         .minByOrNull { tripKey(it) }

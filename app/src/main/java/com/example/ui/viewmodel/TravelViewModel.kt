@@ -7,6 +7,7 @@ import android.net.Network
 import android.net.ConnectivityManager
 import android.content.Intent
 import android.net.Uri
+import androidx.room.withTransaction
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -22,6 +23,8 @@ import com.example.core.i18n.LocaleSyncHelper
 import com.example.core.i18n.V61Translations
 import com.example.core.i18n.V70Translations
 import com.example.core.platform.PlatformAndroidBridge
+import com.example.domain.TripDay
+import com.example.domain.TripThreeWayMerge
 import com.example.domain.GlobalSearchEngine
 import com.example.domain.GlobalSearchHit
 import com.example.domain.SyncConflictMergeEngine
@@ -143,6 +146,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -289,6 +293,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
     private var suppressAutoPush = false
     private var suppressAutoBackup = false
     private val pendingPushPlanIds = LinkedHashSet<Int>()
+    private val syncBaseWriter = Dispatchers.IO.limitedParallelism(1)
     private val lastSyncedPayloadBySyncId = mutableMapOf<String, String>()
     private val lastSyncedContentHashBySyncId = mutableMapOf<String, Int>()
     private val lastSyncedSemanticBySyncId = mutableMapOf<String, String>()
@@ -625,6 +630,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
     init {
         initFirebaseObserversIfAvailable()
         observeTripAutoMode()
+        observeTripReminders()
         observeNetworkForPendingPushes()
         viewModelScope.launch {
             settings.stateFlow.collect { prefs ->
@@ -1013,8 +1019,14 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
 
     private fun shareTripsWithNewMembers(group: FamilyGroupDoc) {
         val members = group.memberUids.toSet()
-        sharedDocMembersById.filterValues { !it.containsAll(members) }.keys.forEach { docId ->
-            if (!sharedWithMembers.add("${group.inviteCode}/$docId/${members.sorted()}")) return@forEach
+        sharedDocMembersById.forEach { (docId, sharedWith) ->
+            val key = "${group.inviteCode}/$docId/${members.sorted()}"
+            if (sharedWith.containsAll(members)) {
+                // Done, but a push that was under way when someone joined can still bring the old list back.
+                sharedWithMembers.remove(key)
+                return@forEach
+            }
+            if (!sharedWithMembers.add(key)) return@forEach
             viewModelScope.launch { familySyncRepo.shareTripWithMembers(group.inviteCode, docId, group.memberUids) }
         }
     }
@@ -1079,7 +1091,22 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         }
     }
 
-    private fun rememberSyncedBaseline(syncId: String, payloadJson: String, semantic: String) {
+    private fun syncBaseFile(groupCode: String, syncId: String) = java.io.File(
+        java.io.File(appContext.filesDir, "sync_base"),
+        "${groupCode}_$syncId".replace(Regex("[^A-Za-z0-9_-]"), "_") + ".json"
+    )
+
+    /** What the cloud holds, kept across restarts so that edits made offline can still be combined with others'. */
+    private fun rememberSyncedBaseline(syncId: String, payloadJson: String, semantic: String, groupCode: String) {
+        viewModelScope.launch(syncBaseWriter) {
+            runCatching {
+                val file = syncBaseFile(groupCode, syncId)
+                file.parentFile?.mkdirs()
+                val temp = java.io.File(file.path + ".tmp")
+                temp.writeText(payloadJson)
+                temp.renameTo(file)
+            }
+        }
         lastSyncedPayloadBySyncId[syncId] = payloadJson
         lastSyncedContentHashBySyncId[syncId] = semantic.hashCode()
         lastSyncedSemanticBySyncId[syncId] = semantic
@@ -1091,7 +1118,8 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         rememberSyncedBaseline(
             conflict.planSyncId,
             FirestoreFamilySyncRepository.encodeSyncPayload(conflict.payload),
-            semanticDigestOf(conflict.payload)
+            semanticDigestOf(conflict.payload),
+            _activeFamilyGroup.value?.inviteCode ?: observedGroupCode
         )
     }
 
@@ -1116,19 +1144,21 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
     }
 
     private fun canonicalTimelineSection(list: List<TimelineItem>): List<String> =
-        list.map { "${it.day}|${it.time.trim()}|${it.activity.trim()}|${it.note.trim()}" }.sorted()
+        TripAnalyticsEngine.sortTimelineForDisplay(list).map {
+            "${it.day}|${it.time.trim()}|${it.activity.trim()}|${it.note.trim()}|${it.transitNote.trim()}|${it.isDone}"
+        }
 
     private fun canonicalChecklistSection(list: List<ChecklistItem>): List<String> =
         list.map { "${it.name.trim()}|${it.isChecked}" }.sorted()
 
     private fun canonicalFoodSection(list: List<FoodPlan>): List<String> =
         list.map {
-            "${it.day}|${it.mealType.trim()}|${it.restaurantName.trim()}|${it.time.trim()}|${it.note.trim()}|${it.isReserved}|${it.cost}"
+            "${it.day}|${it.mealType.trim()}|${it.restaurantName.trim()}|${it.time.trim()}|${it.note.trim()}|${it.isReserved}|${it.cost}|${it.addressOrLink.trim()}|${it.rating}"
         }.sorted()
 
     private fun canonicalWishSection(list: List<WishPlace>): List<String> =
         list.map {
-            "${it.name.trim()}|${it.category.trim()}|${it.area.trim()}|${it.note.trim()}|${it.isVisited}|${it.priority}"
+            "${it.name.trim()}|${it.category.trim()}|${it.area.trim()}|${it.note.trim()}|${it.isVisited}|${it.priority}|${it.webUrl.trim()}|${it.mapUrl.trim()}|${it.estimatedCost}"
         }.sorted()
 
     private fun canonicalStickySection(list: List<StickyNote>): List<String> =
@@ -1165,55 +1195,38 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         return digest.joinToString("") { "%02x".format(it) }
     }
 
-    private data class NonConflictingMergeResult(
-        val mergedPayload: FamilySyncTripPayload,
-        val hasLocalDeltaToPush: Boolean
+    private fun FamilySyncTripPayload.toBundle() = TripSnapshotBundle(
+        plan = plan,
+        timeline = timeline,
+        checklist = checklist,
+        foodPlans = foodPlans,
+        wishPlaces = wishPlaces,
+        stickyNotes = stickyNotes,
+        roomAllocations = roomAllocations,
+        expenses = expenses,
+        budget = budget
     )
 
-    private fun tryMergeDisjointPayload(
+    /** Combines the edits of both sides, or returns null when someone has to choose. */
+    private fun mergeWithRemote(
         base: FamilySyncTripPayload,
         local: FamilySyncTripPayload,
-        remote: FamilySyncTripPayload
-    ): NonConflictingMergeResult? {
-        fun <T, K> pickSection(
-            localVal: T,
-            remoteVal: T,
-            baseVal: T,
-            keyOf: (T) -> K
-        ): Pair<Boolean, T>? {
-            val lKey = keyOf(localVal)
-            val rKey = keyOf(remoteVal)
-            val bKey = keyOf(baseVal)
-            val lChanged = lKey != bKey
-            val rChanged = rKey != bKey
-            if (lChanged && rChanged && lKey != rKey) return null
-            return if (lChanged) (true to localVal) else (false to remoteVal)
+        remote: FamilySyncTripPayload,
+        sameUser: Boolean
+    ): FamilySyncTripPayload? =
+        TripThreeWayMerge.merge(base.toBundle(), local.toBundle(), remote.toBundle(), preferLocal = sameUser)?.let {
+            remote.copy(
+                plan = it.plan,
+                timeline = it.timeline,
+                checklist = it.checklist,
+                foodPlans = it.foodPlans,
+                wishPlaces = it.wishPlaces,
+                stickyNotes = it.stickyNotes,
+                roomAllocations = it.roomAllocations,
+                expenses = it.expenses,
+                budget = it.budget
+            )
         }
-
-        val planPick = pickSection(local.plan, remote.plan, base.plan, ::canonicalPlanSection) ?: return null
-        val timelinePick = pickSection(local.timeline, remote.timeline, base.timeline, ::canonicalTimelineSection) ?: return null
-        val checklistPick = pickSection(local.checklist, remote.checklist, base.checklist, ::canonicalChecklistSection) ?: return null
-        val foodPick = pickSection(local.foodPlans, remote.foodPlans, base.foodPlans, ::canonicalFoodSection) ?: return null
-        val wishPick = pickSection(local.wishPlaces, remote.wishPlaces, base.wishPlaces, ::canonicalWishSection) ?: return null
-        val stickyPick = pickSection(local.stickyNotes, remote.stickyNotes, base.stickyNotes, ::canonicalStickySection) ?: return null
-        val roomPick = pickSection(local.roomAllocations, remote.roomAllocations, base.roomAllocations, ::canonicalRoomSection) ?: return null
-        val expensePick = pickSection(local.expenses, remote.expenses, base.expenses, ::canonicalExpenseSection) ?: return null
-        val budgetPick = pickSection(local.budget, remote.budget, base.budget, ::canonicalBudgetSection) ?: return null
-
-        val merged = remote.copy(
-            plan = planPick.second,
-            timeline = timelinePick.second,
-            checklist = checklistPick.second,
-            foodPlans = foodPick.second,
-            wishPlaces = wishPick.second,
-            stickyNotes = stickyPick.second,
-            roomAllocations = roomPick.second,
-            expenses = expensePick.second,
-            budget = budgetPick.second
-        )
-        val hasLocalDelta = semanticDigestOf(merged) != semanticDigestOf(remote)
-        return NonConflictingMergeResult(mergedPayload = merged, hasLocalDeltaToPush = hasLocalDelta)
-    }
 
     internal fun setAuthStateForTest(uid: String, displayName: String = "Test User") {
         testAuthOverride = if (uid.isBlank()) null else uid to displayName
@@ -1290,9 +1303,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         if (isOwnDeviceEcho) {
             recordKnownVersion(remoteSyncId, syncDoc.version, syncDoc.groupCode)
             if (!isPendingOrInFlight && (localSemantic == null || localSemantic == remoteSemantic)) {
-                lastSyncedPayloadBySyncId[remoteSyncId] = syncDoc.payloadJson
-                lastSyncedContentHashBySyncId[remoteSyncId] = contentHash
-                lastSyncedSemanticBySyncId[remoteSyncId] = remoteSemantic
+                rememberSyncedBaseline(remoteSyncId, syncDoc.payloadJson, remoteSemantic, syncDoc.groupCode)
                 setTripUnsynced(remoteSyncId, false)
             }
             _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == remoteSyncId }
@@ -1319,9 +1330,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         if (matchPlan != null && localSemantic == remoteSemantic) {
             recordKnownVersion(remoteSyncId, syncDoc.version, syncDoc.groupCode)
             if (!isPendingOrInFlight) {
-                lastSyncedPayloadBySyncId[remoteSyncId] = syncDoc.payloadJson
-                lastSyncedContentHashBySyncId[remoteSyncId] = contentHash
-                lastSyncedSemanticBySyncId[remoteSyncId] = remoteSemantic
+                rememberSyncedBaseline(remoteSyncId, syncDoc.payloadJson, remoteSemantic, syncDoc.groupCode)
                 setTripUnsynced(remoteSyncId, false)
             }
             _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == remoteSyncId }
@@ -1331,7 +1340,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
 
         // The cloud still holds the version these unsent edits were built on, so there is nothing to merge.
         if (syncDoc.version <= knownVer && (isDirty || isPendingOrInFlight)) {
-            rememberSyncedBaseline(remoteSyncId, syncDoc.payloadJson, remoteSemantic)
+            rememberSyncedBaseline(remoteSyncId, syncDoc.payloadJson, remoteSemantic, syncDoc.groupCode)
             return
         }
 
@@ -1341,18 +1350,20 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         val s = currentStrings()
 
         val mergedWithLocal = if (isLocallyDirty && matchPlan != null) {
-            knownJson?.let { base ->
-                val localPayload = buildPayloadForPlan(matchPlan)
-                withContext(Dispatchers.Default) {
-                    FirestoreFamilySyncRepository.decodeSyncPayload(base)
-                        ?.let { tryMergeDisjointPayload(base = it, local = localPayload, remote = payload) }
+            (knownJson ?: withContext(Dispatchers.IO) { syncBaseFile(syncDoc.groupCode, remoteSyncId).takeIf { it.isFile }?.readText() })
+                ?.let { base ->
+                    val localPayload = buildPayloadForPlan(matchPlan)
+                    withContext(Dispatchers.Default) {
+                        FirestoreFamilySyncRepository.decodeSyncPayload(base)
+                            ?.let { mergeWithRemote(base = it, local = localPayload, remote = payload, sameUser = isSameUid) }
+                    }
                 }
-            }
         } else null
         if (mergedWithLocal != null && matchPlan != null) {
             _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == remoteSyncId }
-            applyPayloadToDatabase(
-                payload = mergedWithLocal.mergedPayload,
+            val hasLocalDelta = withContext(Dispatchers.Default) { semanticDigestOf(mergedWithLocal) } != remoteSemantic
+            val applied = applyPayloadToDatabase(
+                payload = mergedWithLocal,
                 existingMatch = matchPlan,
                 syncIdKey = remoteSyncId,
                 version = syncDoc.version,
@@ -1360,10 +1371,12 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                 switchSelectionIfNone = (currentOpenId <= 0),
                 statusMessage = s.services.syncRealtimeActiveFmt.format(syncDoc.groupCode),
                 groupCode = syncDoc.groupCode,
-                preserveLocalDirty = mergedWithLocal.hasLocalDeltaToPush,
-                syncedSemantic = remoteSemantic
+                preserveLocalDirty = hasLocalDelta,
+                syncedSemantic = remoteSemantic,
+                expectedLocal = localSemantic
             )
-            if (mergedWithLocal.hasLocalDeltaToPush) scheduleCloudSync(matchPlan.id)
+            if (!applied) return applyRemoteTripSnapshotIfNew(syncDoc, askAgain)
+            if (hasLocalDelta) scheduleCloudSync(matchPlan.id)
             return
         }
 
@@ -1377,7 +1390,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
             if (syncDoc.version <= knownVer && isCurrentlyOpen) {
                 return
             }
-            applyPayloadToDatabase(
+            val applied = applyPayloadToDatabase(
                 payload = payload,
                 existingMatch = matchPlan,
                 syncIdKey = remoteSyncId,
@@ -1385,8 +1398,10 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                 rawJson = syncDoc.payloadJson,
                 switchSelectionIfNone = (currentOpenId <= 0),
                 statusMessage = s.services.syncCompleteFmt.format(syncDoc.groupCode),
-                groupCode = syncDoc.groupCode
+                groupCode = syncDoc.groupCode,
+                expectedLocal = localSemantic
             )
+            if (!applied) return applyRemoteTripSnapshotIfNew(syncDoc, askAgain)
             return
         }
 
@@ -1452,7 +1467,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         }
 
         _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == remoteSyncId }
-        applyPayloadToDatabase(
+        val applied = applyPayloadToDatabase(
             payload = payload,
             existingMatch = matchPlan,
             syncIdKey = remoteSyncId,
@@ -1460,10 +1475,13 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
             rawJson = syncDoc.payloadJson,
             switchSelectionIfNone = (currentOpenId <= 0),
             statusMessage = s.services.syncCompleteFmt.format(syncDoc.groupCode),
-            groupCode = syncDoc.groupCode
+            groupCode = syncDoc.groupCode,
+            expectedLocal = localSemantic
         )
+        if (!applied) return applyRemoteTripSnapshotIfNew(syncDoc, askAgain)
     }
 
+    /** Returns false, changing nothing, when the trip was edited here since [expectedLocal] was read. */
     private suspend fun applyPayloadToDatabase(
         payload: FamilySyncTripPayload,
         existingMatch: TravelPlan?,
@@ -1474,44 +1492,42 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         statusMessage: String,
         groupCode: String = "",
         preserveLocalDirty: Boolean = false,
-        syncedSemantic: String? = null
-    ) {
+        syncedSemantic: String? = null,
+        expectedLocal: String? = null
+    ): Boolean {
         syncApplyMutex.withLock {
             suppressAutoPush = true
             suppressAutoBackup = true
             try {
+                val nowMs = System.currentTimeMillis()
+                val normalizedPlan = if (payload.plan.syncId.isBlank()) payload.plan.copy(syncId = syncIdKey) else payload.plan
+                val repairedTimeline = TripAnalyticsEngine.repairLegacyTimelineSortOrders(payload.timeline)
+                val targetId = AppDatabase.getDatabase(appContext).withTransaction {
+                    if (existingMatch != null && expectedLocal != null) {
+                        val local = repo.dao.getTravelPlanById(existingMatch.id).first()
+                        if (local == null || semanticDigestOf(buildPayloadForPlan(local)) != expectedLocal) return@withTransaction null
+                    }
+                    repo.dao.replaceTripSyncData(
+                        targetPlan = normalizedPlan.copy(id = existingMatch?.id ?: 0, updatedAt = nowMs),
+                        insertNewPlan = existingMatch == null,
+                        timeline = repairedTimeline,
+                        checklist = payload.checklist,
+                        foodPlans = payload.foodPlans,
+                        wishPlaces = payload.wishPlaces,
+                        stickyNotes = payload.stickyNotes,
+                        roomAllocations = payload.roomAllocations,
+                        expenses = payload.expenses,
+                        budget = payload.budget
+                    )
+                } ?: return false
                 recordKnownVersion(syncIdKey, version, groupCode)
                 // The baseline is what the cloud holds. With a merged payload that differs from what is saved
                 // here; recording the merged one would make the follow-up push look already done.
                 rememberSyncedBaseline(
                     syncIdKey,
                     rawJson,
-                    syncedSemantic ?: withContext(Dispatchers.Default) { semanticDigestOf(payload) }
-                )
-
-                val normalizedPlan = if (payload.plan.syncId.isBlank()) {
-                    payload.plan.copy(syncId = syncIdKey)
-                } else {
-                    payload.plan
-                }
-
-                val nowMs = System.currentTimeMillis()
-                val repairedTimeline = TripAnalyticsEngine.repairLegacyTimelineSortOrders(payload.timeline)
-                val targetId = repo.dao.replaceTripSyncData(
-                    targetPlan = if (existingMatch != null) {
-                        normalizedPlan.copy(id = existingMatch.id, updatedAt = nowMs)
-                    } else {
-                        normalizedPlan.copy(id = 0, updatedAt = nowMs)
-                    },
-                    insertNewPlan = existingMatch == null,
-                    timeline = repairedTimeline,
-                    checklist = payload.checklist,
-                    foodPlans = payload.foodPlans,
-                    wishPlaces = payload.wishPlaces,
-                    stickyNotes = payload.stickyNotes,
-                    roomAllocations = payload.roomAllocations,
-                    expenses = payload.expenses,
-                    budget = payload.budget
+                    syncedSemantic ?: withContext(Dispatchers.Default) { semanticDigestOf(payload) },
+                    groupCode
                 )
 
                 if (!preserveLocalDirty) {
@@ -1529,6 +1545,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
             }
         }
         scheduleFullCloudAutoBackup()
+        return true
     }
 
     override fun dismissSyncConflict(conflict: SyncConflictUi) {
@@ -1718,7 +1735,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
 
         autoPushJob?.cancel()
         autoPushJob = viewModelScope.launch {
-            delay(250L)
+            delay(150L)
             val idsToPush = synchronized(pendingPushPlanIds) {
                 val copy = pendingPushPlanIds.toList()
                 pendingPushPlanIds.clear()
@@ -2018,9 +2035,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                 result.onSuccess { writtenVer ->
                     succeeded = true
                     recordKnownVersion(syncKey, writtenVer, group.inviteCode)
-                    lastSyncedPayloadBySyncId[syncKey] = encoded
-                    lastSyncedContentHashBySyncId[syncKey] = contentHash
-                    lastSyncedSemanticBySyncId[syncKey] = semantic
+                    rememberSyncedBaseline(syncKey, encoded, semantic, group.inviteCode)
                     val hasNewerLocalEdits = synchronized(pendingPushPlanIds) {
                         (latestEditSeqBySyncId[syncKey] ?: 0L) > pushSeq ||
                             (payload.plan.id > 0 && pendingPushPlanIds.contains(payload.plan.id))
@@ -2084,6 +2099,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
     internal fun setActiveFamilyGroupForTest(group: FamilyGroupDoc) {
         savedGroupJob?.cancel()
         observedGroupCode = group.inviteCode
+        _dirtyPlanSyncIds.value += ShioriSyncBridge.getUnsyncedTrips(appContext, group.inviteCode)
         _activeFamilyGroup.value = group
     }
 
@@ -3090,6 +3106,75 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         }
     }
 
+    override fun setTimelineItemDone(item: TimelineItem, done: Boolean) {
+        viewModelScope.launch {
+            timelineMutex.withLock {
+                val current = repo.getTimeline(item.travelId).first().find { it.id == item.id } ?: return@launch
+                markPlanDirty(item.travelId)
+                repo.dao.updateTimelineItem(current.copy(isDone = done))
+            }
+            AppHapticsManager.play(appContext, HapticPattern.TICK)
+            ShioriSyncBridge.notifyAppRevision()
+            refreshLiveNotificationIfActive()
+            scheduleCloudSync(item.travelId)
+        }
+    }
+
+    override fun moveTimelineItemsToDay(itemIds: Set<Int>, toDay: Int) {
+        val travelId = resolveActiveTravelId() ?: return
+        viewModelScope.launch {
+            timelineMutex.withLock {
+                val current = repo.getTimeline(travelId).first()
+                if (current.none { it.id in itemIds }) return@launch
+                markPlanDirty(travelId)
+                ShioriSyncBridge.pushUndoSnapshot(travelId, current)
+                repo.replaceTimelineForTravel(travelId, TripDay.moveToDay(current, itemIds, toDay).map { it.copy(id = 0) })
+            }
+            AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
+            ShioriSyncBridge.notifyAppRevision()
+            refreshLiveNotificationIfActive()
+            scheduleCloudSync(travelId)
+            showToast("${toDay}日目の予定に移しました")
+        }
+    }
+
+    override fun addCheckoutChecklist() {
+        val travelId = resolveActiveTravelId() ?: return
+        markPlanDirty(travelId)
+        viewModelScope.launch {
+            TripDay.CHECKOUT_ITEMS.forEach { repo.smartAddChecklist(ChecklistItem(travelId = travelId, name = it)) }
+            AppHapticsManager.play(appContext, HapticPattern.TICK)
+            ShioriSyncBridge.notifyAppRevision()
+            scheduleCloudSync(travelId)
+        }
+    }
+
+    override fun setTripReminders(enabled: Boolean) {
+        viewModelScope.launch {
+            settings.setTripReminders(enabled)
+            AppHapticsManager.play(appContext, HapticPattern.TICK)
+            if (enabled && !AppNotificationHelper.hasNotificationPermission(appContext)) {
+                showToast("通知が許可されていないため、お知らせは届きません")
+            }
+        }
+    }
+
+    private fun observeTripReminders() {
+        viewModelScope.launch(Dispatchers.Default) {
+            combine(
+                repo.allTravelPlans,
+                repo.dao.observeAllTimelineItems(),
+                settings.stateFlow.map { it.tripReminders }.distinctUntilChanged()
+            ) { plans, timeline, enabled -> Triple(plans, timeline, enabled) }
+                .distinctUntilChanged()
+                .conflate()
+                .collect { (plans, timeline, enabled) ->
+                    com.example.receiver.TripReminderReceiver.schedule(appContext, plans, timeline, enabled)
+                    kotlinx.coroutines.delay(1_000L)
+                }
+        }
+    }
+
     override fun resolveTimelineCoordinatesForPlan() {
         val travelId = resolveActiveTravelId() ?: return
         val lang = currentLanguage()
@@ -3221,7 +3306,8 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         val timeline = repo.getTimeline(plan.id).first()
         val totalChecklist = checklist.size.coerceAtLeast(1)
         val pct = if (checklist.isEmpty()) 0 else (checklist.count { it.isChecked } * 100) / totalChecklist
-        val firstEvent = timeline.firstOrNull()
+        val today = TripDay.current(plan, timeline)
+        val firstEvent = if (today == null) timeline.firstOrNull() else TripDay.nextStop(timeline, today, TripDay.nowMinutes())
         val nextItem = firstEvent?.let { "${it.time} ${it.activity}".trim() } ?: s.services.liveWaitingTimeline
         val chipText = firstEvent?.time?.trim()?.takeIf { it.isNotEmpty() && it.length <= 6 } ?: "${pct}%"
         val milestones = if (timeline.size >= 2) {
@@ -4557,10 +4643,9 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
     override fun addHydration(deltaMl: Int) {
         val lang = currentLanguage()
         viewModelScope.launch {
-            val next = (uiState.value.prefs.hydrationMl + deltaMl).coerceAtLeast(0)
-            settings.setHydration(next)
+            val (before, after) = settings.addHydration(deltaMl)
             AppHapticsManager.play(appContext, HapticPattern.TICK)
-            if (next >= uiState.value.prefs.hydrationTargetMl) {
+            if (uiState.value.prefs.hydrationTargetMl in (before + 1)..after) {
                 AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
                 val (alertTitle, alertBody) = hydrationGoalAlert(lang)
                 AppNotificationHelper.showCareAlert(appContext, alertTitle, alertBody, language = lang)
@@ -5061,7 +5146,8 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                         title = if (p.note.isNotBlank()) "$cleanTitle (${p.note})" else cleanTitle,
                         amount = p.amount.coerceAtLeast(0L),
                         paidByMember = payer,
-                        category = V61Translations.normalizeExpenseCategory(p.category)
+                        category = V61Translations.normalizeExpenseCategory(p.category),
+                        date = java.time.LocalDate.now().toString()
                     )
                 )
                 true

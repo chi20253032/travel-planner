@@ -21,6 +21,7 @@ import org.junit.After
 import org.junit.Test
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 
 /**
  * Runs two PCs against one cloud. By default the cloud is the small stand-in below; set FIRESTORE_TEST_ORIGIN
@@ -105,18 +106,50 @@ class DesktopCloudSyncTest {
         mama.app.addRoomAllocation("M1", "", "mama", "")
         until("mama's room at papa's") { "M1" in papa.rooms(title) }
 
-        // Both edit before either has heard from the other: whoever is second is asked, nothing is lost.
+        // Both add something before either has heard from the other: the two edits are combined.
         papa.app.addRoomAllocation("P2", "", "papa", "")
         mama.app.addRoomAllocation("M2", "", "mama", "")
+        val four = setOf("P1", "M1", "P2", "M2")
+        until("both rooms on both PCs") { papa.rooms(title).toSet() == four && mama.rooms(title).toSet() == four }
+        assertTrue((papa.app.pendingSyncConflicts.value + mama.app.pendingSyncConflicts.value).isEmpty())
+
+        // Both change the same thing: whoever is second is asked, nothing is lost.
+        listOf(papa, mama).forEach { pc ->
+            val room = pc.app.uiState.value.roomAllocations.single { it.roomNumber == "P1" }
+            pc.app.updateRoomAllocation(room, room.copy(members = "${pc.uid} 変更"))
+        }
         until("a question on one PC") {
             papa.app.pendingSyncConflicts.value.size + mama.app.pendingSyncConflicts.value.size == 1
         }
         val asked = if (papa.app.pendingSyncConflicts.value.isNotEmpty()) papa else mama
         asked.app.resolveSyncConflictMergeBoth(asked.app.pendingSyncConflicts.value.single())
-        val all = setOf("P1", "M1", "P2", "M2")
         until("both PCs hold every room") {
-            papa.rooms(title).toSet().containsAll(all) && mama.rooms(title).toSet().containsAll(all)
+            listOf(papa, mama).all { pc ->
+                val rooms = pc.app.uiState.value.roomAllocations
+                rooms.map { it.roomNumber }.containsAll(four) && rooms.map { it.members }.containsAll(listOf("papa 変更", "mama 変更"))
+            }
         }
+        papa.app.close()
+        mama.app.close()
+    }
+
+    /** Needs the real protocol, so it only runs against the emulator. */
+    @Test
+    fun changesArriveOverTheRealtimeChannel() {
+        assumeTrue(fake == null)
+        val (papa, mama, title) = family()
+        until("realtime channel") { papa.app.isRealtimeLive && mama.app.isRealtimeLive }
+        Thread.sleep(2_000)
+        val times = (1..5).map { i ->
+            val start = System.nanoTime()
+            papa.app.addRoomAllocation("RT$i", "", "papa", "")
+            until("room $i") { "RT$i" in mama.rooms(title) }
+            (System.nanoTime() - start) / 1_000_000
+        }
+        println("REALTIME ms: $times")
+        assertTrue("$times", times.max() < 2_500)
+        papa.app.sendFamilyGroupChat("着いたよ", isImportant = false)
+        until("chat", seconds = 5) { mama.app.familyChatMessages.value.lastOrNull()?.text == "着いたよ" }
         papa.app.close()
         mama.app.close()
     }
