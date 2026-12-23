@@ -36,6 +36,7 @@ import kotlinx.serialization.json.Json
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 import kotlin.math.roundToLong
 
 @Serializable
@@ -59,8 +60,62 @@ data class DesktopPlannerState(
     val photos: List<TravelPhoto> = emptyList(),
     val taxiBookings: List<TaxiBooking> = emptyList(),
     val agentMemories: List<AiAgentMemory> = emptyList(),
-    val nextId: Int = 100
-)
+    val nextId: Int = 100,
+    /** Last cloud version seen per "group:document". */
+    val syncVersions: Map<String, Int> = emptyMap(),
+    /** "group:document" of trips with edits the cloud has not received yet. */
+    val unsyncedTrips: Set<String> = emptySet()
+) {
+    /** Everything of one trip that is shared with the family. */
+    fun sharedTripContent(planId: Int): List<Any?> = listOf(
+        plans.find { it.id == planId },
+        timeline.filter { it.travelId == planId },
+        checklist.filter { it.travelId == planId },
+        foodPlans.filter { it.travelId == planId },
+        wishPlaces.filter { it.travelId == planId },
+        stickyNotes.filter { it.travelId == planId },
+        roomAllocations.filter { it.travelId == planId },
+        expenses.filter { it.travelId == planId },
+        budgets.find { it.travelId == planId }
+    )
+
+    /** Older versions could give two rows the same id, so that editing or deleting one hit both. */
+    fun withUniqueIds(): DesktopPlannerState {
+        var next = maxOf(
+            nextId,
+            1 + maxOf(
+                plans.maxOfOrNull { it.id } ?: 0,
+                listOf(
+                    timeline.map { it.id }, checklist.map { it.id }, foodPlans.map { it.id }, wishPlaces.map { it.id },
+                    stickyNotes.map { it.id }, roomAllocations.map { it.id }, expenses.map { it.id },
+                    chatMessages.map { it.id }, invites.map { it.id }, stamps.map { it.id }, onsenPlans.map { it.id },
+                    photos.map { it.id }, taxiBookings.map { it.id }, agentMemories.map { it.id }
+                ).flatten().maxOrNull() ?: 0
+            )
+        )
+        fun <T> List<T>.unique(id: (T) -> Int, withId: (T, Int) -> T): List<T> {
+            val seen = HashSet<Int>()
+            return map { if (seen.add(id(it))) it else withId(it, next++) }
+        }
+        return copy(
+            timeline = timeline.unique({ it.id }) { r, id -> r.copy(id = id) },
+            checklist = checklist.unique({ it.id }) { r, id -> r.copy(id = id) },
+            foodPlans = foodPlans.unique({ it.id }) { r, id -> r.copy(id = id) },
+            wishPlaces = wishPlaces.unique({ it.id }) { r, id -> r.copy(id = id) },
+            stickyNotes = stickyNotes.unique({ it.id }) { r, id -> r.copy(id = id) },
+            roomAllocations = roomAllocations.unique({ it.id }) { r, id -> r.copy(id = id) },
+            expenses = expenses.unique({ it.id }) { r, id -> r.copy(id = id) },
+            chatMessages = chatMessages.unique({ it.id }) { r, id -> r.copy(id = id) },
+            invites = invites.unique({ it.id }) { r, id -> r.copy(id = id) },
+            stamps = stamps.unique({ it.id }) { r, id -> r.copy(id = id) },
+            onsenPlans = onsenPlans.unique({ it.id }) { r, id -> r.copy(id = id) },
+            photos = photos.unique({ it.id }) { r, id -> r.copy(id = id) },
+            taxiBookings = taxiBookings.unique({ it.id }) { r, id -> r.copy(id = id) },
+            agentMemories = agentMemories.unique({ it.id }) { r, id -> r.copy(id = id) },
+            nextId = next
+        )
+    }
+}
 
 object DesktopStorage {
 
@@ -88,7 +143,15 @@ object DesktopStorage {
                 System.err.println("[DesktopStorage] Failed to load state from $path: ${err.message}")
             }.getOrNull()
             if (loaded != null) {
-                return ensureValidDefaults(loaded)
+                return ensureValidDefaults(loaded.withUniqueIds())
+            }
+            // Keep the unreadable file: the starter trip saved below would otherwise replace it for good.
+            runCatching {
+                Files.copy(
+                    path,
+                    path.resolveSibling("${path.fileName}.broken-${System.currentTimeMillis()}"),
+                    StandardCopyOption.REPLACE_EXISTING
+                )
             }
         }
         return createStarterState(AppLanguage.SYSTEM).also { save(it, path) }
@@ -97,7 +160,14 @@ object DesktopStorage {
     fun save(state: DesktopPlannerState, path: Path = defaultStoragePath()) {
         runCatching {
             path.parent?.let { Files.createDirectories(it) }
-            Files.writeString(path, json.encodeToString(state), StandardCharsets.UTF_8)
+            // Written aside and then swapped in, so that a power cut cannot leave a half-written file.
+            val temp = path.resolveSibling("${path.fileName}.tmp")
+            Files.writeString(temp, json.encodeToString(state), StandardCharsets.UTF_8)
+            try {
+                Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            } catch (_: java.nio.file.FileSystemException) {
+                Files.writeString(path, json.encodeToString(state), StandardCharsets.UTF_8)
+            }
         }.onFailure { err ->
             System.err.println("[DesktopStorage] Failed to save state to $path: ${err.message}")
         }

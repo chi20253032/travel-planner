@@ -2,6 +2,9 @@ package com.example.ui.viewmodel
 
 import android.app.Application
 import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import android.net.Network
+import android.net.ConnectivityManager
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.Immutable
@@ -61,6 +64,7 @@ import com.example.data.sync.FamilySyncStateDoc
 import com.example.data.sync.FamilySyncTripPayload
 import com.example.data.sync.FirestoreFamilySyncRepository
 import com.example.data.sync.OperationType
+import com.example.data.sync.StaleSyncException
 import com.example.data.sync.handleFirestoreError
 import com.example.data.sync.isTransientFirestoreError
 import com.example.domain.SystemTripStatusUi
@@ -204,6 +208,9 @@ data class FullCloudBackupBundle(
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
+/** How far back an important family message still alerts when the app starts. */
+private const val CHAT_CATCH_UP_MS = 30 * 60_000L
+
 class TravelViewModel(application: Application) : AndroidViewModel(application), TravelPlannerController {
 
     private val appContext: Context get() = getApplication<Application>().applicationContext
@@ -274,6 +281,11 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
     private var pushRetryJob: Job? = null
     private var pushRetryAttempt: Int = 0
     private var autoBackupJob: Job? = null
+    private var sharedDocMembersById: Map<String, List<String>> = emptyMap()
+    private val sharedWithMembers = mutableSetOf<String>()
+    private var chatLoadedOnce = false
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    internal var pushTransportForTest: (suspend (FamilySyncTripPayload, Int) -> Result<Int>)? = null
     private var suppressAutoPush = false
     private var suppressAutoBackup = false
     private val pendingPushPlanIds = LinkedHashSet<Int>()
@@ -355,11 +367,26 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         ShioriSyncBridge.rememberKnownSyncVersion(appContext, key, best)
     }
 
-    @Synchronized
-    private fun isPlanPendingOrInFlight(planId: Int?, syncId: String?): Boolean {
+    private fun isPlanPendingOrInFlight(planId: Int?, syncId: String?): Boolean = synchronized(pendingPushPlanIds) {
         val pendingById = planId != null && planId > 0 && pendingPushPlanIds.contains(planId)
         val inFlight = !syncId.isNullOrBlank() && inFlightPushSyncIds.contains(syncId)
-        return pendingById || inFlight
+        pendingById || inFlight
+    }
+
+    private fun setTripUnsynced(syncId: String, unsynced: Boolean) {
+        _dirtyPlanSyncIds.value = if (unsynced) _dirtyPlanSyncIds.value + syncId else _dirtyPlanSyncIds.value - syncId
+        ShioriSyncBridge.setTripUnsynced(appContext, observedGroupCode, syncId, unsynced)
+    }
+
+    /** Forgets what was synced with the previous group. Its unsent edits stay saved under that group. */
+    private fun resetSyncStateForGroupChange() {
+        lastKnownVersionBySyncId.clear()
+        lastSyncedPayloadBySyncId.clear()
+        lastSyncedContentHashBySyncId.clear()
+        lastSyncedSemanticBySyncId.clear()
+        synchronized(pendingPushPlanIds) { pendingPushPlanIds.clear() }
+        _dirtyPlanSyncIds.value = emptySet()
+        _pendingSyncConflicts.value = emptyList()
     }
 
     private fun rememberAcknowledgedConflict(sig: String) {
@@ -598,6 +625,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
     init {
         initFirebaseObserversIfAvailable()
         observeTripAutoMode()
+        observeNetworkForPendingPushes()
         viewModelScope.launch {
             settings.stateFlow.collect { prefs ->
                 AppHapticsManager.syncEnabled(prefs.hapticsEnabled)
@@ -849,6 +877,9 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         observedGroupCode = groupCode
         activeGroupObserversJob?.cancel()
         lastObservedDocSigById.clear()
+        sharedDocMembersById = emptyMap()
+        chatLoadedOnce = false
+        _dirtyPlanSyncIds.value += ShioriSyncBridge.getUnsyncedTrips(appContext, groupCode)
         _syncStatusLabel.value = currentStrings().services.syncConnectingFmt.format(groupCode)
         activeGroupObserversJob = viewModelScope.launch {
             launch {
@@ -871,8 +902,9 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                         if (group != null) {
                             _syncStatusLabel.value = currentStrings().services.syncRealtimeActiveFmt.format(group.inviteCode)
                             if (wasDisconnected) {
-                                flushPendingPushesIfAny(group)
+                                pushUnsyncedTrips(group)
                             }
+                            shareTripsWithNewMembers(group)
                             val myUid = _googleAuthState.value.uid
                             val lang = currentLanguage()
                             FirestoreFamilySyncRepository.parseMembersMeta(group.membersJson).forEach { m ->
@@ -916,6 +948,8 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                     }
                     .catch { _syncStatusLabel.value = currentStrings().services.syncShioriError }
                     .collect { syncDocs ->
+                        sharedDocMembersById = syncDocs.associate { it.id to it.memberUids }
+                        _activeFamilyGroup.value?.takeIf { it.inviteCode == groupCode }?.let { shareTripsWithNewMembers(it) }
                         // Fast-skip unchanged server-acked documents BEFORE JSON decode, SHA-256, or Room reads
                         val changedDocs = syncDocs.filter { doc ->
                             if (doc.hasPendingWrites) return@filter false
@@ -924,10 +958,9 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                             else true
                         }
                         if (changedDocs.isEmpty()) return@collect
-                        val plansSnapshot = repo.allTravelPlans.first()
                         changedDocs.forEach { syncDoc ->
                             val sig = "${syncDoc.version}:${syncDoc.payloadJson.length}:${syncDoc.payloadJson.hashCode()}"
-                            applyRemoteTripSnapshotIfNew(syncDoc, cachedPlans = plansSnapshot)
+                            applyRemoteTripSnapshotIfNew(syncDoc)
                             lastObservedDocSigById[syncDoc.id] = sig
                         }
                     }
@@ -947,9 +980,13 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                     .catch { }
                     .collect { msgs ->
                         _familyChatMessages.value = msgs
-                        val myName = resolveDefaultActorName()
-                        msgs.filter { it.isImportant && it.id.isNotBlank() && it.senderName != myName }.forEach { m ->
-                            if (seenImportantChatIds.add(m.id)) {
+                        val myUid = _googleAuthState.value.uid
+                        // On the first load only recent messages alert, so old ones do not ring at every app start.
+                        val alertAfterMs = if (chatLoadedOnce) 0L else System.currentTimeMillis() - CHAT_CATCH_UP_MS
+                        chatLoadedOnce = true
+                        msgs.filter { it.isImportant && it.id.isNotBlank() && it.senderUid != myUid }.forEach { m ->
+                            val sentAtMs = m.createdAt?.toDate()?.time ?: Long.MAX_VALUE
+                            if (seenImportantChatIds.add(m.id) && sentAtMs >= alertAfterMs) {
                                 pushFamilyNotificationEvent(
                                     title = m.senderName,
                                     body = m.text,
@@ -960,6 +997,23 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                         }
                     }
             }
+        }
+    }
+
+    private suspend fun pushUnsyncedTrips(group: FamilyGroupDoc) {
+        val unsynced = _dirtyPlanSyncIds.value
+        if (unsynced.isNotEmpty()) {
+            val ids = repo.allTravelPlans.first().filter { it.syncId in unsynced }.map { it.id }
+            synchronized(pendingPushPlanIds) { pendingPushPlanIds.addAll(ids) }
+        }
+        flushPendingPushesIfAny(group)
+    }
+
+    private fun shareTripsWithNewMembers(group: FamilyGroupDoc) {
+        val members = group.memberUids.toSet()
+        sharedDocMembersById.filterValues { !it.containsAll(members) }.keys.forEach { docId ->
+            if (!sharedWithMembers.add("${group.inviteCode}/$docId/${members.sorted()}")) return@forEach
+            viewModelScope.launch { familySyncRepo.shareTripWithMembers(group.inviteCode, docId, group.memberUids) }
         }
     }
 
@@ -1005,7 +1059,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
             }
         }
         if (immediatePlan != null && immediatePlan.syncId.isNotBlank()) {
-            _dirtyPlanSyncIds.value = _dirtyPlanSyncIds.value + immediatePlan.syncId
+            setTripUnsynced(immediatePlan.syncId, true)
         }
         viewModelScope.launch {
             val plan = repo.allTravelPlans.first().find { it.id == planId } ?: return@launch
@@ -1017,10 +1071,26 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                     planId in pendingPushPlanIds && latestSyncSeq <= seq
                 }
                 if (shouldMarkDirty) {
-                    _dirtyPlanSyncIds.value = _dirtyPlanSyncIds.value + plan.syncId
+                    setTripUnsynced(plan.syncId, true)
                 }
             }
         }
+    }
+
+    private fun rememberSyncedBaseline(syncId: String, payloadJson: String, semantic: String) {
+        lastSyncedPayloadBySyncId[syncId] = payloadJson
+        lastSyncedContentHashBySyncId[syncId] = semantic.hashCode()
+        lastSyncedSemanticBySyncId[syncId] = semantic
+    }
+
+    /** The user chose to keep the local trip, so the next push may replace this remote version. */
+    private fun acceptLocalOver(conflict: SyncConflict) {
+        recordKnownVersion(conflict.planSyncId, conflict.remoteVersion, _activeFamilyGroup.value?.inviteCode ?: observedGroupCode)
+        rememberSyncedBaseline(
+            conflict.planSyncId,
+            FirestoreFamilySyncRepository.encodeSyncPayload(conflict.payload),
+            semanticDigestOf(conflict.payload)
+        )
     }
 
     private fun buildConflictSignature(remoteSyncId: String, version: Int, semanticDigest: String): String =
@@ -1158,13 +1228,15 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
 
     private suspend fun applyRemoteTripSnapshotIfNew(
         syncDoc: FamilySyncStateDoc,
-        cachedPlans: List<TravelPlan>? = null
+        askAgain: Boolean = false
     ) {
         val currentUid = _googleAuthState.value.uid
             .ifBlank { familySyncRepo.currentUserUid().orEmpty() }
             .ifBlank { testAuthOverride?.first.orEmpty() }
         val localDeviceId = ShioriSyncBridge.getOrCreateDeviceId(appContext)
-        val payload = FirestoreFamilySyncRepository.decodeSyncPayload(syncDoc.payloadJson) ?: return
+        val payload = withContext(Dispatchers.Default) {
+            FirestoreFamilySyncRepository.decodeSyncPayload(syncDoc.payloadJson)
+        } ?: return
         val remoteSyncId = payload.plan.syncId.ifBlank { syncDoc.id.removePrefix("plan_") }
 
         // Local optimistic Firestore write echo before server ack must never trigger a remote notification or conflict
@@ -1174,7 +1246,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
 
         val knownVer = getKnownVersion(remoteSyncId, syncDoc.groupCode)
         val knownJson = lastSyncedPayloadBySyncId[remoteSyncId]
-        val remoteSemantic = semanticDigestOf(payload)
+        val remoteSemantic = withContext(Dispatchers.Default) { semanticDigestOf(payload) }
         val contentHash = remoteSemantic.hashCode()
         val knownHash = lastSyncedContentHashBySyncId[remoteSyncId]
         val knownSemantic = lastSyncedSemanticBySyncId[remoteSyncId]
@@ -1183,7 +1255,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
             syncDoc.updatedByUid.isNotBlank() &&
             syncDoc.updatedByUid == currentUid
 
-        val existingPlans = cachedPlans ?: repo.allTravelPlans.first()
+        val existingPlans = repo.allTravelPlans.first()
         val exactSyncMatch = existingPlans.find { it.syncId.isNotBlank() && it.syncId == remoteSyncId }
         val fallbackMatch = if (exactSyncMatch == null) {
             existingPlans.find {
@@ -1219,7 +1291,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                 lastSyncedPayloadBySyncId[remoteSyncId] = syncDoc.payloadJson
                 lastSyncedContentHashBySyncId[remoteSyncId] = contentHash
                 lastSyncedSemanticBySyncId[remoteSyncId] = remoteSemantic
-                _dirtyPlanSyncIds.value = _dirtyPlanSyncIds.value - remoteSyncId
+                setTripUnsynced(remoteSyncId, false)
             }
             _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == remoteSyncId }
             _syncStatusLabel.value = currentStrings().services.syncCompleteFmt.format(syncDoc.groupCode)
@@ -1248,10 +1320,16 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                 lastSyncedPayloadBySyncId[remoteSyncId] = syncDoc.payloadJson
                 lastSyncedContentHashBySyncId[remoteSyncId] = contentHash
                 lastSyncedSemanticBySyncId[remoteSyncId] = remoteSemantic
-                _dirtyPlanSyncIds.value = _dirtyPlanSyncIds.value - remoteSyncId
+                setTripUnsynced(remoteSyncId, false)
             }
             _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == remoteSyncId }
             _syncStatusLabel.value = currentStrings().services.syncCompleteFmt.format(syncDoc.groupCode)
+            return
+        }
+
+        // The cloud still holds the version these unsent edits were built on, so there is nothing to merge.
+        if (syncDoc.version <= knownVer && (isDirty || isPendingOrInFlight)) {
+            rememberSyncedBaseline(remoteSyncId, syncDoc.payloadJson, remoteSemantic)
             return
         }
 
@@ -1259,6 +1337,33 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         val isCurrentlyOpen = matchPlan != null && matchPlan.id == currentOpenId
         val isLocallyDirty = isDirty || isPendingOrInFlight
         val s = currentStrings()
+
+        val mergedWithLocal = if (isLocallyDirty && matchPlan != null) {
+            knownJson?.let { base ->
+                val localPayload = buildPayloadForPlan(matchPlan)
+                withContext(Dispatchers.Default) {
+                    FirestoreFamilySyncRepository.decodeSyncPayload(base)
+                        ?.let { tryMergeDisjointPayload(base = it, local = localPayload, remote = payload) }
+                }
+            }
+        } else null
+        if (mergedWithLocal != null && matchPlan != null) {
+            _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == remoteSyncId }
+            applyPayloadToDatabase(
+                payload = mergedWithLocal.mergedPayload,
+                existingMatch = matchPlan,
+                syncIdKey = remoteSyncId,
+                version = syncDoc.version,
+                rawJson = syncDoc.payloadJson,
+                switchSelectionIfNone = (currentOpenId <= 0),
+                statusMessage = s.services.syncRealtimeActiveFmt.format(syncDoc.groupCode),
+                groupCode = syncDoc.groupCode,
+                preserveLocalDirty = mergedWithLocal.hasLocalDeltaToPush,
+                syncedSemantic = remoteSemantic
+            )
+            if (mergedWithLocal.hasLocalDeltaToPush) scheduleCloudSync(matchPlan.id)
+            return
+        }
 
         // Own Google account edits from another install/device or pre-push server state MUST NEVER trigger an external-person conflict toast.
         if (isSameUid) {
@@ -1288,41 +1393,10 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
             (currentUid.isBlank() || syncDoc.updatedByUid != currentUid)
 
         if (isDifferentUid && isLocallyDirty) {
-            val basePayload = knownJson?.let { FirestoreFamilySyncRepository.decodeSyncPayload(it) }
-            val localPayload = if (matchPlan != null && basePayload != null) buildPayloadForPlan(matchPlan) else null
-            val autoMerged = if (basePayload != null && localPayload != null) {
-                tryMergeDisjointPayload(base = basePayload, local = localPayload, remote = payload)
-            } else null
-
-            if (autoMerged != null && matchPlan != null) {
-                _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == remoteSyncId }
-                applyPayloadToDatabase(
-                    payload = autoMerged.mergedPayload,
-                    existingMatch = matchPlan,
-                    syncIdKey = remoteSyncId,
-                    version = syncDoc.version,
-                    rawJson = syncDoc.payloadJson,
-                    switchSelectionIfNone = (currentOpenId <= 0),
-                    statusMessage = s.services.syncRealtimeActiveFmt.format(syncDoc.groupCode),
-                    groupCode = syncDoc.groupCode,
-                    preserveLocalDirty = autoMerged.hasLocalDeltaToPush
-                )
-                if (autoMerged.hasLocalDeltaToPush) {
-                    scheduleCloudSync(matchPlan.id)
-                }
-                return
-            }
-
-            recordKnownVersion(remoteSyncId, syncDoc.version, syncDoc.groupCode)
-            lastSyncedPayloadBySyncId[remoteSyncId] = syncDoc.payloadJson
-            lastSyncedContentHashBySyncId[remoteSyncId] = contentHash
-            lastSyncedSemanticBySyncId[remoteSyncId] = remoteSemantic
-
             val sig = buildConflictSignature(remoteSyncId, syncDoc.version, remoteSemantic)
-            if (isConflictAcknowledged(sig)) {
-                return
-            }
-            rememberAcknowledgedConflict(sig)
+            if (_pendingSyncConflicts.value.any { it.signature == sig }) return
+            // "Decide later" hides the question until the next local edit would overwrite the remote one.
+            if (!askAgain && isConflictAcknowledged(sig)) return
 
             val localSnap = if (matchPlan != null) {
                 val lp = buildPayloadForPlan(matchPlan)
@@ -1397,17 +1471,21 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         switchSelectionIfNone: Boolean,
         statusMessage: String,
         groupCode: String = "",
-        preserveLocalDirty: Boolean = false
+        preserveLocalDirty: Boolean = false,
+        syncedSemantic: String? = null
     ) {
         syncApplyMutex.withLock {
             suppressAutoPush = true
             suppressAutoBackup = true
             try {
                 recordKnownVersion(syncIdKey, version, groupCode)
-                lastSyncedPayloadBySyncId[syncIdKey] = rawJson
-                val semantic = semanticDigestOf(payload)
-                lastSyncedContentHashBySyncId[syncIdKey] = semantic.hashCode()
-                lastSyncedSemanticBySyncId[syncIdKey] = semantic
+                // The baseline is what the cloud holds. With a merged payload that differs from what is saved
+                // here; recording the merged one would make the follow-up push look already done.
+                rememberSyncedBaseline(
+                    syncIdKey,
+                    rawJson,
+                    syncedSemantic ?: withContext(Dispatchers.Default) { semanticDigestOf(payload) }
+                )
 
                 val normalizedPlan = if (payload.plan.syncId.isBlank()) {
                     payload.plan.copy(syncId = syncIdKey)
@@ -1435,7 +1513,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                 )
 
                 if (!preserveLocalDirty) {
-                    _dirtyPlanSyncIds.value = _dirtyPlanSyncIds.value - syncIdKey
+                    setTripUnsynced(syncIdKey, false)
                 }
                 if (switchSelectionIfNone) {
                     _selectedTravelId.value = targetId
@@ -1499,6 +1577,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         }
         val sig = internal?.signature?.ifBlank { conflict.signature } ?: conflict.signature
         if (sig.isNotBlank()) rememberAcknowledgedConflict(sig)
+        internal?.let { acceptLocalOver(it) }
         viewModelScope.launch {
             val s = currentStrings()
             _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == conflict.planSyncId }
@@ -1517,6 +1596,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
             it.planSyncId == conflict.planSyncId && it.docId == conflict.docId
         } ?: return
         if (internal.signature.isNotBlank()) rememberAcknowledgedConflict(internal.signature)
+        acceptLocalOver(internal)
         viewModelScope.launch {
             val lang = currentLanguage()
             val s = currentStrings(lang)
@@ -1597,7 +1677,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                 expenses = merged.expenses,
                 budget = merged.budget
             )
-            val rawJson = FirestoreFamilySyncRepository.encodeSyncPayload(mergedPayload)
+            val rawJson = FirestoreFamilySyncRepository.encodeSyncPayload(internal.payload)
             val msg = V70Translations.forLanguage(lang).conflictMergeBothBtn + ": ${merged.plan.title}"
             applyPayloadToDatabase(
                 payload = mergedPayload,
@@ -1608,7 +1688,8 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                 switchSelectionIfNone = false,
                 statusMessage = s.services.syncRealtimeActiveFmt.format(_activeFamilyGroup.value?.inviteCode.orEmpty()),
                 groupCode = _activeFamilyGroup.value?.inviteCode.orEmpty(),
-                preserveLocalDirty = true
+                preserveLocalDirty = true,
+                syncedSemantic = semanticDigestOf(internal.payload)
             )
             _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == internal.planSyncId }
             if (matchPlan != null) scheduleCloudSync(matchPlan.id)
@@ -1718,7 +1799,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                 if (!notifyOnSuccess && stableHash == lastUploadedFullBackupHash) {
                     return
                 }
-                val json = fullBackupAdapter.toJson(bundle)
+                val json = withContext(Dispatchers.Default) { fullBackupAdapter.toJson(bundle) }
                 val appVersion = runCatching {
                     appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName ?: "1.0"
                 }.getOrDefault("1.0")
@@ -1883,7 +1964,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
     ): Boolean = syncPushMutex.withLock {
         withContext(NonCancellable) {
             val syncKey = payload.plan.syncId.ifBlank { "shared_trip" }
-            val semantic = semanticDigestOf(payload)
+            val semantic = withContext(Dispatchers.Default) { semanticDigestOf(payload) }
             val contentHash = semantic.hashCode()
             val pushSeq = synchronized(pendingPushPlanIds) {
                 maxOf(
@@ -1893,14 +1974,19 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
             }
             val latestKnownSyncSeq = synchronized(pendingPushPlanIds) { latestEditSeqBySyncId[syncKey] ?: 0L }
             if (!notifyOnSuccess && semantic == lastSyncedSemanticBySyncId[syncKey] && latestKnownSyncSeq <= pushSeq) {
-                _dirtyPlanSyncIds.value = _dirtyPlanSyncIds.value - syncKey
+                setTripUnsynced(syncKey, false)
                 return@withContext true
             }
+
+            // Pushing now would overwrite the other person's edit before the user has chosen what to keep.
+            if (_pendingSyncConflicts.value.any { it.planSyncId == syncKey }) return@withContext false
 
             val localDeviceId = ShioriSyncBridge.getOrCreateDeviceId(appContext)
             val token = UUID.randomUUID().toString()
             val taggedPayload = payload.copy(clientDeviceId = localDeviceId, mutationToken = token)
-            val encoded = FirestoreFamilySyncRepository.encodeSyncPayload(taggedPayload)
+            val encoded = withContext(Dispatchers.Default) {
+                FirestoreFamilySyncRepository.encodeSyncPayload(taggedPayload)
+            }
 
             val verKey = versionStorageKey(group.inviteCode, syncKey)
             val prevVer = getKnownVersion(syncKey, group.inviteCode)
@@ -1918,13 +2004,16 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
             _syncStatusLabel.value = s.services.syncInProgress
             var succeeded = false
             try {
-                familySyncRepo.pushSharedTripState(
+                val transport = pushTransportForTest
+                val result = if (transport != null) transport(taggedPayload, nextVer) else familySyncRepo.pushSharedTripState(
                     group = group,
                     payload = taggedPayload,
                     updatedByName = resolveDefaultActorName(),
                     nextVersion = nextVer,
+                    deviceId = localDeviceId,
                     language = currentLanguage()
-                ).onSuccess { writtenVer ->
+                )
+                result.onSuccess { writtenVer ->
                     succeeded = true
                     recordKnownVersion(syncKey, writtenVer, group.inviteCode)
                     lastSyncedPayloadBySyncId[syncKey] = encoded
@@ -1935,10 +2024,10 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                             (payload.plan.id > 0 && pendingPushPlanIds.contains(payload.plan.id))
                     }
                     if (hasNewerLocalEdits) {
-                        _dirtyPlanSyncIds.value = _dirtyPlanSyncIds.value + syncKey
+                        setTripUnsynced(syncKey, true)
                         if (payload.plan.id > 0) scheduleCloudSync(payload.plan.id)
                     } else {
-                        _dirtyPlanSyncIds.value = _dirtyPlanSyncIds.value - syncKey
+                        setTripUnsynced(syncKey, false)
                     }
                     pushRetryAttempt = 0
                     pushRetryJob?.cancel()
@@ -1946,13 +2035,23 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                     _syncStatusLabel.value = s.services.syncCompleteFmt.format(group.inviteCode)
                     if (notifyOnSuccess) showToast(s.services.toastSyncSuccessFmt.format(group.inviteCode))
                 }.onFailure { err ->
+                    if (err is StaleSyncException) {
+                        setTripUnsynced(syncKey, true)
+                        applyRemoteTripSnapshotIfNew(err.remote, askAgain = true)
+                        val canRetry = getKnownVersion(syncKey, group.inviteCode) >= err.remote.version &&
+                            _pendingSyncConflicts.value.none { it.planSyncId == syncKey }
+                        if (canRetry && syncKey in _dirtyPlanSyncIds.value && payload.plan.id > 0) {
+                            scheduleCloudSync(payload.plan.id)
+                        }
+                        return@onFailure
+                    }
                     if (prevVer > 0) lastKnownVersionBySyncId[verKey] = prevVer else lastKnownVersionBySyncId.remove(verKey)
                     if (prevJson != null) lastSyncedPayloadBySyncId[syncKey] = prevJson else lastSyncedPayloadBySyncId.remove(syncKey)
                     if (prevHash != null) lastSyncedContentHashBySyncId[syncKey] = prevHash else lastSyncedContentHashBySyncId.remove(syncKey)
                     if (prevSemantic != null) lastSyncedSemanticBySyncId[syncKey] = prevSemantic else lastSyncedSemanticBySyncId.remove(syncKey)
                     if (isTransientFirestoreError(err) && payload.plan.id > 0) {
                         synchronized(pendingPushPlanIds) { pendingPushPlanIds.add(payload.plan.id) }
-                        _dirtyPlanSyncIds.value = _dirtyPlanSyncIds.value + syncKey
+                        setTripUnsynced(syncKey, true)
                         scheduleTransientPushRetry(group)
                     }
                     _syncStatusLabel.value = s.services.syncErrorShort
@@ -1965,9 +2064,29 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         }
     }
 
+    private fun observeNetworkForPendingPushes() {
+        val manager = appContext.getSystemService(ConnectivityManager::class.java) ?: return
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                viewModelScope.launch {
+                    val group = _activeFamilyGroup.value ?: return@launch
+                    if (!_googleAuthState.value.isSignedIn) return@launch
+                    pushRetryAttempt = 0
+                    flushPendingPushesIfAny(group)
+                }
+            }
+        }
+        runCatching { manager.registerDefaultNetworkCallback(callback) }.onSuccess { networkCallback = callback }
+    }
+
+    internal fun setActiveFamilyGroupForTest(group: FamilyGroupDoc) {
+        observedGroupCode = group.inviteCode
+        _activeFamilyGroup.value = group
+    }
+
     private fun scheduleTransientPushRetry(group: FamilyGroupDoc) {
-        if (pushRetryAttempt >= 4) return
-        val backoffMs = listOf(1_500L, 4_000L, 10_000L, 25_000L)[pushRetryAttempt]
+        // Never give up: a crowded venue can stay offline far longer than a few retries.
+        val backoffMs = listOf(1_500L, 4_000L, 10_000L, 25_000L).getOrElse(pushRetryAttempt) { 60_000L }
         pushRetryAttempt++
         pushRetryJob?.cancel()
         pushRetryJob = viewModelScope.launch {
@@ -2070,14 +2189,10 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                 ownerAvatar = ownerAvatar,
                 language = currentLanguage()
             ).onSuccess { created ->
+                resetSyncStateForGroupChange()
                 settings.setActiveFamilyGroupCode(created.inviteCode)
                 ensureGroupObservers(created.inviteCode)
                 _activeFamilyGroup.value = created
-                lastKnownVersionBySyncId.clear()
-                lastSyncedPayloadBySyncId.clear()
-                lastSyncedContentHashBySyncId.clear()
-                lastSyncedSemanticBySyncId.clear()
-                _pendingSyncConflicts.value = emptyList()
                 if (uiState.value.activePlan != null) {
                     pushActiveTripToCloudInternal(created, notifyOnSuccess = false)
                 }
@@ -2112,11 +2227,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                 memberAvatar = acc?.avatarEmoji ?: "avatar_fox",
                 language = currentLanguage()
             ).onSuccess { group ->
-                lastKnownVersionBySyncId.clear()
-                lastSyncedPayloadBySyncId.clear()
-                lastSyncedContentHashBySyncId.clear()
-                lastSyncedSemanticBySyncId.clear()
-                _pendingSyncConflicts.value = emptyList()
+                resetSyncStateForGroupChange()
                 settings.setActiveFamilyGroupCode(group.inviteCode)
                 ensureGroupObservers(group.inviteCode)
                 _activeFamilyGroup.value = group
@@ -2134,11 +2245,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         val normalized = FirestoreFamilySyncRepository.normalizeFamCode(code)
         if (!FirestoreFamilySyncRepository.isValidFamCode(normalized)) return
         viewModelScope.launch {
-            lastKnownVersionBySyncId.clear()
-            lastSyncedPayloadBySyncId.clear()
-            lastSyncedContentHashBySyncId.clear()
-            lastSyncedSemanticBySyncId.clear()
-            _pendingSyncConflicts.value = emptyList()
+            resetSyncStateForGroupChange()
             settings.setActiveFamilyGroupCode(normalized)
             ensureGroupObservers(normalized)
             ShioriSyncBridge.notifyAppRevision()
@@ -2265,6 +2372,9 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
     }
 
     override fun onCleared() {
+        networkCallback?.let { cb ->
+            runCatching { appContext.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) }
+        }
         authStateListener?.let { listener ->
             runCatching { FirebaseAuth.getInstance().removeAuthStateListener(listener) }
         }
@@ -2720,7 +2830,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
             val remaining = repo.ensureSeededDefaults()
             _selectedTravelId.value = remaining
             settings.setActiveTravelId(remaining)
-            _dirtyPlanSyncIds.value = _dirtyPlanSyncIds.value - plan.syncId
+            setTripUnsynced(plan.syncId, false)
             ShioriSyncBridge.notifyAppRevision()
             AppHapticsManager.play(appContext, HapticPattern.HEAVY)
             scheduleFullCloudAutoBackup()

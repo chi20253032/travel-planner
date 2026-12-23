@@ -29,6 +29,8 @@ import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
@@ -81,6 +83,11 @@ fun handleFirestoreError(exception: Throwable, operationType: OperationType, pat
     Log.e("FirestoreError", "Firestore Error: $jsonString")
     return jsonString
 }
+
+private const val BACKUP_TIMEOUT_MS = 45_000L
+
+/** Someone else saved a newer version that this device has not seen yet; pushing would erase it. */
+class StaleSyncException(val remote: FamilySyncStateDoc) : Exception("Remote trip is newer (v${remote.version})")
 
 fun isTransientFirestoreError(exception: Throwable): Boolean {
     if (exception is CancellationException) return false
@@ -150,6 +157,20 @@ data class FamilySyncStateDoc(
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null,
     val hasPendingWrites: Boolean = false
+)
+
+internal fun DocumentSnapshot.toSyncStateDoc(fallbackGroupCode: String) = FamilySyncStateDoc(
+    id = id,
+    groupCode = getString("groupCode") ?: fallbackGroupCode,
+    memberUids = (get("memberUids") as? List<*>)?.mapNotNull { it as? String } ?: emptyList(),
+    tripTitle = getString("tripTitle") ?: "",
+    payloadJson = getString("payloadJson") ?: "{}",
+    version = (getLong("version") ?: 1L).toInt(),
+    updatedByUid = getString("updatedByUid") ?: "",
+    updatedByName = getString("updatedByName") ?: "",
+    createdAt = getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE),
+    updatedAt = getTimestamp("updatedAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE),
+    hasPendingWrites = metadata.hasPendingWrites()
 )
 
 data class FamilyChatMessageDoc(
@@ -413,31 +434,44 @@ class FirestoreFamilySyncRepository private constructor(
             .collection("backups")
             .document("full_state")
         return try {
-            val existing = docRef.get().await()
-            if (existing.exists()) {
-                docRef.update(
-                    mapOf(
-                        "schemaVersion" to schemaVersion.coerceAtLeast(1),
-                        "payloadJson" to payloadJson,
-                        "planCount" to planCount.coerceAtLeast(0),
-                        "appVersion" to appVersion.ifBlank { "1.0" }.take(40),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            } else {
-                docRef.set(
-                    mapOf(
-                        "userId" to uid,
-                        "schemaVersion" to schemaVersion.coerceAtLeast(1),
-                        "payloadJson" to payloadJson,
-                        "planCount" to planCount.coerceAtLeast(0),
-                        "appVersion" to appVersion.ifBlank { "1.0" }.take(40),
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
+            // Firestore waits for the network without a limit, which would leave the backup marked busy offline.
+            withTimeout(BACKUP_TIMEOUT_MS) {
+                // Reading the old backup first would download up to 890KB just to learn that it exists.
+                val updated = try {
+                    docRef.update(
+                        mapOf(
+                            "schemaVersion" to schemaVersion.coerceAtLeast(1),
+                            "payloadJson" to payloadJson,
+                            "planCount" to planCount.coerceAtLeast(0),
+                            "appVersion" to appVersion.ifBlank { "1.0" }.take(40),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                    true
+                } catch (e: FirebaseFirestoreException) {
+                    // A missing document fails the update rule, so it is reported as either of these.
+                    if (e.code != FirebaseFirestoreException.Code.NOT_FOUND &&
+                        e.code != FirebaseFirestoreException.Code.PERMISSION_DENIED
+                    ) throw e
+                    false
+                }
+                if (!updated) {
+                    docRef.set(
+                        mapOf(
+                            "userId" to uid,
+                            "schemaVersion" to schemaVersion.coerceAtLeast(1),
+                            "payloadJson" to payloadJson,
+                            "planCount" to planCount.coerceAtLeast(0),
+                            "appVersion" to appVersion.ifBlank { "1.0" }.take(40),
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
             }
             Result.success(Unit)
+        } catch (e: TimeoutCancellationException) {
+            Result.failure(java.io.IOException("Cloud backup timed out", e))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -510,31 +544,6 @@ class FirestoreFamilySyncRepository private constructor(
             }
     }
 
-    fun observeSharedTripState(groupCode: String): Flow<FamilySyncStateDoc?> {
-        val firestore = db ?: return emptyFlow()
-        if (auth?.currentUser == null || !isValidFamCode(groupCode)) return emptyFlow()
-        val docRef = firestore.collection("familyGroups")
-            .document(groupCode)
-            .collection("syncState")
-            .document("shared_trip")
-        return docRef.snapshots().map { snapshot ->
-            if (!snapshot.exists()) null
-            else FamilySyncStateDoc(
-                id = snapshot.id,
-                groupCode = snapshot.getString("groupCode") ?: groupCode,
-                memberUids = (snapshot.get("memberUids") as? List<*>)?.mapNotNull { it as? String } ?: emptyList(),
-                tripTitle = snapshot.getString("tripTitle") ?: "",
-                payloadJson = snapshot.getString("payloadJson") ?: "{}",
-                version = (snapshot.getLong("version") ?: 1L).toInt(),
-                updatedByUid = snapshot.getString("updatedByUid") ?: "",
-                updatedByName = snapshot.getString("updatedByName") ?: "",
-                createdAt = snapshot.getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE),
-                updatedAt = snapshot.getTimestamp("updatedAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE),
-                hasPendingWrites = snapshot.metadata.hasPendingWrites()
-            )
-        }
-    }
-
     fun observeAllSharedTripStates(groupCode: String): Flow<List<FamilySyncStateDoc>> {
         val firestore = db ?: return emptyFlow()
         val uid = auth?.currentUser?.uid ?: return emptyFlow()
@@ -545,21 +554,7 @@ class FirestoreFamilySyncRepository private constructor(
             .whereArrayContains("memberUids", uid)
         return query.snapshots().map { snapshot ->
             snapshot.documents.mapNotNull { doc ->
-                runCatching {
-                    FamilySyncStateDoc(
-                        id = doc.id,
-                        groupCode = doc.getString("groupCode") ?: groupCode,
-                        memberUids = (doc.get("memberUids") as? List<*>)?.mapNotNull { it as? String } ?: emptyList(),
-                        tripTitle = doc.getString("tripTitle") ?: "",
-                        payloadJson = doc.getString("payloadJson") ?: "{}",
-                        version = (doc.getLong("version") ?: 1L).toInt(),
-                        updatedByUid = doc.getString("updatedByUid") ?: "",
-                        updatedByName = doc.getString("updatedByName") ?: "",
-                        createdAt = doc.getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE),
-                        updatedAt = doc.getTimestamp("updatedAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE),
-                        hasPendingWrites = doc.metadata.hasPendingWrites()
-                    )
-                }.getOrNull()
+                runCatching { doc.toSyncStateDoc(groupCode) }.getOrNull()
             }
         }
     }
@@ -791,6 +786,7 @@ class FirestoreFamilySyncRepository private constructor(
         payload: FamilySyncTripPayload,
         updatedByName: String,
         nextVersion: Int,
+        deviceId: String,
         explicitDocId: String? = null,
         language: AppLanguage = AppLanguage.JA
     ): Result<Int> {
@@ -823,9 +819,13 @@ class FirestoreFamilySyncRepository private constructor(
         return try {
             val safeTitle = payload.plan.title.take(120).ifBlank { strings.services.defaultPlanTitle }
             val safeActor = updatedByName.ifBlank { strings.services.defaultRoleFamily }.take(50)
-            val safeVersion = firestore.runTransaction { transaction ->
+            val outcome = firestore.runTransaction<Any> { transaction ->
                 val existing = transaction.get(docRef)
                 val existingVer = if (existing.exists()) (existing.getLong("version") ?: 0L).toInt() else 0
+                val remoteJson = existing.getString("payloadJson").orEmpty()
+                if (existingVer >= nextVersion && decodeSyncPayload(remoteJson)?.clientDeviceId != deviceId) {
+                    return@runTransaction existing.toSyncStateDoc(group.inviteCode)
+                }
                 val resolvedVer = maxOf(nextVersion, existingVer + 1).coerceAtLeast(1)
                 if (existing.exists()) {
                     transaction.update(
@@ -858,11 +858,34 @@ class FirestoreFamilySyncRepository private constructor(
                 }
                 resolvedVer
             }.await()
-            Result.success(safeVersion)
+            if (outcome is FamilySyncStateDoc) Result.failure(StaleSyncException(outcome))
+            else Result.success(outcome as Int)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, docRef.path)
+            Result.failure(e)
+        }
+    }
+
+    /** Lets members who joined after a trip was shared see it, without touching its content or version. */
+    suspend fun shareTripWithMembers(groupCode: String, docId: String, memberUids: List<String>): Result<Unit> {
+        val firestore = db ?: return Result.failure(IllegalStateException("Cloud Firestore is unavailable"))
+        val uid = currentUserUid() ?: return Result.failure(IllegalStateException("Not signed in"))
+        val docRef = firestore.collection("familyGroups").document(groupCode).collection("syncState").document(docId)
+        return try {
+            docRef.update(
+                mapOf(
+                    "memberUids" to memberUids,
+                    "updatedByUid" to uid,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docRef.path)
             Result.failure(e)
         }
     }

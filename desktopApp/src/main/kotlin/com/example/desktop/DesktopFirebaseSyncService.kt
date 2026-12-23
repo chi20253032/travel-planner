@@ -31,6 +31,8 @@ import com.example.shared.AppBuildInfo
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
@@ -120,6 +122,14 @@ data class DesktopFullBackupBundle(
     val preferencesJson: String = "{}"
 )
 
+/** What a poll needs to decide whether a trip has to be downloaded. */
+data class DesktopRemoteSyncHead(val id: String, val version: Int, val memberUids: List<String>)
+
+/** Someone else saved a newer version that this PC has not seen yet; pushing would erase it. */
+class DesktopStaleSyncException : Exception("Remote trip is newer")
+
+class FirestoreApiException(val httpCode: Int, message: String) : IllegalStateException(message)
+
 data class DesktopRemoteSyncStateDoc(
     val id: String,
     val groupCode: String,
@@ -192,7 +202,8 @@ internal object DesktopOAuthPkceHelper {
 }
 
 class DesktopFirebaseSyncService(
-    private val sessionPath: Path = defaultSessionPath()
+    private val sessionPath: Path = defaultSessionPath(),
+    private val firestoreOrigin: String = "https://firestore.googleapis.com"
 ) {
     companion object {
         const val FIREBASE_PROJECT_ID = "gen-lang-client-0490413365"
@@ -272,9 +283,6 @@ class DesktopFirebaseSyncService(
             }
         }
 
-        fun firestoreBaseUrl(): String =
-            "https://firestore.googleapis.com/v1/projects/$FIREBASE_PROJECT_ID/databases/$FIRESTORE_DATABASE_ID/documents"
-
         fun docPathPrefix(): String =
             "projects/$FIREBASE_PROJECT_ID/databases/$FIRESTORE_DATABASE_ID/documents"
 
@@ -296,6 +304,12 @@ class DesktopFirebaseSyncService(
             }
         }
     }
+
+    internal fun firestoreBaseUrl(): String = "$firestoreOrigin/v1/${docPathPrefix()}"
+
+    private val tokenMutex = Mutex()
+    @Volatile
+    private var chatNewestFirst = true
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -558,7 +572,8 @@ class DesktopFirebaseSyncService(
     }
 
     suspend fun ensureFreshIdToken(): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
+        // Parallel requests wait here, so an expired token is refreshed once and not once per request.
+        tokenMutex.withLock { runCatching {
             val cur = session
             require(cur.refreshToken.isNotBlank()) { "Not signed in" }
             if (cur.idToken.isNotBlank() && platformCurrentTimeMillis() < cur.expiresAtEpochMs) {
@@ -580,7 +595,7 @@ class DesktopFirebaseSyncService(
                 )
             )
             nextIdToken
-        }
+        } }
     }
 
     suspend fun upsertUserProfile(
@@ -638,7 +653,7 @@ class DesktopFirebaseSyncService(
             val payloadJson = jsonCodec.encodeToString(bundle)
             require(payloadJson.length <= 890_000) { "Backup size exceeds 890KB Firestore document limit" }
             val docPath = "${docPathPrefix()}/users/$uid/backups/full_state"
-            val existing = firestoreGet(docPath, token)
+            val existing = firestoreGet(docPath, token, listOf("schemaVersion"))
             val fields = linkedMapOf<String, JsonElement>(
                 "schemaVersion" to fsInt(bundle.schemaVersion.coerceAtLeast(1)),
                 "payloadJson" to fsString(payloadJson),
@@ -847,45 +862,95 @@ class DesktopFirebaseSyncService(
         }
     }
 
-    suspend fun listGroupSyncStates(groupCode: String): Result<List<DesktopRemoteSyncStateDoc>> =
+    /** Versions only: the trips themselves can be hundreds of KB and are fetched when they changed. */
+    suspend fun listGroupSyncHeads(groupCode: String): Result<List<DesktopRemoteSyncHead>> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val clean = normalizeFamCode(groupCode)
                 require(isValidFamCode(clean)) { "Invalid group code" }
                 val token = ensureFreshIdToken().getOrThrow()
-                val uid = session.uid
-                val queryBody = buildJsonObject {
-                    put("structuredQuery", buildJsonObject {
-                        put("from", buildJsonArray {
-                            add(buildJsonObject { put("collectionId", "syncState") })
-                        })
-                        put("where", buildJsonObject {
-                            put("fieldFilter", buildJsonObject {
-                                put("field", buildJsonObject { put("fieldPath", "memberUids") })
-                                put("op", "ARRAY_CONTAINS")
-                                put("value", fsString(uid))
-                            })
-                        })
-                    })
-                }.toString()
-                firestoreRunQuery("${firestoreBaseUrl()}/familyGroups/$clean:runQuery", queryBody, token)
-                    .mapNotNull { doc ->
-                        val docName = doc["name"]?.jsonPrimitive?.content.orEmpty()
-                        val id = docName.substringAfterLast('/')
-                        val fields = doc["fields"]?.jsonObject ?: return@mapNotNull null
-                        DesktopRemoteSyncStateDoc(
-                            id = id,
-                            groupCode = fields.readString("groupCode") ?: clean,
-                            memberUids = fields.readStringArray("memberUids"),
-                            tripTitle = fields.readString("tripTitle").orEmpty(),
-                            payloadJson = fields.readString("payloadJson") ?: "{}",
-                            version = fields.readInt("version") ?: 1,
-                            updatedByUid = fields.readString("updatedByUid").orEmpty(),
-                            updatedByName = fields.readString("updatedByName").orEmpty()
-                        )
-                    }
+                val query = memberQuery("syncState", select = listOf("version", "memberUids"))
+                firestoreRunQuery("${firestoreBaseUrl()}/familyGroups/$clean:runQuery", query, token).map { doc ->
+                    DesktopRemoteSyncHead(
+                        id = docId(doc),
+                        version = doc.readInt("version") ?: 1,
+                        memberUids = doc.readStringArray("memberUids")
+                    )
+                }
             }
         }
+
+    suspend fun fetchGroupSyncState(groupCode: String, docId: String): Result<DesktopRemoteSyncStateDoc?> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val token = ensureFreshIdToken().getOrThrow()
+                val doc = firestoreGet("${docPathPrefix()}/familyGroups/$groupCode/syncState/$docId", token)
+                    ?: return@runCatching null
+                DesktopRemoteSyncStateDoc(
+                    id = docId,
+                    groupCode = doc.readString("groupCode") ?: groupCode,
+                    memberUids = doc.readStringArray("memberUids"),
+                    tripTitle = doc.readString("tripTitle").orEmpty(),
+                    payloadJson = doc.readString("payloadJson") ?: "{}",
+                    version = doc.readInt("version") ?: 1,
+                    updatedByUid = doc.readString("updatedByUid").orEmpty(),
+                    updatedByName = doc.readString("updatedByName").orEmpty()
+                )
+            }
+        }
+
+    /** Lets members who joined after a trip was shared see it, without touching its content or version. */
+    suspend fun shareTripWithMembers(groupCode: String, docId: String, memberUids: List<String>): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val token = ensureFreshIdToken().getOrThrow()
+                firestoreCommitWrite(
+                    token = token,
+                    docPath = "${docPathPrefix()}/familyGroups/$groupCode/syncState/$docId",
+                    fields = mapOf("memberUids" to fsStringArray(memberUids), "updatedByUid" to fsString(session.uid)),
+                    exists = true,
+                    updateMaskFields = listOf("memberUids", "updatedByUid"),
+                    serverTimeFields = listOf("updatedAt")
+                )
+            }
+        }
+
+    private fun docId(doc: JsonObject): String =
+        doc["name"]?.jsonPrimitive?.content.orEmpty().substringAfterLast('/')
+
+    private fun memberQuery(
+        collection: String,
+        select: List<String> = emptyList(),
+        newestFirst: Boolean? = null,
+        limit: Int? = null
+    ): String = buildJsonObject {
+        put("structuredQuery", buildJsonObject {
+            if (select.isNotEmpty()) {
+                put("select", buildJsonObject {
+                    put("fields", buildJsonArray {
+                        select.forEach { add(buildJsonObject { put("fieldPath", it) }) }
+                    })
+                })
+            }
+            put("from", buildJsonArray { add(buildJsonObject { put("collectionId", collection) }) })
+            put("where", buildJsonObject {
+                put("fieldFilter", buildJsonObject {
+                    put("field", buildJsonObject { put("fieldPath", "memberUids") })
+                    put("op", "ARRAY_CONTAINS")
+                    put("value", fsString(session.uid))
+                })
+            })
+            if (newestFirst != null) {
+                put("orderBy", buildJsonArray {
+                    add(buildJsonObject {
+                        put("field", buildJsonObject { put("fieldPath", "createdAt") })
+                        put("direction", if (newestFirst) "DESCENDING" else "ASCENDING")
+                    })
+                })
+            }
+            if (limit != null) put("limit", limit)
+        })
+    }.toString()
 
     suspend fun pushSyncTripState(
         group: DesktopRemoteGroupDoc,
@@ -900,8 +965,9 @@ class DesktopFirebaseSyncService(
             val targetDocId = explicitDocId?.takeIf { it.matches(Regex("^[a-zA-Z0-9_\\-]{1,128}$")) }
                 ?: sanitizeSyncDocId(payload.plan.syncId)
             val docPath = "${docPathPrefix()}/familyGroups/${group.inviteCode}/syncState/$targetDocId"
-            val existing = firestoreGet(docPath, token)
-            val existingVer = existing?.let { parseDocFields(it).readInt("version") } ?: 0
+            val existing = firestoreGet(docPath, token, listOf("version"))
+            val existingVer = existing?.readInt("version") ?: 0
+            if (existingVer >= nextVersion) throw DesktopStaleSyncException()
             val resolvedVer = maxOf(nextVersion, existingVer + 1).coerceAtLeast(1)
             val encodedPayload = jsonCodec.encodeToString(payload)
             require(encodedPayload.length <= 480_000) { "Sync payload exceeds 480KB limit" }
@@ -917,68 +983,75 @@ class DesktopFirebaseSyncService(
                 "updatedByUid" to fsString(uid),
                 "updatedByName" to fsString(safeActor)
             )
-            if (existing == null) {
-                fields["groupCode"] = fsString(group.inviteCode)
-                firestoreCommitWrite(
-                    token = token,
-                    docPath = docPath,
-                    fields = fields,
-                    exists = false,
-                    updateMaskFields = null,
-                    serverTimeFields = listOf("createdAt", "updatedAt")
-                )
-            } else {
-                firestoreCommitWrite(
-                    token = token,
-                    docPath = docPath,
-                    fields = fields,
-                    exists = true,
-                    updateMaskFields = fields.keys.toList(),
-                    serverTimeFields = listOf("updatedAt")
-                )
+            try {
+                if (existing == null) {
+                    fields["groupCode"] = fsString(group.inviteCode)
+                    firestoreCommitWrite(
+                        token = token,
+                        docPath = docPath,
+                        fields = fields,
+                        exists = false,
+                        updateMaskFields = null,
+                        serverTimeFields = listOf("createdAt", "updatedAt")
+                    )
+                } else {
+                    firestoreCommitWrite(
+                        token = token,
+                        docPath = docPath,
+                        fields = fields,
+                        exists = true,
+                        updateMaskFields = fields.keys.toList(),
+                        serverTimeFields = listOf("updatedAt"),
+                        unchangedSince = existing["updateTime"]?.jsonPrimitive?.content
+                    )
+                }
+            } catch (e: FirestoreApiException) {
+                // Someone saved between the check above and this write (Firestore answers 400 or 409).
+                val nowVer = if (e.httpCode == 400 || e.httpCode == 409) {
+                    firestoreGet(docPath, token, listOf("version"))?.readInt("version") ?: 0
+                } else 0
+                if (nowVer > existingVer) throw DesktopStaleSyncException()
+                throw e
             }
             resolvedVer
         }
     }
 
+    /** Id of the newest message, so that a poll reads one document while nobody is chatting. */
+    suspend fun latestFamilyChatId(groupCode: String): Result<String?> = withContext(Dispatchers.IO) {
+        runCatching { queryChat(groupCode, limit = 1).lastOrNull()?.id }
+    }
+
+    /** The newest 40 messages, oldest first. */
     suspend fun listFamilyChat(groupCode: String): Result<List<FamilyChatEntryUi>> = withContext(Dispatchers.IO) {
-        runCatching {
-            val clean = normalizeFamCode(groupCode)
-            require(isValidFamCode(clean)) { "Invalid group code" }
-            val token = ensureFreshIdToken().getOrThrow()
-            val uid = session.uid
-            val queryBody = buildJsonObject {
-                put("structuredQuery", buildJsonObject {
-                    put("from", buildJsonArray {
-                        add(buildJsonObject { put("collectionId", "chatMessages") })
-                    })
-                    put("where", buildJsonObject {
-                        put("fieldFilter", buildJsonObject {
-                            put("field", buildJsonObject { put("fieldPath", "memberUids") })
-                            put("op", "ARRAY_CONTAINS")
-                            put("value", fsString(uid))
-                        })
-                    })
-                    put("orderBy", buildJsonArray {
-                        add(buildJsonObject {
-                            put("field", buildJsonObject { put("fieldPath", "createdAt") })
-                            put("direction", "ASCENDING")
-                        })
-                    })
-                    put("limit", 40)
-                })
-            }.toString()
-            firestoreRunQuery("${firestoreBaseUrl()}/familyGroups/$clean:runQuery", queryBody, token)
-                .mapNotNull { doc ->
-                    val id = doc["name"]?.jsonPrimitive?.content.orEmpty().substringAfterLast('/')
-                    val fields = doc["fields"]?.jsonObject ?: return@mapNotNull null
-                    FamilyChatEntryUi(
-                        id = id,
-                        senderName = fields.readString("senderName") ?: "Family",
-                        text = fields.readString("text").orEmpty(),
-                        isImportant = fields.readBool("isImportant") ?: false
-                    )
-                }
+        runCatching { queryChat(groupCode, limit = 40) }
+    }
+
+    private suspend fun queryChat(groupCode: String, limit: Int): List<FamilyChatEntryUi> {
+        val clean = normalizeFamCode(groupCode)
+        require(isValidFamCode(clean)) { "Invalid group code" }
+        val token = ensureFreshIdToken().getOrThrow()
+        val url = "${firestoreBaseUrl()}/familyGroups/$clean:runQuery"
+        fun run(newestFirst: Boolean, max: Int?) =
+            firestoreRunQuery(url, memberQuery("chatMessages", newestFirst = newestFirst, limit = max), token)
+        val docs = if (chatNewestFirst) {
+            try {
+                run(newestFirst = true, max = limit).reversed()
+            } catch (e: FirestoreApiException) {
+                // This database may only have the ascending index, which is what older versions used.
+                if (e.httpCode != 400) throw e
+                run(newestFirst = false, max = null).takeLast(limit).also { chatNewestFirst = false }
+            }
+        } else {
+            run(newestFirst = false, max = null).takeLast(limit)
+        }
+        return docs.map { doc ->
+            FamilyChatEntryUi(
+                id = docId(doc),
+                senderName = doc.readString("senderName") ?: "Family",
+                text = doc.readString("text").orEmpty(),
+                isImportant = doc.readBool("isImportant") ?: false
+            )
         }
     }
 
@@ -1016,7 +1089,7 @@ class DesktopFirebaseSyncService(
         }
     }
 
-    private fun sanitizeSyncDocId(syncId: String?): String {
+    internal fun sanitizeSyncDocId(syncId: String?): String {
         val raw = syncId?.trim().orEmpty()
         if (raw.isBlank()) return "shared_trip"
         val cleaned = raw.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(100)
@@ -1042,9 +1115,10 @@ class DesktopFirebaseSyncService(
         )
     }
 
-    private fun firestoreGet(fullDocPath: String, idToken: String): JsonObject? {
+    private fun firestoreGet(fullDocPath: String, idToken: String, onlyFields: List<String> = emptyList()): JsonObject? {
         val rel = fullDocPath.removePrefix("${docPathPrefix()}/")
-        val url = "${firestoreBaseUrl()}/$rel"
+        val mask = onlyFields.joinToString("&") { "mask.fieldPaths=$it" }
+        val url = "${firestoreBaseUrl()}/$rel" + if (mask.isEmpty()) "" else "?$mask"
         val req = Request.Builder()
             .url(url)
             .header("Authorization", "Bearer $idToken")
@@ -1053,7 +1127,7 @@ class DesktopFirebaseSyncService(
         client.newCall(req).execute().use { resp ->
             val raw = resp.body.string()
             if (resp.code == 404) return null
-            if (!resp.isSuccessful) error(extractApiError(raw, resp.code))
+            if (!resp.isSuccessful) throw FirestoreApiException(resp.code, extractApiError(raw, resp.code))
             return jsonCodec.parseToJsonElement(raw).jsonObject
         }
     }
@@ -1066,7 +1140,7 @@ class DesktopFirebaseSyncService(
             .build()
         client.newCall(req).execute().use { resp ->
             val raw = resp.body.string()
-            if (!resp.isSuccessful) error(extractApiError(raw, resp.code))
+            if (!resp.isSuccessful) throw FirestoreApiException(resp.code, extractApiError(raw, resp.code))
             val arr = jsonCodec.parseToJsonElement(raw).jsonArray
             return arr.mapNotNull { elem ->
                 (elem as? JsonObject)?.get("document") as? JsonObject
@@ -1080,7 +1154,8 @@ class DesktopFirebaseSyncService(
         fields: Map<String, JsonElement>,
         exists: Boolean,
         updateMaskFields: List<String>?,
-        serverTimeFields: List<String>
+        serverTimeFields: List<String>,
+        unchangedSince: String? = null
     ) {
         val body = buildJsonObject {
             put("writes", buildJsonArray {
@@ -1097,7 +1172,7 @@ class DesktopFirebaseSyncService(
                         })
                     }
                     put("currentDocument", buildJsonObject {
-                        put("exists", exists)
+                        if (unchangedSince != null) put("updateTime", unchangedSince) else put("exists", exists)
                     })
                     if (serverTimeFields.isNotEmpty()) {
                         put("updateTransforms", buildJsonArray {
@@ -1120,7 +1195,7 @@ class DesktopFirebaseSyncService(
             .build()
         client.newCall(req).execute().use { resp ->
             val raw = resp.body.string()
-            if (!resp.isSuccessful) error(extractApiError(raw, resp.code))
+            if (!resp.isSuccessful) throw FirestoreApiException(resp.code, extractApiError(raw, resp.code))
         }
     }
 
@@ -1131,7 +1206,7 @@ class DesktopFirebaseSyncService(
             .build()
         client.newCall(req).execute().use { resp ->
             val raw = resp.body.string()
-            if (!resp.isSuccessful) error(extractApiError(raw, resp.code))
+            if (!resp.isSuccessful) throw FirestoreApiException(resp.code, extractApiError(raw, resp.code))
             return jsonCodec.parseToJsonElement(raw).jsonObject
         }
     }
@@ -1143,7 +1218,7 @@ class DesktopFirebaseSyncService(
             .build()
         client.newCall(req).execute().use { resp ->
             val raw = resp.body.string()
-            if (!resp.isSuccessful) error(extractApiError(raw, resp.code))
+            if (!resp.isSuccessful) throw FirestoreApiException(resp.code, extractApiError(raw, resp.code))
             return jsonCodec.parseToJsonElement(raw).jsonObject
         }
     }

@@ -93,6 +93,27 @@ class DesktopAppTest {
     }
 
     @Test
+    fun rowsNeverShareAnIdAndABrokenFileIsKept() {
+        val dir = Files.createTempDirectory("ftp_desktop_ids")
+        val path = dir.resolve("state.json")
+        val controller = DesktopPlannerController(path, DesktopFirebaseSyncService(dir.resolve("auth_session.json")))
+        repeat(5) { controller.addChecklistItem("item $it") }
+        val items = controller.uiState.value.checklist
+        assertEquals(items.size, items.map { it.id }.toSet().size)
+
+        val state = DesktopStorage.loadOrCreate(path)
+        DesktopStorage.save(state.copy(checklist = state.checklist.map { it.copy(id = 7) }), path)
+        val healed = DesktopStorage.loadOrCreate(path).checklist
+        assertEquals(state.checklist.map { it.name }, healed.map { it.name })
+        assertEquals(healed.size, healed.map { it.id }.toSet().size)
+
+        Files.writeString(path, "{ broken")
+        DesktopStorage.loadOrCreate(path)
+        val kept = Files.list(dir).use { files -> files.filter { ".broken-" in it.fileName.toString() }.toList() }
+        assertEquals("{ broken", Files.readString(kept.single()))
+    }
+
+    @Test
     fun preInstallConfigPreservesPreferencesAndOwnerName() {
         val tempDir = Files.createTempDirectory("ftp_setup_test")
         val statePath = tempDir.resolve("planner_state.json")
@@ -197,7 +218,7 @@ class DesktopAppTest {
         assertFalse(DesktopFirebaseSyncService.isValidFamCode("INVALID"))
         assertTrue(DesktopFirebaseSyncService.isValidFamCode(DesktopFirebaseSyncService.generateFamCode()))
 
-        val base = DesktopFirebaseSyncService.firestoreBaseUrl()
+        val base = DesktopFirebaseSyncService().firestoreBaseUrl()
         assertTrue(base.contains(DesktopFirebaseSyncService.FIREBASE_PROJECT_ID))
         assertTrue(base.contains(DesktopFirebaseSyncService.FIRESTORE_DATABASE_ID))
     }

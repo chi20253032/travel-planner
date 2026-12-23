@@ -24,6 +24,7 @@ object ShioriSyncBridge {
     private const val KEY_LOCAL_MUTATION_TOKENS = "sync_local_mutation_tokens"
     private const val KEY_LOCAL_SEMANTIC_DIGESTS = "sync_local_semantic_digests"
     private const val KEY_KNOWN_SYNC_VERSIONS = "sync_known_versions"
+    private const val KEY_UNSYNCED_TRIPS = "sync_unsynced_trips"
     private const val MAX_HISTORY_PER_PLAN = 16
     private const val MAX_REVISION_ORIGINS = 240
     private const val MAX_PERSISTENT_TOKENS = 80
@@ -149,6 +150,24 @@ object ShioriSyncBridge {
         if (sig.isBlank()) return false
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         return readBoundedList(prefs.getString(KEY_ACK_CONFLICT_SIGS, "")).contains(sig)
+    }
+
+    /** Trips of [groupCode] with edits the cloud has not received, kept so they survive an app restart. */
+    @Synchronized
+    fun getUnsyncedTrips(context: Context, groupCode: String): Set<String> =
+        readBoundedList(
+            context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_UNSYNCED_TRIPS, "")
+        ).filter { it.startsWith("$groupCode:") }.map { it.substringAfter(':') }.toSet()
+
+    @Synchronized
+    fun setTripUnsynced(context: Context, groupCode: String, syncId: String, unsynced: Boolean) {
+        if (groupCode.isBlank() || syncId.isBlank()) return
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val list = readBoundedList(prefs.getString(KEY_UNSYNCED_TRIPS, ""))
+        val entry = "$groupCode:$syncId"
+        val changed = if (!unsynced) list.remove(entry) else entry !in list && list.add(entry)
+        if (changed) prefs.edit().putString(KEY_UNSYNCED_TRIPS, list.joinToString("\n")).apply()
     }
 
     private fun readBoundedList(raw: String?): MutableList<String> =

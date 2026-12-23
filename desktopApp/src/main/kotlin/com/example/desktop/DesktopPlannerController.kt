@@ -97,11 +97,22 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.NonCancellable
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.serialization.encodeToString
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
+
+private const val SYNC_POLL_ACTIVE_MS = 3_000L
+private const val SYNC_POLL_IDLE_MS = 10_000L
+private const val SYNC_POLL_MAX_MS = 60_000L
+private const val SYNC_IDLE_AFTER_MS = 3 * 60_000L
 
 class DesktopPlannerController(
     private val storagePath: Path = DesktopStorage.defaultStoragePath(),
@@ -263,15 +274,21 @@ class DesktopPlannerController(
     private val _unreadFamilyAlertCount = MutableStateFlow(0)
     override val unreadFamilyAlertCount: StateFlow<Int> = _unreadFamilyAlertCount.asStateFlow()
 
-    private val remoteGroupsByCode = mutableMapOf<String, DesktopRemoteGroupDoc>()
-    private val knownVersionBySyncId = mutableMapOf<String, Int>()
-    private val lastSyncedJsonBySyncId = mutableMapOf<String, String>()
-    private val dirtyPlanIds = mutableSetOf<Int>()
-    private val pendingConflictsMap = mutableMapOf<String, Pair<DesktopSyncTripPayload, DesktopRemoteSyncStateDoc>>()
-    private val seenMemberCheckInTimestamps = mutableMapOf<String, Long>()
-    private val seenImportantChatIds = mutableSetOf<String>()
+    private val remoteGroupsByCode = ConcurrentHashMap<String, DesktopRemoteGroupDoc>()
+    private val pendingConflictsMap = ConcurrentHashMap<String, Pair<DesktopSyncTripPayload, DesktopRemoteSyncStateDoc>>()
+    /** Conflicts answered with "decide later", as document key to remote version. Asked again after the next edit. */
+    private val deferredConflicts = ConcurrentHashMap<String, Int>()
+    private val seenMemberCheckInTimestamps = ConcurrentHashMap<String, Long>()
+    private val seenImportantChatIds: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val sharedWithMembers: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    /** Group and newest message id of the chat on screen; null until the first load. */
+    @Volatile
+    private var loadedChat: Pair<String, String?>? = null
+    /** One push or pull at a time, so that a pull never replaces a trip that is being sent. */
+    private val cloudMutex = Mutex()
+    @Volatile
+    private var lastSyncActivityMs = platformCurrentTimeMillis()
     private val deviceId: String = "desktop_${platformUuid().take(12)}"
-    private var suppressCloudHooks = false
     private var autoSyncJob: Job? = null
     private var autoBackupJob: Job? = null
     private var pollingJob: Job? = null
@@ -284,6 +301,9 @@ class DesktopPlannerController(
             onSignedInSessionReady(syncService.currentSession(), quiet = true)
         }
     }
+
+    /** Stops all background work. */
+    internal fun close() = scope.cancel()
 
     fun setDesktopNotificationHandler(handler: ((title: String, body: String, urgent: Boolean) -> Unit)?) {
         onDesktopNotification = handler
@@ -315,32 +335,41 @@ class DesktopPlannerController(
             ?: store.members.firstOrNull()?.name
             ?: currentStrings().services.defaultRoleLeader
 
-    private fun mutate(block: (DesktopPlannerState) -> DesktopPlannerState) {
-        var editedPlanId = -1
+    private fun mutate(cloudHooks: Boolean = true, block: (DesktopPlannerState) -> DesktopPlannerState) {
+        val signedIn = syncService.currentSession().isSignedIn
+        var tripsChanged = false
         synchronized(this) {
-            store = DesktopStorage.ensureValidDefaults(block(store))
+            val before = store
+            // block may call nextEntityId(), which advances store.nextId while block still holds the older state.
+            val after = block(before).let { DesktopStorage.ensureValidDefaults(it.copy(nextId = maxOf(it.nextId, store.nextId))) }
+            val group = after.prefs.activeFamilyGroupCode
+            val changed = if (cloudHooks && signedIn && DesktopFirebaseSyncService.isValidFamCode(group)) {
+                after.plans.filter { before.sharedTripContent(it.id) != after.sharedTripContent(it.id) }
+                    .map { tripKey(group, it.syncId) }
+            } else emptyList()
+            tripsChanged = changed.isNotEmpty()
+            changed.forEach { deferredConflicts.remove(it) }
+            store = if (tripsChanged) after.copy(unsyncedTrips = after.unsyncedTrips + changed) else after
             DesktopStorage.save(store, storagePath)
             _uiState.value = buildUiState(store)
             val tid = store.prefs.activeTravelId
-            editedPlanId = tid
             _canUndoTimeline.value = !undoStacks[tid].isNullOrEmpty()
             _canRedoTimeline.value = !redoStacks[tid].isNullOrEmpty()
         }
-        if (!suppressCloudHooks && syncService.currentSession().isSignedIn) {
-            if (editedPlanId > 0) {
-                synchronized(dirtyPlanIds) { dirtyPlanIds.add(editedPlanId) }
-                scheduleCloudAutoPush()
-            }
-            if (store.prefs.fullCloudAutoSaveEnabled) {
-                scheduleCloudAutoBackup()
-            }
+        if (tripsChanged) {
+            lastSyncActivityMs = platformCurrentTimeMillis()
+            scheduleCloudAutoPush()
         }
+        if (cloudHooks && signedIn && store.prefs.fullCloudAutoSaveEnabled) scheduleCloudAutoBackup()
     }
 
-    private fun nextEntityId(): Int {
+    private fun tripKey(groupCode: String, syncId: String): String =
+        "$groupCode:${syncService.sanitizeSyncDocId(syncId)}"
+
+    private fun nextEntityId(): Int = synchronized(this) {
         val next = store.nextId
         store = store.copy(nextId = next + 1)
-        return next
+        next
     }
 
     private fun buildUiState(s: DesktopPlannerState): TravelUiState {
@@ -1088,9 +1117,14 @@ class DesktopPlannerController(
                     if (_myFamilyGroups.value.none { it.inviteCode == grp.inviteCode }) {
                         _myFamilyGroups.value = _myFamilyGroups.value + grp.toUi()
                     }
-                    suppressCloudHooks = true
-                    mutate { it.copy(prefs = it.prefs.copy(activeFamilyGroupCode = grp.inviteCode)) }
-                    suppressCloudHooks = false
+                    mutate(cloudHooks = false) { st ->
+                        // Joining (again) brings back shared trips that were deleted here.
+                        val present = st.plans.map { tripKey(grp.inviteCode, it.syncId) }.toSet()
+                        st.copy(
+                            prefs = st.prefs.copy(activeFamilyGroupCode = grp.inviteCode),
+                            syncVersions = st.syncVersions.filterKeys { !it.startsWith("${grp.inviteCode}:") || it in present }
+                        )
+                    }
                     syncService.upsertUserProfile(
                         displayName = currentActorName(),
                         avatarEmoji = acc?.avatarEmoji ?: "avatar_fox",
@@ -1668,9 +1702,7 @@ class DesktopPlannerController(
                     ?: groups.firstOrNull()?.inviteCode.orEmpty()
                 if (activeCode.isNotBlank()) {
                     if (store.prefs.activeFamilyGroupCode != activeCode) {
-                        suppressCloudHooks = true
-                        mutate { it.copy(prefs = it.prefs.copy(activeFamilyGroupCode = activeCode)) }
-                        suppressCloudHooks = false
+                        mutate(cloudHooks = false) { it.copy(prefs = it.prefs.copy(activeFamilyGroupCode = activeCode)) }
                     }
                     val activeGrp = remoteGroupsByCode[activeCode]
                         ?: syncService.fetchFamilyGroup(activeCode).getOrNull()?.also { remoteGroupsByCode[activeCode] = it }
@@ -1697,6 +1729,7 @@ class DesktopPlannerController(
         _familyChatMessages.value = emptyList()
         _pendingSyncConflicts.value = emptyList()
         pendingConflictsMap.clear()
+        loadedChat = null
         _syncStatusLabel.value = currentStrings().services.syncSignInHint
         showToast(currentStrings().services.toastSignedOut)
     }
@@ -1720,9 +1753,7 @@ class DesktopPlannerController(
                 remoteGroupsByCode[grp.inviteCode] = grp
                 _activeFamilyGroup.value = grp.toUi()
                 _myFamilyGroups.value = (_myFamilyGroups.value.filterNot { it.inviteCode == grp.inviteCode } + grp.toUi())
-                suppressCloudHooks = true
-                mutate { it.copy(prefs = it.prefs.copy(activeFamilyGroupCode = grp.inviteCode)) }
-                suppressCloudHooks = false
+                mutate(cloudHooks = false) { it.copy(prefs = it.prefs.copy(activeFamilyGroupCode = grp.inviteCode)) }
                 syncService.upsertUserProfile(
                     displayName = _googleAuthState.value.displayName.ifBlank { currentActorName() },
                     avatarEmoji = acc?.avatarEmoji ?: "avatar_fox",
@@ -1745,9 +1776,9 @@ class DesktopPlannerController(
     override fun selectFamilyGroup(code: String) {
         val clean = DesktopFirebaseSyncService.normalizeFamCode(code)
         if (!DesktopFirebaseSyncService.isValidFamCode(clean)) return
-        suppressCloudHooks = true
-        mutate { it.copy(prefs = it.prefs.copy(activeFamilyGroupCode = clean)) }
-        suppressCloudHooks = false
+        _pendingSyncConflicts.value = emptyList()
+        pendingConflictsMap.clear()
+        mutate(cloudHooks = false) { it.copy(prefs = it.prefs.copy(activeFamilyGroupCode = clean)) }
         scope.launch {
             _isFamilySyncBusy.value = true
             val grp = remoteGroupsByCode[clean] ?: syncService.fetchFamilyGroup(clean).getOrNull()
@@ -1768,9 +1799,8 @@ class DesktopPlannerController(
         _familyChatMessages.value = emptyList()
         _pendingSyncConflicts.value = emptyList()
         pendingConflictsMap.clear()
-        suppressCloudHooks = true
-        mutate { it.copy(prefs = it.prefs.copy(activeFamilyGroupCode = "")) }
-        suppressCloudHooks = false
+        loadedChat = null
+        mutate(cloudHooks = false) { it.copy(prefs = it.prefs.copy(activeFamilyGroupCode = "")) }
         _syncStatusLabel.value = if (syncService.currentSession().isSignedIn) {
             currentStrings().services.syncSignedInNoGroup
         } else {
@@ -1940,8 +1970,7 @@ class DesktopPlannerController(
                     val restoredPrefs = runCatching {
                         DesktopFirebaseSyncService.jsonCodec.decodeFromString<PreferencesCloudBackupPayload>(bundle.preferencesJson)
                     }.getOrNull()
-                    suppressCloudHooks = true
-                    mutate { prev ->
+                    mutate(cloudHooks = false) { prev ->
                         val nextPrefs = if (restoredPrefs != null) {
                             prev.prefs.copy(
                                 themeId = runCatching { ExpressiveThemeId.valueOf(restoredPrefs.themeId) }.getOrDefault(prev.prefs.themeId),
@@ -2001,13 +2030,10 @@ class DesktopPlannerController(
                             photos = bundle.photos,
                             taxiBookings = bundle.taxiBookings,
                             agentMemories = bundle.agentMemories,
-                            nextId = maxOf(
-                                prev.nextId,
-                                (bundle.plans.maxOfOrNull { it.id } ?: 100) + 100
-                            )
-                        )
+                            nextId = prev.nextId,
+                            syncVersions = prev.syncVersions
+                        ).withUniqueIds()
                     }
-                    suppressCloudHooks = false
                     showToast(s.toastRestoreSuccessFmt.fmt(bundle.plans.size))
                 }
             _isCloudBackupBusy.value = false
@@ -2016,20 +2042,24 @@ class DesktopPlannerController(
 
     override fun resolveSyncConflictApplyRemote(conflict: SyncConflictUi) {
         val entry = pendingConflictsMap[conflict.planSyncId] ?: return
-        applyRemotePayloadToStore(entry.first, entry.second.version, entry.second.payloadJson, entry.second.groupCode)
+        applyRemotePayloadToStore(entry.first, entry.second)
         pendingConflictsMap.remove(conflict.planSyncId)
         _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == conflict.planSyncId }
         showToast(currentStrings().services.toastConflictsApplyRemoteFmt.fmt(conflict.planTitle, conflict.updatedByName))
     }
 
-    override fun resolveSyncConflictKeepLocal(conflict: SyncConflictUi) {
-        pendingConflictsMap.remove(conflict.planSyncId)
-        _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == conflict.planSyncId }
-        val grp = remoteGroupsByCode[store.prefs.activeFamilyGroupCode]
-        val plan = store.plans.find { it.syncId == conflict.planSyncId }
-        if (grp != null && plan != null) {
-            scope.launch { pushPlanPayloadToGroup(grp, plan) }
+    /** The user chose the local trip, so the next push may replace this remote version. */
+    private fun acceptLocalOver(remote: DesktopRemoteSyncStateDoc) {
+        val key = "${remote.groupCode}:${remote.id}"
+        mutate(cloudHooks = false) {
+            it.copy(syncVersions = it.syncVersions + (key to remote.version), unsyncedTrips = it.unsyncedTrips + key)
         }
+    }
+
+    override fun resolveSyncConflictKeepLocal(conflict: SyncConflictUi) {
+        pendingConflictsMap.remove(conflict.planSyncId)?.let { acceptLocalOver(it.second) }
+        _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == conflict.planSyncId }
+        scheduleCloudAutoPush()
         showToast(currentStrings().services.toastConflictsKeepLocalFmt.fmt(conflict.planTitle))
     }
 
@@ -2043,8 +2073,10 @@ class DesktopPlannerController(
                 title = "${entry.first.plan.title} (Copy)"
             )
         )
-        applyRemotePayloadToStore(cloned, 1, entry.second.payloadJson, entry.second.groupCode, forceNewPlan = true)
+        applyRemotePayloadToStore(cloned, remote = null)
         pendingConflictsMap.remove(conflict.planSyncId)
+        acceptLocalOver(entry.second)
+        scheduleCloudAutoPush()
         _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == conflict.planSyncId }
         showToast(currentStrings().services.toastConflictsDuplicateFmt.fmt(cloned.plan.title))
     }
@@ -2091,20 +2123,18 @@ class DesktopPlannerController(
             expenses = merged.expenses,
             budget = merged.budget
         )
-        val rawJson = DesktopFirebaseSyncService.jsonCodec.encodeToString(mergedPayload)
-        applyRemotePayloadToStore(mergedPayload, entry.second.version, rawJson, entry.second.groupCode)
+        applyRemotePayloadToStore(mergedPayload, entry.second)
+        acceptLocalOver(entry.second)
         pendingConflictsMap.remove(conflict.planSyncId)
         _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == conflict.planSyncId }
-        val grp = remoteGroupsByCode[store.prefs.activeFamilyGroupCode]
-        val updatedPlan = store.plans.find { it.syncId == conflict.planSyncId }
-        if (grp != null && updatedPlan != null) {
-            scope.launch { pushPlanPayloadToGroup(grp, updatedPlan) }
-        }
+        scheduleCloudAutoPush()
         showToast("${V70Translations.forLanguage(currentLanguage()).conflictMergeBothBtn}: ${merged.plan.title}")
     }
 
     override fun dismissSyncConflict(conflict: SyncConflictUi) {
-        pendingConflictsMap.remove(conflict.planSyncId)
+        pendingConflictsMap.remove(conflict.planSyncId)?.let { (_, remote) ->
+            deferredConflicts["${remote.groupCode}:${remote.id}"] = remote.version
+        }
         _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == conflict.planSyncId }
     }
 
@@ -2112,73 +2142,47 @@ class DesktopPlannerController(
         pollingJob?.cancel()
         if (!syncService.currentSession().isSignedIn) return
         pollingJob = scope.launch {
-            var pollDelayMs = 4_000L
+            var failures = 0
             while (isActive) {
-                delay(pollDelayMs)
+                val idle = platformCurrentTimeMillis() - lastSyncActivityMs > SYNC_IDLE_AFTER_MS
+                val base = if (idle) SYNC_POLL_IDLE_MS else SYNC_POLL_ACTIVE_MS
+                delay((base shl failures.coerceAtMost(4)).coerceAtMost(SYNC_POLL_MAX_MS))
                 val code = store.prefs.activeFamilyGroupCode
-                if (syncService.currentSession().isSignedIn && DesktopFirebaseSyncService.isValidFamCode(code)) {
-                    var ok = true
-                    kotlinx.coroutines.coroutineScope {
-                        val grpJob = launch {
-                            syncService.fetchFamilyGroup(code)
-                                .onSuccess { grp ->
-                                    if (grp != null) {
-                                        remoteGroupsByCode[code] = grp
-                                        _activeFamilyGroup.value = grp.toUi()
-                                    }
-                                }
-                                .onFailure { ok = false }
-                        }
-                        val stateJob = launch {
-                            runCatching { pullGroupRemoteStateAndChat(code) }.onFailure { ok = false }
-                        }
-                        grpJob.join()
-                        stateJob.join()
+                if (!syncService.currentSession().isSignedIn || !DesktopFirebaseSyncService.isValidFamCode(code)) continue
+                val group = syncService.fetchFamilyGroup(code).onSuccess { grp ->
+                    if (grp != null) {
+                        remoteGroupsByCode[code] = grp
+                        if (store.prefs.activeFamilyGroupCode == code) _activeFamilyGroup.value = grp.toUi()
                     }
-                    pollDelayMs = if (ok) 4_000L else (pollDelayMs * 2).coerceAtMost(16_000L)
-                } else {
-                    pollDelayMs = 6_000L
                 }
+                val ok = group.isSuccess && pullGroupRemoteStateAndChat(code)
+                failures = if (ok) 0 else failures + 1
+                // Edits made offline go out here once the connection is back.
+                if (ok) pushUnsyncedTrips(code)
             }
         }
     }
 
     private fun scheduleCloudAutoPush() {
         val code = store.prefs.activeFamilyGroupCode
-        if (!DesktopFirebaseSyncService.isValidFamCode(code)) return
+        if (!syncService.currentSession().isSignedIn || !DesktopFirebaseSyncService.isValidFamCode(code)) return
         autoSyncJob?.cancel()
         autoSyncJob = scope.launch {
             delay(300L)
-            val grp = remoteGroupsByCode[code] ?: syncService.fetchFamilyGroup(code).getOrNull() ?: return@launch
-            val ids = synchronized(dirtyPlanIds) {
-                val c = dirtyPlanIds.toList()
-                dirtyPlanIds.clear()
-                c
-            }
-            val failed = mutableListOf<Int>()
-            ids.forEach { pid ->
-                val plan = store.plans.find { it.id == pid } ?: return@forEach
-                if (!pushPlanPayloadToGroup(grp, plan)) {
-                    failed.add(pid)
-                }
-            }
-            if (failed.isNotEmpty()) {
-                synchronized(dirtyPlanIds) { dirtyPlanIds.addAll(failed) }
-                delay(2_500L)
-                val retryGrp = remoteGroupsByCode[code] ?: return@launch
-                val retryIds = synchronized(dirtyPlanIds) {
-                    val c = dirtyPlanIds.toList()
-                    dirtyPlanIds.clear()
-                    c
-                }
-                retryIds.forEach { pid ->
-                    val plan = store.plans.find { it.id == pid } ?: return@forEach
-                    if (!pushPlanPayloadToGroup(retryGrp, plan)) {
-                        synchronized(dirtyPlanIds) { dirtyPlanIds.add(pid) }
-                    }
-                }
-            }
+            // Not cancelled by the next edit: that edit is still marked unsynced and gets its own push.
+            withContext(NonCancellable) { pushUnsyncedTrips(code) }
         }
+    }
+
+    private suspend fun pushUnsyncedTrips(code: String) {
+        val st = store
+        val waiting = st.plans.filter { plan ->
+            val key = tripKey(code, plan.syncId)
+            key in st.unsyncedTrips && !deferredConflicts.containsKey(key) && !pendingConflictsMap.containsKey(plan.syncId)
+        }
+        if (waiting.isEmpty()) return
+        val grp = remoteGroupsByCode[code] ?: syncService.fetchFamilyGroup(code).getOrNull() ?: return
+        waiting.forEach { pushPlanPayloadToGroup(grp, it, notifyOnError = false) }
     }
 
     private fun scheduleCloudAutoBackup() {
@@ -2222,9 +2226,7 @@ class DesktopPlannerController(
         val s = currentStrings().services
         syncService.saveFullUserBackup(bundle, AppBuildInfo.APP_VERSION_NAME)
             .onSuccess {
-                suppressCloudHooks = true
-                mutate { it.copy(prefs = it.prefs.copy(lastCloudBackupAt = bundle.backedUpAt)) }
-                suppressCloudHooks = false
+                mutate(cloudHooks = false) { it.copy(prefs = it.prefs.copy(lastCloudBackupAt = bundle.backedUpAt)) }
                 if (notifyOnSuccess) showToast(s.toastBackupSuccessFmt.fmt(bundle.plans.size))
             }
             .onFailure { err ->
@@ -2241,102 +2243,148 @@ class DesktopPlannerController(
         }
     }
 
-    private suspend fun pushPlanPayloadToGroup(grp: DesktopRemoteGroupDoc, plan: TravelPlan): Boolean {
-        val st = store
-        val tid = plan.id
-        val payload = DesktopSyncTripPayload(
-            plan = plan,
-            timeline = st.timeline.filter { it.travelId == tid },
-            checklist = st.checklist.filter { it.travelId == tid },
-            foodPlans = st.foodPlans.filter { it.travelId == tid },
-            wishPlaces = st.wishPlaces.filter { it.travelId == tid },
-            stickyNotes = st.stickyNotes.filter { it.travelId == tid },
-            roomAllocations = st.roomAllocations.filter { it.travelId == tid },
-            expenses = st.expenses.filter { it.travelId == tid },
-            budget = st.budgets.find { it.travelId == tid },
-            clientDeviceId = deviceId,
-            mutationToken = platformUuid()
-        )
-        val prevVer = knownVersionBySyncId[plan.syncId] ?: 0
-        return syncService.pushSyncTripState(
-            group = grp,
-            payload = payload,
-            updatedByName = _googleAuthState.value.displayName.ifBlank { currentActorName() },
-            nextVersion = prevVer + 1
-        ).map { newVer ->
-            knownVersionBySyncId[plan.syncId] = newVer
-            lastSyncedJsonBySyncId[plan.syncId] = DesktopFirebaseSyncService.jsonCodec.encodeToString(payload)
-            _syncStatusLabel.value = currentStrings().services.syncCompleteFmt.fmt(grp.inviteCode)
-            true
-        }.onFailure { err ->
-            showToast(err.message ?: currentStrings().services.syncShioriError)
-        }.getOrDefault(false)
-    }
-
-    private suspend fun pullGroupRemoteStateAndChat(groupCode: String) {
-        syncService.listGroupSyncStates(groupCode).onSuccess { docs ->
-            val myUid = syncService.currentSession().uid
-            docs.forEach { doc ->
-                val docKey = doc.id.removePrefix("plan_")
-                val preKnownVer = knownVersionBySyncId[docKey] ?: 0
-                val preKnownJson = lastSyncedJsonBySyncId[docKey]
-                if (doc.version <= preKnownVer && preKnownJson != null && doc.payloadJson == preKnownJson) {
-                    return@forEach
-                }
-                val payload = runCatching {
-                    DesktopFirebaseSyncService.jsonCodec.decodeFromString<DesktopSyncTripPayload>(doc.payloadJson)
-                }.getOrNull() ?: return@forEach
-                val remoteSyncId = payload.plan.syncId.ifBlank { doc.id }
-                val knownVer = knownVersionBySyncId[remoteSyncId] ?: 0
-                val knownJson = lastSyncedJsonBySyncId[remoteSyncId]
-                if (doc.version <= knownVer || doc.payloadJson == knownJson || payload.clientDeviceId == deviceId) {
-                    knownVersionBySyncId[remoteSyncId] = maxOf(knownVer, doc.version)
-                    return@forEach
-                }
-                val match = store.plans.find { it.syncId == remoteSyncId }
-                val isDirty = match != null && synchronized(dirtyPlanIds) { dirtyPlanIds.contains(match.id) }
-                if (isDirty && doc.updatedByUid.isNotBlank() && doc.updatedByUid != myUid) {
-                    pendingConflictsMap[remoteSyncId] = payload to doc
-                    val tid = match.id
-                    val localSnap = TripSnapshotBundle(
-                        plan = match,
-                        timeline = store.timeline.filter { it.travelId == tid },
-                        checklist = store.checklist.filter { it.travelId == tid },
-                        foodPlans = store.foodPlans.filter { it.travelId == tid },
-                        wishPlaces = store.wishPlaces.filter { it.travelId == tid },
-                        stickyNotes = store.stickyNotes.filter { it.travelId == tid },
-                        roomAllocations = store.roomAllocations.filter { it.travelId == tid },
-                        expenses = store.expenses.filter { it.travelId == tid },
-                        budget = store.budgets.find { it.travelId == tid }
+    private suspend fun pushPlanPayloadToGroup(
+        grp: DesktopRemoteGroupDoc,
+        plan: TravelPlan,
+        notifyOnError: Boolean = true
+    ): Boolean {
+        val key = tripKey(grp.inviteCode, plan.syncId)
+        val result = cloudMutex.withLock {
+            val st = store
+            val tid = plan.id
+            val current = st.plans.find { it.id == tid } ?: return false
+            val payload = DesktopSyncTripPayload(
+                plan = current,
+                timeline = st.timeline.filter { it.travelId == tid },
+                checklist = st.checklist.filter { it.travelId == tid },
+                foodPlans = st.foodPlans.filter { it.travelId == tid },
+                wishPlaces = st.wishPlaces.filter { it.travelId == tid },
+                stickyNotes = st.stickyNotes.filter { it.travelId == tid },
+                roomAllocations = st.roomAllocations.filter { it.travelId == tid },
+                expenses = st.expenses.filter { it.travelId == tid },
+                budget = st.budgets.find { it.travelId == tid },
+                clientDeviceId = deviceId,
+                mutationToken = platformUuid()
+            )
+            syncService.pushSyncTripState(
+                group = grp,
+                payload = payload,
+                updatedByName = _googleAuthState.value.displayName.ifBlank { currentActorName() },
+                nextVersion = (st.syncVersions[key] ?: 0) + 1
+            ).onSuccess { newVer ->
+                mutate(cloudHooks = false) { now ->
+                    // An edit made while this was being sent keeps the trip marked, so it is sent next.
+                    val sent = now.sharedTripContent(tid) == st.sharedTripContent(tid)
+                    now.copy(
+                        syncVersions = now.syncVersions + (key to newVer),
+                        unsyncedTrips = if (sent) now.unsyncedTrips - key else now.unsyncedTrips
                     )
-                    val remoteSnap = TripSnapshotBundle(
-                        plan = payload.plan,
-                        timeline = payload.timeline,
-                        checklist = payload.checklist,
-                        foodPlans = payload.foodPlans,
-                        wishPlaces = payload.wishPlaces,
-                        stickyNotes = payload.stickyNotes,
-                        roomAllocations = payload.roomAllocations,
-                        expenses = payload.expenses,
-                        budget = payload.budget
-                    )
-                    val diff = SyncConflictMergeEngine.computeDiffUi(localSnap, remoteSnap)
-                    val conflictUi = SyncConflictUi(
-                        docId = doc.id,
-                        planSyncId = remoteSyncId,
-                        planTitle = payload.plan.title,
-                        updatedByName = doc.updatedByName.ifBlank { currentStrings().services.defaultRoleFamily },
-                        remoteVersion = doc.version,
-                        isCurrentlyOpen = match.id == store.prefs.activeTravelId,
-                        signature = "$remoteSyncId:${doc.version}",
-                        diff = diff
-                    )
-                    _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == remoteSyncId } + conflictUi
-                } else {
-                    applyRemotePayloadToStore(payload, doc.version, doc.payloadJson, doc.groupCode)
                 }
+                _syncStatusLabel.value = currentStrings().services.syncCompleteFmt.fmt(grp.inviteCode)
             }
         }
+        result.onFailure { err ->
+            if (err is DesktopStaleSyncException) {
+                pullGroupRemoteStateAndChat(grp.inviteCode)
+            } else {
+                _syncStatusLabel.value = currentStrings().services.syncErrorShort
+                if (notifyOnError) showToast(err.message ?: currentStrings().services.syncShioriError)
+            }
+        }
+        return result.isSuccess
+    }
+
+    /** Returns false when the cloud could not be read, so that the caller can slow down. */
+    private suspend fun pullGroupRemoteStateAndChat(groupCode: String): Boolean {
+        val trips = cloudMutex.withLock { pullChangedTrips(groupCode) }
+        notifyNewCheckIns(groupCode)
+        return pullChat(groupCode) && trips
+    }
+
+    private suspend fun pullChangedTrips(groupCode: String): Boolean {
+        val heads = syncService.listGroupSyncHeads(groupCode).getOrElse { return false }
+        remoteGroupsByCode[groupCode]?.let { shareTripsWithNewMembers(it, heads) }
+        var ok = true
+        heads.forEach { head ->
+            val key = "$groupCode:${head.id}"
+            val alreadyAsked = deferredConflicts[key] == head.version ||
+                pendingConflictsMap.values.any { (_, doc) -> doc.id == head.id && doc.version == head.version }
+            if (head.version <= (store.syncVersions[key] ?: 0) || alreadyAsked) return@forEach
+            val doc = syncService.fetchGroupSyncState(groupCode, head.id).getOrElse {
+                ok = false
+                return@forEach
+            } ?: return@forEach
+            val payload = runCatching {
+                DesktopFirebaseSyncService.jsonCodec.decodeFromString<DesktopSyncTripPayload>(doc.payloadJson)
+            }.getOrNull() ?: return@forEach
+            lastSyncActivityMs = platformCurrentTimeMillis()
+            receiveRemoteTrip(payload, doc)
+        }
+        return ok
+    }
+
+    // Holds the store lock, so that an edit cannot slip in between the unsynced check and the replacement.
+    @Synchronized
+    private fun receiveRemoteTrip(payload: DesktopSyncTripPayload, doc: DesktopRemoteSyncStateDoc) {
+        val key = "${doc.groupCode}:${doc.id}"
+        // Our own write whose answer was lost on the way back.
+        if (payload.clientDeviceId == deviceId) {
+            mutate(cloudHooks = false) { it.copy(syncVersions = it.syncVersions + (key to doc.version)) }
+            return
+        }
+        val remoteSyncId = payload.plan.syncId.ifBlank { doc.id }
+        val match = store.plans.find { it.syncId == remoteSyncId }
+        if (match == null || key !in store.unsyncedTrips) {
+            applyRemotePayloadToStore(payload, doc)
+            return
+        }
+        pendingConflictsMap[remoteSyncId] = payload to doc
+        val tid = match.id
+        val localSnap = TripSnapshotBundle(
+            plan = match,
+            timeline = store.timeline.filter { it.travelId == tid },
+            checklist = store.checklist.filter { it.travelId == tid },
+            foodPlans = store.foodPlans.filter { it.travelId == tid },
+            wishPlaces = store.wishPlaces.filter { it.travelId == tid },
+            stickyNotes = store.stickyNotes.filter { it.travelId == tid },
+            roomAllocations = store.roomAllocations.filter { it.travelId == tid },
+            expenses = store.expenses.filter { it.travelId == tid },
+            budget = store.budgets.find { it.travelId == tid }
+        )
+        val remoteSnap = TripSnapshotBundle(
+            plan = payload.plan,
+            timeline = payload.timeline,
+            checklist = payload.checklist,
+            foodPlans = payload.foodPlans,
+            wishPlaces = payload.wishPlaces,
+            stickyNotes = payload.stickyNotes,
+            roomAllocations = payload.roomAllocations,
+            expenses = payload.expenses,
+            budget = payload.budget
+        )
+        val diff = SyncConflictMergeEngine.computeDiffUi(localSnap, remoteSnap)
+        val conflictUi = SyncConflictUi(
+            docId = doc.id,
+            planSyncId = remoteSyncId,
+            planTitle = payload.plan.title,
+            updatedByName = doc.updatedByName.ifBlank { currentStrings().services.defaultRoleFamily },
+            remoteVersion = doc.version,
+            isCurrentlyOpen = match.id == store.prefs.activeTravelId,
+            signature = "$remoteSyncId:${doc.version}",
+            diff = diff
+        )
+        _pendingSyncConflicts.value = _pendingSyncConflicts.value.filterNot { it.planSyncId == remoteSyncId } + conflictUi
+    }
+
+    private suspend fun shareTripsWithNewMembers(grp: DesktopRemoteGroupDoc, heads: List<DesktopRemoteSyncHead>) {
+        heads.filterNot { it.memberUids.containsAll(grp.memberUids) }.forEach { head ->
+            if (sharedWithMembers.add("${grp.inviteCode}/${head.id}/${grp.memberUids.sorted()}")) {
+                syncService.shareTripWithMembers(grp.inviteCode, head.id, grp.memberUids)
+            }
+        }
+    }
+
+    private fun notifyNewCheckIns(groupCode: String) {
         remoteGroupsByCode[groupCode]?.let { grp ->
             val lang = currentLanguage()
             val myUid = syncService.currentSession().uid
@@ -2360,36 +2408,35 @@ class DesktopPlannerController(
                 }
             }
         }
-        syncService.listFamilyChat(groupCode).onSuccess { msgs ->
-            val firstChatLoad = seenImportantChatIds.isEmpty()
-            msgs.filter { it.isImportant }.forEach { msg ->
-                val wasNew = seenImportantChatIds.add(msg.id)
-                if (!firstChatLoad && wasNew && msg.senderName != currentActorName()) {
-                    pushFamilyNotificationEvent(
-                        title = "${msg.senderName} (${V70Translations.forLanguage(currentLanguage()).familyAlertsTitle})",
-                        body = msg.text,
-                        category = "ALERT",
-                        isAlert = true
-                    )
-                }
-            }
-            _familyChatMessages.value = msgs
-        }
     }
 
-    private fun applyRemotePayloadToStore(
-        payload: DesktopSyncTripPayload,
-        version: Int,
-        rawJson: String,
-        groupCode: String,
-        forceNewPlan: Boolean = false
-    ) {
-        val syncIdKey = payload.plan.syncId.ifBlank { platformUuid() }
-        knownVersionBySyncId[syncIdKey] = version
-        lastSyncedJsonBySyncId[syncIdKey] = rawJson
-        suppressCloudHooks = true
-        mutate { st ->
-            val match = if (forceNewPlan) null else st.plans.find { it.syncId == syncIdKey }
+    private suspend fun pullChat(groupCode: String): Boolean {
+        val loaded = loadedChat?.takeIf { it.first == groupCode }
+        val newestId = syncService.latestFamilyChatId(groupCode).getOrElse { return false }
+        if (loaded != null && loaded.second == newestId) return true
+        val msgs = syncService.listFamilyChat(groupCode).getOrElse { return false }
+        msgs.filter { it.isImportant }.forEach { msg ->
+            val wasNew = seenImportantChatIds.add(msg.id)
+            if (loaded != null && wasNew && msg.senderName != currentActorName()) {
+                pushFamilyNotificationEvent(
+                    title = "${msg.senderName} (${V70Translations.forLanguage(currentLanguage()).familyAlertsTitle})",
+                    body = msg.text,
+                    category = "ALERT",
+                    isAlert = true
+                )
+            }
+        }
+        if (loaded != null) lastSyncActivityMs = platformCurrentTimeMillis()
+        loadedChat = groupCode to msgs.lastOrNull()?.id
+        _familyChatMessages.value = msgs
+        return true
+    }
+
+    /** Replaces the trip with [payload]. With no [remote] it is added as a new trip the cloud does not have. */
+    private fun applyRemotePayloadToStore(payload: DesktopSyncTripPayload, remote: DesktopRemoteSyncStateDoc?) {
+        val syncIdKey = payload.plan.syncId.ifBlank { remote?.id ?: platformUuid() }
+        mutate(cloudHooks = false) { st ->
+            val match = if (remote == null) null else st.plans.find { it.syncId == syncIdKey }
             val targetId = match?.id ?: nextEntityId()
             val normalizedPlan = payload.plan.copy(id = targetId, syncId = syncIdKey, updatedAt = platformCurrentTimeMillis())
             val nextPlans = if (match != null) {
@@ -2411,12 +2458,15 @@ class DesktopPlannerController(
                 roomAllocations = st.roomAllocations.filterNot { it.travelId == targetId } + payload.roomAllocations.map { it.copy(id = nextEntityId(), travelId = targetId) },
                 expenses = st.expenses.filterNot { it.travelId == targetId } + payload.expenses.map { it.copy(id = nextEntityId(), travelId = targetId) },
                 budgets = nextBudgets,
-                prefs = if (st.prefs.activeTravelId <= 0) st.prefs.copy(activeTravelId = targetId) else st.prefs
+                prefs = if (st.prefs.activeTravelId <= 0) st.prefs.copy(activeTravelId = targetId) else st.prefs,
+                syncVersions = if (remote == null) st.syncVersions
+                else st.syncVersions + ("${remote.groupCode}:${remote.id}" to remote.version),
+                unsyncedTrips = if (remote == null) st.unsyncedTrips
+                else st.unsyncedTrips - "${remote.groupCode}:${remote.id}"
             )
         }
-        suppressCloudHooks = false
-        if (groupCode.isNotBlank()) {
-            _syncStatusLabel.value = currentStrings().services.syncCompleteFmt.fmt(groupCode)
+        if (remote != null) {
+            _syncStatusLabel.value = currentStrings().services.syncCompleteFmt.fmt(remote.groupCode)
         }
     }
 
