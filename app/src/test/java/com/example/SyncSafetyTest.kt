@@ -13,12 +13,15 @@ import com.example.data.sync.FirestoreFamilySyncRepository
 import com.example.data.sync.StaleSyncException
 import com.example.service.web.ShioriSyncBridge
 import com.example.ui.viewmodel.TravelViewModel
+import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -33,6 +36,17 @@ class SyncSafetyTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
     private val dao: TravelDao = AppDatabase.getDatabase(app).travelDao()
     private val code = "FAM-ABC234"
+
+    /** CI builds contain Firebase settings and local ones may not; the ViewModel starts more observers with them. */
+    @Before
+    fun startFirebaseLikeARealBuild() {
+        if (FirebaseApp.getApps(app).isEmpty()) {
+            FirebaseApp.initializeApp(
+                app,
+                FirebaseOptions.Builder().setApplicationId("1:1:android:1").setApiKey("test").setProjectId("test").build()
+            )
+        }
+    }
 
     /** Stands in for the cloud: refuses a push that was not built on its newest version. */
     private inner class Cloud(val plan: TravelPlan) {

@@ -749,6 +749,8 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         }
     }
 
+    private var savedGroupJob: Job? = null
+
     private fun initFirebaseObserversIfAvailable() {
         if (!GoogleAuthAndCredHelper.isFirebaseAvailable(appContext)) return
         val auth = runCatching { FirebaseAuth.getInstance() }.getOrNull() ?: return
@@ -760,7 +762,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         auth.addAuthStateListener(listener)
         updateAuthSnapshot(auth.currentUser)
 
-        viewModelScope.launch {
+        savedGroupJob = viewModelScope.launch {
             settings.stateFlow.collect { prefs ->
                 val uid = _googleAuthState.value.uid
                 val code = prefs.activeFamilyGroupCode
@@ -2080,6 +2082,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
     }
 
     internal fun setActiveFamilyGroupForTest(group: FamilyGroupDoc) {
+        savedGroupJob?.cancel()
         observedGroupCode = group.inviteCode
         _activeFamilyGroup.value = group
     }
