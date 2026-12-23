@@ -481,6 +481,16 @@ fun HomeDashboardScreen(
                 )
             }
 
+            if (activePlan != null) {
+                item(key = "home_rooms") {
+                    com.example.ui.features.RoomSummaryCard(
+                        rooms = state.roomAllocations,
+                        onOpen = { onOpenModal(ModalFeature.RoomManager) },
+                        modifier = Modifier.animateItem()
+                    )
+                }
+            }
+
             // 1.35 v6.1 Expressive Trip Readiness & AI Quick-Fix Pulse Strip
             if (activePlan != null) {
                 item(key = "home_v61_progress_strip") {

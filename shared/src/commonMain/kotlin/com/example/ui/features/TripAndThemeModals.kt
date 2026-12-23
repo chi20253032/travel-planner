@@ -722,6 +722,7 @@ fun FeatureCatalogModal(
             QuickEntry("backpack", strings.extra.foodSubPacking, strings.tabFoodGoodsShort, { currentNavigateTab(MainTab.FOOD_GOODS) }),
             QuickEntry("wallet", "${strings.wallet.budgetSummaryTitle} · ${strings.wallet.splitBillTitle}", strings.tabWalletLogShort, { currentNavigateTab(MainTab.WALLET_LOG) }),
             QuickEntry("weather_cloud", strings.collab.famGroupTitle, strings.tabCollabToolsShort, { currentNavigateTab(MainTab.COLLAB_TOOLS) }),
+            QuickEntry("travel_hotel", strings.extra.webRoomsTitle, strings.tabCollabToolsShort, { currentOpenModal(ModalFeature.RoomManager) }),
             QuickEntry("sync", strings.modals.btTitle, strings.tabCollabToolsShort, { currentOpenModal(ModalFeature.BluetoothAndShare) }),
             QuickEntry("printer", strings.modals.shioriStudioTitle, strings.extra.homeToolShioriLabel, { currentOpenModal(ModalFeature.ShioriStudio(initialAiMode = false)) }),
             QuickEntry("code_spark", strings.aiShioriCardTitle, strings.extra.homeToolAiCodeLabel, { currentOpenModal(ModalFeature.ShioriStudio(initialAiMode = true)) }),

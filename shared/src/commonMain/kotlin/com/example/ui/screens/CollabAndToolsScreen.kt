@@ -143,8 +143,6 @@ fun CollabAndToolsScreen(
     var checkInState by remember { mutableStateOf(CheckInStateCode.SAFE) }
     var checkInArea by remember { mutableStateOf("") }
     var checkInNote by remember { mutableStateOf("") }
-    var roomNum by remember { mutableStateOf("301") }
-    var roomMembers by remember { mutableStateOf("") }
     var newGroupName by remember { mutableStateOf("") }
     var inviteContact by remember { mutableStateOf("") }
     var inviteCodeInput by remember { mutableStateOf("") }
@@ -725,54 +723,7 @@ fun CollabAndToolsScreen(
                             LiquidGlassCard(cornerRadius = 28.dp, modifier = Modifier.animateItem()) {
                                 ExpressiveSectionHeader(title = strings.collab.roomInviteTitle, emoji = "travel_hotel")
                                 Spacer(Modifier.height(8.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    ExpressiveGlassTextField(
-                                        value = roomNum,
-                                        onValueChange = { roomNum = it },
-                                        label = { Text(strings.collab.roomNumHint) },
-                                        singleLine = true,
-                                        shape = RoundedCornerShape(16.dp),
-                                        modifier = Modifier.width(96.dp)
-                                    )
-                                    ExpressiveGlassTextField(
-                                        value = roomMembers,
-                                        onValueChange = { roomMembers = it },
-                                        label = { Text(strings.collab.roomMembersHint) },
-                                        singleLine = true,
-                                        shape = RoundedCornerShape(16.dp),
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    ExpressiveTonalButton(
-                                        text = strings.collab.addBtn,
-                                        onClick = {
-                                            if (roomMembers.isNotBlank()) {
-                                                controller.addRoomAllocation(roomNum, strings.services.defaultRoomName, roomMembers, "")
-                                                roomMembers = ""
-                                            } else {
-                                                controller.showToast(strings.collab.toastEnterRoomMembers)
-                                            }
-                                        }
-                                    )
-                                }
-                                state.roomAllocations.forEach { r ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            CustomGlyphIcon(glyph = "travel_hotel", size = 18.dp)
-                                            Text("${r.roomNumber} (${r.roomName}): ${r.members}", style = MaterialTheme.typography.bodyMedium)
-                                        }
-                                        ExpressiveGlassIconButton(onClick = { controller.deleteRoomAllocation(r) }, tint = tokens.dangerColor, modifier = Modifier.size(48.dp)) {
-                                            Icon(Icons.Default.Delete, contentDescription = strings.collab.deleteRoomDesc)
-                                        }
-                                    }
-                                }
+                                com.example.ui.features.RoomEditor(controller)
 
                                 Spacer(Modifier.height(12.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

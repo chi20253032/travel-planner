@@ -3056,6 +3056,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
             stickyNotes = s.stickyNotes,
             expenses = s.expenses,
             savedShioris = s.prefs.savedShioriEditions,
+            rooms = s.roomAllocations,
             language = lang
         )
     }
@@ -4222,6 +4223,26 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
             AppHapticsManager.play(appContext, HapticPattern.TICK)
             ShioriSyncBridge.notifyAppRevision()
             scheduleCloudSync(travelId)
+        }
+    }
+
+    override fun updateRoomAllocation(original: RoomAllocation, updated: RoomAllocation) {
+        markPlanDirty(original.travelId)
+        viewModelScope.launch {
+            val saved = updated.copy(id = original.id, travelId = original.travelId)
+            if (repo.dao.updateRoomAllocation(saved) == 0) {
+                // A family sync re-creates rooms under new ids, so find the same room by its content.
+                val current = repo.getRoomAllocations(original.travelId).first()
+                    .find { it.copy(id = original.id) == original }
+                if (current != null) {
+                    repo.dao.updateRoomAllocation(saved.copy(id = current.id))
+                } else {
+                    repo.dao.insertRoomAllocation(saved.copy(id = 0))
+                }
+            }
+            AppHapticsManager.play(appContext, HapticPattern.TICK)
+            ShioriSyncBridge.notifyAppRevision()
+            scheduleCloudSync(original.travelId)
         }
     }
 

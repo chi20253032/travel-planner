@@ -461,6 +461,10 @@ fun MainShellScreen(
                         controller = controller,
                         onDismiss = { activeModal = null }
                     )
+                    ModalFeature.RoomManager -> com.example.ui.features.RoomManagerModal(
+                        controller = controller,
+                        onDismiss = { activeModal = null }
+                    )
                     ModalFeature.CommandPalette -> GlobalCommandPaletteModal(
                         controller = controller,
                         onNavigateTab = { currentTab = it },

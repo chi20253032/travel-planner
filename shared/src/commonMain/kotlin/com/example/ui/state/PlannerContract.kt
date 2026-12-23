@@ -265,6 +265,7 @@ interface TravelPlannerController {
     fun addStickyNote(author: String, content: String, colorHex: String, emoji: String)
     fun deleteStickyNote(note: StickyNote)
     fun addRoomAllocation(roomNum: String, roomName: String, members: String, note: String)
+    fun updateRoomAllocation(original: RoomAllocation, updated: RoomAllocation)
     fun deleteRoomAllocation(room: RoomAllocation)
     fun sendChatMessage(sender: String, text: String)
     fun addInvite(contact: String, role: String, permission: String)

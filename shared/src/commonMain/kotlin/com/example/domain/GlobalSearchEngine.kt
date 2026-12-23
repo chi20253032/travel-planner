@@ -9,6 +9,7 @@ import com.example.data.models.ChecklistItem
 import com.example.data.models.ExpenseRecord
 import com.example.data.models.FoodPlan
 import com.example.data.models.Member
+import com.example.data.models.RoomAllocation
 import com.example.data.models.StickyNote
 import com.example.data.models.TimelineItem
 import com.example.data.models.TravelPlan
@@ -126,6 +127,14 @@ object GlobalSearchEngine {
                 keywords = "同期 sync cloud fam family クラウド 家族",
                 glyph = "sync",
                 action = GlobalSearchAction.QuickCommand("sync_now")
+            ),
+            CommandTemplate(
+                id = "cmd_rooms",
+                title = strings.extra.webRoomsTitle,
+                subtitle = strings.collab.roomInviteTitle,
+                keywords = "部屋割り 部屋管理 宿 ホテル 客室 号室 room rooms hotel 房间 房間 객실 habitación chambre zimmer quarto",
+                glyph = "travel_hotel",
+                action = GlobalSearchAction.OpenModalKey("rooms")
             )
         )
     }
@@ -141,6 +150,7 @@ object GlobalSearchEngine {
         stickyNotes: List<StickyNote>,
         expenses: List<ExpenseRecord>,
         savedShioris: List<SavedShioriEdition>,
+        rooms: List<RoomAllocation> = emptyList(),
         maxResults: Int = 24,
         language: AppLanguage = AppLanguage.JA
     ): List<GlobalSearchHit> {
@@ -309,6 +319,23 @@ object GlobalSearchEngine {
                         glyph = "sticky",
                         score = sc,
                         action = GlobalSearchAction.NavigateTab("collab_tools")
+                    )
+                )
+            }
+        }
+
+        rooms.forEach { room ->
+            val sc = matchScore(room.roomNumber, "${room.members} ${room.roomName} ${room.note}")
+            if (sc > 0) {
+                hits.add(
+                    GlobalSearchHit(
+                        id = "room_${room.id}",
+                        title = "${room.roomNumber} ${room.roomName}".trim(),
+                        subtitle = room.members,
+                        category = strings.extra.webRoomsTitle,
+                        glyph = "travel_hotel",
+                        score = sc,
+                        action = GlobalSearchAction.OpenModalKey("rooms")
                     )
                 )
             }

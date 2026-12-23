@@ -220,7 +220,7 @@ interface TravelDao {
     suspend fun insertRoomAllocations(allocations: List<RoomAllocation>)
 
     @Update
-    suspend fun updateRoomAllocation(allocation: RoomAllocation)
+    suspend fun updateRoomAllocation(allocation: RoomAllocation): Int
 
     @Delete
     suspend fun deleteRoomAllocation(allocation: RoomAllocation)

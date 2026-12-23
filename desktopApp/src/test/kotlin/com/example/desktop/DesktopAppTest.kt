@@ -72,6 +72,27 @@ class DesktopAppTest {
     }
 
     @Test
+    fun roomCanBeEditedEvenAfterSyncChangedItsId() {
+        val dir = Files.createTempDirectory("ftp_desktop_rooms")
+        val controller = DesktopPlannerController(
+            dir.resolve("state.json"),
+            DesktopFirebaseSyncService(dir.resolve("auth_session.json"))
+        )
+        val before = controller.uiState.value.roomAllocations.size
+        controller.addRoomAllocation("9901", "Twin", "Aoi", "")
+        val room = controller.uiState.value.roomAllocations.single { it.roomNumber == "9901" }
+        controller.updateRoomAllocation(room, room.copy(roomNumber = "9902"))
+        val moved = controller.uiState.value.roomAllocations.single { it.roomNumber == "9902" }
+        assertEquals(room.id, moved.id)
+
+        val stale = moved.copy(id = moved.id + 100_000)
+        controller.updateRoomAllocation(stale, stale.copy(members = "Aoi, Ren"))
+        val rooms = controller.uiState.value.roomAllocations
+        assertEquals(before + 1, rooms.size)
+        assertEquals("Aoi, Ren", rooms.single { it.roomNumber == "9902" }.members)
+    }
+
+    @Test
     fun preInstallConfigPreservesPreferencesAndOwnerName() {
         val tempDir = Files.createTempDirectory("ftp_setup_test")
         val statePath = tempDir.resolve("planner_state.json")

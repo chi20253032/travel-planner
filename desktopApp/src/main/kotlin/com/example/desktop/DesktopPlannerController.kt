@@ -896,6 +896,7 @@ class DesktopPlannerController(
             stickyNotes = s.stickyNotes,
             expenses = s.expenses,
             savedShioris = s.prefs.savedShioriEditions,
+            rooms = s.roomAllocations,
             language = currentLanguage()
         )
     }
@@ -1041,6 +1042,17 @@ class DesktopPlannerController(
         val tid = _uiState.value.activePlan?.id ?: return
         if (roomNum.isBlank()) return
         mutate { it.copy(roomAllocations = it.roomAllocations + RoomAllocation(id = nextEntityId(), travelId = tid, roomNumber = roomNum.trim(), roomName = roomName.ifBlank { currentStrings().services.defaultRoomName }, members = members, note = note)) }
+    }
+
+    override fun updateRoomAllocation(original: RoomAllocation, updated: RoomAllocation) = mutate { st ->
+        // A family sync re-creates rooms under new ids, so fall back to matching the same content.
+        val target = st.roomAllocations.find { it.id == original.id }
+            ?: st.roomAllocations.find { it.copy(id = original.id) == original }
+        val saved = updated.copy(id = target?.id ?: nextEntityId(), travelId = original.travelId)
+        st.copy(
+            roomAllocations = if (target == null) st.roomAllocations + saved
+            else st.roomAllocations.map { if (it.id == target.id) saved else it }
+        )
     }
 
     override fun deleteRoomAllocation(room: RoomAllocation) = mutate { st -> st.copy(roomAllocations = st.roomAllocations.filterNot { it.id == room.id }) }

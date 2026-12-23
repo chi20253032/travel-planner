@@ -76,6 +76,7 @@ fun GlobalCommandPaletteModal(
         state.members,
         state.stickyNotes,
         state.expenses,
+        state.roomAllocations,
         state.prefs.savedShioriEditions
     ) {
         GlobalSearchEngine.search(
@@ -89,6 +90,7 @@ fun GlobalCommandPaletteModal(
             stickyNotes = state.stickyNotes,
             expenses = state.expenses,
             savedShioris = state.prefs.savedShioriEditions,
+            rooms = state.roomAllocations,
             language = strings.language
         )
     }
@@ -128,7 +130,8 @@ fun GlobalCommandPaletteModal(
                 strings.itinerary.sortChronoBtn,
                 strings.extra.homeToolCrowdLabel,
                 strings.onboardingThemeTitle,
-                strings.extra.searchTypeChecklist
+                strings.extra.searchTypeChecklist,
+                strings.extra.webRoomsTitle
             ).forEach { quick ->
                 ExpressiveBadgeChip(
                     text = quick,
@@ -187,6 +190,7 @@ fun GlobalCommandPaletteModal(
                                             "map" -> onOpenModal(ModalFeature.InteractiveMap)
                                             "new_trip" -> onOpenModal(ModalFeature.TripEditor(isEditExisting = false))
                                             "theme_settings" -> onOpenModal(ModalFeature.ThemeSettings)
+                                            "rooms" -> onOpenModal(ModalFeature.RoomManager)
                                             else -> onDismiss()
                                         }
                                     }
