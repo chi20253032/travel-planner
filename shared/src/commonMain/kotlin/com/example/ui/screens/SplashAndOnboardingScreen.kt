@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.designsystem.styleShape
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -33,7 +34,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -410,7 +410,7 @@ fun UnifiedOnboardingScreen(
                                     onValueChange = { name = it },
                                     label = { Text(strings.onboardingNameLabel) },
                                     singleLine = true,
-                                    shape = RoundedCornerShape(22.dp),
+                                    shape = styleShape(22.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("onboarding_name_input")
@@ -454,7 +454,7 @@ fun UnifiedOnboardingScreen(
                                     value = prefText,
                                     onValueChange = { prefText = it },
                                     label = { Text(strings.onboardingNotesLabel) },
-                                    shape = RoundedCornerShape(22.dp),
+                                    shape = styleShape(22.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }
@@ -572,7 +572,7 @@ fun UnifiedOnboardingScreen(
                                     onValueChange = { firstTripTitle = it },
                                     label = { Text(V61Translations.onboardingFirstTripNameLabel(strings.language)) },
                                     singleLine = true,
-                                    shape = RoundedCornerShape(22.dp),
+                                    shape = styleShape(22.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("onboarding_first_trip_title_input")
@@ -582,7 +582,7 @@ fun UnifiedOnboardingScreen(
                                     onValueChange = { firstTripDest = it },
                                     label = { Text(V61Translations.onboardingFirstTripDestLabel(strings.language)) },
                                     singleLine = true,
-                                    shape = RoundedCornerShape(22.dp),
+                                    shape = styleShape(22.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("onboarding_first_trip_dest_input")
@@ -596,7 +596,7 @@ fun UnifiedOnboardingScreen(
                                     onValueChange = { importShareCode = it },
                                     label = { Text(V61Translations.onboardingRestoreHint(strings.language)) },
                                     maxLines = 3,
-                                    shape = RoundedCornerShape(22.dp),
+                                    shape = styleShape(22.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("onboarding_restore_code_input")

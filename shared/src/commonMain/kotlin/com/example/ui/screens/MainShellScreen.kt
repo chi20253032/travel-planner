@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.designsystem.styleShape
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -13,10 +14,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
+import com.example.core.uikit.StyledSurface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -50,9 +50,12 @@ import com.example.core.uikit.ExpressiveDirectionalTabContent
 import com.example.core.uikit.ExpressiveGlassSnackbarHost
 import com.example.core.uikit.ExpressiveGradientButton
 import com.example.core.uikit.ExpressiveNavigationRail
+import com.example.core.uikit.AppBottomNavigation
+import com.example.core.uikit.GlassContentScope
+import com.example.core.uikit.LocalOverlayHost
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.example.core.uikit.ExpressiveTonalButton
 import com.example.core.uikit.HapticUtils
-import com.example.core.uikit.LiquidGlassBottomDock
 import com.example.domain.TripDay
 import com.example.ui.features.rememberTripClock
 import com.example.ui.features.BluetoothAndShareModal
@@ -107,7 +110,7 @@ fun MainShellScreen(
     val v70 = remember(strings.language) { V70Translations.forLanguage(strings.language) }
     val tokens = LocalLiquidGlassTokens.current
 
-    var currentTab by remember { mutableStateOf(MainTab.HOME) }
+    var currentTab by rememberSaveable { mutableStateOf(MainTab.HOME) }
     var activeModal by remember { mutableStateOf<ModalFeature?>(null) }
     var activeConflictForDialog by remember { mutableStateOf<SyncConflictUi?>(null) }
 
@@ -121,11 +124,13 @@ fun MainShellScreen(
         }
     }
 
+    val overlayHost = LocalOverlayHost.current
     LaunchedEffect(desktopSignal.nonce) {
         if (desktopSignal.nonce > 0) {
             when {
                 desktopSignal.dismissTopOverlay -> {
                     when {
+                        overlayHost?.dismissTop() == true -> Unit
                         activeConflictForDialog != null -> activeConflictForDialog = null
                         activeModal != null -> activeModal = null
                         state.prefs.dynamicIslandExpanded -> controller.setDynamicIslandExpanded(false)
@@ -191,9 +196,34 @@ fun MainShellScreen(
                     )
                 }
 
-                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                GlassContentScope(
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    bars = {
+                        if (!useRail) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                            ) {
+                                AppBottomNavigation(
+                                    currentTab = currentTab,
+                                    onSelectTab = {
+                                        HapticUtils.performClick(haptic)
+                                        currentTab = it
+                                    }
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = if (useRail) 12.dp else 94.dp)
+                        ) {
+                            ExpressiveGlassSnackbarHost(hostState = snackbarHostState)
+                        }
+                    }
+                ) { recorded ->
                     Column(
-                        modifier = Modifier
+                        modifier = recorded
                             .fillMaxSize()
                             .statusBarsPadding()
                     ) {
@@ -263,12 +293,12 @@ fun MainShellScreen(
                         AnimatedVisibility(visible = pendingConflicts.isNotEmpty()) {
                             val topConflict = pendingConflicts.firstOrNull()
                             if (topConflict != null) {
-                                Surface(
+                                StyledSurface(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 14.dp, vertical = 4.dp)
                                         .testTag("sync_conflict_banner"),
-                                    shape = RoundedCornerShape(18.dp),
+                                    shape = styleShape(18.dp),
                                     color = MaterialTheme.colorScheme.secondaryContainer,
                                     border = BorderStroke(1.dp, tokens.warningColor.copy(alpha = 0.65f))
                                 ) {
@@ -378,32 +408,7 @@ fun MainShellScreen(
                             }
                         }
                     }
-
-                    if (!useRail) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .navigationBarsPadding()
-                                .padding(horizontal = 12.dp, vertical = 10.dp)
-                        ) {
-                            LiquidGlassBottomDock(
-                                currentTab = currentTab,
-                                onSelectTab = {
-                                    HapticUtils.performClick(haptic)
-                                    currentTab = it
-                                }
-                            )
-                        }
-                    }
                 }
-            }
-
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = if (useRail) 12.dp else 94.dp)
-            ) {
-                ExpressiveGlassSnackbarHost(hostState = snackbarHostState)
             }
 
             activeModal?.let { modal ->

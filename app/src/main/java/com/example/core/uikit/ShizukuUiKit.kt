@@ -1,5 +1,6 @@
 package com.example.core.uikit
 
+import com.example.core.designsystem.styleShape
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BatteryChargingFull
@@ -193,7 +193,7 @@ fun ShizukuPowerUpdaterCard(
         Spacer(Modifier.height(12.dp))
 
         if (!isShizukuConnected) {
-            val lockedShape = RoundedCornerShape(16.dp)
+            val lockedShape = styleShape(16.dp)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -227,7 +227,7 @@ fun ShizukuPowerUpdaterCard(
                 }
             }
         } else {
-            val toolsShape = RoundedCornerShape(18.dp)
+            val toolsShape = styleShape(18.dp)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -396,7 +396,7 @@ fun ShizukuPowerUpdaterCard(
 
         // App Updater section: Always available unless deferred to Obtainium (Conflict Guard)
         if (obtainiumStatus.isInstalled && updateState is AppUpdateUiState.ManagedByObtainium) {
-            val obtainiumShape = RoundedCornerShape(18.dp)
+            val obtainiumShape = styleShape(18.dp)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -452,7 +452,7 @@ fun ShizukuPowerUpdaterCard(
                 }
             }
         } else {
-            val updaterShape = RoundedCornerShape(18.dp)
+            val updaterShape = styleShape(18.dp)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -523,7 +523,7 @@ fun ShizukuPowerUpdaterCard(
                             )
                         }
                         is AppUpdateUiState.UpdateAvailable -> {
-                            val availShape = RoundedCornerShape(16.dp)
+                            val availShape = styleShape(16.dp)
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()

@@ -1,5 +1,12 @@
 package com.example.core.uikit
 
+import com.example.core.designsystem.LocalUiStyle
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -157,10 +164,13 @@ fun DynamicLiquidTopIsland(
         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
         label = "m3e_island_corner"
     )
-    val shape = RoundedCornerShape(islandCorner.coerceAtLeast(16.dp))
+    val style = LocalUiStyle.current
+    // Material alone uses a flat top app bar across the full width instead of the floating island.
+    val flatBar = !style.original && !style.liquid
+    val shape = if (flatBar) RectangleShape else RoundedCornerShape(islandCorner.coerceAtLeast(16.dp))
 
     val dotPulse = rememberInfiniteTransition(label = "m3e_island_dot_pulse")
-    val dotScale by dotPulse.animateFloat(
+    val dotScale = dotPulse.animateFloat(
         initialValue = 0.88f,
         targetValue = 1.24f,
         animationSpec = infiniteRepeatable(tween(1200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
@@ -170,7 +180,7 @@ fun DynamicLiquidTopIsland(
     val flowConfig = LocalFlowGradientConfig.current
     val useFlowingBorder = flowConfig.enabled && (expanded || famCode.isNotBlank() || serverRunning)
     val islandBorderBrush = if (useFlowingBorder) {
-        rememberFlowingGradientBrush(
+        rememberFlowingGradient(
             colors = tokens.accentGradient.map { it.copy(alpha = 0.65f) },
             spanPx = 720f,
             verticalRatio = 0.22f
@@ -178,10 +188,11 @@ fun DynamicLiquidTopIsland(
     } else null
     val safeCorner = islandCorner.coerceAtLeast(16.dp)
 
-    Surface(
+    StyledSurface(
+        nestsGlass = true,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .then(if (flatBar) Modifier else Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
             .then(
                 if (islandBorderBrush != null) {
                     Modifier.safeGradientRoundedBorder(
@@ -194,11 +205,14 @@ fun DynamicLiquidTopIsland(
                 }
             ),
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = when {
+            !flatBar -> MaterialTheme.colorScheme.surfaceContainerHigh
+            expanded -> MaterialTheme.colorScheme.surfaceContainer
+            else -> MaterialTheme.colorScheme.surface
+        },
         contentColor = MaterialTheme.colorScheme.onSurface,
-        tonalElevation = if (expanded) 4.dp else 2.dp,
-        shadowElevation = if (expanded) 6.dp else 2.dp,
-        border = if (islandBorderBrush != null) null else BorderStroke(
+        shadowElevation = if (flatBar) 0.dp else if (expanded) 6.dp else 2.dp,
+        border = if (islandBorderBrush != null || !style.original || style.liquid) null else BorderStroke(
             width = if (expanded || famCode.isNotBlank()) 1.2.dp else 0.8.dp,
             color = if (famCode.isNotBlank() || serverRunning) {
                 MaterialTheme.colorScheme.primary.copy(alpha = 0.48f)
@@ -207,7 +221,9 @@ fun DynamicLiquidTopIsland(
             }
         )
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+        BoxWithConstraints {
+          val roomForAll = maxWidth >= 600.dp
+          Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -233,8 +249,8 @@ fun DynamicLiquidTopIsland(
                             modifier = Modifier
                                 .size(9.dp)
                                 .graphicsLayer {
-                                    scaleX = dotScale
-                                    scaleY = dotScale
+                                    scaleX = dotScale.value
+                                    scaleY = dotScale.value
                                 }
                                 .clip(CircleShape)
                                 .background(
@@ -335,13 +351,6 @@ fun DynamicLiquidTopIsland(
                         Icon(Icons.Default.Search, contentDescription = strings.searchBadge)
                     }
                     ExpressiveGlassIconButton(
-                        onClick = { onOpenShioriStudio(false) },
-                        tint = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.size(48.dp).testTag("top_shiori_studio_button")
-                    ) {
-                        Icon(Icons.Default.Print, contentDescription = strings.printShioriPdf)
-                    }
-                    ExpressiveGlassIconButton(
                         onClick = onOpenMap,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(48.dp).testTag("top_map_button")
@@ -355,17 +364,51 @@ fun DynamicLiquidTopIsland(
                     ) {
                         Icon(Icons.Default.Shield, contentDescription = strings.toolsGames.crowdSosTitle)
                     }
-                    ExpressiveGlassIconButton(
-                        onClick = onOpenSettings,
-                        modifier = Modifier.size(48.dp).testTag("top_settings_button")
-                    ) {
-                        Icon(Icons.Default.Settings, contentDescription = strings.openSettings)
-                    }
-                    ExpressiveGlassIconButton(
-                        onClick = onOpenCatalog,
-                        modifier = Modifier.size(48.dp).testTag("top_catalog_button")
-                    ) {
-                        Icon(Icons.Default.Apps, contentDescription = strings.modals.catalogTitle)
+                    if (roomForAll) {
+                        ExpressiveGlassIconButton(
+                            onClick = { onOpenShioriStudio(false) },
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(48.dp).testTag("top_shiori_studio_button")
+                        ) {
+                            Icon(Icons.Default.Print, contentDescription = strings.printShioriPdf)
+                        }
+                        ExpressiveGlassIconButton(
+                            onClick = onOpenSettings,
+                            modifier = Modifier.size(48.dp).testTag("top_settings_button")
+                        ) {
+                            Icon(Icons.Default.Settings, contentDescription = strings.openSettings)
+                        }
+                        ExpressiveGlassIconButton(
+                            onClick = onOpenCatalog,
+                            modifier = Modifier.size(48.dp).testTag("top_catalog_button")
+                        ) {
+                            Icon(Icons.Default.Apps, contentDescription = strings.modals.catalogTitle)
+                        }
+                    } else {
+                        // Six buttons leave no room for the trip name on a phone, so the rest go in a menu.
+                        var moreOpen by remember { mutableStateOf(false) }
+                        Box {
+                            ExpressiveGlassIconButton(
+                                onClick = { moreOpen = true },
+                                modifier = Modifier.size(48.dp).testTag("top_more_button")
+                            ) {
+                                Icon(Icons.Default.MoreVert, contentDescription = strings.menuExpandDesc)
+                            }
+                            ExpressiveGlassDropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
+                                TopMenuItem(strings.printShioriPdf, Icons.Default.Print, "top_shiori_studio_button") {
+                                    moreOpen = false
+                                    onOpenShioriStudio(false)
+                                }
+                                TopMenuItem(strings.openSettings, Icons.Default.Settings, "top_settings_button") {
+                                    moreOpen = false
+                                    onOpenSettings()
+                                }
+                                TopMenuItem(strings.modals.catalogTitle, Icons.Default.Apps, "top_catalog_button") {
+                                    moreOpen = false
+                                    onOpenCatalog()
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -543,7 +586,18 @@ fun DynamicLiquidTopIsland(
                 }
             }
         }
+        }
     }
+}
+
+@Composable
+private fun TopMenuItem(text: String, icon: ImageVector, tag: String, onClick: () -> Unit) {
+    ExpressiveGlassDropdownItem(
+        text = { Text(text) },
+        onClick = onClick,
+        leadingIcon = { Icon(icon, contentDescription = null) },
+        modifier = Modifier.testTag(tag)
+    )
 }
 
 /**
@@ -579,14 +633,16 @@ fun LiquidGlassBottomDock(
     val tokens = LocalLiquidGlassTokens.current
     val flowConfig = LocalFlowGradientConfig.current
     val dockBorderBrush = if (flowConfig.enabled) {
-        rememberFlowingGradientBrush(
+        rememberFlowingGradient(
             colors = tokens.accentGradient.map { it.copy(alpha = if (tokens.isDark) 0.72f else 0.56f) },
             spanPx = 680f,
             verticalRatio = 0.2f
         )
     } else null
 
-    Surface(
+    StyledSurface(
+        nestsGlass = true,
+        floating = true,
         modifier = modifier
             .fillMaxWidth()
             .then(
@@ -641,7 +697,9 @@ fun LiquidGlassBottomDock(
                     label = "m3e_dock_fg_${tab.route}"
                 )
 
-                Surface(
+                StyledSurface(
+                    role = Role.Tab,
+                    selected = selected,
                     onClick = { onSelectTab(tab) },
                     modifier = Modifier
                         .onGloballyPositioned { coords ->
@@ -699,14 +757,19 @@ fun ExpressiveNavigationRail(
 ) {
     val tokens = LocalLiquidGlassTokens.current
     val strings = LocalAppStrings.current
-    var isExpanded by remember { mutableStateOf(false) }
+    var isExpanded by rememberSaveable { mutableStateOf(false) }
     val railWidth by animateDpAsState(
         targetValue = if (isExpanded) 224.dp else 84.dp,
         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
         label = "m3e_rail_width"
     )
 
-    Surface(
+    if (LocalUiStyle.current.m3e) {
+        MaterialRail(currentTab, readinessScore, isExpanded, { isExpanded = !isExpanded }, onOpenCommandPalette, onSelectTab)
+        return
+    }
+    StyledSurface(
+        nestsGlass = true,
         modifier = Modifier
             .width(railWidth)
             .fillMaxHeight()
@@ -772,12 +835,17 @@ fun ExpressiveNavigationRail(
                 }
             }
 
-            ExpressiveBadgeChip(
-                text = if (isExpanded) strings.readinessLabelTemplate.fmt(readinessScore) else "${readinessScore}%",
-                color = if (readinessScore >= 75) tokens.successColor else MaterialTheme.colorScheme.primary,
-                selected = readinessScore >= 75,
-                modifier = if (isExpanded) Modifier.fillMaxWidth() else Modifier
-            )
+            if (isExpanded) {
+                ExpressiveBadgeChip(
+                    text = strings.readinessLabelTemplate.fmt(readinessScore),
+                    color = if (readinessScore >= 75) tokens.successColor else MaterialTheme.colorScheme.primary,
+                    selected = readinessScore >= 75,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else {
+                // A chip's padding would cut the number off in the narrow rail.
+                Text("$readinessScore%", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            }
 
             ExpressiveGlassDivider()
 
@@ -797,7 +865,9 @@ fun ExpressiveNavigationRail(
                         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
                         label = "m3e_rail_fg_${tab.route}"
                     )
-                    Surface(
+                    StyledSurface(
+                        role = Role.Tab,
+                        selected = selected,
                         onClick = { onSelectTab(tab) },
                         modifier = Modifier
                             .fillMaxWidth()

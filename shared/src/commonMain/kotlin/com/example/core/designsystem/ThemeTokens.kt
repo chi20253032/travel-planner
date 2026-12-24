@@ -30,7 +30,9 @@ import com.example.core.i18n.LocalAppLanguage
 import com.example.core.i18n.LocalAppStrings
 import com.example.core.platform.provideDisplayLatinFontFamily
 import com.example.core.platform.provideRoundedAppFontFamily
+import com.example.core.uikit.StyleStage
 import com.example.data.prefs.ExpressiveThemeId
+import com.example.data.prefs.UiStyle
 
 @Immutable
 data class FlowGradientConfig(
@@ -765,32 +767,43 @@ fun FamilyTravelExpressiveTheme(
     gradientFlowSpeed: Float = 1.0f,
     useDynamicColor: Boolean = false,
     dynamicSchemeOverride: ColorScheme? = null,
+    uiStyle: UiStyle = UiStyle.DEFAULT,
     appLanguage: AppLanguage = AppLanguage.SYSTEM,
     content: @Composable () -> Unit
 ) {
-    val (baseScheme, tokens) = resolvePalette(themeId, isDark, oledBlack)
-    val finalScheme = if (useDynamicColor && dynamicSchemeOverride != null) {
-        dynamicSchemeOverride
-    } else {
-        baseScheme
-    }
+    val (baseScheme, baseTokens) = resolvePalette(themeId, isDark, oledBlack)
+    val wallpaper = dynamicSchemeOverride?.takeIf { useDynamicColor }
+        ?.let { if (isDark && oledBlack) it.copy(background = Color.Black, surface = Color.Black, surfaceContainerLowest = Color.Black) else it }
+    val finalScheme = wallpaper ?: baseScheme
+    // Gradients and the flowing background follow the wallpaper colors too.
+    val tokens = if (wallpaper == null) baseTokens else baseTokens.copy(
+        auroraColors = listOf(wallpaper.primaryContainer, wallpaper.secondaryContainer, wallpaper.tertiaryContainer, wallpaper.surfaceContainer),
+        glassContainer = wallpaper.surfaceContainerLow,
+        glassContainerStrong = wallpaper.surfaceContainerHigh,
+        glassBorderStart = wallpaper.outlineVariant,
+        glassBorderEnd = wallpaper.primary.copy(alpha = 0.35f),
+        accentGradient = listOf(wallpaper.primary, wallpaper.secondary, wallpaper.tertiary),
+        secondaryGradient = listOf(wallpaper.tertiary, wallpaper.primary)
+    )
     val appStrings = AppLocalization.stringsFor(appLanguage)
 
     CompositionLocalProvider(
+        LocalUiStyle provides uiStyle,
         LocalLiquidGlassTokens provides tokens,
         LocalAppLanguage provides appLanguage,
         LocalAppStrings provides appStrings,
         LocalFlowGradientConfig provides FlowGradientConfig(
-            enabled = flowingGradientsEnabled,
+            enabled = flowingGradientsEnabled && uiStyle.original,
             speedMultiplier = gradientFlowSpeed.coerceIn(0.4f, 2.5f)
         )
     ) {
         MaterialExpressiveTheme(
             colorScheme = finalScheme,
-            motionScheme = MotionScheme.expressive(),
-            shapes = ExpressiveAppShapes,
-            typography = buildExpressiveTypography(fontScale),
-            content = content
-        )
+            motionScheme = if (uiStyle.m3e) MotionScheme.expressive() else OriginalMotionScheme,
+            shapes = if (uiStyle.m3e) Shapes() else ExpressiveAppShapes,
+            typography = if (uiStyle.m3e) buildM3Typography(fontScale, RoundedAppFontFamily) else buildExpressiveTypography(fontScale)
+        ) {
+            StyleStage(content)
+        }
     }
 }

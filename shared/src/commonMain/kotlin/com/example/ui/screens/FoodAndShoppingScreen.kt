@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,7 +21,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckBox
@@ -179,7 +179,7 @@ fun FoodAndShoppingScreen(
                                         onValueChange = { restaurantInput = it },
                                         label = { Text(strings.food.mealVenueHint) },
                                         singleLine = true,
-                                        shape = RoundedCornerShape(18.dp),
+                                        shape = styleShape(18.dp),
                                         modifier = Modifier.weight(1f).testTag("food_restaurant_input")
                                     )
                                     ExpressiveGradientButton(
@@ -219,7 +219,7 @@ fun FoodAndShoppingScreen(
                                     onValueChange = { foodNote = it },
                                     label = { Text(strings.food.mealMenuHint) },
                                     singleLine = true,
-                                    shape = RoundedCornerShape(18.dp),
+                                    shape = styleShape(18.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }
@@ -430,7 +430,7 @@ fun FoodAndShoppingScreen(
                                         onValueChange = { newCheckItem = it },
                                         label = { Text(strings.itinerary.packingNameHint) },
                                         singleLine = true,
-                                        shape = RoundedCornerShape(18.dp),
+                                        shape = styleShape(18.dp),
                                         modifier = Modifier.weight(1f).testTag("checklist_input")
                                     )
                                     ExpressiveGradientButton(

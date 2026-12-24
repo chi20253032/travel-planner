@@ -65,7 +65,7 @@ val generateAppBuildInfo = tasks.register<GenerateAppBuildInfoTask>("generateApp
 kotlin {
     android {
         namespace = "com.example.shared"
-        compileSdk { version = release(37) { minorApiLevel = 1 } }
+        compileSdk { version = release(37) { minorApiLevel = 2 } }
         minSdk = 33
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_11)
@@ -90,6 +90,7 @@ kotlin {
                 api(libs.kotlinx.coroutines.core)
                 api(libs.kotlinx.serialization.json)
                 api(libs.androidx.room.common)
+                implementation(libs.kyant.backdrop)
             }
         }
         commonTest.dependencies {

@@ -253,15 +253,15 @@ object V61Translations {
 
     fun progressStripTitle(lang: AppLanguage): String = pick(
         lang,
-        ja = "v6.3 旅行準備パルス",
-        en = "v6.3 Trip Readiness Pulse",
-        zhCn = "v6.3 出行准备脉冲",
-        zhTw = "v6.3 行程準備脈衝",
-        ko = "v6.3 여행 준비 펄스",
-        es = "Pulso de preparación v6.3",
-        fr = "Préparation voyage v6.3",
-        de = "v6.3 Reisebereitschaft",
-        pt = "Pulso de preparo v6.3"
+        ja = "旅行準備パルス",
+        en = "Trip Readiness Pulse",
+        zhCn = "出行准备脉冲",
+        zhTw = "行程準備脈衝",
+        ko = "여행 준비 펄스",
+        es = "Pulso de preparación",
+        fr = "Préparation voyage",
+        de = "Reisebereitschaft",
+        pt = "Pulso de preparo"
     )
 
     fun progressStripPackingFmt(lang: AppLanguage): String = pick(

@@ -1,5 +1,6 @@
 package com.example.ui.features
 
+import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
@@ -283,6 +283,8 @@ fun ThemeSettingsModal(
                 onSelectLanguage = { controller.setAppLanguage(it) }
             )
 
+            UiStyleCard(prefs = prefs, controller = controller)
+
             LiquidGlassCard(cornerRadius = 24.dp, strong = true) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CustomGlyphIcon(glyph = "globe", size = 20.dp)
@@ -413,7 +415,7 @@ fun ThemeSettingsModal(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 3.dp)
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(styleShape(16.dp))
                             .background(
                                 if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                                 else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
@@ -826,7 +828,7 @@ fun InAppBrowserModal(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(440.dp)
-                        .clip(RoundedCornerShape(22.dp))
+                        .clip(styleShape(22.dp))
                 )
             }
         }

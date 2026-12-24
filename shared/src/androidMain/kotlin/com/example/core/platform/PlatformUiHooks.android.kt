@@ -606,3 +606,5 @@ actual fun rememberPlatformGenericFileImporter(
     return PlatformAndroidUiBridge.genericFileImporterProvider?.invoke(onLoaded, onError) ?: {}
 }
 
+
+actual val isWallpaperColorAvailable: Boolean = true

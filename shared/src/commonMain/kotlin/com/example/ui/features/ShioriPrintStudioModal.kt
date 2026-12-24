@@ -1,5 +1,6 @@
 package com.example.ui.features
 
+import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -308,7 +308,7 @@ fun ShioriPrintStudioModal(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (!statusNotice.isNullOrBlank()) {
-                    val noticeShape = RoundedCornerShape(16.dp)
+                    val noticeShape = styleShape(16.dp)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -362,7 +362,7 @@ fun ShioriPrintStudioModal(
                                     val selected = tpl == selectedTemplate && currentMode == "TEMPLATE"
                                     val tplTitle = CatalogTranslations.localizedShioriTemplateTitle(tpl.id, strings.language)
                                     val tplSub = CatalogTranslations.localizedShioriTemplateSubtitle(tpl.id, strings.language)
-                                    val tplShape = RoundedCornerShape(18.dp)
+                                    val tplShape = styleShape(18.dp)
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth(0.48f)
@@ -631,7 +631,7 @@ fun ShioriPrintStudioModal(
                             }
 
                             if (!aiErrorMessage.isNullOrBlank()) {
-                                val errorShape = RoundedCornerShape(16.dp)
+                                val errorShape = styleShape(16.dp)
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -807,7 +807,7 @@ fun ShioriPrintStudioModal(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .height(340.dp)
-                                                .clip(RoundedCornerShape(18.dp))
+                                                .clip(styleShape(18.dp))
                                         )
                                     }
                                 }

@@ -1,5 +1,6 @@
 package com.example.ui.features.games
 
+import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -191,7 +191,7 @@ fun BedwarsGameCanvas(onBack: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(210.dp)
-                .clip(RoundedCornerShape(24.dp))
+                .clip(styleShape(24.dp))
                 .background(Color(0xFF0F172A))
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {

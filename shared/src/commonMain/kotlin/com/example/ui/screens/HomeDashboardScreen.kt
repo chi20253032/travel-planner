@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import com.example.core.designsystem.LocalUiStyle
+import androidx.compose.material3.SplitButtonDefaults
+import androidx.compose.material3.SplitButtonLayout
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -22,7 +27,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -44,7 +48,7 @@ import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import com.example.core.uikit.StyledSurface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -83,7 +87,7 @@ import com.example.core.designsystem.ExpressiveWaveProgressBar
 import com.example.core.designsystem.LiquidGlassCard
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.designsystem.TripHealthDiagnosticsCard
-import com.example.core.designsystem.rememberFlowingGradientBrush
+import com.example.core.uikit.rememberFlowingGradient
 import com.example.core.uikit.safeGradientRoundedBorder
 import com.example.core.i18n.AppStrings
 import com.example.core.i18n.CatalogTranslationsB
@@ -393,60 +397,68 @@ fun HomeDashboardScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(modifier = Modifier.weight(1f)) {
-                                Surface(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(min = 50.dp),
-                                    shape = RoundedCornerShape(28.dp),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                                    tonalElevation = 2.dp,
-                                    shadowElevation = 2.dp
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically
+                                if (LocalUiStyle.current.m3e && !LocalUiStyle.current.liquid) {
+                                    NewTripSplitButton(
+                                        menuOpen = blueprintMenuOpen,
+                                        onNewTrip = { onOpenModal(ModalFeature.TripEditor(isEditExisting = false)) },
+                                        onToggleMenu = { blueprintMenuOpen = it }
+                                    )
+                                } else {
+                                    StyledSurface(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 50.dp),
+                                        shape = styleShape(28.dp),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                                        tonalElevation = 2.dp,
+                                        shadowElevation = 2.dp
                                     ) {
                                         Row(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .platformClickableCursor()
-                                                .clickable { onOpenModal(ModalFeature.TripEditor(isEditExisting = false)) }
-                                                .padding(horizontal = 16.dp, vertical = 13.dp)
-                                                .testTag("home_new_trip_button"),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.Center
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(19.dp))
-                                            Spacer(Modifier.width(7.dp))
-                                            Text(
-                                                text = strings.extra.homeNewPlanBtn,
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                            Row(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .platformClickableCursor()
+                                                    .clickable { onOpenModal(ModalFeature.TripEditor(isEditExisting = false)) }
+                                                    .padding(horizontal = 16.dp, vertical = 13.dp)
+                                                    .testTag("home_new_trip_button"),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.Center
+                                            ) {
+                                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(19.dp))
+                                                Spacer(Modifier.width(7.dp))
+                                                Text(
+                                                    text = strings.extra.homeNewPlanBtn,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .width(1.dp)
+                                                    .height(26.dp)
+                                                    .background(MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.28f))
                                             )
-                                        }
-                                        Box(
-                                            modifier = Modifier
-                                                .width(1.dp)
-                                                .height(26.dp)
-                                                .background(MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.28f))
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .size(50.dp)
-                                                .platformClickableCursor()
-                                                .clickable { blueprintMenuOpen = !blueprintMenuOpen },
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                Icons.Default.ExpandMore,
-                                                contentDescription = strings.extra.homeFromTemplateBtn,
-                                                modifier = Modifier.graphicsLayer {
-                                                    rotationZ = if (blueprintMenuOpen) 180f else 0f
-                                                }
-                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(50.dp)
+                                                    .platformClickableCursor()
+                                                    .clickable { blueprintMenuOpen = !blueprintMenuOpen },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.ExpandMore,
+                                                    contentDescription = strings.extra.homeFromTemplateBtn,
+                                                    modifier = Modifier.graphicsLayer {
+                                                        rotationZ = if (blueprintMenuOpen) 180f else 0f
+                                                    }
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -750,18 +762,20 @@ fun HomeDashboardScreen(
                         modifier = Modifier.fillMaxWidth(),
                         contentAlignment = Alignment.Center
                     ) {
-                        val dockShape = RoundedCornerShape(28.dp)
-                        val dockBorderBrush = rememberFlowingGradientBrush(
-                            colors = tokens.accentGradient.map { it.copy(alpha = if (tokens.isDark) 0.78f else 0.65f) },
-                            spanPx = 620f,
-                            verticalRatio = 0.22f
-                        )
-                        Surface(
-                            modifier = Modifier.safeGradientRoundedBorder(
-                                brush = dockBorderBrush,
+                        val dockShape = styleShape(28.dp)
+                        val dockBorder = if (LocalUiStyle.current.original) {
+                            Modifier.safeGradientRoundedBorder(
+                                brush = rememberFlowingGradient(
+                                    colors = tokens.accentGradient.map { it.copy(alpha = if (tokens.isDark) 0.78f else 0.65f) },
+                                    spanPx = 620f,
+                                    verticalRatio = 0.22f
+                                ),
                                 cornerRadius = 28.dp,
                                 strokeWidth = 1.35.dp
-                            ),
+                            )
+                        } else Modifier
+                        StyledSurface(
+                            modifier = dockBorder,
                             shape = dockShape,
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -804,7 +818,7 @@ fun HomeDashboardScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(48.dp)
-                                        .clip(RoundedCornerShape(18.dp))
+                                        .clip(styleShape(18.dp))
                                         .background(Brush.linearGradient(tokens.accentGradient))
                                         .clickable { onOpenModal(ModalFeature.InteractiveMap) },
                                     contentAlignment = Alignment.Center
@@ -938,7 +952,7 @@ fun HomeDashboardScreen(
                             onValueChange = { jpyInput = it.filter { ch -> ch.isDigit() }.take(12) },
                             label = { Text(strings.food.jpyAmountHint) },
                             singleLine = true,
-                            shape = RoundedCornerShape(20.dp),
+                            shape = styleShape(20.dp),
                             modifier = Modifier.fillMaxWidth()
                         )
                         Spacer(Modifier.height(8.dp))
@@ -992,7 +1006,7 @@ fun HomeDashboardScreen(
                             onValueChange = { newWishName = it },
                             label = { Text(strings.extra.homeAddSpotTitleHint) },
                             singleLine = true,
-                            shape = RoundedCornerShape(20.dp),
+                            shape = styleShape(20.dp),
                             modifier = Modifier.weight(1f)
                         )
                         ExpressiveGradientButton(
@@ -1127,7 +1141,7 @@ private fun WeatherMiniTile(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(22.dp))
+            .clip(styleShape(22.dp))
             .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
             .padding(12.dp)
     ) {
@@ -1141,4 +1155,36 @@ private fun WeatherMiniTile(
         Spacer(Modifier.height(2.dp))
         Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
     }
+}
+
+/** The official M3E split button: a blank plan, or one from a template. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun NewTripSplitButton(menuOpen: Boolean, onNewTrip: () -> Unit, onToggleMenu: (Boolean) -> Unit) {
+    val strings = LocalAppStrings.current
+    SplitButtonLayout(
+        leadingButton = {
+            SplitButtonDefaults.LeadingButton(
+                onClick = onNewTrip,
+                modifier = Modifier.heightIn(min = 48.dp).platformClickableCursor().testTag("home_new_trip_button")
+            ) {
+                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(SplitButtonDefaults.LeadingIconSize))
+                Spacer(Modifier.width(8.dp))
+                Text(strings.extra.homeNewPlanBtn, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        },
+        trailingButton = {
+            SplitButtonDefaults.TrailingButton(
+                checked = menuOpen,
+                onCheckedChange = onToggleMenu,
+                modifier = Modifier.heightIn(min = 48.dp).platformClickableCursor()
+            ) {
+                Icon(
+                    Icons.Default.ExpandMore,
+                    contentDescription = strings.extra.homeFromTemplateBtn,
+                    modifier = Modifier.size(SplitButtonDefaults.TrailingIconSize).graphicsLayer { rotationZ = if (menuOpen) 180f else 0f }
+                )
+            }
+        }
+    )
 }

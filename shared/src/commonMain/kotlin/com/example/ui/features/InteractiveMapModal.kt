@@ -1,5 +1,6 @@
 package com.example.ui.features
 
+import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -164,7 +164,7 @@ fun InteractiveMapModal(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(if (isDetachedWindow) 340.dp else 240.dp)
-                    .clip(RoundedCornerShape(24.dp))
+                    .clip(styleShape(24.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .pointerInput(safeZoom) {
                         detectDragGestures { change, dragAmount ->

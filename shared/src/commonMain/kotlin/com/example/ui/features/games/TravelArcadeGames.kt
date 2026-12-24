@@ -1,5 +1,6 @@
 package com.example.ui.features.games
 
+import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -157,7 +157,7 @@ fun SlidePuzzleMiniGame(gameTitle: String, onBack: () -> Unit) {
                         modifier = Modifier
                             .weight(1f)
                             .height(64.dp)
-                            .clip(RoundedCornerShape(18.dp))
+                            .clip(styleShape(18.dp))
                             .background(
                                 if (value == 0) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
                                 else MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)

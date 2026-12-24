@@ -1,5 +1,6 @@
 package com.example.ui.features
 
+import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
@@ -33,7 +33,7 @@ import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
+import com.example.core.uikit.StyledSurface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -51,8 +51,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import com.example.core.uikit.StyledDialog
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.LocalAppStrings
@@ -143,13 +142,10 @@ fun PlanScriptStudioModal(
     var report by remember { mutableStateOf<PlanScriptDryRunReport?>(null) }
     var appliedBanner by remember { mutableStateOf<String?>(null) }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Surface(
+    StyledDialog(onDismissRequest = onDismiss) {
+        StyledSurface(
             modifier = Modifier.fillMaxSize().padding(12.dp),
-            shape = RoundedCornerShape(28.dp),
+            shape = styleShape(28.dp),
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
             tonalElevation = 6.dp
         ) {
@@ -210,7 +206,7 @@ fun PlanScriptStudioModal(
                                 )
                             },
                             maxLines = 3,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = styleShape(16.dp),
                             modifier = Modifier.fillMaxWidth().testTag("plan_script_instruction_input")
                         )
                         Spacer(Modifier.height(8.dp))
@@ -337,7 +333,7 @@ fun PlanScriptStudioModal(
                             ),
                             minLines = 8,
                             maxLines = 16,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = styleShape(16.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 180.dp)
@@ -470,7 +466,7 @@ fun PlanScriptStudioModal(
                                 Spacer(Modifier.height(4.dp))
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     currentReport.diffs.forEach { diff ->
-                                        val shape = RoundedCornerShape(12.dp)
+                                        val shape = styleShape(12.dp)
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()

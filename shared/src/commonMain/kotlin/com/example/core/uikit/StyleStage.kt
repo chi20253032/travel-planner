@@ -1,0 +1,267 @@
+package com.example.core.uikit
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalContext
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.currentCompositionLocalContext
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.dialog
+import androidx.compose.ui.semantics.popup
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.unit.IntOffset
+import com.example.core.designsystem.LocalUiStyle
+import com.example.core.platform.PlatformBackHandler
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberCanvasBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+
+/** Dialogs and menus drawn inside the app's own window, so glass can refract what is behind them. */
+@Stable
+class OverlayHostState internal constructor() {
+    internal val entries = mutableStateListOf<OverlayEntry>()
+    internal var origin by mutableStateOf<LayoutCoordinates?>(null)
+
+    /** Closes the topmost dialog or menu. Returns false when nothing is open. */
+    fun dismissTop(): Boolean {
+        val top = entries.lastOrNull() ?: return false
+        top.onDismiss()
+        return true
+    }
+}
+
+@Stable
+internal class OverlayEntry(
+    val isMenu: Boolean,
+    context: CompositionLocalContext,
+    onDismiss: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    var context by mutableStateOf(context)
+    var onDismiss by mutableStateOf(onDismiss)
+    var content by mutableStateOf(content)
+    var anchor by mutableStateOf(Rect.Zero)
+}
+
+val LocalOverlayHost = staticCompositionLocalOf<OverlayHostState?> { null }
+
+/** Holds the app content and, above it, every open dialog and menu. */
+@Composable
+internal fun StyleStage(content: @Composable () -> Unit) {
+    val host = remember { OverlayHostState() }
+    val liquid = LocalUiStyle.current.liquid
+    val plainColor = MaterialTheme.colorScheme.background
+    val plain = rememberCanvasBackdrop { drawRect(plainColor) }
+    val contentLayer = rememberLayerBackdrop()
+    val open = host.entries.isNotEmpty()
+
+    Box(
+        modifier = Modifier.onGloballyPositioned { host.origin = it },
+        propagateMinConstraints = true
+    ) {
+        CompositionLocalProvider(
+            LocalOverlayHost provides host,
+            LocalGlassBackdrop provides plain
+        ) {
+            Box(
+                modifier = Modifier
+                    .then(if (liquid) Modifier.layerBackdrop(contentLayer) else Modifier)
+                    // A screen reader must not wander into what the dialog covers.
+                    .then(if (open) Modifier.clearAndSetSemantics { } else Modifier),
+                propagateMinConstraints = true
+            ) { content() }
+
+            var behind: Backdrop = rememberCombinedBackdrop(plain, contentLayer)
+            host.entries.forEach { entry ->
+                key(entry) { behind = OverlayLayer(host, entry, behind, liquid) }
+            }
+        }
+    }
+}
+
+/** Draws one entry and returns what the next one is held in front of. */
+@Composable
+private fun OverlayLayer(host: OverlayHostState, entry: OverlayEntry, behind: Backdrop, liquid: Boolean): Backdrop {
+    val scrimLayer = rememberLayerBackdrop()
+    val ownLayer = rememberLayerBackdrop()
+    val withScrim = rememberCombinedBackdrop(behind, scrimLayer)
+    val focus = remember { FocusRequester() }
+    val shown = remember { Animatable(0f) }
+    val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    LaunchedEffect(Unit) {
+        runCatching { focus.requestFocus() }
+        shown.animateTo(1f, fade)
+    }
+    PlatformBackHandler(enabled = host.entries.lastOrNull() === entry) { entry.onDismiss() }
+
+    val scrim = MaterialTheme.colorScheme.scrim.copy(alpha = if (entry.isMenu) 0f else 0.32f)
+    Box(
+        Modifier
+            .fillMaxSize()
+            .then(if (liquid) Modifier.layerBackdrop(scrimLayer) else Modifier)
+            .graphicsLayer { alpha = shown.value }
+            .background(scrim)
+            .pointerInput(entry) { detectTapGestures { entry.onDismiss() } }
+    )
+    CompositionLocalProvider(entry.context) {
+        CompositionLocalProvider(LocalGlassBackdrop provides withScrim) {
+            if (entry.isMenu) {
+                MenuPlacement(host, entry, if (liquid) Modifier.layerBackdrop(ownLayer) else Modifier) {
+                    Box(Modifier.focusRequester(focus).focusGroup().focusable().semantics { popup() }) { entry.content() }
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(if (liquid) Modifier.layerBackdrop(ownLayer) else Modifier)
+                        .systemBarsPadding()
+                        .imePadding(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        Modifier
+                            .focusRequester(focus)
+                            .focusGroup()
+                            .focusable()
+                            .semantics { dialog() }
+                            .pointerInput(Unit) { detectTapGestures { } }
+                    ) { entry.content() }
+                }
+            }
+        }
+    }
+    return rememberCombinedBackdrop(withScrim, ownLayer)
+}
+
+/** Below the anchor, or above it when there is no room, and always inside the window. */
+@Composable
+private fun MenuPlacement(
+    host: OverlayHostState,
+    entry: OverlayEntry,
+    modifier: Modifier,
+    content: @Composable () -> Unit
+) {
+    Layout(content = content, modifier = modifier.fillMaxSize().systemBarsPadding().imePadding()) { measurables, constraints ->
+        val placeable = measurables.single().measure(constraints.copy(minWidth = 0, minHeight = 0))
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            val own = coordinates?.takeIf { it.isAttached }?.boundsInWindow() ?: host.origin?.boundsInWindow() ?: Rect.Zero
+            val gap = 4.dp.roundToPx()
+            val x = (entry.anchor.left - own.left).toInt()
+                .coerceIn(0, (constraints.maxWidth - placeable.width).coerceAtLeast(0))
+            val below = (entry.anchor.bottom - own.top).toInt() + gap
+            val above = (entry.anchor.top - own.top).toInt() - gap - placeable.height
+            val y = if (below + placeable.height <= constraints.maxHeight || above < 0) below else above
+            placeable.place(x, y.coerceIn(0, (constraints.maxHeight - placeable.height).coerceAtLeast(0)))
+        }
+    }
+}
+
+@Composable
+private fun RegisterOverlay(
+    host: OverlayHostState,
+    isMenu: Boolean,
+    anchor: Rect,
+    onDismiss: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val context = currentCompositionLocalContext
+    val entry = remember(host) { OverlayEntry(isMenu, context, onDismiss, content) }
+    SideEffect {
+        entry.context = context
+        entry.onDismiss = onDismiss
+        entry.content = content
+        entry.anchor = anchor
+    }
+    DisposableEffect(entry) {
+        host.entries.add(entry)
+        onDispose { host.entries.remove(entry) }
+    }
+}
+
+/** A dialog in the app's own window, or a platform dialog where there is no [StyleStage]. */
+@Composable
+fun StyledDialog(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
+    val host = LocalOverlayHost.current
+    if (host != null) {
+        RegisterOverlay(host, isMenu = false, anchor = Rect.Zero, onDismiss = onDismissRequest, content = content)
+    } else {
+        Dialog(onDismissRequest, DialogProperties(usePlatformDefaultWidth = false)) {
+            CompositionLocalProvider(LocalGlassBackdrop provides null, content = content)
+        }
+    }
+}
+
+/** A menu that opens next to where it is placed in the layout. */
+@Composable
+internal fun StyledMenu(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
+    val host = LocalOverlayHost.current
+    if (host != null) {
+        var anchor by remember { mutableStateOf<Rect?>(null) }
+        Box(Modifier.onGloballyPositioned { c -> anchor = (c.parentLayoutCoordinates ?: c).boundsInWindow() })
+        anchor?.let { RegisterOverlay(host, isMenu = true, anchor = it, onDismiss = onDismissRequest, content = content) }
+    } else {
+        Popup(offset = IntOffset(0, 4), onDismissRequest = onDismissRequest, properties = PopupProperties(focusable = true)) {
+            CompositionLocalProvider(LocalGlassBackdrop provides null, content = content)
+        }
+    }
+}
+
+/**
+ * Screen [content] with [bars] floating over it. The content must apply the modifier it is given, which
+ * records it, so that glass in the bars refracts the content as well as what is behind the content.
+ */
+@Composable
+fun GlassContentScope(
+    modifier: Modifier,
+    bars: @Composable BoxScope.() -> Unit,
+    content: @Composable BoxScope.(recorded: Modifier) -> Unit
+) {
+    val liquid = LocalUiStyle.current.liquid
+    val behind = LocalGlassBackdrop.current
+    val layer = rememberLayerBackdrop()
+    val floating = if (behind != null) rememberCombinedBackdrop(behind, layer) else layer
+    Box(modifier) {
+        content(if (liquid) Modifier.layerBackdrop(layer) else Modifier)
+        val scope = this
+        CompositionLocalProvider(LocalGlassBackdrop provides floating) { scope.bars() }
+    }
+}

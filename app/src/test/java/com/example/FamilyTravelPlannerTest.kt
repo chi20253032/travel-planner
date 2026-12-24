@@ -1,5 +1,7 @@
 package com.example
 
+import androidx.compose.ui.test.assertIsSelected
+import com.example.core.uikit.MORE_TABS
 import android.content.Context
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.getValue
@@ -758,6 +760,15 @@ class FamilyTravelPlannerTest {
         composeRule.onNodeWithText("家族お出かけ・旅行プランナー").assertIsDisplayed()
     }
 
+    /** Safety, sharing and AI live behind "More", as Material allows five items at most. */
+    private fun openTab(tab: MainTab) {
+        if (tab in MORE_TABS) {
+            composeRule.onNodeWithTag("nav_tab_more").performClick()
+            composeRule.waitForIdle()
+        }
+        composeRule.onNodeWithTag("nav_tab_${tab.route}").performClick()
+    }
+
     @Test
     fun `main shell renders all tabs in compact mode without crashing`() {
         val app = ApplicationProvider.getApplicationContext<android.app.Application>()
@@ -778,9 +789,49 @@ class FamilyTravelPlannerTest {
         }
         composeRule.waitForIdle()
         MainTab.entries.forEach { tab ->
-            composeRule.onNodeWithTag("nav_tab_${tab.route}").performScrollTo().performClick()
+            openTab(tab)
             composeRule.waitForIdle()
         }
+    }
+
+    @Test
+    fun `the open tab survives the system killing the app`() {
+        val vm = TravelViewModel(ApplicationProvider.getApplicationContext<android.app.Application>())
+        val restoration = androidx.compose.ui.test.junit4.StateRestorationTester(composeRule)
+        restoration.setContent {
+            FamilyTravelExpressiveTheme(
+                themeId = ExpressiveThemeId.SAKURA_INDIGO,
+                isDark = false,
+                oledBlack = false,
+                fontScale = 1.0f
+            ) {
+                MainShellScreen(controller = vm, widthClass = PlannerWidthClass.COMPACT)
+            }
+        }
+        composeRule.waitForIdle()
+        openTab(MainTab.ITINERARY)
+        composeRule.waitForIdle()
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.onNodeWithTag("nav_tab_${MainTab.ITINERARY.route}").assertIsSelected()
+    }
+
+    @Test
+    fun `UI style is saved and comes back from a backup`() = runBlocking<Unit> {
+        val settings = AppSettingsDataStore(ApplicationProvider.getApplicationContext<android.app.Application>())
+        val liquid = com.example.data.prefs.UiStyle.fromCode("LIQUID")
+        settings.setUiStyle(liquid)
+        settings.setUseDynamicColor(true)
+        val saved = settings.stateFlow.first()
+        assertEquals("LIQUID", saved.uiStyleCode)
+        val backup = settings.exportPreferencesJson(saved)
+        settings.setUiStyle(com.example.data.prefs.UiStyle.DEFAULT)
+        settings.setUseDynamicColor(false)
+        settings.restorePreferencesFromJson(backup)
+        val restored = settings.stateFlow.first()
+        assertEquals("LIQUID", restored.uiStyleCode)
+        assertTrue(restored.useDynamicColor)
+        settings.setUiStyle(com.example.data.prefs.UiStyle.DEFAULT)
+        settings.setUseDynamicColor(false)
     }
 
     @Test
@@ -829,7 +880,7 @@ class FamilyTravelPlannerTest {
         composeRule.waitForIdle()
 
         // Itinerary sub-tabs
-        composeRule.onNodeWithTag("nav_tab_${MainTab.ITINERARY.route}").performScrollTo().performClick()
+        openTab(MainTab.ITINERARY)
         composeRule.waitForIdle()
         composeRule.onNodeWithText("新幹線ファミリー席").performClick()
         composeRule.waitForIdle()
@@ -837,7 +888,7 @@ class FamilyTravelPlannerTest {
         composeRule.waitForIdle()
 
         // Food & shopping sub-tabs
-        composeRule.onNodeWithTag("nav_tab_${MainTab.FOOD_GOODS.route}").performScrollTo().performClick()
+        openTab(MainTab.FOOD_GOODS)
         composeRule.waitForIdle()
         composeRule.onNodeWithText("駅弁・SA・銘菓図鑑").performClick()
         composeRule.waitForIdle()
@@ -845,7 +896,7 @@ class FamilyTravelPlannerTest {
         composeRule.waitForIdle()
 
         // Wallet & memories sub-tabs
-        composeRule.onNodeWithTag("nav_tab_${MainTab.WALLET_LOG.route}").performScrollTo().performClick()
+        openTab(MainTab.WALLET_LOG)
         composeRule.waitForIdle()
         composeRule.onNodeWithText("写真").performClick()
         composeRule.waitForIdle()
@@ -855,7 +906,7 @@ class FamilyTravelPlannerTest {
         composeRule.waitForIdle()
 
         // Collab & tools sub-tabs
-        composeRule.onNodeWithTag("nav_tab_${MainTab.COLLAB_TOOLS.route}").performScrollTo().performClick()
+        openTab(MainTab.COLLAB_TOOLS)
         composeRule.waitForIdle()
         composeRule.onNodeWithText("LAN＆複数共有・クラウド保存").performClick()
         composeRule.waitForIdle()
@@ -982,7 +1033,7 @@ class FamilyTravelPlannerTest {
         }
         composeRule.waitForIdle()
         MainTab.entries.forEach { tab ->
-            composeRule.onNodeWithTag("nav_tab_${tab.route}").performScrollTo().performClick()
+            openTab(tab)
             composeRule.waitForIdle()
         }
     }
@@ -1029,7 +1080,7 @@ class FamilyTravelPlannerTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("nav_tab_${MainTab.FOOD_GOODS.route}").performScrollTo().performClick()
+        openTab(MainTab.FOOD_GOODS)
         composeRule.waitForIdle()
         composeRule.onNodeWithText("スマート持ち物").performClick()
         composeRule.waitForIdle()
@@ -1751,6 +1802,8 @@ class FamilyTravelPlannerTest {
                 )
             }
         }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("top_more_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("top_shiori_studio_button").assertIsDisplayed()
     }

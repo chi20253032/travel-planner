@@ -72,6 +72,8 @@ class AppSettingsDataStore(private val context: Context) {
     object Keys {
         val THEME_ID = stringPreferencesKey("theme_id")
         val DARK_MODE = booleanPreferencesKey("dark_mode")
+        val UI_STYLE = stringPreferencesKey("ui_style")
+        val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val OLED_BLACK = booleanPreferencesKey("oled_black")
         val FONT_SCALE = floatPreferencesKey("font_scale")
         val DISABLE_IN_APP_BROWSER = booleanPreferencesKey("disable_in_app_browser")
@@ -184,6 +186,8 @@ class AppSettingsDataStore(private val context: Context) {
                 themeId = themeId,
                 isDarkMode = prefs[Keys.DARK_MODE] ?: false,
                 oledBlack = prefs[Keys.OLED_BLACK] ?: false,
+                uiStyleCode = UiStyle.fromCode(prefs[Keys.UI_STYLE]).code,
+                useDynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: false,
                 fontScale = prefs[Keys.FONT_SCALE] ?: 1.0f,
                 disableInAppBrowser = prefs[Keys.DISABLE_IN_APP_BROWSER] ?: true,
                 useDefaultExternalBrowser = prefs[Keys.USE_DEFAULT_EXTERNAL_BROWSER] ?: true,
@@ -258,6 +262,10 @@ class AppSettingsDataStore(private val context: Context) {
     suspend fun setDarkMode(dark: Boolean) = edit {
         it[Keys.DARK_MODE] = dark
     }
+
+    suspend fun setUiStyle(style: UiStyle) = edit { it[Keys.UI_STYLE] = style.code }
+
+    suspend fun setUseDynamicColor(enabled: Boolean) = edit { it[Keys.DYNAMIC_COLOR] = enabled }
 
     suspend fun setOledBlack(oled: Boolean) = edit {
         it[Keys.OLED_BLACK] = oled
@@ -527,6 +535,8 @@ class AppSettingsDataStore(private val context: Context) {
             themeId = prefs.themeId.name,
             isDarkMode = prefs.isDarkMode,
             oledBlack = prefs.oledBlack,
+            uiStyleCode = prefs.uiStyleCode,
+            useDynamicColor = prefs.useDynamicColor,
             fontScale = prefs.fontScale,
             disableInAppBrowser = prefs.disableInAppBrowser,
             useDefaultExternalBrowser = prefs.useDefaultExternalBrowser,
@@ -574,6 +584,8 @@ class AppSettingsDataStore(private val context: Context) {
             prefs[Keys.THEME_ID] = payload.themeId
             prefs[Keys.DARK_MODE] = payload.isDarkMode
             prefs[Keys.OLED_BLACK] = payload.oledBlack
+            prefs[Keys.UI_STYLE] = UiStyle.fromCode(payload.uiStyleCode).code
+            prefs[Keys.DYNAMIC_COLOR] = payload.useDynamicColor
             prefs[Keys.FONT_SCALE] = payload.fontScale.coerceIn(0.85f, 1.35f)
             prefs[Keys.DISABLE_IN_APP_BROWSER] = payload.disableInAppBrowser
             prefs[Keys.USE_DEFAULT_EXTERNAL_BROWSER] = payload.useDefaultExternalBrowser

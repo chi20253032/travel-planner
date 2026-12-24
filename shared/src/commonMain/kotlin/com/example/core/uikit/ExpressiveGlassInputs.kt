@@ -1,5 +1,14 @@
 package com.example.core.uikit
 
+import com.example.core.designsystem.styleShape
+import com.example.core.designsystem.LocalUiStyle
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TextField
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.border
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
@@ -44,10 +53,8 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -65,17 +72,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import com.example.core.platform.platformClickableCursor
 import com.example.core.platform.platformPlayHaptic
 
@@ -89,6 +90,10 @@ fun ExpressiveGlassSwitch(
     modifier: Modifier = Modifier,
     enabled: Boolean = true
 ) {
+    if (isGlassActive()) {
+        GlassSwitch(checked, onCheckedChange, modifier, enabled)
+        return
+    }
     Switch(
         checked = checked,
         onCheckedChange = { next ->
@@ -114,6 +119,7 @@ fun ExpressiveGlassSwitch(
 /**
  * Genuine Material 3 Slider with expressive color scheme and desktop hand cursor.
  */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveGlassSlider(
     value: Float,
@@ -123,6 +129,10 @@ fun ExpressiveGlassSlider(
     enabled: Boolean = true,
     onValueChangeFinished: (() -> Unit)? = null
 ) {
+    if (isGlassActive()) {
+        GlassSlider(value, onValueChange, modifier, valueRange, enabled, onValueChangeFinished)
+        return
+    }
     Slider(
         value = value.coerceIn(valueRange.start, valueRange.endInclusive),
         onValueChange = onValueChange,
@@ -175,7 +185,53 @@ fun ExpressiveGlassTextField(
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "m3e_textfield_corner"
     )
-    val resolvedShape = shape ?: RoundedCornerShape(cornerDp.coerceAtLeast(10.dp))
+    val style = LocalUiStyle.current
+    // Material text fields keep the small corner token; the others round off and tighten on focus.
+    val resolvedShape = when {
+        shape != null && !(style.m3e && !style.original && !style.liquid) -> shape
+        style.m3e && !style.original && !style.liquid -> OutlinedTextFieldDefaults.shape
+        else -> RoundedCornerShape(cornerDp.coerceAtLeast(10.dp))
+    }
+    if (isGlassActive()) {
+        val scheme = MaterialTheme.colorScheme
+        val glassShape = resolvedShape as? CornerBasedShape ?: RoundedCornerShape(cornerDp.coerceAtLeast(10.dp))
+        TextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = modifier
+                .fillMaxWidth()
+                .liquidGlass(glassShape, glassTint(scheme.surfaceContainerLowest, scheme.onSurface), shadowRadius = 6.dp)
+                .border(
+                    width = if (isFocused) 2.dp else 1.dp,
+                    color = if (isFocused) scheme.primary else scheme.outline.copy(alpha = 0.55f),
+                    shape = glassShape
+                ),
+            enabled = enabled,
+            readOnly = readOnly,
+            textStyle = textStyle,
+            label = label,
+            placeholder = placeholder,
+            leadingIcon = leadingIcon,
+            trailingIcon = trailingIcon,
+            singleLine = singleLine,
+            minLines = minLines,
+            maxLines = maxLines,
+            visualTransformation = visualTransformation,
+            keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
+            interactionSource = interactionSource,
+            shape = glassShape,
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = Color.Transparent,
+                unfocusedContainerColor = Color.Transparent,
+                disabledContainerColor = Color.Transparent,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+                disabledIndicatorColor = Color.Transparent
+            )
+        )
+        return
+    }
 
     OutlinedTextField(
         value = value,
@@ -201,7 +257,7 @@ fun ExpressiveGlassTextField(
             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             disabledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
             focusedBorderColor = MaterialTheme.colorScheme.primary,
-            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+            unfocusedBorderColor = if (style.original) MaterialTheme.colorScheme.outlineVariant else MaterialTheme.colorScheme.outline
         )
     )
 }
@@ -232,7 +288,23 @@ fun ExpressiveGlassIconButton(
         .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
         .platformClickableCursor(enabled = enabled)
 
-    if (containerColor != null) {
+    if (isGlassActive()) {
+        StyledSurface(
+            onClick = {
+                platformPlayHaptic("TICK")
+                onClick()
+            },
+            modifier = btnMod,
+            enabled = enabled,
+            shape = resolvedShape,
+            color = containerColor ?: MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.4f),
+            contentColor = if (enabled) contentColor else contentColor.copy(alpha = 0.38f),
+            role = Role.Button,
+            interactionSource = interactionSource
+        ) {
+            Box(contentAlignment = Alignment.Center) { content() }
+        }
+    } else if (containerColor != null) {
         FilledTonalIconButton(
             onClick = {
                 platformPlayHaptic("TICK")
@@ -290,10 +362,8 @@ fun ExpressiveConfirmDialog(
     val scaleSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     val fadeSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
 
-    Dialog(
-        onDismissRequest = onDismissRequest,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
+    val style = LocalUiStyle.current
+    StyledDialog(onDismissRequest = onDismissRequest) {
         AnimatedVisibility(
             visible = entered,
             enter = fadeIn(fadeSpec) + scaleIn(initialScale = 0.91f, animationSpec = scaleSpec),
@@ -306,14 +376,15 @@ fun ExpressiveConfirmDialog(
                     .padding(vertical = 16.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Surface(
+                StyledSurface(
                     modifier = modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(30.dp),
+                    nestsGlass = true,
+                    floating = true,
+                    shape = if (style.m3e) MaterialTheme.shapes.extraLarge else RoundedCornerShape(30.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurface,
-                    tonalElevation = 6.dp,
-                    shadowElevation = 10.dp,
-                    border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                    shadowElevation = 6.dp,
+                    border = if (style.original && !style.liquid) BorderStroke(0.9.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)) else null
                 ) {
                     Column(
                         modifier = Modifier
@@ -328,7 +399,7 @@ fun ExpressiveConfirmDialog(
                                 emoji = emoji,
                                 lobes = 8,
                                 size = 46.dp,
-                                containerColor = resolvedAccent.copy(alpha = 0.16f)
+                                containerColor = resolvedAccent.copy(alpha = 0.16f).compositeOver(MaterialTheme.colorScheme.surfaceContainerLowest)
                             )
                             Box(modifier = Modifier.weight(1f)) {
                                 ProvideTextStyle(
@@ -382,24 +453,18 @@ fun ExpressiveGlassDropdownMenu(
     content: @Composable ColumnScope.() -> Unit
 ) {
     if (!expanded) return
-    val density = LocalDensity.current
-    val offsetY = with(density) { 4.dp.roundToPx() }
-    Popup(
-        alignment = Alignment.TopStart,
-        offset = IntOffset(0, offsetY),
-        onDismissRequest = onDismissRequest,
-        properties = PopupProperties(focusable = true)
-    ) {
-        Surface(
+    val style = LocalUiStyle.current
+    StyledMenu(onDismissRequest = onDismissRequest) {
+        StyledSurface(
             modifier = modifier
                 .widthIn(min = 216.dp, max = 320.dp)
                 .padding(4.dp),
-            shape = RoundedCornerShape(22.dp),
+            shape = styleShape(20.dp),
+            floating = true,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             contentColor = MaterialTheme.colorScheme.onSurface,
-            tonalElevation = 4.dp,
-            shadowElevation = 8.dp,
-            border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            shadowElevation = 3.dp,
+            border = if (style.original && !style.liquid) BorderStroke(0.9.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)) else null
         ) {
             Column(
                 modifier = Modifier.padding(6.dp),
@@ -470,32 +535,33 @@ fun ExpressiveGlassSnackbarHost(
         hostState = hostState,
         modifier = modifier.padding(horizontal = 16.dp, vertical = 10.dp)
     ) { data ->
-        Snackbar(
-            shape = RoundedCornerShape(20.dp),
-            containerColor = MaterialTheme.colorScheme.inverseSurface,
-            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-            action = {
+        val scheme = MaterialTheme.colorScheme
+        StyledSurface(
+            modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
+            floating = true,
+            shape = styleShape(if (LocalUiStyle.current.original) 20.dp else 4.dp),
+            color = scheme.inverseSurface,
+            contentColor = scheme.inverseOnSurface,
+            shadowElevation = 6.dp
+        ) {
+            Row(
+                modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = data.visuals.message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(vertical = 8.dp)
+                )
                 val actionLabel = data.visuals.actionLabel
                 if (!actionLabel.isNullOrBlank()) {
-                    TextButton(
-                        onClick = { data.performAction() },
-                        modifier = Modifier.platformClickableCursor()
-                    ) {
-                        Text(
-                            text = actionLabel,
-                            color = MaterialTheme.colorScheme.inversePrimary,
-                            fontWeight = FontWeight.Bold
-                        )
+                    TextButton(onClick = { data.performAction() }, modifier = Modifier.platformClickableCursor()) {
+                        Text(text = actionLabel, color = scheme.inversePrimary, fontWeight = FontWeight.Bold)
                     }
                 }
             }
-        ) {
-            Text(
-                text = data.visuals.message,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }

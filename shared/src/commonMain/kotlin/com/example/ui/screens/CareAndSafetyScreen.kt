@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -142,7 +143,7 @@ fun CareAndSafetyScreen(
                     ExpressiveStatPill(
                         label = strings.extra.careKpiHydration,
                         value = "${(hydrationProgress * 100).toInt()}%",
-                        accent = Color(0xFF06B6D4),
+                        accent = MaterialTheme.colorScheme.tertiary,
                         glyph = "water",
                         modifier = Modifier.weight(1f)
                     )
@@ -178,7 +179,7 @@ fun CareAndSafetyScreen(
                             ExpressiveGradientButton(
                                 text = strings.extra.careCrowdModeBtn,
                                 icon = Icons.Default.Shield,
-                                gradientColors = listOf(Color(0xFFDC2626), Color(0xFF9333EA)),
+                                gradientColors = listOf(tokens.dangerColor, MaterialTheme.colorScheme.secondary),
                                 onClick = { onOpenModal(ModalFeature.CrowdGuardian) },
                                 modifier = Modifier.fillMaxWidth().testTag("care_open_crowd_guardian")
                             )
@@ -196,14 +197,14 @@ fun CareAndSafetyScreen(
                                     suffix = " ml",
                                     formatThousands = true,
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = Color(0xFF06B6D4)
+                                    color = MaterialTheme.colorScheme.tertiary
                                 )
                             }
                             Spacer(Modifier.height(10.dp))
                             ExpressiveWaveProgressBar(
                                 progress = hydrationProgress,
                                 height = 18.dp,
-                                gradientColors = listOf(Color(0xFF06B6D4), Color(0xFF3B82F6))
+                                gradientColors = listOf(MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.primary)
                             )
                             Spacer(Modifier.height(10.dp))
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -318,7 +319,7 @@ fun CareAndSafetyScreen(
                             onValueChange = { newBathTypeName = it },
                             label = { Text(strings.care.bathTypeHint) },
                             singleLine = true,
-                            shape = RoundedCornerShape(18.dp),
+                            shape = styleShape(18.dp),
                             modifier = Modifier.weight(1f).testTag("bath_type_input")
                         )
                         ExpressiveTonalButton(
@@ -372,7 +373,7 @@ fun CareAndSafetyScreen(
                             ) {
                                 bathTypes.forEach { bType ->
                                     val count = parsed[bType] ?: 0
-                                    val countShape = RoundedCornerShape(18.dp)
+                                    val countShape = styleShape(18.dp)
                                     Box(
                                         modifier = Modifier
                                             .clip(countShape)
@@ -509,7 +510,7 @@ fun CareAndSafetyScreen(
                             onValueChange = { newMemberName = it },
                             label = { Text(strings.care.memberNameHint) },
                             singleLine = true,
-                            shape = RoundedCornerShape(18.dp),
+                            shape = styleShape(18.dp),
                             modifier = Modifier.weight(1f)
                         )
                         ExpressiveGradientButton(

@@ -1,5 +1,6 @@
 package com.example.desktop
 
+import com.example.data.prefs.UiStyle
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.DisposableEffect
@@ -403,6 +404,7 @@ fun main(args: Array<String>) {
                 themeId = look.themeId,
                 isDark = look.isDarkMode,
                 oledBlack = state.prefs.oledBlack,
+                uiStyle = UiStyle.fromCode(state.prefs.uiStyleCode),
                 fontScale = look.fontScale,
                 flowingGradientsEnabled = state.prefs.flowingGradientsEnabled && !state.prefs.expLowPowerGlass,
                 gradientFlowSpeed = state.prefs.gradientFlowSpeed,
@@ -486,8 +488,9 @@ fun main(args: Array<String>) {
                     themeId = look.themeId,
                     isDark = look.isDarkMode,
                     oledBlack = state.prefs.oledBlack,
+                    uiStyle = UiStyle.fromCode(state.prefs.uiStyleCode),
                     fontScale = look.fontScale,
-                    flowingGradientsEnabled = state.prefs.flowingGradientsEnabled,
+                    flowingGradientsEnabled = state.prefs.flowingGradientsEnabled && !state.prefs.expLowPowerGlass,
                     gradientFlowSpeed = state.prefs.gradientFlowSpeed,
                     appLanguage = appLanguage
                 ) {
@@ -513,8 +516,9 @@ fun main(args: Array<String>) {
                     themeId = look.themeId,
                     isDark = look.isDarkMode,
                     oledBlack = state.prefs.oledBlack,
+                    uiStyle = UiStyle.fromCode(state.prefs.uiStyleCode),
                     fontScale = look.fontScale,
-                    flowingGradientsEnabled = state.prefs.flowingGradientsEnabled,
+                    flowingGradientsEnabled = state.prefs.flowingGradientsEnabled && !state.prefs.expLowPowerGlass,
                     gradientFlowSpeed = state.prefs.gradientFlowSpeed,
                     appLanguage = appLanguage
                 ) {
@@ -541,8 +545,9 @@ fun main(args: Array<String>) {
                     themeId = look.themeId,
                     isDark = look.isDarkMode,
                     oledBlack = state.prefs.oledBlack,
+                    uiStyle = UiStyle.fromCode(state.prefs.uiStyleCode),
                     fontScale = look.fontScale,
-                    flowingGradientsEnabled = state.prefs.flowingGradientsEnabled,
+                    flowingGradientsEnabled = state.prefs.flowingGradientsEnabled && !state.prefs.expLowPowerGlass,
                     gradientFlowSpeed = state.prefs.gradientFlowSpeed,
                     appLanguage = appLanguage
                 ) {

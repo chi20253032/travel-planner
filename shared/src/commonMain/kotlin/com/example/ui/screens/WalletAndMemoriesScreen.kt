@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -23,7 +24,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddPhotoAlternate
@@ -31,7 +31,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import com.example.core.uikit.StyledSurface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -235,7 +235,7 @@ fun WalletAndMemoriesScreen(
                                         onValueChange = { transCost = it.filter { c -> c.isDigit() } },
                                         label = { Text(strings.wallet.transportLabel) },
                                         singleLine = true,
-                                        shape = RoundedCornerShape(16.dp),
+                                        shape = styleShape(16.dp),
                                         modifier = Modifier.weight(1f)
                                     )
                                     ExpressiveGlassTextField(
@@ -243,7 +243,7 @@ fun WalletAndMemoriesScreen(
                                         onValueChange = { accomCost = it.filter { c -> c.isDigit() } },
                                         label = { Text(strings.wallet.lodgingLabel) },
                                         singleLine = true,
-                                        shape = RoundedCornerShape(16.dp),
+                                        shape = styleShape(16.dp),
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -254,7 +254,7 @@ fun WalletAndMemoriesScreen(
                                         onValueChange = { foodCost = it.filter { c -> c.isDigit() } },
                                         label = { Text(strings.wallet.foodLabel) },
                                         singleLine = true,
-                                        shape = RoundedCornerShape(16.dp),
+                                        shape = styleShape(16.dp),
                                         modifier = Modifier.weight(1f)
                                     )
                                     ExpressiveGlassTextField(
@@ -262,7 +262,7 @@ fun WalletAndMemoriesScreen(
                                         onValueChange = { souvCost = it.filter { c -> c.isDigit() } },
                                         label = { Text(strings.wallet.souvenirLabel) },
                                         singleLine = true,
-                                        shape = RoundedCornerShape(16.dp),
+                                        shape = styleShape(16.dp),
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -299,7 +299,7 @@ fun WalletAndMemoriesScreen(
                                         onValueChange = { expTitle = it },
                                         label = { Text(strings.wallet.expenseTitleHint) },
                                         singleLine = true,
-                                        shape = RoundedCornerShape(18.dp),
+                                        shape = styleShape(18.dp),
                                         modifier = Modifier.weight(1.3f).testTag("expense_title_input")
                                     )
                                     ExpressiveGlassTextField(
@@ -307,7 +307,7 @@ fun WalletAndMemoriesScreen(
                                         onValueChange = { expAmount = it.filter { c -> c.isDigit() } },
                                         label = { Text(strings.wallet.expenseAmountHint) },
                                         singleLine = true,
-                                        shape = RoundedCornerShape(18.dp),
+                                        shape = styleShape(18.dp),
                                         modifier = Modifier.weight(1f).testTag("expense_amount_input")
                                     )
                                 }
@@ -449,7 +449,7 @@ fun WalletAndMemoriesScreen(
                                         cornerRadius = 24.dp,
                                         contentPadding = PaddingValues(6.dp)
                                     ) {
-                                        Box(modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp))) {
+                                        Box(modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(styleShape(18.dp))) {
                                             PlatformPhotoImage(
                                                 uriString = photo.photoUri,
                                                 contentDescription = strings.wallet.tripPhotoDesc,
@@ -513,9 +513,9 @@ fun WalletAndMemoriesScreen(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         row.forEach { cell ->
-                                            Surface(
+                                            StyledSurface(
                                                 onClick = { controller.toggleBingoCell(cell.index) },
-                                                shape = RoundedCornerShape(20.dp),
+                                                shape = styleShape(20.dp),
                                                 color = if (cell.isCompleted) {
                                                     tokens.successColor.copy(alpha = 0.22f)
                                                 } else {
@@ -558,7 +558,7 @@ fun WalletAndMemoriesScreen(
                                         onValueChange = { stampTitle = it },
                                         label = { Text(strings.wallet.stampSpotHint) },
                                         singleLine = true,
-                                        shape = RoundedCornerShape(18.dp),
+                                        shape = styleShape(18.dp),
                                         modifier = Modifier.weight(1f).testTag("stamp_title_input")
                                     )
                                     ExpressiveGradientButton(
@@ -648,7 +648,7 @@ fun WalletAndMemoriesScreen(
                                         onValueChange = { capTitle = it },
                                         label = { Text(strings.wallet.capsuleTitleHint) },
                                         singleLine = true,
-                                        shape = RoundedCornerShape(18.dp),
+                                        shape = styleShape(18.dp),
                                         modifier = Modifier.weight(1.4f)
                                     )
                                     ExpressiveGlassTextField(
@@ -656,7 +656,7 @@ fun WalletAndMemoriesScreen(
                                         onValueChange = { capYear = it.filter { c -> c.isDigit() }.take(4) },
                                         label = { Text(strings.wallet.capsuleYearHint) },
                                         singleLine = true,
-                                        shape = RoundedCornerShape(18.dp),
+                                        shape = styleShape(18.dp),
                                         modifier = Modifier.weight(0.7f)
                                     )
                                 }
@@ -665,7 +665,7 @@ fun WalletAndMemoriesScreen(
                                     value = capMessage,
                                     onValueChange = { capMessage = it },
                                     label = { Text(strings.wallet.capsuleMessageHint) },
-                                    shape = RoundedCornerShape(18.dp),
+                                    shape = styleShape(18.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 Spacer(Modifier.height(10.dp))

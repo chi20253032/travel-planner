@@ -1,5 +1,6 @@
 package com.example.core.uikit
 
+import com.example.core.designsystem.styleShape
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -27,7 +28,6 @@ import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.designsystem.CustomGlyphIcon
 import com.example.core.designsystem.LocalLiquidGlassTokens
+import com.example.core.designsystem.LocalUiStyle
 import com.example.core.i18n.LocalAppStrings
 import com.example.core.platform.fmt
 import com.example.core.platform.formatGrouped
@@ -139,11 +140,11 @@ fun ExpressiveStatPill(
     accent: Color = MaterialTheme.colorScheme.primary,
     glyph: String? = null
 ) {
-    Surface(
+    StyledSurface(
         modifier = modifier,
-        shape = RoundedCornerShape(18.dp),
+        shape = styleShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(0.9.dp, accent.copy(alpha = 0.25f))
+        border = if (LocalUiStyle.current.original) BorderStroke(0.9.dp, accent.copy(alpha = 0.25f)) else null
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
@@ -214,18 +215,18 @@ fun ExpressiveQuickSearchBar(
     val resolvedPlaceholder = placeholder ?: strings.searchPlaceholder
     val resolvedBadge = badgeText ?: strings.searchBadge
 
-    Surface(
+    StyledSurface(
         onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 54.dp)
             .platformClickableCursor()
             .testTag("quick_search_trigger_bar"),
-        shape = RoundedCornerShape(28.dp),
+        shape = styleShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 2.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+        border = if (LocalUiStyle.current.original) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)) else null
     ) {
         Row(
             modifier = Modifier
@@ -386,14 +387,14 @@ fun TripHealthDiagnosticsCard(
                         AlertSeverity.WARNING -> tokens.warningColor
                         AlertSeverity.INFO -> MaterialTheme.colorScheme.primary
                     }
-                    Surface(
+                    StyledSurface(
                         onClick = { onAlertClick(alert) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
                             .platformClickableCursor()
                             .testTag("health_alert_${alert.id}"),
-                        shape = RoundedCornerShape(18.dp),
+                        shape = styleShape(18.dp),
                         color = accent.copy(alpha = 0.12f),
                         border = BorderStroke(1.dp, accent.copy(alpha = 0.35f))
                     ) {

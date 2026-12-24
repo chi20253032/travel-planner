@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -21,7 +22,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -235,7 +235,7 @@ fun AiConciergeScreen(
                                 onValueChange = { memoryKey = it },
                                 label = { Text(strings.aiMemoryKeyHint) },
                                 singleLine = true,
-                                shape = RoundedCornerShape(16.dp),
+                                shape = styleShape(16.dp),
                                 modifier = Modifier.weight(1f)
                             )
                             ExpressiveGlassTextField(
@@ -243,7 +243,7 @@ fun AiConciergeScreen(
                                 onValueChange = { memoryValue = it },
                                 label = { Text(strings.aiMemoryValHint) },
                                 singleLine = true,
-                                shape = RoundedCornerShape(16.dp),
+                                shape = styleShape(16.dp),
                                 modifier = Modifier.weight(1.3f)
                             )
                             ExpressiveTonalButton(
@@ -376,7 +376,7 @@ fun AiConciergeScreen(
                             pendingProposals.forEach { prop ->
                                 val amountSuffix = if (prop.amount > 0L) " · ¥${prop.amount.formatGrouped()}" else ""
                                 val noteSuffix = if (prop.note.isNotBlank()) " (${prop.note})" else ""
-                                val proposalShape = RoundedCornerShape(16.dp)
+                                val proposalShape = styleShape(16.dp)
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -574,7 +574,7 @@ fun AiConciergeScreen(
                             value = prompt,
                             onValueChange = { prompt = it },
                             label = { Text(strings.aiPromptLabel) },
-                            shape = RoundedCornerShape(20.dp),
+                            shape = styleShape(20.dp),
                             modifier = Modifier.weight(1f).testTag("ai_prompt_input")
                         )
                         ExpressiveGradientButton(

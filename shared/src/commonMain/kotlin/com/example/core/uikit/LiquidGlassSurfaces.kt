@@ -1,5 +1,14 @@
 package com.example.core.uikit
 
+import androidx.compose.runtime.staticCompositionLocalOf
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.example.core.designsystem.m3Corner
+import com.example.core.designsystem.LocalUiStyle
+import androidx.compose.material3.toShape
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.LinearEasing
@@ -105,31 +114,30 @@ object ClipboardUtils {
     }
 }
 
-/**
- * Retained helper for accent gradients in charts/hero cards while surfaces stay genuine M3E tonal containers.
- */
+/** A gradient that drifts along its colors. Reading it in the draw phase keeps every frame free of recomposition. */
 @Composable
-fun rememberFlowingGradientBrush(
+fun rememberFlowingGradient(
     colors: List<Color>,
     spanPx: Float = 720f,
     verticalRatio: Float = 0.28f
-): Brush {
+): () -> Brush {
     val flowConfig = LocalFlowGradientConfig.current
     val safeColors = if (colors.size >= 2) colors else listOf(Color(0xFF4F46E5), Color(0xFFEC4899))
     if (!flowConfig.enabled) {
         return remember(safeColors, spanPx, verticalRatio) {
-            Brush.linearGradient(
+            val still = Brush.linearGradient(
                 colors = safeColors,
                 start = Offset.Zero,
                 end = Offset(spanPx, spanPx * verticalRatio),
                 tileMode = TileMode.Mirror
-            )
+            );
+            { still }
         }
     }
 
     val durationMs = (5400f / flowConfig.speedMultiplier.coerceIn(0.4f, 2.5f)).toInt().coerceIn(1800, 14000)
     val transition = rememberInfiniteTransition(label = "uikit_m3e_gradient_brush")
-    val shift by transition.animateFloat(
+    val shift = transition.animateFloat(
         initialValue = 0f,
         targetValue = spanPx * 2f,
         animationSpec = infiniteRepeatable(
@@ -138,13 +146,26 @@ fun rememberFlowingGradientBrush(
         ),
         label = "uikit_gradient_shift"
     )
-    return Brush.linearGradient(
-        colors = safeColors,
-        start = Offset(shift - spanPx, (shift - spanPx) * verticalRatio),
-        end = Offset(shift, shift * verticalRatio),
-        tileMode = TileMode.Mirror
-    )
+    return remember(safeColors, spanPx, verticalRatio, shift) {
+        {
+            val at = shift.value
+            Brush.linearGradient(
+                colors = safeColors,
+                start = Offset(at - spanPx, (at - spanPx) * verticalRatio),
+                end = Offset(at, at * verticalRatio),
+                tileMode = TileMode.Mirror
+            )
+        }
+    }
 }
+
+/** [rememberFlowingGradient] for callers that need the brush itself. */
+@Composable
+fun rememberFlowingGradientBrush(
+    colors: List<Color>,
+    spanPx: Float = 720f,
+    verticalRatio: Float = 0.28f
+): Brush = rememberFlowingGradient(colors, spanPx, verticalRatio)()
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -191,7 +212,7 @@ fun <T> ExpressiveDirectionalTabContent(
  * to avoid Android Compose `Modifier.border(..., Brush, ...)` Alpha8 mask / thick black border bugs.
  */
 fun Modifier.safeGradientRoundedBorder(
-    brush: Brush,
+    brush: () -> Brush,
     cornerRadius: Dp,
     strokeWidth: Dp = 1.25.dp
 ): Modifier = drawWithContent {
@@ -201,7 +222,7 @@ fun Modifier.safeGradientRoundedBorder(
         val half = strokePx / 2f
         val rPx = (cornerRadius.toPx() - half).coerceAtLeast(0f)
         drawRoundRect(
-            brush = brush,
+            brush = brush(),
             topLeft = Offset(half, half),
             size = Size(
                 width = (size.width - strokePx).coerceAtLeast(1f),
@@ -236,6 +257,16 @@ fun AuroraFlowBackground(
     val secondaryColor = auroraPalette.getOrElse(1) { MaterialTheme.colorScheme.secondaryContainer }
     val tertiaryColor = auroraPalette.getOrElse(2) { MaterialTheme.colorScheme.tertiaryContainer }
 
+    val style = LocalUiStyle.current
+    if (!style.original) {
+        // Material uses its plain background; glass alone gets a calm wash so there is something to refract.
+        val wash = if (style.liquid) listOf(auroraPalette.first(), baseBg, auroraPalette.getOrElse(2) { baseBg }) else null
+        BackgroundStage(modifier, content) {
+            Box(Modifier.fillMaxSize().background(baseBg).then(if (wash != null && !tokens.isOled) Modifier.background(Brush.linearGradient(wash)) else Modifier))
+        }
+        return
+    }
+
     val primaryAlpha = when {
         tokens.isOled -> 0.16f
         tokens.isDark -> 0.42f
@@ -252,10 +283,10 @@ fun AuroraFlowBackground(
         else -> 0.42f
     }
 
-    val phase = if (flowConfig.enabled && !tokens.isOled) {
+    val phaseState = if (flowConfig.enabled && !tokens.isOled) {
         val durationMs = (14000f / flowConfig.speedMultiplier.coerceIn(0.4f, 2.5f)).toInt().coerceIn(4000, 32000)
         val transition = rememberInfiniteTransition(label = "aurora_flow_bg")
-        val animated by transition.animateFloat(
+        transition.animateFloat(
             initialValue = 0f,
             targetValue = (2.0 * PI).toFloat(),
             animationSpec = infiniteRepeatable(
@@ -264,16 +295,18 @@ fun AuroraFlowBackground(
             ),
             label = "aurora_phase"
         )
-        animated
     } else {
-        0.55f
+        remember { mutableFloatStateOf(0.55f) }
     }
 
-    Box(
-        modifier = modifier
+    BackgroundStage(modifier, content) {
+      Box(
+        modifier = Modifier
             .fillMaxSize()
             .background(baseBg)
             .drawBehind {
+                // Read here, so a frame of the animation only redraws and never recomposes.
+                val phase = phaseState.value
                 if (size.width <= 2f || size.height <= 2f || tokens.isOled) return@drawBehind
                 val cx1 = size.width * (0.76f + 0.16f * cos(phase.toDouble()).toFloat())
                 val cy1 = size.height * (0.14f + 0.10f * sin(phase.toDouble()).toFloat())
@@ -313,16 +346,36 @@ fun AuroraFlowBackground(
                     center = Offset(cx3, cy3),
                     radius = r3
                 )
-            },
-        content = content
-    )
+            }
+      )
+    }
+}
+
+/** Puts [content] over [background] and lets glass in the content refract the background. */
+@Composable
+private fun BackgroundStage(
+    modifier: Modifier,
+    content: @Composable BoxScope.() -> Unit,
+    background: @Composable () -> Unit
+) {
+    val liquid = LocalUiStyle.current.liquid
+    val layer = rememberLayerBackdrop()
+    Box(modifier.fillMaxSize()) {
+        Box(Modifier.matchParentSize().then(if (liquid) Modifier.layerBackdrop(layer) else Modifier)) { background() }
+        CompositionLocalProvider(LocalGlassBackdrop provides if (liquid) layer else LocalGlassBackdrop.current) {
+            Box(Modifier.fillMaxSize(), content = content)
+        }
+    }
 }
 
 /**
- * Genuine Material 3 Expressive Tonal Card (`Surface`) with spring press-shape morphing,
- * native M3 ripple, and clean `surfaceContainer*` hierarchy (no double glass borders).
+ * The card everything sits on. M3E: a filled card with a Material color role. Original: gradient
+ * outline on accented cards. Liquid Glass: refracting glass that nested glass refracts in turn.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/** True inside a dialog, whose own surface has the color that cards have on a screen. */
+internal val LocalInsideDialog = staticCompositionLocalOf { false }
+
 @Composable
 fun LiquidGlassCard(
     modifier: Modifier = Modifier,
@@ -334,96 +387,89 @@ fun LiquidGlassCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val tokens = LocalLiquidGlassTokens.current
+    val style = LocalUiStyle.current
+    val scheme = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    val pressed = isPressed && onClick != null
 
+    val restCorner = if (style.m3e) m3Corner(cornerRadius) else cornerRadius
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && onClick != null) 0.976f else 1f,
+        targetValue = if (pressed && !style.liquid) 0.976f else 1f,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "m3e_card_scale"
+        label = "card_scale"
     )
     val morphedCorner by animateDpAsState(
-        targetValue = if (isPressed && onClick != null) (cornerRadius - 10.dp).coerceAtLeast(14.dp) else cornerRadius,
+        targetValue = if (pressed) (restCorner - 10.dp).coerceAtLeast(12.dp) else restCorner,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "m3e_card_corner"
+        label = "card_corner"
     )
-    val shape = RoundedCornerShape(morphedCorner.coerceAtLeast(4.dp))
+    val corner = morphedCorner.coerceAtLeast(4.dp)
+    val shape = RoundedCornerShape(corner)
 
     val containerColor = when {
-        glowAccent -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (tokens.isDark) 0.55f else 0.42f)
-        strong -> MaterialTheme.colorScheme.surfaceContainerLow
-        else -> MaterialTheme.colorScheme.surfaceContainerLowest
+        style.original -> when {
+            glowAccent -> scheme.primaryContainer.copy(alpha = if (tokens.isDark) 0.55f else 0.42f)
+            strong -> scheme.surfaceContainerLow
+            else -> scheme.surfaceContainerLowest
+        }
+        glowAccent -> scheme.primaryContainer
+        LocalInsideDialog.current -> scheme.surfaceContainerLow
+        strong -> scheme.surfaceContainerHigh
+        else -> scheme.surfaceContainer
     }
-    val contentColor = MaterialTheme.colorScheme.onSurface
-    val accentBorderBrush = if (glowAccent) {
-        rememberFlowingGradientBrush(
-            colors = tokens.accentGradient.map { it.copy(alpha = if (tokens.isDark) 0.70f else 0.58f) },
-            spanPx = 680f,
-            verticalRatio = 0.25f
-        )
-    } else null
+    val outlined = style.original && !style.liquid
     val border = when {
-        glowAccent -> null
-        tokens.isOled -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-        else -> BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (tokens.isDark) 0.45f else 0.55f))
+        glowAccent || !outlined -> null
+        tokens.isOled -> BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.55f))
+        else -> BorderStroke(0.75.dp, scheme.outlineVariant.copy(alpha = if (tokens.isDark) 0.45f else 0.55f))
     }
-    val tonalElevation = if (strong) 2.dp else 1.dp
-    val shadowElevation = if (strong && !tokens.isOled && !glowAccent) 3.dp else 0.dp
-    val safeCorner = morphedCorner.coerceAtLeast(4.dp)
-    val scaledModifier = modifier
+    val shadow = if (strong && outlined && !tokens.isOled && !glowAccent) 3.dp else 0.dp
+    val glow = if (glowAccent && style.original) {
+        Modifier.safeGradientRoundedBorder(
+            brush = rememberFlowingGradient(
+                colors = tokens.accentGradient.map { it.copy(alpha = if (tokens.isDark) 0.70f else 0.58f) },
+                spanPx = 680f,
+                verticalRatio = 0.25f
+            ),
+            cornerRadius = corner,
+            strokeWidth = 1.25.dp
+        )
+    } else Modifier
+    val cardModifier = modifier
         .graphicsLayer {
             scaleX = scale
             scaleY = scale
         }
-        .then(
-            if (accentBorderBrush != null) {
-                Modifier.safeGradientRoundedBorder(
-                    brush = accentBorderBrush,
-                    cornerRadius = safeCorner,
-                    strokeWidth = 1.25.dp
-                )
-            } else {
-                Modifier
-            }
-        )
+        .then(glow)
         .platformClickableCursor(enabled = onClick != null)
-
+    val body: @Composable () -> Unit = {
+        Column(modifier = Modifier.fillMaxWidth().padding(contentPadding), content = content)
+    }
     if (onClick != null) {
-        Surface(
+        StyledSurface(
             onClick = onClick,
-            modifier = scaledModifier,
+            modifier = cardModifier,
             shape = shape,
             color = containerColor,
-            contentColor = contentColor,
-            tonalElevation = tonalElevation,
-            shadowElevation = shadowElevation,
+            contentColor = scheme.onSurface,
+            shadowElevation = shadow,
             border = border,
-            interactionSource = interactionSource
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(contentPadding),
-                content = content
-            )
-        }
+            nestsGlass = true,
+            interactionSource = interactionSource,
+            content = body
+        )
     } else {
-        Surface(
-            modifier = scaledModifier,
+        StyledSurface(
+            modifier = cardModifier,
             shape = shape,
             color = containerColor,
-            contentColor = contentColor,
-            tonalElevation = tonalElevation,
-            shadowElevation = shadowElevation,
-            border = border
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(contentPadding),
-                content = content
-            )
-        }
+            contentColor = scheme.onSurface,
+            shadowElevation = shadow,
+            border = border,
+            nestsGlass = true,
+            content = body
+        )
     }
 }
 
@@ -448,6 +494,7 @@ fun customScallopShape(
     close()
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveShapeMedallion(
     emoji: String,
@@ -456,13 +503,19 @@ fun ExpressiveShapeMedallion(
     containerColor: Color = MaterialTheme.colorScheme.primaryContainer,
     modifier: Modifier = Modifier
 ) {
-    val shape: Shape = remember(lobes) { customScallopShape(lobes = lobes) }
+    val shape: Shape = if (LocalUiStyle.current.m3e) {
+        (if (lobes <= 7) MaterialShapes.Cookie7Sided else MaterialShapes.Cookie9Sided).toShape()
+    } else {
+        remember(lobes) { customScallopShape(lobes = lobes) }
+    }
     val strings = LocalAppStrings.current
+    val isDefault = containerColor == MaterialTheme.colorScheme.primaryContainer
     Box(
         modifier = modifier
             .size(size)
             .clip(shape)
-            .background(containerColor),
+            // Material draws highlighted cards in primaryContainer, where a badge of that color would vanish.
+            .background(if (isDefault && !LocalUiStyle.current.original) MaterialTheme.colorScheme.secondaryContainer else containerColor),
         contentAlignment = Alignment.Center
     ) {
         CustomGlyphIcon(

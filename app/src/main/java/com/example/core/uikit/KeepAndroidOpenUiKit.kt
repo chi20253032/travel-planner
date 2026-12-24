@@ -1,5 +1,6 @@
 package com.example.core.uikit
 
+import com.example.core.designsystem.styleShape
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.background
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.OpenInBrowser
@@ -242,7 +242,7 @@ fun KeepAndroidOpenCard(
 
         Spacer(Modifier.height(10.dp))
 
-        val whyShape = RoundedCornerShape(16.dp)
+        val whyShape = styleShape(16.dp)
         Box(
             modifier = Modifier
                 .fillMaxWidth()

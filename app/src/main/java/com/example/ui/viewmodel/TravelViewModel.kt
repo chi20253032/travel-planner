@@ -1,5 +1,6 @@
 package com.example.ui.viewmodel
 
+import com.example.data.prefs.UiStyle
 import android.app.Application
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
@@ -2451,6 +2452,18 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
             scheduleFullCloudAutoBackup()
         }
     }
+    override fun setUiStyle(style: UiStyle) {
+        viewModelScope.launch {
+            settings.setUiStyle(style)
+            scheduleFullCloudAutoBackup()
+        }
+    }
+    override fun setUseDynamicColor(enabled: Boolean) {
+        viewModelScope.launch {
+            settings.setUseDynamicColor(enabled)
+            scheduleFullCloudAutoBackup()
+        }
+    }
     override fun setOledBlack(oled: Boolean) {
         viewModelScope.launch {
             settings.setOledBlack(oled)
@@ -3832,6 +3845,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
             val np = target.prefs
             if (np.themeId != previous.prefs.themeId) settings.setTheme(np.themeId)
             if (np.isDarkMode != previous.prefs.isDarkMode) settings.setDarkMode(np.isDarkMode)
+            if (np.uiStyleCode != previous.prefs.uiStyleCode) settings.setUiStyle(UiStyle.fromCode(np.uiStyleCode))
             if (np.oledBlack != previous.prefs.oledBlack) settings.setOledBlack(np.oledBlack)
             if (np.appLanguageCode != previous.prefs.appLanguageCode) settings.setAppLanguage(np.appLanguageCode)
             if (np.aiModel != previous.prefs.aiModel || np.aiPersona != previous.prefs.aiPersona || np.aiTemperature != previous.prefs.aiTemperature) {

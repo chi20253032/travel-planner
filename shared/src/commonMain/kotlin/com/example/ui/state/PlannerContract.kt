@@ -1,5 +1,6 @@
 package com.example.ui.state
 
+import com.example.data.prefs.UiStyle
 import androidx.compose.runtime.Immutable
 import com.example.core.foundation.DiagnosticEntry
 import com.example.core.i18n.AppLanguage
@@ -179,6 +180,8 @@ interface TravelPlannerController {
     fun setTheme(id: ExpressiveThemeId)
     fun setDarkMode(dark: Boolean)
     fun setOledBlack(oled: Boolean)
+    fun setUiStyle(style: UiStyle)
+    fun setUseDynamicColor(enabled: Boolean)
     fun setFontScale(scale: Float)
     fun setDisableInAppBrowser(disabled: Boolean)
     fun setUseDefaultExternalBrowser(useExternal: Boolean)

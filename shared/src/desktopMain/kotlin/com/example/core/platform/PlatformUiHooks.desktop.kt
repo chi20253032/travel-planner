@@ -819,3 +819,5 @@ actual fun rememberPlatformGenericFileImporter(
     }
 }
 
+
+actual val isWallpaperColorAvailable: Boolean = false

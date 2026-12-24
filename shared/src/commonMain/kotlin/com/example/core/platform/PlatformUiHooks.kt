@@ -189,3 +189,6 @@ expect fun rememberPlatformGenericFileImporter(
     onError: (String) -> Unit
 ): () -> Unit
 
+
+/** Whether the system can hand out colors made from the wallpaper. */
+expect val isWallpaperColorAvailable: Boolean

@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -23,7 +24,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
@@ -39,7 +39,7 @@ import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Umbrella
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import com.example.core.uikit.StyledSurface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -254,7 +254,7 @@ fun ItineraryScreen(
                                         onValueChange = { inputDay = it.filter { c -> c.isDigit() }.take(2) },
                                         label = { Text(strings.itinerary.dayInputHint) },
                                         singleLine = true,
-                                        shape = RoundedCornerShape(18.dp),
+                                        shape = styleShape(18.dp),
                                         modifier = Modifier.width(80.dp)
                                     )
                                     ExpressiveGlassTextField(
@@ -262,7 +262,7 @@ fun ItineraryScreen(
                                         onValueChange = { inputTime = it },
                                         label = { Text(strings.itinerary.scheduleTimeLabel) },
                                         singleLine = true,
-                                        shape = RoundedCornerShape(18.dp),
+                                        shape = styleShape(18.dp),
                                         modifier = Modifier.width(110.dp)
                                     )
                                     ExpressiveGlassTextField(
@@ -270,7 +270,7 @@ fun ItineraryScreen(
                                         onValueChange = { inputActivity = it },
                                         label = { Text(strings.itinerary.scheduleTitleLabel) },
                                         singleLine = true,
-                                        shape = RoundedCornerShape(18.dp),
+                                        shape = styleShape(18.dp),
                                         modifier = Modifier.weight(1f).testTag("timeline_activity_input")
                                     )
                                 }
@@ -281,7 +281,7 @@ fun ItineraryScreen(
                                         onValueChange = { inputNote = it },
                                         label = { Text(strings.itinerary.noteInputHint) },
                                         singleLine = true,
-                                        shape = RoundedCornerShape(18.dp),
+                                        shape = styleShape(18.dp),
                                         modifier = Modifier.weight(1f)
                                     )
                                     ExpressiveGradientButton(
@@ -311,7 +311,7 @@ fun ItineraryScreen(
                                     onValueChange = { searchQuery = it },
                                     label = { Text(strings.extra.itSearchPlaceholder) },
                                     singleLine = true,
-                                    shape = RoundedCornerShape(20.dp),
+                                    shape = styleShape(20.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 Spacer(Modifier.height(8.dp))
@@ -570,13 +570,13 @@ fun ItineraryScreen(
                                                 val key = "${selectedCar}_$row$col"
                                                 val occupant = seatAssignments[key]
                                                 val isAssigned = occupant != null
-                                                Surface(
+                                                StyledSurface(
                                                     onClick = {
                                                         if (occupant == activeSeatMember) seatAssignments.remove(key)
                                                         else seatAssignments[key] = activeSeatMember
                                                         controller.updateShinkansenSeats(seatAssignments.toMap())
                                                     },
-                                                    shape = RoundedCornerShape(14.dp),
+                                                    shape = styleShape(14.dp),
                                                     color = if (isAssigned) {
                                                         MaterialTheme.colorScheme.primaryContainer
                                                     } else {

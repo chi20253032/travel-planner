@@ -1,5 +1,6 @@
 package com.example.desktop
 
+import com.example.data.prefs.UiStyle
 import com.example.core.foundation.AppDiagnosticsLog
 import com.example.core.foundation.DiagnosticCategory
 import com.example.core.foundation.DiagnosticEntry
@@ -447,6 +448,8 @@ class DesktopPlannerController(
     override fun setDarkMode(dark: Boolean) = mutate {
         it.copy(prefs = it.prefs.copy(isDarkMode = dark, tripAppTheme = it.prefs.tripAppTheme && !it.prefs.tripModeEnabled))
     }
+    override fun setUiStyle(style: UiStyle) = mutate { it.copy(prefs = it.prefs.copy(uiStyleCode = style.code)) }
+    override fun setUseDynamicColor(enabled: Boolean) = mutate { it.copy(prefs = it.prefs.copy(useDynamicColor = enabled)) }
     override fun setOledBlack(oled: Boolean) = mutate { it.copy(prefs = it.prefs.copy(oledBlack = oled)) }
     override fun setFontScale(scale: Float) = mutate { it.copy(prefs = it.prefs.copy(fontScale = scale.coerceIn(0.85f, 1.35f))) }
     override fun setDisableInAppBrowser(disabled: Boolean) = mutate { it.copy(prefs = it.prefs.copy(disableInAppBrowser = disabled)) }
@@ -2039,6 +2042,8 @@ class DesktopPlannerController(
                                 themeId = runCatching { ExpressiveThemeId.valueOf(restoredPrefs.themeId) }.getOrDefault(prev.prefs.themeId),
                                 isDarkMode = restoredPrefs.isDarkMode,
                                 oledBlack = restoredPrefs.oledBlack,
+                                uiStyleCode = UiStyle.fromCode(restoredPrefs.uiStyleCode).code,
+                                useDynamicColor = restoredPrefs.useDynamicColor,
                                 fontScale = restoredPrefs.fontScale,
                                 disableInAppBrowser = restoredPrefs.disableInAppBrowser,
                                 useDefaultExternalBrowser = restoredPrefs.useDefaultExternalBrowser,

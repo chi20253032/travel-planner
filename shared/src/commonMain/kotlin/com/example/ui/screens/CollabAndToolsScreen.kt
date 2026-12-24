@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -20,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.Logout
@@ -442,7 +442,7 @@ fun CollabAndToolsScreen(
                                             onValueChange = { newGroupName = it },
                                             label = { Text(strings.collab.newGroupHint) },
                                             singleLine = true,
-                                            shape = RoundedCornerShape(16.dp),
+                                            shape = styleShape(16.dp),
                                             modifier = Modifier.weight(1f)
                                         )
                                         ExpressiveGradientButton(
@@ -464,7 +464,7 @@ fun CollabAndToolsScreen(
                                         onValueChange = { inviteCodeInput = it.uppercase() },
                                         label = { Text(strings.collab.joinCodeHint) },
                                         singleLine = true,
-                                        shape = RoundedCornerShape(16.dp),
+                                        shape = styleShape(16.dp),
                                         modifier = Modifier.weight(1f).testTag("fam_code_input")
                                     )
                                     ExpressiveGradientButton(
@@ -623,7 +623,7 @@ fun CollabAndToolsScreen(
                                         onValueChange = { checkInArea = it },
                                         label = { Text(v70.checkInAreaHint) },
                                         singleLine = true,
-                                        shape = RoundedCornerShape(16.dp),
+                                        shape = styleShape(16.dp),
                                         modifier = Modifier.weight(1f).testTag("checkin_area_input")
                                     )
                                     ExpressiveGlassTextField(
@@ -631,7 +631,7 @@ fun CollabAndToolsScreen(
                                         onValueChange = { checkInNote = it },
                                         label = { Text(v70.checkInNoteHint) },
                                         singleLine = true,
-                                        shape = RoundedCornerShape(16.dp),
+                                        shape = styleShape(16.dp),
                                         modifier = Modifier.weight(1f).testTag("checkin_note_input")
                                     )
                                 }
@@ -701,7 +701,7 @@ fun CollabAndToolsScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(vertical = 3.dp)
-                                                .clip(RoundedCornerShape(14.dp))
+                                                .clip(styleShape(14.dp))
                                                 .background(tint.copy(alpha = if (isUnread) 0.14f else 0.06f))
                                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                                             verticalAlignment = Alignment.CenterVertically,
@@ -732,7 +732,7 @@ fun CollabAndToolsScreen(
                                         onValueChange = { inviteContact = it },
                                         label = { Text(strings.collab.inviteHint) },
                                         singleLine = true,
-                                        shape = RoundedCornerShape(16.dp),
+                                        shape = styleShape(16.dp),
                                         modifier = Modifier.weight(1f)
                                     )
                                     ExpressiveTonalButton(
@@ -1151,7 +1151,7 @@ fun CollabAndToolsScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(vertical = 3.dp)
-                                                .clip(RoundedCornerShape(14.dp))
+                                                .clip(styleShape(14.dp))
                                                 .background(sevColor.copy(alpha = 0.08f))
                                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                                             verticalAlignment = Alignment.CenterVertically,
@@ -1191,7 +1191,7 @@ fun CollabAndToolsScreen(
                                         onValueChange = { customStickerInput = it },
                                         label = { Text(strings.collab.customStickerHint) },
                                         singleLine = true,
-                                        shape = RoundedCornerShape(18.dp),
+                                        shape = styleShape(18.dp),
                                         modifier = Modifier.weight(1f)
                                     )
                                     ExpressiveTonalButton(
@@ -1317,7 +1317,7 @@ private fun StickyBoardCard(
                 onValueChange = onContentChange,
                 label = { Text(strings.collab.stickyHint) },
                 singleLine = true,
-                shape = RoundedCornerShape(18.dp),
+                shape = styleShape(18.dp),
                 modifier = Modifier.weight(1f)
             )
             ExpressiveGradientButton(text = strings.collab.stickyPostBtn, onClick = onAddSticky)
@@ -1328,7 +1328,7 @@ private fun StickyBoardCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 4.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(styleShape(18.dp))
                     .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
                     .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1391,7 +1391,7 @@ private fun FamilyChatCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 3.dp)
-                            .clip(RoundedCornerShape(18.dp))
+                            .clip(styleShape(18.dp))
                             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
                             .padding(10.dp)
                     ) {
@@ -1409,7 +1409,7 @@ private fun FamilyChatCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 3.dp)
-                            .clip(RoundedCornerShape(18.dp))
+                            .clip(styleShape(18.dp))
                             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
                             .padding(10.dp)
                     ) {
@@ -1426,7 +1426,7 @@ private fun FamilyChatCard(
                 onValueChange = onChatInputChange,
                 label = { Text(strings.collab.chatInputHint) },
                 singleLine = true,
-                shape = RoundedCornerShape(18.dp),
+                shape = styleShape(18.dp),
                 modifier = Modifier.weight(1f)
             )
             ExpressiveGradientButton(

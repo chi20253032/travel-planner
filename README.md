@@ -78,3 +78,7 @@ A modern, family-first **Android & Windows Desktop** travel planning suite—bri
 ## License
 
 No explicit open-source license is currently specified for this repository. Until a license file is added, please do not redistribute, modify, or use the source code commercially without explicit permission from the repository owner.
+
+## Open-source notices
+
+- The Liquid Glass style uses [AndroidLiquidGlass (backdrop)](https://github.com/Kyant0/AndroidLiquidGlass) by Kyant, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).

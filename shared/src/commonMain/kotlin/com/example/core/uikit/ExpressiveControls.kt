@@ -1,5 +1,17 @@
 package com.example.core.uikit
 
+import com.example.core.designsystem.contrastRatio
+import com.example.core.designsystem.readableGradient
+import com.example.core.designsystem.readableOn
+import com.example.core.designsystem.inkOn
+import com.example.core.designsystem.LocalUiStyle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -70,10 +82,7 @@ import com.example.core.i18n.LocalAppStrings
 import com.example.core.platform.platformClickableCursor
 import com.example.core.platform.platformPlayHaptic
 
-/**
- * Primary Material 3 Expressive Filled Button with spring press-shape morphing
- * (capsule `36.dp` -> squircle `14.dp`) and native Material ripple.
- */
+/** The main action: an official M3E button, a flowing gradient, or tinted glass, depending on the style. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveGradientButton(
@@ -84,97 +93,97 @@ fun ExpressiveGradientButton(
     enabled: Boolean = true,
     gradientColors: List<Color>? = null
 ) {
+    val style = LocalUiStyle.current
     val tokens = LocalLiquidGlassTokens.current
+    val scheme = MaterialTheme.colorScheme
+    val click = {
+        platformPlayHaptic("CLICK")
+        onClick()
+    }
+    val label: @Composable RowScope.() -> Unit = {
+        if (icon != null) {
+            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(text = text, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    if (!style.original && !style.liquid) {
+        val accent = gradientColors?.firstOrNull() ?: scheme.primary
+        Button(
+            onClick = click,
+            shapes = ButtonDefaults.shapes(),
+            modifier = modifier.heightIn(min = 48.dp).platformClickableCursor(enabled = enabled),
+            enabled = enabled,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = accent,
+                contentColor = if (accent == scheme.primary) scheme.onPrimary else inkOn(accent)
+            ),
+            content = label
+        )
+        return
+    }
+
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    val corner by animateDpAsState(
+        targetValue = if (isPressed && enabled) 14.dp else 28.dp,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "button_corner"
+    )
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 0.96f else 1f,
+        targetValue = if (isPressed && enabled && !style.liquid) 0.96f else 1f,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "m3e_btn_scale"
+        label = "button_scale"
     )
-    val cornerRadius by animateDpAsState(
-        targetValue = if (isPressed && enabled) 14.dp else 36.dp,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "m3e_btn_shape_morph"
-    )
-    val palette = (gradientColors ?: tokens.accentGradient).ifEmpty { listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary) }
-    val avgLuminance = palette.map { it.luminance() }.average().toFloat()
-    val resolvedContentColor = if (!enabled) {
-        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-    } else if (avgLuminance > 0.52f) {
-        Color(0xFF0F172A)
-    } else {
-        Color.White
+    val source = (gradientColors ?: tokens.accentGradient).ifEmpty { listOf(scheme.primary, scheme.secondary) }
+    val glass = isGlassActive()
+    val base = scheme.surface
+    val (palette, ink) = remember(source, glass, base) {
+        val (colors, ink) = readableGradient(source)
+        // Clear enough to refract, dark or light enough to read.
+        (if (glass) colors.map { solveGlassTint(it, ink, base, 0.72f) } else colors) to ink
     }
-    val shape = RoundedCornerShape(cornerRadius.coerceAtLeast(8.dp))
-    val flowingBrush = if (enabled) {
-        rememberFlowingGradientBrush(
-            colors = palette,
-            spanPx = 560f,
-            verticalRatio = 0.35f
-        )
+    val brush = if (enabled && style.original) {
+        rememberFlowingGradient(colors = palette, spanPx = 560f, verticalRatio = 0.35f)
     } else null
-
-    Box(
+    val color = when {
+        !enabled -> scheme.surfaceContainerHighest
+        style.original -> palette.first().copy(alpha = 1f)
+        else -> gradientColors?.firstOrNull() ?: scheme.primary
+    }
+    StyledSurface(
+        onClick = click,
         modifier = modifier
             .heightIn(min = 50.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
-                shadowElevation = if (enabled) 2.dp.toPx() else 0f
-                this.shape = shape
-                clip = true
             }
-            .then(
-                if (flowingBrush != null) {
-                    Modifier.background(flowingBrush)
-                } else {
-                    Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                }
-            )
-            .platformClickableCursor(enabled = enabled)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = ripple(color = resolvedContentColor),
-                enabled = enabled,
-                role = Role.Button,
-                onClick = {
-                    platformPlayHaptic("CLICK")
-                    onClick()
-                }
-            )
-            .padding(horizontal = 22.dp, vertical = 12.dp),
-        contentAlignment = Alignment.Center
+            .platformClickableCursor(enabled = enabled),
+        enabled = enabled,
+        shape = RoundedCornerShape(corner.coerceAtLeast(8.dp)),
+        color = color,
+        contentColor = when {
+            !enabled -> scheme.onSurface.copy(alpha = 0.38f)
+            style.original -> ink
+            color == scheme.primary -> scheme.onPrimary
+            else -> inkOn(color)
+        },
+        shadowElevation = if (enabled && !style.liquid) 2.dp else 0.dp,
+        brush = brush,
+        role = Role.Button,
+        interactionSource = interactionSource
     ) {
-        ProvideTextStyle(MaterialTheme.typography.labelLarge) {
-            CompositionLocalProvider(LocalContentColor provides resolvedContentColor) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    if (icon != null) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            modifier = Modifier.size(19.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    Text(
-                        text = text,
-                        style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
+        Row(
+            modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            content = label
+        )
     }
 }
 
-/**
- * Secondary Material 3 Expressive Tonal Button (`FilledTonalButton`) with shape morphing & ripple.
- */
+/** The secondary action: an official M3E tonal button, or the same in glass. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveTonalButton(
@@ -185,61 +194,87 @@ fun ExpressiveTonalButton(
     tint: Color = MaterialTheme.colorScheme.primary,
     enabled: Boolean = true
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 0.96f else 1f,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "m3e_tonal_scale"
-    )
-    val corner by animateDpAsState(
-        targetValue = if (isPressed && enabled) 12.dp else 24.dp,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "m3e_tonal_corner"
-    )
-    val useSchemeSecondary = tint == MaterialTheme.colorScheme.primary
-    val containerColor = if (useSchemeSecondary) {
-        MaterialTheme.colorScheme.secondaryContainer
-    } else {
-        tint.copy(alpha = 0.14f)
+    val scheme = MaterialTheme.colorScheme
+    val isDefault = tint == scheme.primary
+    val containerColor = if (isDefault) scheme.secondaryContainer else tint.copy(alpha = 0.14f).compositeOver(scheme.surfaceContainerLow)
+    val contentColor = if (isDefault) scheme.onSecondaryContainer else readableOn(tint, containerColor)
+    val click = {
+        platformPlayHaptic("TICK")
+        onClick()
     }
-    val contentColor = if (useSchemeSecondary) {
-        MaterialTheme.colorScheme.onSecondaryContainer
-    } else {
-        tint
-    }
-
-    FilledTonalButton(
-        onClick = {
-            platformPlayHaptic("TICK")
-            onClick()
-        },
-        modifier = modifier
-            .heightIn(min = 48.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .platformClickableCursor(enabled = enabled),
-        enabled = enabled,
-        shape = RoundedCornerShape(corner.coerceAtLeast(8.dp)),
-        colors = ButtonDefaults.filledTonalButtonColors(
-            containerColor = containerColor,
-            contentColor = contentColor
-        ),
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
-        interactionSource = interactionSource
-    ) {
+    val label: @Composable RowScope.() -> Unit = {
         if (icon != null) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(7.dp))
+            Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
         }
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+        Text(text = text, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    if (isGlassActive()) {
+        StyledSurface(
+            onClick = click,
+            modifier = modifier.heightIn(min = 48.dp).platformClickableCursor(enabled = enabled),
+            enabled = enabled,
+            shape = RoundedCornerShape(24.dp),
+            color = containerColor,
+            contentColor = if (enabled) contentColor else scheme.onSurface.copy(alpha = 0.38f),
+            role = Role.Button
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+                content = label
+            )
+        }
+    } else {
+        FilledTonalButton(
+            onClick = click,
+            shapes = ButtonDefaults.shapes(),
+            modifier = modifier.heightIn(min = 48.dp).platformClickableCursor(enabled = enabled),
+            enabled = enabled,
+            colors = ButtonDefaults.filledTonalButtonColors(containerColor = containerColor, contentColor = contentColor),
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+            content = label
         )
+    }
+}
+
+/** The official M3E connected button group. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ConnectedToggleGroup(
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier,
+    scrollable: Boolean
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (scrollable) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+    ) {
+        options.forEachIndexed { index, label ->
+            ToggleButton(
+                checked = index == selectedIndex,
+                onCheckedChange = {
+                    platformPlayHaptic("TICK")
+                    onSelect(index)
+                },
+                modifier = (if (scrollable) Modifier else Modifier.weight(1f))
+                    .heightIn(min = 48.dp)
+                    .semantics { role = Role.RadioButton }
+                    .platformClickableCursor(),
+                shapes = when (index) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                }
+            ) {
+                Text(text = label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
     }
 }
 
@@ -257,11 +292,15 @@ fun ExpressiveSegmentedGroup(
     modifier: Modifier = Modifier,
     scrollable: Boolean = true
 ) {
-    Surface(
+    if (LocalUiStyle.current.m3e && !LocalUiStyle.current.liquid) {
+        ConnectedToggleGroup(options, selectedIndex, onSelect, modifier, scrollable)
+        return
+    }
+    StyledSurface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 1.dp
+        nestsGlass = true
     ) {
         val rowMod = if (scrollable) {
             Modifier
@@ -338,13 +377,15 @@ fun ExpressiveSegmentedGroup(
                     bottomStart = bottomStart.coerceAtLeast(6.dp)
                 )
 
-                Surface(
+                StyledSurface(
                     onClick = {
                         platformPlayHaptic("TICK")
                         onSelect(index)
                     },
+                    role = Role.Tab,
+                    selected = isSelected,
                     modifier = (if (scrollable) Modifier else Modifier.weight(1f))
-                        .heightIn(min = 46.dp)
+                        .heightIn(min = 48.dp)
                         .platformClickableCursor(),
                     shape = itemShape,
                     color = itemBg,
@@ -394,19 +435,24 @@ fun ExpressiveBadgeChip(
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "m3e_badge_morph"
     )
-    val shape = RoundedCornerShape(corner.coerceAtLeast(6.dp))
+    val style = LocalUiStyle.current
+    // Material chips have small corners; the original ones are pills that square off when chosen.
+    val shape = if (style.m3e && !style.original && !style.liquid) MaterialTheme.shapes.small else RoundedCornerShape(corner.coerceAtLeast(6.dp))
     val usePrimaryDefault = color == MaterialTheme.colorScheme.primary
     val bg = when {
+        // White on a slightly deeper mid-tone reads better than black on it.
+        selected && !usePrimaryDefault && contrastRatio(Color.White, color) >= 3f -> readableOn(color, Color.White)
         selected -> color
         usePrimaryDefault -> MaterialTheme.colorScheme.secondaryContainer
-        else -> color.copy(alpha = 0.14f)
+        else -> color.copy(alpha = 0.14f).compositeOver(MaterialTheme.colorScheme.surfaceContainerLow)
     }
     val fg = when {
-        selected -> if (color.luminance() > 0.55f) Color(0xFF0F172A) else Color.White
+        selected && usePrimaryDefault -> MaterialTheme.colorScheme.onPrimary
+        selected -> inkOn(bg)
         usePrimaryDefault -> MaterialTheme.colorScheme.onSecondaryContainer
-        else -> color
+        else -> readableOn(color, bg)
     }
-    val border = if (selected) null else BorderStroke(0.9.dp, color.copy(alpha = 0.28f))
+    val border = if (selected || style.liquid || !style.original) null else BorderStroke(0.9.dp, color.copy(alpha = 0.28f))
 
     val chipContent: @Composable () -> Unit = {
         Row(
@@ -432,13 +478,14 @@ fun ExpressiveBadgeChip(
     }
 
     if (onClick != null) {
-        Surface(
+        StyledSurface(
+            selected = selected,
             onClick = {
                 platformPlayHaptic("TICK")
                 onClick()
             },
             modifier = modifier
-                .heightIn(min = 44.dp)
+                .heightIn(min = 48.dp)
                 .platformClickableCursor(),
             shape = shape,
             color = bg,
@@ -448,7 +495,7 @@ fun ExpressiveBadgeChip(
             content = chipContent
         )
     } else {
-        Surface(
+        StyledSurface(
             modifier = modifier,
             shape = shape,
             color = bg,
@@ -535,10 +582,10 @@ fun ExpressiveDialogShell(
     val scaleSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     val fadeSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
+    val style = LocalUiStyle.current
+    val headerColor = if (style.original) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+    val headerInk = if (style.original) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+    StyledDialog(onDismissRequest = onDismiss) {
         AnimatedVisibility(
             visible = entered,
             enter = fadeIn(animationSpec = fadeSpec) + scaleIn(initialScale = 0.92f, animationSpec = scaleSpec),
@@ -550,20 +597,21 @@ fun ExpressiveDialogShell(
                     .padding(vertical = 18.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Surface(
+                StyledSurface(
                     modifier = modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(32.dp),
+                    shape = if (style.m3e) MaterialTheme.shapes.extraLarge else RoundedCornerShape(32.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurface,
-                    tonalElevation = 6.dp,
-                    shadowElevation = 12.dp,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                    shadowElevation = 6.dp,
+                    border = if (style.original && !style.liquid) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)) else null,
+                    floating = true,
+                    nestsGlass = true
                 ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
+                    CompositionLocalProvider(LocalInsideDialog provides true) { Column(modifier = Modifier.fillMaxWidth()) {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            color = if (style.liquid) headerColor.copy(alpha = headerColor.alpha * 0.5f) else headerColor,
+                            contentColor = headerInk
                         ) {
                             Row(
                                 modifier = Modifier
@@ -586,8 +634,8 @@ fun ExpressiveDialogShell(
                                     Column {
                                         Text(
                                             text = title,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            style = MaterialTheme.typography.titleLarge,
+                                            color = headerInk,
+                                            style = if (style.m3e) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -595,7 +643,7 @@ fun ExpressiveDialogShell(
                                         if (!subtitle.isNullOrBlank()) {
                                             Text(
                                                 text = subtitle,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                                                color = headerInk.copy(alpha = 0.8f),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
@@ -605,7 +653,7 @@ fun ExpressiveDialogShell(
                                 }
                                 ExpressiveGlassIconButton(
                                     onClick = onDismiss,
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    tint = headerInk,
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.72f),
                                     modifier = Modifier
                                         .size(48.dp)
@@ -625,7 +673,7 @@ fun ExpressiveDialogShell(
                                 .padding(18.dp),
                             content = content
                         )
-                    }
+                    } }
                 }
             }
         }

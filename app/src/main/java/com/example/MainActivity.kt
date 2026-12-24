@@ -1,5 +1,8 @@
 package com.example
 
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import com.example.data.prefs.UiStyle
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -176,7 +179,15 @@ class MainActivity : ComponentActivity() {
                 }
             }
             val look = state.prefs.withTripAppUi()
+            // While trip mode recolors the app, its color wins over the wallpaper's.
+            val useWallpaper = state.prefs.useDynamicColor && look.themeId == state.prefs.themeId
+            val wallpaperScheme = if (useWallpaper) {
+                if (look.isDarkMode) dynamicDarkColorScheme(this@MainActivity) else dynamicLightColorScheme(this@MainActivity)
+            } else null
             FamilyTravelExpressiveTheme(
+                useDynamicColor = useWallpaper,
+                dynamicSchemeOverride = wallpaperScheme,
+                uiStyle = UiStyle.fromCode(state.prefs.uiStyleCode),
                 themeId = look.themeId,
                 isDark = look.isDarkMode,
                 oledBlack = state.prefs.oledBlack,

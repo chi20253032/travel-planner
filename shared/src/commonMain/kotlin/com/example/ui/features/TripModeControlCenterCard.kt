@@ -1,5 +1,6 @@
 package com.example.ui.features
 
+import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Build
@@ -421,7 +421,7 @@ fun TripModeControlCenterCard(
 
         if (!isDesktopPlatform) {
             Spacer(Modifier.height(12.dp))
-            val panelShape = RoundedCornerShape(18.dp)
+            val panelShape = styleShape(18.dp)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -589,7 +589,7 @@ fun TripModeControlCenterCard(
         Spacer(Modifier.height(14.dp))
 
         // Pre-trip Readiness Audit
-        val auditShape = RoundedCornerShape(18.dp)
+        val auditShape = styleShape(18.dp)
         val auditTint = when (audit.badge) {
             "READY" -> tokens.successColor
             "NEEDS_FIX" -> tokens.warningColor

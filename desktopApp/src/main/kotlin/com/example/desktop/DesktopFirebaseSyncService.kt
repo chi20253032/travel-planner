@@ -1291,6 +1291,8 @@ internal fun DesktopPreferencesSnapshotToPayload(prefs: com.example.data.prefs.A
         themeId = prefs.themeId.name,
         isDarkMode = prefs.isDarkMode,
         oledBlack = prefs.oledBlack,
+        uiStyleCode = prefs.uiStyleCode,
+        useDynamicColor = prefs.useDynamicColor,
         fontScale = prefs.fontScale,
         disableInAppBrowser = prefs.disableInAppBrowser,
         useDefaultExternalBrowser = prefs.useDefaultExternalBrowser,

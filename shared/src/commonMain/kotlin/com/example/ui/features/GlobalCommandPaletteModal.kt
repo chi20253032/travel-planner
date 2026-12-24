@@ -1,5 +1,6 @@
 package com.example.ui.features
 
+import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Clear
@@ -163,7 +163,7 @@ fun GlobalCommandPaletteModal(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(hits, key = { it.id }) { hit ->
-                    val hitShape = RoundedCornerShape(20.dp)
+                    val hitShape = styleShape(20.dp)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()

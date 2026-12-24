@@ -1,5 +1,6 @@
 package com.example.ui.features
 
+import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
@@ -20,8 +20,8 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import com.example.core.uikit.StyledSurface
+import com.example.core.designsystem.ExpressiveGlassSwitch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -212,7 +212,7 @@ fun UnifiedUpdateCenterCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Switch(
+            ExpressiveGlassSwitch(
                 checked = state.prefs.useDefaultUpdateScreen,
                 onCheckedChange = { controller.setUseDefaultUpdateScreen(it) },
                 modifier = Modifier.testTag("sdui_reset_default_toggle")
@@ -252,8 +252,8 @@ fun UnifiedUpdateCenterCard(
         if (remoteNotices.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
             remoteNotices.take(2).forEach { notice ->
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
+                StyledSurface(
+                    shape = styleShape(16.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                     modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
                 ) {
