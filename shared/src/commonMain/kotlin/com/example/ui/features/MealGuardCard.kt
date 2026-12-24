@@ -1,5 +1,6 @@
 package com.example.ui.features
 
+import com.example.core.designsystem.titleWeight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -19,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.core.designsystem.ExpressiveActionChip
 import com.example.core.designsystem.ExpressiveBadgeChip
 import com.example.core.designsystem.ExpressiveGradientButton
 import com.example.core.designsystem.ExpressiveSectionHeader
@@ -88,7 +90,7 @@ fun MealGuardCard(
             Text(
                 text = it,
                 style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold,
+                fontWeight = titleWeight(),
                 color = tokens.warningColor,
                 modifier = Modifier.testTag("meal_guard_next_warning")
             )
@@ -112,7 +114,7 @@ fun MealGuardCard(
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             MealAmount.entries.filter { !sick && it != MealAmount.SICK }.forEach { amount ->
-                ExpressiveBadgeChip(
+                ExpressiveActionChip(
                     text = amount.labelJa,
                     color = MaterialTheme.colorScheme.primary,
                     onClick = { controller.logMeal(amount) },

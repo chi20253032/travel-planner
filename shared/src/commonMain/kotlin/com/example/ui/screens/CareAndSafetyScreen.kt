@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.designsystem.cardGap
 import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -53,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import com.example.core.designsystem.AdaptiveBentoPair
 import com.example.core.designsystem.AnimatedCounterText
 import com.example.core.designsystem.CustomGlyphIcon
+import com.example.core.designsystem.ExpressiveActionChip
 import com.example.core.designsystem.ExpressiveBadgeChip
 import com.example.core.designsystem.ExpressiveCircularWavyProgress
 import com.example.core.designsystem.ExpressiveGlassIconButton
@@ -132,7 +134,7 @@ fun CareAndSafetyScreen(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(cardGap(14.dp))
         ) {
             // 0. Safety Command Bento Strip
             item(key = "care_kpi_strip") {
@@ -386,13 +388,13 @@ fun CareAndSafetyScreen(
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                         ) {
                                             Text("${strings.localizeBathType(bType)}: $count", style = MaterialTheme.typography.labelLarge)
-                                            ExpressiveBadgeChip(
+                                            ExpressiveActionChip(
                                                 text = "-1",
                                                 color = tokens.dangerColor,
                                                 onClick = { controller.adjustOnsenCount(member.code, bType, -1) },
                                                 modifier = Modifier.testTag("onsen_minus_${member.code}_$bType")
                                             )
-                                            ExpressiveBadgeChip(
+                                            ExpressiveActionChip(
                                                 text = "+1",
                                                 color = tokens.successColor,
                                                 selected = true,
@@ -470,8 +472,8 @@ fun CareAndSafetyScreen(
                                     Text(strings.extra.careMedsAllergyFmt.fmt("${p.regularMedications} / ${p.allergiesNote.ifBlank { strings.extra.careNoAllergy }}"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    ExpressiveBadgeChip("-0.2°", onClick = { controller.updateChildTemp(p.memberName, p.latestTempC - 0.2f) })
-                                    ExpressiveBadgeChip("+0.2°", onClick = { controller.updateChildTemp(p.memberName, p.latestTempC + 0.2f) })
+                                    ExpressiveActionChip("-0.2°", onClick = { controller.updateChildTemp(p.memberName, p.latestTempC - 0.2f) })
+                                    ExpressiveActionChip("+0.2°", onClick = { controller.updateChildTemp(p.memberName, p.latestTempC + 0.2f) })
                                 }
                             }
                         }

@@ -1,5 +1,11 @@
 package com.example.core.uikit
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.draggable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.material3.SliderState
 import androidx.compose.animation.animateColorAsState
@@ -84,8 +90,15 @@ internal fun GlassSwitch(
     val scheme = MaterialTheme.colorScheme
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val press = animateFloatAsState(if (pressed) 1f else 0f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "switch_press")
-    val position = animateFloatAsState(if (checked) 1f else 0f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "switch_position")
+    val dragged by source.collectIsDraggedAsState()
+    val press = animateFloatAsState(if (pressed || dragged) 1f else 0f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "switch_press")
+    var pulled by remember { mutableStateOf<Float?>(null) }
+    val position = animateFloatAsState(pulled ?: if (checked) 1f else 0f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "switch_position")
+    // The knob is a lens while it is held, and also all the way across after a quick tap.
+    val lensed = {
+        val x = position.value.coerceIn(0f, 1f)
+        maxOf(press.value, 4f * x * (1f - x)).coerceIn(0f, 1f)
+    }
     val track by animateColorAsState(
         if (checked) scheme.primary else scheme.outline.copy(alpha = 0.55f),
         MaterialTheme.motionScheme.fastEffectsSpec(),
@@ -93,6 +106,11 @@ internal fun GlassSwitch(
     )
     val trackLayer = rememberLayerBackdrop()
     val direction = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1f else -1f
+    val travel = with(LocalDensity.current) { 20.dp.toPx() } * direction
+    val change = { to: Boolean ->
+        platformPlayHaptic("TICK")
+        onCheckedChange(to)
+    }
     Box(
         modifier = modifier
             .minimumInteractiveComponentSize()
@@ -102,9 +120,19 @@ internal fun GlassSwitch(
                 indication = null,
                 enabled = enabled,
                 role = Role.Switch,
-                onValueChange = {
-                    platformPlayHaptic("TICK")
-                    onCheckedChange(it)
+                onValueChange = change
+            )
+            // The knob can be pulled across as well; once it is, the tap above no longer counts.
+            .draggable(
+                state = rememberDraggableState { by -> pulled = ((pulled ?: 0f) + by / travel).coerceIn(0f, 1f) },
+                orientation = Orientation.Horizontal,
+                enabled = enabled,
+                interactionSource = source,
+                onDragStarted = { pulled = if (checked) 1f else 0f },
+                onDragStopped = {
+                    val on = (pulled ?: 0f) > 0.5f
+                    pulled = null
+                    if (on != checked) change(on)
                 }
             )
             .platformClickableCursor(enabled = enabled)
@@ -115,7 +143,7 @@ internal fun GlassSwitch(
         Box(Modifier.layerBackdrop(trackLayer).clip(CircleShape).background(track).size(64.dp, 28.dp))
         Box(
             Modifier
-                .glassKnob(trackLayer, { press.value.coerceIn(0f, 1f) }) {
+                .glassKnob(trackLayer, lensed) {
                     translationX = lerp(2.dp.toPx(), 22.dp.toPx(), position.value) * direction
                 }
                 .size(40.dp, 24.dp)

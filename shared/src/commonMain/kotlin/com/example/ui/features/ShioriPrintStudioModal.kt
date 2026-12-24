@@ -61,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.designsystem.CustomGlyphIcon
+import com.example.core.designsystem.ExpressiveActionChip
 import com.example.core.designsystem.ExpressiveBadgeChip
 import com.example.core.designsystem.ExpressiveDialogShell
 import com.example.core.designsystem.ExpressiveEmptyState
@@ -341,7 +342,7 @@ fun ShioriPrintStudioModal(
                             ) {
                                 Text(strings.modals.shioriTemplateSection, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                 if (currentMode != "TEMPLATE") {
-                                    ExpressiveBadgeChip(
+                                    ExpressiveActionChip(
                                         text = strings.modals.shioriBackToTemplate,
                                         selected = true,
                                         onClick = {
@@ -722,7 +723,7 @@ fun ShioriPrintStudioModal(
                             Spacer(Modifier.height(8.dp))
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 strings.modals.shioriQuickRefines.forEach { quickRefine ->
-                                    ExpressiveBadgeChip(
+                                    ExpressiveActionChip(
                                         text = quickRefine,
                                         onClick = { aiRefinePrompt = quickRefine }
                                     )
@@ -820,7 +821,7 @@ fun ShioriPrintStudioModal(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Text(strings.modals.shioriCodeEditorTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                            ExpressiveBadgeChip(
+                                            ExpressiveActionChip(
                                                 text = strings.copy,
                                                 onClick = {
                                                     platformCopyToClipboard(strings.modals.shioriCodeEditorTitle, codeEditorBuffer)
@@ -900,7 +901,7 @@ fun ShioriPrintStudioModal(
                                                         )
                                                     }
                                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                                        ExpressiveBadgeChip(
+                                                        ExpressiveActionChip(
                                                             text = strings.modals.shioriOpenBtn,
                                                             selected = true,
                                                             onClick = {

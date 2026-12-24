@@ -1,5 +1,10 @@
 package com.example.core.uikit
 
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FilterChip
 import com.example.core.designsystem.contrastRatio
 import com.example.core.designsystem.readableGradient
 import com.example.core.designsystem.readableOn
@@ -107,13 +112,19 @@ fun ExpressiveGradientButton(
         }
         Text(text = text, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
+    if (style.plainM3e && LocalDialogActions.current) {
+        val container = scheme.surfaceContainerHigh
+        DialogTextButton(text, click, modifier, enabled, readableOn(gradientColors?.firstOrNull() ?: scheme.primary, container))
+        return
+    }
     if (!style.original && !style.liquid) {
         val accent = gradientColors?.firstOrNull() ?: scheme.primary
         Button(
             onClick = click,
             shapes = ButtonDefaults.shapes(),
-            modifier = modifier.heightIn(min = 48.dp).platformClickableCursor(enabled = enabled),
+            modifier = modifier.platformClickableCursor(enabled = enabled),
             enabled = enabled,
+            contentPadding = ButtonDefaults.SmallContentPadding,
             colors = ButtonDefaults.buttonColors(
                 containerColor = accent,
                 contentColor = if (accent == scheme.primary) scheme.onPrimary else inkOn(accent)
@@ -137,11 +148,11 @@ fun ExpressiveGradientButton(
     )
     val source = (gradientColors ?: tokens.accentGradient).ifEmpty { listOf(scheme.primary, scheme.secondary) }
     val glass = isGlassActive()
-    val base = scheme.surface
-    val (palette, ink) = remember(source, glass, base) {
+    val behind = rememberGlassPalette()
+    val (palette, ink) = remember(source, glass, behind) {
         val (colors, ink) = readableGradient(source)
         // Clear enough to refract, dark or light enough to read.
-        (if (glass) colors.map { solveGlassTint(it, ink, base, 0.72f) } else colors) to ink
+        (if (glass) colors.map { solveGlassTint(it, ink, behind, 0.60f) } else colors) to ink
     }
     val brush = if (enabled && style.original) {
         rememberFlowingGradient(colors = palette, spanPx = 560f, verticalRatio = 0.35f)
@@ -183,6 +194,23 @@ fun ExpressiveGradientButton(
     }
 }
 
+/** True for the buttons at the bottom of a dialog, which Material draws as text buttons. */
+internal val LocalDialogActions = staticCompositionLocalOf { false }
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun DialogTextButton(text: String, onClick: () -> Unit, modifier: Modifier, enabled: Boolean, color: Color) {
+    TextButton(
+        onClick = onClick,
+        shapes = ButtonDefaults.shapes(),
+        modifier = modifier.platformClickableCursor(enabled = enabled),
+        enabled = enabled,
+        colors = ButtonDefaults.textButtonColors(contentColor = color)
+    ) {
+        Text(text = text, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
 /** The secondary action: an official M3E tonal button, or the same in glass. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -209,6 +237,10 @@ fun ExpressiveTonalButton(
         }
         Text(text = text, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
+    if (LocalUiStyle.current.plainM3e && LocalDialogActions.current) {
+        DialogTextButton(text, click, modifier, enabled, readableOn(tint, scheme.surfaceContainerHigh))
+        return
+    }
     if (isGlassActive()) {
         StyledSurface(
             onClick = click,
@@ -230,10 +262,12 @@ fun ExpressiveTonalButton(
         FilledTonalButton(
             onClick = click,
             shapes = ButtonDefaults.shapes(),
-            modifier = modifier.heightIn(min = 48.dp).platformClickableCursor(enabled = enabled),
+            modifier = modifier
+                .then(if (LocalUiStyle.current.original) Modifier.heightIn(min = 48.dp) else Modifier)
+                .platformClickableCursor(enabled = enabled),
             enabled = enabled,
             colors = ButtonDefaults.filledTonalButtonColors(containerColor = containerColor, contentColor = contentColor),
-            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+            contentPadding = if (LocalUiStyle.current.original) PaddingValues(horizontal = 18.dp, vertical = 10.dp) else ButtonDefaults.SmallContentPadding,
             content = label
         )
     }
@@ -251,6 +285,7 @@ private fun ConnectedToggleGroup(
 ) {
     Row(
         modifier = modifier
+            .widthIn(max = 640.dp)
             .fillMaxWidth()
             .then(if (scrollable) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
         horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
@@ -263,7 +298,6 @@ private fun ConnectedToggleGroup(
                     onSelect(index)
                 },
                 modifier = (if (scrollable) Modifier else Modifier.weight(1f))
-                    .heightIn(min = 48.dp)
                     .semantics { role = Role.RadioButton }
                     .platformClickableCursor(),
                 shapes = when (index) {
@@ -424,6 +458,10 @@ fun ExpressiveBadgeChip(
     glyph: String? = null,
     onClick: (() -> Unit)? = null
 ) {
+    if (LocalUiStyle.current.plainM3e) {
+        if (onClick != null) MaterialFilterChip(text, modifier, color, selected, glyph, onClick) else MaterialLabel(text, modifier, color, selected, glyph)
+        return
+    }
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val corner by animateDpAsState(
@@ -436,8 +474,7 @@ fun ExpressiveBadgeChip(
         label = "m3e_badge_morph"
     )
     val style = LocalUiStyle.current
-    // Material chips have small corners; the original ones are pills that square off when chosen.
-    val shape = if (style.m3e && !style.original && !style.liquid) MaterialTheme.shapes.small else RoundedCornerShape(corner.coerceAtLeast(6.dp))
+    val shape = RoundedCornerShape(corner.coerceAtLeast(6.dp))
     val usePrimaryDefault = color == MaterialTheme.colorScheme.primary
     val bg = when {
         // White on a slightly deeper mid-tone reads better than black on it.
@@ -506,6 +543,125 @@ fun ExpressiveBadgeChip(
     }
 }
 
+/** The official M3E filter chip: outlined, and rounding off in the secondary container color when chosen. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun MaterialFilterChip(text: String, modifier: Modifier, color: Color, selected: Boolean, glyph: String?, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val isDefault = color == scheme.primary
+    val chosen = if (isDefault) scheme.secondaryContainer else color.copy(alpha = 0.24f).compositeOver(scheme.surfaceContainerLow)
+    val ink = if (isDefault) scheme.onSecondaryContainer else readableOn(color, chosen)
+    FilterChip(
+        selected = selected,
+        onClick = {
+            platformPlayHaptic("TICK")
+            onClick()
+        },
+        label = { Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        shapes = FilterChipDefaults.shapes(),
+        modifier = modifier.platformClickableCursor(),
+        leadingIcon = when {
+            !glyph.isNullOrBlank() -> {
+                { CustomGlyphIcon(glyph = glyph, size = FilterChipDefaults.IconSize) }
+            }
+            selected -> {
+                { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+            }
+            else -> null
+        },
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = chosen,
+            selectedLabelColor = ink,
+            selectedLeadingIconColor = ink
+        )
+    )
+}
+
+/** A status label. It is flat and small, so that it cannot be taken for something to press. */
+@Composable
+private fun MaterialLabel(text: String, modifier: Modifier, color: Color, selected: Boolean, glyph: String?) {
+    val scheme = MaterialTheme.colorScheme
+    val isDefault = color == scheme.primary
+    val container = when {
+        isDefault && selected -> scheme.primary
+        isDefault -> scheme.secondaryContainer
+        selected -> if (contrastRatio(Color.White, color) >= 3f) readableOn(color, Color.White) else color
+        else -> color.copy(alpha = 0.14f).compositeOver(scheme.surfaceContainerLow)
+    }
+    val ink = when {
+        isDefault && selected -> scheme.onPrimary
+        isDefault -> scheme.onSecondaryContainer
+        selected -> inkOn(container)
+        else -> readableOn(color, container)
+    }
+    Surface(modifier = modifier, shape = MaterialTheme.shapes.small, color = container, contentColor = ink) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
+        ) {
+            if (!glyph.isNullOrBlank()) CustomGlyphIcon(glyph = glyph, size = 16.dp, tintOverride = if (selected) ink else null)
+            Text(text, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/**
+ * A small action beside other content. Material no longer uses chips for single actions but extra
+ * small buttons; the other styles keep their chip look. [selected] makes it the stronger, filled one.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ExpressiveActionChip(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    selected: Boolean = false,
+    glyph: String? = null,
+    onClick: () -> Unit
+) {
+    if (!LocalUiStyle.current.plainM3e) {
+        ExpressiveBadgeChip(text, modifier, color, selected, glyph, onClick)
+        return
+    }
+    val scheme = MaterialTheme.colorScheme
+    val isDefault = color == scheme.primary
+    val container = when {
+        isDefault && selected -> scheme.primary
+        isDefault -> scheme.secondaryContainer
+        selected -> if (contrastRatio(Color.White, color) >= 3f) readableOn(color, Color.White) else color
+        else -> color.copy(alpha = 0.14f).compositeOver(scheme.surfaceContainerLow)
+    }
+    val ink = when {
+        isDefault && selected -> scheme.onPrimary
+        isDefault -> scheme.onSecondaryContainer
+        selected -> inkOn(container)
+        else -> readableOn(color, container)
+    }
+    val height = ButtonDefaults.ExtraSmallContainerHeight
+    Button(
+        onClick = {
+            platformPlayHaptic("TICK")
+            onClick()
+        },
+        shapes = ButtonDefaults.shapesFor(height),
+        modifier = modifier.heightIn(min = height).platformClickableCursor(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = container, contentColor = ink)
+    ) {
+        if (!glyph.isNullOrBlank()) {
+            CustomGlyphIcon(glyph = glyph, size = 20.dp, tintOverride = if (selected) ink else null)
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** What is left of a progress track: Material's own color, or the paler one of the other styles. */
+@Composable
+private fun progressTrack(): Color =
+    if (LocalUiStyle.current.plainM3e) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest
+
 /**
  * Signature Material 3 Expressive Wavy Linear Progress Indicator.
  */
@@ -524,7 +680,7 @@ fun ExpressiveWaveProgressBar(
         label = "m3e_wavy_linear_progress"
     )
     val activeColor = gradientColors?.firstOrNull() ?: MaterialTheme.colorScheme.primary
-    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val trackColor = progressTrack()
 
     LinearWavyProgressIndicator(
         progress = { animProgress },
@@ -558,7 +714,7 @@ fun ExpressiveCircularWavyProgress(
         progress = { animProgress },
         modifier = modifier.size(size),
         color = color,
-        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+        trackColor = progressTrack()
     )
 }
 
@@ -573,6 +729,7 @@ fun ExpressiveDialogShell(
     emoji: String = "sparkles",
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    wide: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val strings = LocalAppStrings.current
@@ -594,6 +751,7 @@ fun ExpressiveDialogShell(
             Box(
                 modifier = Modifier
                     .fillMaxWidth(0.95f)
+                    .then(if (style.plainM3e && !wide) Modifier.widthIn(max = 560.dp) else Modifier)
                     .padding(vertical = 18.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -616,7 +774,10 @@ fun ExpressiveDialogShell(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                                    .then(
+                                        if (style.plainM3e) Modifier.padding(start = 24.dp, top = 16.dp, end = 12.dp, bottom = 8.dp)
+                                        else Modifier.padding(horizontal = 20.dp, vertical = 16.dp)
+                                    ),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
@@ -624,20 +785,25 @@ fun ExpressiveDialogShell(
                                     modifier = Modifier.weight(1f),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    ExpressiveShapeMedallion(
-                                        emoji = emoji,
-                                        lobes = 7,
-                                        size = 46.dp,
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                                    )
-                                    Spacer(Modifier.width(12.dp))
+                                    if (style.plainM3e) {
+                                        CustomGlyphIcon(glyph = emoji, size = 24.dp, tintOverride = MaterialTheme.colorScheme.secondary)
+                                        Spacer(Modifier.width(16.dp))
+                                    } else {
+                                        ExpressiveShapeMedallion(
+                                            emoji = emoji,
+                                            lobes = 7,
+                                            size = 46.dp,
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+                                        )
+                                        Spacer(Modifier.width(12.dp))
+                                    }
                                     Column {
                                         Text(
                                             text = title,
                                             color = headerInk,
                                             style = if (style.m3e) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
+                                            fontWeight = if (style.plainM3e) null else FontWeight.Bold,
+                                            maxLines = if (style.plainM3e) 2 else 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         if (!subtitle.isNullOrBlank()) {
@@ -654,7 +820,7 @@ fun ExpressiveDialogShell(
                                 ExpressiveGlassIconButton(
                                     onClick = onDismiss,
                                     tint = headerInk,
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.72f),
+                                    containerColor = if (style.plainM3e) null else MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.72f),
                                     modifier = Modifier
                                         .size(48.dp)
                                         .testTag("dialog_close_button")
@@ -670,7 +836,10 @@ fun ExpressiveDialogShell(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(18.dp),
+                                .then(
+                                    if (style.plainM3e) Modifier.padding(start = 24.dp, top = 8.dp, end = 24.dp, bottom = 24.dp)
+                                    else Modifier.padding(18.dp)
+                                ),
                             content = content
                         )
                     } }

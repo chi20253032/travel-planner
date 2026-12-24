@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.designsystem.CustomGlyphIcon
+import com.example.core.designsystem.ExpressiveActionChip
 import com.example.core.designsystem.ExpressiveBadgeChip
 import com.example.core.designsystem.ExpressiveGlassSwitch
 import com.example.core.designsystem.ExpressiveGradientButton
@@ -220,7 +221,7 @@ fun TripModeLiveBanner(
                 }
                 if (tightBuffers.isNotEmpty()) {
                     val first = tightBuffers.first()
-                    ExpressiveBadgeChip(
+                    ExpressiveActionChip(
                         text = "乗換タイト ${tightBuffers.size}件 (+15分)",
                         glyph = "bolt",
                         color = tokens.warningColor,

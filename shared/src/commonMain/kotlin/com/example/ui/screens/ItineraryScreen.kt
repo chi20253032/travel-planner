@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.designsystem.cardGap
 import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -60,6 +61,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.core.designsystem.ExpressiveActionChip
 import com.example.core.designsystem.ExpressiveBadgeChip
 import com.example.core.designsystem.ExpressiveConfirmDialog
 import com.example.core.designsystem.ExpressiveDirectionalTabContent
@@ -231,7 +233,7 @@ fun ItineraryScreen(
                                 state = tlScroll,
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                                verticalArrangement = Arrangement.spacedBy(cardGap(14.dp))
                             ) {
                         item {
                             LiquidGlassCard(cornerRadius = 28.dp) {
@@ -360,7 +362,7 @@ fun ItineraryScreen(
                                         } ?: strings.extra.itSortChronoBtn,
                                         emoji = "warn_amber"
                                     ) {
-                                        ExpressiveBadgeChip(
+                                        ExpressiveActionChip(
                                             text = strings.extra.itSortNowBtn,
                                             glyph = "calendar",
                                             color = tokens.warningColor,
@@ -500,7 +502,7 @@ fun ItineraryScreen(
                                 state = seatScroll,
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                                verticalArrangement = Arrangement.spacedBy(cardGap(14.dp))
                             ) {
                         item {
                             val shinkansenCars = remember(strings.language) {
@@ -621,7 +623,7 @@ fun ItineraryScreen(
                                 state = attScroll,
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                                verticalArrangement = Arrangement.spacedBy(cardGap(14.dp))
                             ) {
                         val attractions = CatalogTranslationsC.localizedAttractions(strings.language)
                         item {
@@ -814,7 +816,7 @@ private fun TimelineItemCard(
                     if (hasConflict) {
                         ExpressiveBadgeChip(strings.extra.itTimeWarnBadge, glyph = "warn_amber", color = dangerColor, selected = true)
                     }
-                    ExpressiveBadgeChip(
+                    ExpressiveActionChip(
                         text = v70.moveNextDayBtn,
                         selected = false,
                         onClick = onMoveNextDay,

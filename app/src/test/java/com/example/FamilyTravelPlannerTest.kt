@@ -1,7 +1,6 @@
 package com.example
 
 import androidx.compose.ui.test.assertIsSelected
-import com.example.core.uikit.MORE_TABS
 import android.content.Context
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.getValue
@@ -760,13 +759,9 @@ class FamilyTravelPlannerTest {
         composeRule.onNodeWithText("家族お出かけ・旅行プランナー").assertIsDisplayed()
     }
 
-    /** Safety, sharing and AI live behind "More", as Material allows five items at most. */
+    /** Every destination is in the bar itself. */
     private fun openTab(tab: MainTab) {
-        if (tab in MORE_TABS) {
-            composeRule.onNodeWithTag("nav_tab_more").performClick()
-            composeRule.waitForIdle()
-        }
-        composeRule.onNodeWithTag("nav_tab_${tab.route}").performClick()
+        composeRule.onNodeWithTag("nav_tab_${tab.route}").assertIsDisplayed().performClick()
     }
 
     @Test

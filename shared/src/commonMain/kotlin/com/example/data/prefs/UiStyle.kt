@@ -9,6 +9,9 @@ package com.example.data.prefs
  */
 data class UiStyle(val m3e: Boolean, val original: Boolean, val liquid: Boolean) {
 
+    /** Material on its own, where the official measurements apply as they are. */
+    val plainM3e: Boolean get() = m3e && !original && !liquid
+
     /** Stored form. Never empty. */
     val code: String
         get() = UiStyleLayer.entries.filter { has(it) }.joinToString("+") { it.name }

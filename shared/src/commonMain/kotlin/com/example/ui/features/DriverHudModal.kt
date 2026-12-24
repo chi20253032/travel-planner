@@ -1,5 +1,6 @@
 package com.example.ui.features
 
+import com.example.core.designsystem.titleWeight
 import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -80,6 +81,7 @@ fun DriverHudModal(
     } else null
 
     ExpressiveDialogShell(
+        wide = true,
         title = strings.toolsGames.hudTitle,
         subtitle = strings.toolsGames.hudSub,
         emoji = "travel_car",
@@ -114,7 +116,7 @@ fun DriverHudModal(
                             text = etaMin?.let { strings.extra.modalTaxiQuoteEtaFmt.fmt(it) } ?: "--",
                             color = Color(0xFF34D399),
                             style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = titleWeight()
                         )
                     }
                 }

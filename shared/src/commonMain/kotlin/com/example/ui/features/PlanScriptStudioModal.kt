@@ -1,5 +1,6 @@
 package com.example.ui.features
 
+import com.example.core.designsystem.titleWeight
 import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,7 +33,6 @@ import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import com.example.core.uikit.StyledSurface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -56,6 +56,7 @@ import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.LocalAppStrings
 import com.example.core.platform.platformCopyToClipboard
+import com.example.core.uikit.ExpressiveActionChip
 import com.example.core.uikit.ExpressiveBadgeChip
 import com.example.core.uikit.ExpressiveGlassIconButton
 import com.example.core.uikit.ExpressiveGlassTextField
@@ -163,7 +164,7 @@ fun PlanScriptStudioModal(
                         Text(
                             text = if (isJa) "AIコード実行・検証・全編集スタジオ" else "AI Code Runner & Verifier",
                             style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = titleWeight()
                         )
                         Text(
                             text = "${AiPresetsCatalog.displayNameFor(state.prefs.aiModel)} · " +
@@ -304,7 +305,7 @@ fun PlanScriptStudioModal(
                                     .shioriAiPrompts.planScripts
                             }
                             remoteScripts.forEach { preset ->
-                                ExpressiveBadgeChip(
+                                ExpressiveActionChip(
                                     text = "${preset.badge.ifBlank { "配信" }}: ${preset.title}",
                                     glyph = "sparkles",
                                     color = tokens.successColor,
@@ -318,7 +319,7 @@ fun PlanScriptStudioModal(
                             }
                         }
                         Spacer(Modifier.height(8.dp))
-                        OutlinedTextField(
+                        ExpressiveGlassTextField(
                             value = scriptText,
                             onValueChange = {
                                 scriptText = it

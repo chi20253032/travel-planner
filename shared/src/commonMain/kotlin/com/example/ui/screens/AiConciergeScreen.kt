@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.designsystem.cardGap
 import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -62,6 +63,7 @@ import com.example.core.platform.formatDecimal
 import com.example.core.platform.formatGrouped
 import com.example.core.platform.platformCopyToClipboard
 import com.example.core.platform.rememberPlatformImagePicker
+import com.example.core.uikit.ExpressiveActionChip
 import com.example.core.uikit.ExpressiveBadgeChip
 import com.example.core.uikit.ExpressiveGlassIconButton
 import com.example.core.uikit.ExpressiveGlassSlider
@@ -137,7 +139,7 @@ fun AiConciergeScreen(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(cardGap(12.dp))
         ) {
             item {
                 LiquidGlassCard(cornerRadius = 28.dp, strong = true, glowAccent = true) {
@@ -319,7 +321,7 @@ fun AiConciergeScreen(
                             Triple(strings.aiPresetBudgetTitle, "wallet", strings.aiPresetBudgetPrompt),
                             Triple(strings.aiPresetPhraseTitle, "globe", strings.aiPresetPhrasePrompt)
                         ).forEach { (chipLabel, glyphKey, promptText) ->
-                            ExpressiveBadgeChip(
+                            ExpressiveActionChip(
                                 text = chipLabel,
                                 glyph = glyphKey,
                                 selected = false,

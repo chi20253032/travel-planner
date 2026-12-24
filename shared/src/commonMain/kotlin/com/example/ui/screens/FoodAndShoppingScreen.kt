@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.designsystem.cardGap
 import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -48,6 +49,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.core.designsystem.AnimatedCounterText
 import com.example.core.designsystem.CustomGlyphIcon
+import com.example.core.designsystem.ExpressiveActionChip
 import com.example.core.designsystem.ExpressiveBadgeChip
 import com.example.core.designsystem.ExpressiveDirectionalTabContent
 import com.example.core.designsystem.ExpressiveEmptyState
@@ -137,7 +139,7 @@ fun FoodAndShoppingScreen(
                                 state = mealsScroll,
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                                verticalArrangement = Arrangement.spacedBy(cardGap(14.dp))
                             ) {
                         item(key = "food_meal_guard") {
                             com.example.ui.features.MealGuardCard(controller = controller)
@@ -269,7 +271,7 @@ fun FoodAndShoppingScreen(
                                                 Text(poi.name, style = MaterialTheme.typography.titleSmall)
                                                 Text(poi.addressOrNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
-                                            ExpressiveBadgeChip(strings.extra.foodAddToScheduleShort, glyph = "pin", onClick = {
+                                            ExpressiveActionChip(strings.extra.foodAddToScheduleShort, glyph = "pin", onClick = {
                                                 controller.addFoodPlan(today, mealType, poi.name, "12:30", false, poi.addressOrNote, 0L)
                                                 controller.showToast(strings.services.toastSpotSavedFmt.fmt(poi.name))
                                             })
@@ -328,7 +330,7 @@ fun FoodAndShoppingScreen(
                                 state = gourmetScroll,
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                                verticalArrangement = Arrangement.spacedBy(cardGap(14.dp))
                             ) {
                         item {
                             LiquidGlassCard(cornerRadius = 28.dp) {
@@ -396,7 +398,7 @@ fun FoodAndShoppingScreen(
                                 state = packScroll,
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                                verticalArrangement = Arrangement.spacedBy(cardGap(14.dp))
                             ) {
                         item {
                             val done = state.checklist.count { it.isChecked }

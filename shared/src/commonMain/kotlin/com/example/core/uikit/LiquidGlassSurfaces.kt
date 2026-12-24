@@ -1,5 +1,6 @@
 package com.example.core.uikit
 
+import com.example.core.designsystem.titleWeight
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -259,10 +260,8 @@ fun AuroraFlowBackground(
 
     val style = LocalUiStyle.current
     if (!style.original) {
-        // Material uses its plain background; glass alone gets a calm wash so there is something to refract.
-        val wash = if (style.liquid) listOf(auroraPalette.first(), baseBg, auroraPalette.getOrElse(2) { baseBg }) else null
         BackgroundStage(modifier, content) {
-            Box(Modifier.fillMaxSize().background(baseBg).then(if (wash != null && !tokens.isOled) Modifier.background(Brush.linearGradient(wash)) else Modifier))
+            if (style.liquid) GlassWallpaper { 0f } else Box(Modifier.fillMaxSize().background(baseBg))
         }
         return
     }
@@ -300,7 +299,7 @@ fun AuroraFlowBackground(
     }
 
     BackgroundStage(modifier, content) {
-      Box(
+      if (style.liquid) GlassWallpaper { phaseState.value } else Box(
         modifier = Modifier
             .fillMaxSize()
             .background(baseBg)
@@ -372,7 +371,6 @@ private fun BackgroundStage(
  * The card everything sits on. M3E: a filled card with a Material color role. Original: gradient
  * outline on accented cards. Liquid Glass: refracting glass that nested glass refracts in turn.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 /** True inside a dialog, whose own surface has the color that cards have on a screen. */
 internal val LocalInsideDialog = staticCompositionLocalOf { false }
 
@@ -393,14 +391,15 @@ fun LiquidGlassCard(
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressed = isPressed && onClick != null
 
-    val restCorner = if (style.m3e) m3Corner(cornerRadius) else cornerRadius
+    val plain = style.plainM3e
+    val restCorner = if (plain) 12.dp else if (style.m3e) m3Corner(cornerRadius) else cornerRadius
     val scale by animateFloatAsState(
-        targetValue = if (pressed && !style.liquid) 0.976f else 1f,
+        targetValue = if (pressed && !style.liquid && !plain) 0.976f else 1f,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "card_scale"
     )
     val morphedCorner by animateDpAsState(
-        targetValue = if (pressed) (restCorner - 10.dp).coerceAtLeast(12.dp) else restCorner,
+        targetValue = if (pressed && !plain) (restCorner - 10.dp).coerceAtLeast(12.dp) else restCorner,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "card_corner"
     )
@@ -415,6 +414,7 @@ fun LiquidGlassCard(
         }
         glowAccent -> scheme.primaryContainer
         LocalInsideDialog.current -> scheme.surfaceContainerLow
+        plain -> scheme.surfaceContainerLow
         strong -> scheme.surfaceContainerHigh
         else -> scheme.surfaceContainer
     }
@@ -424,7 +424,8 @@ fun LiquidGlassCard(
         tokens.isOled -> BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.55f))
         else -> BorderStroke(0.75.dp, scheme.outlineVariant.copy(alpha = if (tokens.isDark) 0.45f else 0.55f))
     }
-    val shadow = if (strong && outlined && !tokens.isOled && !glowAccent) 3.dp else 0.dp
+    // Material's elevated card: one resting height for the whole collection.
+    val shadow = if (plain && !LocalInsideDialog.current) 1.dp else if (strong && outlined && !tokens.isOled && !glowAccent) 3.dp else 0.dp
     val glow = if (glowAccent && style.original) {
         Modifier.safeGradientRoundedBorder(
             brush = rememberFlowingGradient(
@@ -444,7 +445,7 @@ fun LiquidGlassCard(
         .then(glow)
         .platformClickableCursor(enabled = onClick != null)
     val body: @Composable () -> Unit = {
-        Column(modifier = Modifier.fillMaxWidth().padding(contentPadding), content = content)
+        Column(modifier = Modifier.fillMaxWidth().padding(if (plain && contentPadding != PaddingValues(0.dp)) PaddingValues(16.dp) else contentPadding), content = content)
     }
     if (onClick != null) {
         StyledSurface(
@@ -557,7 +558,7 @@ fun ExpressiveSectionHeader(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = titleWeight(),
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 if (!subtitle.isNullOrBlank()) {

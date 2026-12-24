@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.LinearProgressIndicator
+import com.example.core.uikit.ExpressiveWaveProgressBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -88,10 +88,7 @@ fun TripDayCard(controller: TravelPlannerController, status: TripDayStatus, modi
 
         if (status.todayItems.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
-            LinearProgressIndicator(
-                progress = { status.doneCount.toFloat() / status.todayItems.size },
-                modifier = Modifier.fillMaxWidth()
-            )
+            ExpressiveWaveProgressBar(progress = status.doneCount.toFloat() / status.todayItems.size)
         }
 
         Spacer(Modifier.height(10.dp))

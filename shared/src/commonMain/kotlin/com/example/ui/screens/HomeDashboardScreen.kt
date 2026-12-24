@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import com.example.core.designsystem.titleWeight
+import com.example.core.designsystem.cardGap
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.material3.MotionScheme
 import com.example.core.designsystem.LocalUiStyle
 import androidx.compose.material3.SplitButtonDefaults
 import androidx.compose.material3.SplitButtonLayout
@@ -69,6 +73,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.core.designsystem.AdaptiveBentoPair
 import com.example.core.designsystem.CustomGlyphIcon
+import com.example.core.designsystem.ExpressiveActionChip
 import com.example.core.designsystem.ExpressiveBadgeChip
 import com.example.core.designsystem.ExpressiveCircularWavyProgress
 import com.example.core.designsystem.ExpressiveGlassDropdownItem
@@ -164,7 +169,7 @@ fun HomeDashboardScreen(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(cardGap(16.dp))
         ) {
             activeFamilyGroup?.let { grp ->
                 item(key = "home_fam_banner") {
@@ -234,7 +239,7 @@ fun HomeDashboardScreen(
                                     )
                                 }
                             }
-                            ExpressiveBadgeChip(
+                            ExpressiveActionChip(
                                 text = if (shizukuState is ShizukuConnectionState.Connected) {
                                     strings.shizukuInstallUpdatePrefix
                                 } else {
@@ -324,7 +329,7 @@ fun HomeDashboardScreen(
                                 .align(Alignment.BottomStart)
                                 .padding(18.dp)
                         ) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 val (countdownLabel, countdownGlyph) = when {
                                     daysUntil == null -> strings.extra.homeDaysAdjusting to "calendar"
                                     daysUntil > 0 -> strings.daysLeftTemplate.fmt(daysUntil.toInt()) to "capsule"
@@ -337,7 +342,7 @@ fun HomeDashboardScreen(
                                     ExpressiveBadgeChip(strings.localizeReservationStatus(it.reservationStatus), glyph = "check_green", color = Color(0xFF34D399))
                                 }
                                 state.activeAccount?.let { acc ->
-                                    ExpressiveBadgeChip(
+                                    ExpressiveActionChip(
                                         text = acc.username,
                                         glyph = acc.avatarEmoji,
                                         color = Color(0xFFA5B4FC),
@@ -664,7 +669,7 @@ fun HomeDashboardScreen(
                         ExpressiveWaveProgressBar(progress = checklistProgress)
                         if (liveNotif && platformIsPromotedLiveUpdatesSupported() && !livePromoted) {
                             Spacer(Modifier.height(8.dp))
-                            ExpressiveBadgeChip(
+                            ExpressiveActionChip(
                                 text = strings.shizukuAndroid16PermOff,
                                 glyph = "bolt",
                                 color = tokens.warningColor,
@@ -978,7 +983,7 @@ fun HomeDashboardScreen(
                                     Text("${poi.name} (${strings.localizeOsmCategory(poi.category)})", style = MaterialTheme.typography.titleSmall)
                                     Text(poi.addressOrNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                ExpressiveBadgeChip(
+                                ExpressiveActionChip(
                                     text = "+ ${strings.extra.homeAddPoiBtn}",
                                     onClick = {
                                         controller.addWishPlace(poi.name, "観光", activePlan?.destinations ?: "", 3, poi.addressOrNote)
@@ -1150,7 +1155,7 @@ private fun WeatherMiniTile(
         Row(verticalAlignment = Alignment.CenterVertically) {
             CustomGlyphIcon(glyph = glyph, size = 26.dp, contentDescription = detail)
             Spacer(Modifier.width(8.dp))
-            Text(temp, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(temp, style = MaterialTheme.typography.titleLarge, fontWeight = titleWeight())
         }
         Spacer(Modifier.height(2.dp))
         Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
@@ -1162,11 +1167,13 @@ private fun WeatherMiniTile(
 @Composable
 private fun NewTripSplitButton(menuOpen: Boolean, onNewTrip: () -> Unit, onToggleMenu: (Boolean) -> Unit) {
     val strings = LocalAppStrings.current
+    // The guideline asks for the standard motion here, not the expressive one.
+    val turn by animateFloatAsState(if (menuOpen) 180f else 0f, MotionScheme.standard().defaultSpatialSpec(), label = "split_turn")
     SplitButtonLayout(
         leadingButton = {
             SplitButtonDefaults.LeadingButton(
                 onClick = onNewTrip,
-                modifier = Modifier.heightIn(min = 48.dp).platformClickableCursor().testTag("home_new_trip_button")
+                modifier = Modifier.platformClickableCursor().testTag("home_new_trip_button")
             ) {
                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(SplitButtonDefaults.LeadingIconSize))
                 Spacer(Modifier.width(8.dp))
@@ -1177,12 +1184,12 @@ private fun NewTripSplitButton(menuOpen: Boolean, onNewTrip: () -> Unit, onToggl
             SplitButtonDefaults.TrailingButton(
                 checked = menuOpen,
                 onCheckedChange = onToggleMenu,
-                modifier = Modifier.heightIn(min = 48.dp).platformClickableCursor()
+                modifier = Modifier.platformClickableCursor()
             ) {
                 Icon(
                     Icons.Default.ExpandMore,
                     contentDescription = strings.extra.homeFromTemplateBtn,
-                    modifier = Modifier.size(SplitButtonDefaults.TrailingIconSize).graphicsLayer { rotationZ = if (menuOpen) 180f else 0f }
+                    modifier = Modifier.size(SplitButtonDefaults.TrailingIconSize).graphicsLayer { rotationZ = turn }
                 )
             }
         }

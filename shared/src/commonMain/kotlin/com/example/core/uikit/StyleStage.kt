@@ -1,5 +1,8 @@
 package com.example.core.uikit
 
+import androidx.compose.ui.util.lerp
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -127,6 +130,10 @@ private fun OverlayLayer(host: OverlayHostState, entry: OverlayEntry, behind: Ba
     val focus = remember { FocusRequester() }
     val shown = remember { Animatable(0f) }
     val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    // Glass does not just fade in: it swells out of its anchor while its lens grows.
+    val swell = remember { Animatable(if (liquid) 0f else 1f) }
+    val growth = remember(swell) { { swell.value.coerceIn(0f, 1f) } }
+    LaunchedEffect(Unit) { swell.animateTo(1f, spring(0.62f, 380f, 0.001f)) }
     LaunchedEffect(Unit) {
         runCatching { focus.requestFocus() }
         shown.animateTo(1f, fade)
@@ -143,10 +150,16 @@ private fun OverlayLayer(host: OverlayHostState, entry: OverlayEntry, behind: Ba
             .pointerInput(entry) { detectTapGestures { entry.onDismiss() } }
     )
     CompositionLocalProvider(entry.context) {
-        CompositionLocalProvider(LocalGlassBackdrop provides withScrim) {
+        CompositionLocalProvider(LocalGlassBackdrop provides withScrim, LocalInOverlay provides true, LocalGlassGrowth provides growth) {
             if (entry.isMenu) {
                 MenuPlacement(host, entry, if (liquid) Modifier.layerBackdrop(ownLayer) else Modifier) {
-                    Box(Modifier.focusRequester(focus).focusGroup().focusable().semantics { popup() }) { entry.content() }
+                    Box(
+                        Modifier.graphicsLayer {
+                            transformOrigin = TransformOrigin(0.15f, 0f)
+                            scaleX = lerp(0.6f, 1f, swell.value)
+                            scaleY = lerp(0.35f, 1f, swell.value)
+                        }.focusRequester(focus).focusGroup().focusable().semantics { popup() }
+                    ) { entry.content() }
                 }
             } else {
                 Box(
@@ -159,6 +172,11 @@ private fun OverlayLayer(host: OverlayHostState, entry: OverlayEntry, behind: Ba
                 ) {
                     Box(
                         Modifier
+                            .graphicsLayer {
+                                // Out of step on purpose, the way a drop settles.
+                                scaleX = lerp(0.86f, 1f, swell.value)
+                                scaleY = lerp(0.74f, 1f, swell.value)
+                            }
                             .focusRequester(focus)
                             .focusGroup()
                             .focusable()

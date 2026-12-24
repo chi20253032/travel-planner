@@ -1,5 +1,7 @@
 package com.example.desktop
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,6 +11,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.runtime.mutableStateOf
+import com.example.core.uikit.AppBottomNavigation
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.example.core.designsystem.AuroraFlowBackground
@@ -37,6 +46,7 @@ import org.junit.Test
 import java.io.File
 import java.nio.file.Files
 
+@OptIn(ExperimentalComposeUiApi::class)
 /** Draws every style mix for real, light and dark, on a phone and on a desktop window. */
 class UiStyleRenderTest {
 
@@ -107,6 +117,91 @@ class UiStyleRenderTest {
             render("settings_${style.code}_light", 411, 1500) {
                 Themed(style, false) { AuroraFlowBackground { ThemeSettingsModal(controller = controller, onDismiss = {}) } }
             }
+        }
+    }
+
+    /** The lens of the glass bar is pulled with a finger from the first tab to the fifth. */
+    @Test
+    fun glassBarLensCanBeDraggedToAnotherTab() {
+        val tab = mutableStateOf(MainTab.HOME)
+        val scene = ImageComposeScene(411, 200, Density(1f)) {
+            Themed(UiStyle.fromCode("LIQUID"), false) {
+                AuroraFlowBackground {
+                    AppBottomNavigation(tab.value, { tab.value = it }, Modifier.align(Alignment.BottomCenter))
+                }
+            }
+        }
+        try {
+            var now = 0L
+            fun frames(n: Int): Image {
+                var image: Image? = null
+                repeat(n) {
+                    now += 16_000_000L
+                    image = scene.render(now)
+                }
+                return image!!
+            }
+            fun x(index: Int) = 16f + (411 - 32) * (index + 0.5f) / MainTab.entries.size
+            frames(30)
+            scene.sendPointerEvent(PointerEventType.Press, Offset(x(0), 158f), timeMillis = now / 1_000_000, type = PointerType.Touch)
+            for (step in 1..20) {
+                frames(1)
+                scene.sendPointerEvent(PointerEventType.Move, Offset(x(0) + (x(4) - x(0)) * step / 20f, 158f), timeMillis = now / 1_000_000, type = PointerType.Touch)
+            }
+            File(out, "bar_dragged.png").writeBytes(frames(4).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+            assertEquals("nothing is chosen before the finger lifts", MainTab.HOME, tab.value)
+            scene.sendPointerEvent(PointerEventType.Release, Offset(x(4), 158f), timeMillis = now / 1_000_000, type = PointerType.Touch)
+            File(out, "bar_released.png").writeBytes(frames(60).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+            assertEquals(MainTab.entries[4], tab.value)
+            // A plain tap works as well.
+            scene.sendPointerEvent(PointerEventType.Press, Offset(x(1), 158f), timeMillis = now / 1_000_000, type = PointerType.Touch)
+            frames(3)
+            scene.sendPointerEvent(PointerEventType.Release, Offset(x(1), 158f), timeMillis = now / 1_000_000, type = PointerType.Touch)
+            frames(60)
+            assertEquals(MainTab.entries[1], tab.value)
+        } finally {
+            scene.close()
+        }
+    }
+
+    /** A tap turns the glass switch, a pull turns it once and not twice, and a disabled one stays. */
+    @Test
+    fun glassSwitchTurnsByTapAndByPull() {
+        val on = mutableStateOf(false)
+        var changes = 0
+        val scene = ImageComposeScene(200, 100, Density(1f)) {
+            Themed(UiStyle.fromCode("LIQUID"), false) {
+                AuroraFlowBackground {
+                    Box(Modifier.size(200.dp, 100.dp), contentAlignment = Alignment.Center) {
+                        ExpressiveGlassSwitch(checked = on.value, onCheckedChange = { on.value = it; changes++ })
+                    }
+                }
+            }
+        }
+        try {
+            var now = 0L
+            fun frames(n: Int) = repeat(n) {
+                now += 16_000_000L
+                scene.render(now)
+            }
+            fun touch(type: PointerEventType, x: Float) =
+                scene.sendPointerEvent(type, Offset(x, 50f), timeMillis = now / 1_000_000, type = PointerType.Touch)
+            frames(10)
+            touch(PointerEventType.Press, 100f)
+            frames(3)
+            touch(PointerEventType.Release, 100f)
+            frames(40)
+            assertEquals(true to 1, on.value to changes)
+            touch(PointerEventType.Press, 120f)
+            for (step in 1..12) {
+                frames(1)
+                touch(PointerEventType.Move, 120f - step * 4f)
+            }
+            touch(PointerEventType.Release, 72f)
+            frames(40)
+            assertEquals(false to 2, on.value to changes)
+        } finally {
+            scene.close()
         }
     }
 

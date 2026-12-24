@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.core.designsystem.ExpressiveActionChip
 import com.example.core.designsystem.ExpressiveBadgeChip
 import com.example.core.designsystem.ExpressiveDialogShell
 import com.example.core.designsystem.ExpressiveGlassSwitch
@@ -78,6 +79,7 @@ fun VrPanoramaModal(onDismiss: () -> Unit) {
     val scene = presets[selectedIndex.coerceIn(presets.indices)]
 
     ExpressiveDialogShell(
+        wide = true,
         title = strings.toolsGames.vrTitle,
         subtitle = if (hasGyro) strings.extra.modalVrTiltHint else strings.extra.modalVrManualDragHint,
         emoji = "vr_goggles",
@@ -145,7 +147,7 @@ fun VrPanoramaModal(onDismiss: () -> Unit) {
                         "${strings.toolsGames.vrAzimuthFmt.fmt((totalYaw + 360f) % 360f)} / ${totalPitch.formatDecimal(0)}°",
                         style = MaterialTheme.typography.bodySmall
                     )
-                    ExpressiveBadgeChip(
+                    ExpressiveActionChip(
                         text = strings.toolsGames.vrResetBtn,
                         onClick = { yawOffset = 0f; pitchOffset = 0f }
                     )

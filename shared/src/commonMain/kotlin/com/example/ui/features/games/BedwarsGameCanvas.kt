@@ -38,7 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.core.designsystem.CustomGlyphIcon
-import com.example.core.designsystem.ExpressiveBadgeChip
+import com.example.core.designsystem.ExpressiveActionChip
 import com.example.core.designsystem.ExpressiveGradientButton
 import com.example.core.designsystem.ExpressiveTonalButton
 import com.example.core.designsystem.LiquidGlassCard
@@ -156,7 +156,7 @@ fun BedwarsGameCanvas(onBack: () -> Unit) {
                     CustomGlyphIcon(glyph = "sword", size = 20.dp, contentDescription = strings.toolsGames.gameTabBedwars)
                     Text(strings.toolsGames.bedwarsTitle, style = MaterialTheme.typography.titleMedium)
                 }
-                ExpressiveBadgeChip(strings.back, onClick = onBack, modifier = Modifier.testTag("bedwars_back_button"))
+                ExpressiveActionChip(strings.back, onClick = onBack, modifier = Modifier.testTag("bedwars_back_button"))
             }
             Spacer(Modifier.height(6.dp))
             Row(

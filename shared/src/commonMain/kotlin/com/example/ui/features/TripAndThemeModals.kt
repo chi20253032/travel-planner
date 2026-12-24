@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import com.example.core.designsystem.CustomGlyphIcon
 import com.example.core.designsystem.CustomGlyphId
 import com.example.core.designsystem.CustomGlyphs
+import com.example.core.designsystem.ExpressiveActionChip
 import com.example.core.designsystem.ExpressiveBadgeChip
 import com.example.core.designsystem.ExpressiveConfirmDialog
 import com.example.core.designsystem.ExpressiveDialogShell
@@ -552,7 +553,7 @@ fun ThemeSettingsModal(
                     val code = activeGroup?.inviteCode ?: prefs.activeFamilyGroupCode
                     if (code.isNotBlank()) {
                         Spacer(Modifier.height(4.dp))
-                        ExpressiveBadgeChip(strings.collab.famCodeLabelFmt.fmt(code), selected = true, onClick = {
+                        ExpressiveActionChip(strings.collab.famCodeLabelFmt.fmt(code), selected = true, onClick = {
                             platformCopyToClipboard("FAM", code)
                             controller.showToast(strings.collab.toastCopiedCodeFmt.fmt(code))
                         })

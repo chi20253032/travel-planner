@@ -1,5 +1,6 @@
 package com.example.core.designsystem
 
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -32,7 +33,24 @@ fun m3Corner(corner: Dp): Dp =
 @Composable
 @ReadOnlyComposable
 fun styleShape(corner: Dp): RoundedCornerShape =
-    RoundedCornerShape(if (LocalUiStyle.current.m3e) m3Corner(corner) else corner)
+    RoundedCornerShape(
+        when {
+            // What lies inside a 12dp Material card has to be less round than the card itself.
+            LocalUiStyle.current.plainM3e && corner.value < 60f -> m3Corner(corner).coerceAtMost(8.dp)
+            LocalUiStyle.current.m3e -> m3Corner(corner)
+            else -> corner
+        }
+    )
+
+/** Space between cards in a list: Material allows 8dp at most. */
+@Composable
+@ReadOnlyComposable
+fun cardGap(own: Dp): Dp = if (LocalUiStyle.current.plainM3e) 8.dp else own
+
+/** Strong weight for a title; Material's emphasized headline and large title are medium, not bold. */
+@Composable
+@ReadOnlyComposable
+fun titleWeight(): FontWeight = if (LocalUiStyle.current.plainM3e) FontWeight.Medium else FontWeight.Bold
 
 /** The official Material 3 type scale, including the emphasized styles, in the app's own font. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

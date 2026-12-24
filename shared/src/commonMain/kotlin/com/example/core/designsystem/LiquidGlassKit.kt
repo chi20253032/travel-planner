@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.core.uikit.AuroraFlowBackground as UiKitAuroraFlowBackground
 import com.example.core.uikit.ClipboardUtils as UiKitClipboardUtils
+import com.example.core.uikit.ExpressiveActionChip as UiKitExpressiveActionChip
 import com.example.core.uikit.ExpressiveBadgeChip as UiKitExpressiveBadgeChip
 import com.example.core.uikit.ExpressiveCircularWavyProgress as UiKitExpressiveCircularWavyProgress
 import com.example.core.uikit.ExpressiveConfirmDialog as UiKitExpressiveConfirmDialog
@@ -171,6 +172,16 @@ fun ExpressiveShapeMedallion(
 )
 
 @Composable
+fun ExpressiveActionChip(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    selected: Boolean = false,
+    glyph: String? = null,
+    onClick: () -> Unit
+) = UiKitExpressiveActionChip(text, modifier, color, selected, glyph, onClick)
+
+@Composable
 fun ExpressiveBadgeChip(
     text: String,
     modifier: Modifier = Modifier,
@@ -233,6 +244,7 @@ fun ExpressiveDialogShell(
     emoji: String = "sparkles",
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    wide: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) = UiKitExpressiveDialogShell(
     title = title,
@@ -240,6 +252,7 @@ fun ExpressiveDialogShell(
     emoji = emoji,
     onDismiss = onDismiss,
     modifier = modifier,
+    wide = wide,
     content = content
 )
 

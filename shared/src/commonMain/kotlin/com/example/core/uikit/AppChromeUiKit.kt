@@ -64,10 +64,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -76,9 +75,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -155,7 +151,8 @@ fun DynamicLiquidTopIsland(
     onOpenCatalog: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenFamilyCollab: () -> Unit,
-    onToggleDark: () -> Unit
+    onToggleDark: () -> Unit,
+    scrolled: Boolean = false
 ) {
     val tokens = LocalLiquidGlassTokens.current
     val strings = LocalAppStrings.current
@@ -207,7 +204,7 @@ fun DynamicLiquidTopIsland(
         shape = shape,
         color = when {
             !flatBar -> MaterialTheme.colorScheme.surfaceContainerHigh
-            expanded -> MaterialTheme.colorScheme.surfaceContainer
+            expanded || scrolled -> MaterialTheme.colorScheme.surfaceContainer
             else -> MaterialTheme.colorScheme.surface
         },
         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -227,7 +224,7 @@ fun DynamicLiquidTopIsland(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .then(if (flatBar) Modifier.heightIn(min = 64.dp).padding(horizontal = 4.dp) else Modifier.padding(horizontal = 12.dp, vertical = 6.dp)),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -267,13 +264,13 @@ fun DynamicLiquidTopIsland(
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(
                                     text = tripTitle,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
+                                    style = if (flatBar) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleSmall,
+                                    fontWeight = if (flatBar) null else FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false)
                                 )
-                                if (daysBadge != null) {
+                                if (daysBadge != null && !flatBar) {
                                     Text(
                                         text = daysBadge,
                                         style = MaterialTheme.typography.labelSmall,
@@ -288,9 +285,9 @@ fun DynamicLiquidTopIsland(
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                 CustomGlyphIcon(glyph = weatherGlyph, size = 14.dp)
                                 Text(
-                                    text = weatherBadge,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    text = if (flatBar && daysBadge != null) "$daysBadge・$weatherBadge" else weatherBadge,
+                                    style = if (flatBar) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodySmall,
+                                    color = if (flatBar) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -334,7 +331,7 @@ fun DynamicLiquidTopIsland(
                         }
                     }
                     if (unreadFamilyAlertCount > 0) {
-                        ExpressiveBadgeChip(
+                        ExpressiveActionChip(
                             text = "$unreadFamilyAlertCount",
                             glyph = "bell",
                             color = tokens.warningColor,
@@ -345,14 +342,14 @@ fun DynamicLiquidTopIsland(
                     }
                     ExpressiveGlassIconButton(
                         onClick = onOpenCommandPalette,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = if (flatBar) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(48.dp).testTag("top_command_palette_button")
                     ) {
                         Icon(Icons.Default.Search, contentDescription = strings.searchBadge)
                     }
                     ExpressiveGlassIconButton(
                         onClick = onOpenMap,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = if (flatBar) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(48.dp).testTag("top_map_button")
                     ) {
                         Icon(Icons.Default.Map, contentDescription = strings.toolsGames.mapTitle)
@@ -458,7 +455,7 @@ fun DynamicLiquidTopIsland(
                             }
                         }
                         if (conflictCount > 0) {
-                            ExpressiveBadgeChip(
+                            ExpressiveActionChip(
                                 text = "${strings.modals.conflictResolveBtn} ($conflictCount)",
                                 color = tokens.warningColor,
                                 glyph = "warn_amber",
@@ -466,7 +463,7 @@ fun DynamicLiquidTopIsland(
                                 onClick = onOpenConflictDialog
                             )
                         } else if (famCode.isNotBlank()) {
-                            ExpressiveBadgeChip(
+                            ExpressiveActionChip(
                                 text = strings.syncNow,
                                 color = tokens.successColor,
                                 glyph = "sync",
@@ -474,7 +471,7 @@ fun DynamicLiquidTopIsland(
                                 onClick = onSyncNow
                             )
                         } else {
-                            ExpressiveBadgeChip(
+                            ExpressiveActionChip(
                                 text = strings.setupFamSync,
                                 glyph = "sync",
                                 selected = true,
@@ -502,7 +499,7 @@ fun DynamicLiquidTopIsland(
                                 height = 10.dp
                             )
                         }
-                        ExpressiveBadgeChip("+200ml", color = MaterialTheme.colorScheme.tertiary, glyph = "water", onClick = onHydrationBoost)
+                        ExpressiveActionChip("+200ml", color = MaterialTheme.colorScheme.tertiary, glyph = "water", onClick = onHydrationBoost)
                     }
 
                     FlowRow(
@@ -517,34 +514,34 @@ fun DynamicLiquidTopIsland(
                             onClick = onToggleServer
                         )
                         if (serverRunning && serverUrl.isNotBlank()) {
-                            ExpressiveBadgeChip(
+                            ExpressiveActionChip(
                                 text = strings.openExternalBrowser,
                                 glyph = "globe",
                                 color = tokens.successColor,
                                 onClick = onOpenServerBrowser
                             )
                         }
-                        ExpressiveBadgeChip(
+                        ExpressiveActionChip(
                             text = strings.printShioriPdf,
                             glyph = "printer",
                             color = MaterialTheme.colorScheme.primary,
                             selected = true,
                             onClick = { onOpenShioriStudio(false) }
                         )
-                        ExpressiveBadgeChip(
+                        ExpressiveActionChip(
                             text = strings.aiCodedShiori,
                             glyph = "code_spark",
                             color = MaterialTheme.colorScheme.secondary,
                             onClick = { onOpenShioriStudio(true) }
                         )
-                        ExpressiveBadgeChip(
+                        ExpressiveActionChip(
                             text = if (isDark) strings.switchToLight else strings.switchToDark,
                             glyph = if (isDark) "weather_sun" else "moon_crescent",
                             onClick = onToggleDark
                         )
                         val readinessText = strings.readinessLabelTemplate.fmt(readinessScore) +
                             if (alertCount > 0) " (!${alertCount})" else ""
-                        ExpressiveBadgeChip(
+                        ExpressiveActionChip(
                             text = readinessText,
                             glyph = "check_shield",
                             color = if (readinessScore >= 75) tokens.successColor else MaterialTheme.colorScheme.primary,
@@ -552,7 +549,7 @@ fun DynamicLiquidTopIsland(
                             onClick = onOpenCommandPalette
                         )
                         if (unreadFamilyAlertCount > 0) {
-                            ExpressiveBadgeChip(
+                            ExpressiveActionChip(
                                 text = "${V70Translations.forLanguage(strings.language).familyAlertsTitle} ($unreadFamilyAlertCount)",
                                 glyph = "bell",
                                 color = tokens.warningColor,
@@ -561,7 +558,7 @@ fun DynamicLiquidTopIsland(
                                 modifier = Modifier.testTag("expanded_family_alert_chip")
                             )
                         }
-                        ExpressiveBadgeChip(
+                        ExpressiveActionChip(
                             text = strings.openSettings,
                             glyph = "settings",
                             onClick = onOpenSettings
@@ -601,38 +598,25 @@ private fun TopMenuItem(text: String, icon: ImageVector, tag: String, onClick: (
 }
 
 /**
- * Genuine Material 3 Expressive Floating Pill Navigation Bar (`Surface` + active `primaryContainer`/`primary` pill indicator + ripple).
+ * Floating pill bar with all seven destinations side by side; the chosen one opens up to show its name.
+ * The original style adds a flowing gradient rim, M3E uses its plain Material colors.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun LiquidGlassBottomDock(
+fun ExpressiveBottomDock(
     currentTab: MainTab,
     onSelectTab: (MainTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
     val shape = RoundedCornerShape(32.dp)
-    val scroll = rememberScrollState()
-    var viewportWidthPx by remember { mutableIntStateOf(0) }
-    val itemBounds = remember { mutableStateMapOf<MainTab, Pair<Int, Int>>() }
-
-    LaunchedEffect(currentTab, viewportWidthPx) {
-        val bounds = itemBounds[currentTab] ?: return@LaunchedEffect
-        if (viewportWidthPx > 0) {
-            val center = bounds.first + bounds.second / 2
-            val targetScroll = (center - viewportWidthPx / 2).coerceIn(0, scroll.maxValue)
-            if (kotlin.math.abs(scroll.value - targetScroll) > 2) {
-                scroll.animateScrollTo(targetScroll)
-            }
-        }
-    }
-
     val spatialIntSizeSpec = MaterialTheme.motionScheme.fastSpatialSpec<IntSize>()
     val effectsFloatSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
 
     val tokens = LocalLiquidGlassTokens.current
     val flowConfig = LocalFlowGradientConfig.current
-    val dockBorderBrush = if (flowConfig.enabled) {
+    val original = LocalUiStyle.current.original
+    val dockBorderBrush = if (original && flowConfig.enabled) {
         rememberFlowingGradient(
             colors = tokens.accentGradient.map { it.copy(alpha = if (tokens.isDark) 0.72f else 0.56f) },
             spanPx = 680f,
@@ -657,18 +641,16 @@ fun LiquidGlassBottomDock(
                 }
             ),
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = if (original) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer,
         contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 6.dp,
         shadowElevation = 10.dp,
-        border = if (dockBorderBrush != null) null else BorderStroke(0.9.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+        border = if (dockBorderBrush != null || !original) null else BorderStroke(0.9.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
     ) {
         Row(
             modifier = Modifier
-                .onSizeChanged { viewportWidthPx = it.width }
-                .horizontalScroll(scroll)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             MainTab.entries.forEach { tab ->
@@ -697,14 +679,13 @@ fun LiquidGlassBottomDock(
                     label = "m3e_dock_fg_${tab.route}"
                 )
 
-                StyledSurface(
+                // Seven targets share a phone's width, so they take what there is instead of 48dp each.
+                CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 40.dp) { StyledSurface(
                     role = Role.Tab,
                     selected = selected,
                     onClick = { onSelectTab(tab) },
                     modifier = Modifier
-                        .onGloballyPositioned { coords ->
-                            itemBounds[tab] = coords.positionInParent().x.toInt() to coords.size.width
-                        }
+                        .then(if (selected) Modifier else Modifier.weight(1f))
                         .heightIn(min = 48.dp)
                         .platformClickableCursor()
                         .testTag("nav_tab_${tab.route}"),
@@ -714,13 +695,14 @@ fun LiquidGlassBottomDock(
                     interactionSource = interactionSource
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.padding(horizontal = if (selected) 14.dp else 0.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
                     ) {
                         Icon(
-                            imageVector = tab.icon,
+                            imageVector = if (selected || original) tab.icon else tab.outlinedIcon,
                             contentDescription = tabLabel,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                         AnimatedVisibility(
                             visible = selected,
@@ -738,7 +720,7 @@ fun LiquidGlassBottomDock(
                             }
                         }
                     }
-                }
+                } }
             }
         }
     }

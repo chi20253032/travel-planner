@@ -1,5 +1,11 @@
 package com.example.ui.screens
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import com.example.core.designsystem.styleShape
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -44,7 +50,7 @@ import com.example.core.platform.platformCopyToClipboard
 import com.example.core.platform.platformDaysBetweenIsoDate
 import com.example.core.uikit.AuroraFlowBackground
 import com.example.core.uikit.DynamicLiquidTopIsland
-import com.example.core.uikit.ExpressiveBadgeChip
+import com.example.core.uikit.ExpressiveActionChip
 import com.example.core.uikit.ExpressiveConfirmDialog
 import com.example.core.uikit.ExpressiveDirectionalTabContent
 import com.example.core.uikit.ExpressiveGlassSnackbarHost
@@ -113,6 +119,19 @@ fun MainShellScreen(
     var currentTab by rememberSaveable { mutableStateOf(MainTab.HOME) }
     var activeModal by remember { mutableStateOf<ModalFeature?>(null) }
     var activeConflictForDialog by remember { mutableStateOf<SyncConflictUi?>(null) }
+
+    // Material fills the top bar once content has scrolled under it. Kept per tab, as each keeps its place.
+    val scrolledBy = remember { mutableStateMapOf<MainTab, Float>() }
+    val shownTab by rememberUpdatedState(currentTab)
+    val scrollWatcher = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                // Left over while pulling down means the top has been reached.
+                scrolledBy[shownTab] = if (available.y > 0f) 0f else ((scrolledBy[shownTab] ?: 0f) + consumed.y).coerceAtMost(0f)
+                return Offset.Zero
+            }
+        }
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val haptic = LocalHapticFeedback.current
@@ -216,7 +235,9 @@ fun MainShellScreen(
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .padding(bottom = if (useRail) 12.dp else 94.dp)
+                                // Above the bar, however tall the system's own navigation is.
+                                .navigationBarsPadding()
+                                .padding(bottom = if (useRail) 12.dp else 76.dp)
                         ) {
                             ExpressiveGlassSnackbarHost(hostState = snackbarHostState)
                         }
@@ -287,7 +308,8 @@ fun MainShellScreen(
                             onOpenCatalog = { activeModal = ModalFeature.FeatureCatalog },
                             onOpenSettings = { activeModal = ModalFeature.ThemeSettings },
                             onOpenFamilyCollab = { currentTab = MainTab.COLLAB_TOOLS },
-                            onToggleDark = { controller.setDarkMode(!state.prefs.isDarkMode) }
+                            onToggleDark = { controller.setDarkMode(!state.prefs.isDarkMode) },
+                            scrolled = (scrolledBy[currentTab] ?: 0f) < -1f
                         )
 
                         AnimatedVisibility(visible = pendingConflicts.isNotEmpty()) {
@@ -322,7 +344,7 @@ fun MainShellScreen(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }
-                                        ExpressiveBadgeChip(
+                                        ExpressiveActionChip(
                                             text = strings.modals.conflictResolveBtn,
                                             color = tokens.warningColor,
                                             selected = true,
@@ -337,7 +359,8 @@ fun MainShellScreen(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .fillMaxWidth(),
+                                .fillMaxWidth()
+                                .nestedScroll(scrollWatcher),
                             contentAlignment = Alignment.TopCenter
                         ) {
                             ExpressiveDirectionalTabContent(

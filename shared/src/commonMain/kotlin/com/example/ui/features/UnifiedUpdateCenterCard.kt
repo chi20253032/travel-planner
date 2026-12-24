@@ -1,5 +1,6 @@
 package com.example.ui.features
 
+import com.example.core.designsystem.titleWeight
 import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,7 +19,7 @@ import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material3.HorizontalDivider
+import com.example.core.uikit.ExpressiveGlassDivider
 import androidx.compose.material3.MaterialTheme
 import com.example.core.uikit.StyledSurface
 import com.example.core.designsystem.ExpressiveGlassSwitch
@@ -143,7 +144,7 @@ fun UnifiedUpdateCenterCard(
 
         // SECTION 1: Data Update + SDUI Theme Controls
         Spacer(Modifier.height(14.dp))
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+        ExpressiveGlassDivider()
         Spacer(Modifier.height(12.dp))
 
         Text(
@@ -322,7 +323,7 @@ fun UnifiedUpdateCenterCard(
 
         // SECTION 2: App Body Update (GitHub Releases / Shizuku / Obtainium / Desktop)
         Spacer(Modifier.height(14.dp))
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+        ExpressiveGlassDivider()
         Spacer(Modifier.height(12.dp))
 
         Text(
@@ -377,7 +378,7 @@ fun UnifiedUpdateCenterCard(
                     else "New version ${upd.release.tagName} available (current v${upd.currentVersion})",
                     style = MaterialTheme.typography.bodySmall,
                     color = tokens.successColor,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = titleWeight()
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ExpressiveGradientButton(

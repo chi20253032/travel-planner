@@ -43,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.core.designsystem.CustomGlyphIcon
+import com.example.core.designsystem.ExpressiveActionChip
 import com.example.core.designsystem.ExpressiveBadgeChip
 import com.example.core.designsystem.ExpressiveDialogShell
 import com.example.core.designsystem.ExpressiveGlassTextField
@@ -143,7 +144,7 @@ fun BluetoothAndShareModal(
                             },
                             modifier = Modifier.testTag("select_all_share_plans")
                         )
-                        ExpressiveBadgeChip(
+                        ExpressiveActionChip(
                             text = strings.modals.btSelectNone,
                             onClick = {
                                 selectedPlanIds.clear()

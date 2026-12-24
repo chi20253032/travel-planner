@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.designsystem.cardGap
 import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -167,7 +168,7 @@ fun WalletAndMemoriesScreen(
                                 state = budgetScroll,
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                                verticalArrangement = Arrangement.spacedBy(cardGap(14.dp))
                             ) {
                         item {
                             val plannedTotal = budget.transportCost + budget.accommodationCost + budget.foodCost + budget.souvenirCost + budget.otherCost
@@ -405,7 +406,7 @@ fun WalletAndMemoriesScreen(
                                 state = photoScroll,
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                                verticalArrangement = Arrangement.spacedBy(cardGap(14.dp))
                             ) {
                         item {
                             LiquidGlassCard(cornerRadius = 28.dp) {
@@ -486,7 +487,7 @@ fun WalletAndMemoriesScreen(
                                 state = bingoScroll,
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                                verticalArrangement = Arrangement.spacedBy(cardGap(14.dp))
                             ) {
                         item {
                             val items = remember(state.prefs.bingoItems, strings.language) {
@@ -632,7 +633,7 @@ fun WalletAndMemoriesScreen(
                                 state = capsuleScroll,
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                                verticalArrangement = Arrangement.spacedBy(cardGap(14.dp))
                             ) {
                         item {
                             LiquidGlassCard(cornerRadius = 28.dp) {

@@ -26,7 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.core.designsystem.CustomGlyphIcon
-import com.example.core.designsystem.ExpressiveBadgeChip
+import com.example.core.designsystem.ExpressiveActionChip
 import com.example.core.designsystem.ExpressiveGradientButton
 import com.example.core.designsystem.ExpressiveTonalButton
 import com.example.core.designsystem.LiquidGlassCard
@@ -57,7 +57,7 @@ fun TravelQuizMiniGame(gameTitle: String, onBack: () -> Unit) {
                 CustomGlyphIcon(glyph = "brain", size = 20.dp, contentDescription = strings.toolsGames.gameTabQuiz)
                 Text(gameTitle, style = MaterialTheme.typography.titleMedium)
             }
-            ExpressiveBadgeChip(strings.back, onClick = onBack, modifier = Modifier.testTag("quiz_back_button"))
+            ExpressiveActionChip(strings.back, onClick = onBack, modifier = Modifier.testTag("quiz_back_button"))
         }
         Spacer(Modifier.height(6.dp))
         Text(
@@ -128,7 +128,7 @@ fun SlidePuzzleMiniGame(gameTitle: String, onBack: () -> Unit) {
                 CustomGlyphIcon(glyph = "puzzle", size = 20.dp, contentDescription = strings.extra.modalGamesTabSlidePuzzle)
                 Text(gameTitle, style = MaterialTheme.typography.titleMedium)
             }
-            ExpressiveBadgeChip(strings.back, onClick = onBack, modifier = Modifier.testTag("puzzle_back_button"))
+            ExpressiveActionChip(strings.back, onClick = onBack, modifier = Modifier.testTag("puzzle_back_button"))
         }
         Spacer(Modifier.height(4.dp))
         Row(
@@ -230,7 +230,7 @@ fun DiceAndShopArcadeGame(gameTitle: String, onBack: () -> Unit) {
                 CustomGlyphIcon(glyph = "dice", size = 20.dp, contentDescription = strings.extra.modalGamesTabSugoroku)
                 Text(gameTitle, style = MaterialTheme.typography.titleMedium)
             }
-            ExpressiveBadgeChip(strings.back, onClick = onBack, modifier = Modifier.testTag("dice_back_button"))
+            ExpressiveActionChip(strings.back, onClick = onBack, modifier = Modifier.testTag("dice_back_button"))
         }
         Spacer(Modifier.height(8.dp))
         Row(

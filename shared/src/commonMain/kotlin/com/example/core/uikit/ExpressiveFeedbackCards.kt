@@ -1,5 +1,6 @@
 package com.example.core.uikit
 
+import androidx.compose.foundation.layout.widthIn
 import com.example.core.designsystem.styleShape
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.foundation.BorderStroke
@@ -214,18 +215,21 @@ fun ExpressiveQuickSearchBar(
     val strings = LocalAppStrings.current
     val resolvedPlaceholder = placeholder ?: strings.searchPlaceholder
     val resolvedBadge = badgeText ?: strings.searchBadge
+    val plain = LocalUiStyle.current.plainM3e
 
     StyledSurface(
         onClick = onClick,
         modifier = modifier
+            // 24dp from the window edge at rest, of which the screen itself gives 16.
+            .then(if (plain) Modifier.padding(horizontal = 8.dp).widthIn(max = 720.dp) else Modifier)
             .fillMaxWidth()
-            .heightIn(min = 54.dp)
+            .heightIn(min = if (plain) 56.dp else 54.dp)
             .platformClickableCursor()
             .testTag("quick_search_trigger_bar"),
-        shape = styleShape(28.dp),
+        shape = if (plain) CircleShape else styleShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        tonalElevation = 2.dp,
+        tonalElevation = if (plain) 0.dp else 2.dp,
         border = if (LocalUiStyle.current.original) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)) else null
     ) {
         Row(
@@ -243,18 +247,18 @@ fun ExpressiveQuickSearchBar(
                 Icon(
                     imageVector = Icons.Default.Search,
                     contentDescription = resolvedBadge,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
+                    tint = if (plain) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(if (plain) 24.dp else 20.dp)
                 )
                 Text(
                     text = resolvedPlaceholder,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = if (plain) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            ExpressiveBadgeChip(
+            if (plain) CustomGlyphIcon(glyph = "sparkles", size = 24.dp, tintOverride = MaterialTheme.colorScheme.onSurfaceVariant) else ExpressiveBadgeChip(
                 text = resolvedBadge,
                 glyph = "sparkles",
                 selected = true
@@ -452,7 +456,7 @@ fun TripHealthDiagnosticsCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
             ) {
-                ExpressiveBadgeChip(
+                ExpressiveActionChip(
                     text = ui.diagActionTimeline,
                     glyph = "calendar",
                     selected = true,

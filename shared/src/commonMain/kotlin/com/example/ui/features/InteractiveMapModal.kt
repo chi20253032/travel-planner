@@ -52,6 +52,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.domain.TripDay
+import com.example.core.designsystem.ExpressiveActionChip
 import com.example.core.designsystem.ExpressiveBadgeChip
 import com.example.core.designsystem.ExpressiveDialogShell
 import com.example.core.designsystem.ExpressiveGlassIconButton
@@ -370,7 +371,7 @@ fun InteractiveMapModal(
                         Text("${poi.name} [${strings.localizeOsmCategory(poi.category)}]", style = MaterialTheme.typography.titleSmall)
                         Text("${poi.addressOrNote} (${strings.extra.modalHudDistanceKmFmt.fmt(dKm)})", style = MaterialTheme.typography.bodySmall)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ExpressiveBadgeChip(
+                            ExpressiveActionChip(
                                 text = v70.mapAddToDayBtn.fmt(1),
                                 glyph = "calendar",
                                 color = MaterialTheme.colorScheme.primary,
@@ -378,7 +379,7 @@ fun InteractiveMapModal(
                                 onClick = { controller.addPoiFromMapToTrip(poi, day = TripDay.current(state.activePlan, state.timeline) ?: 1, addToItinerary = true) },
                                 modifier = Modifier.testTag("map_poi_add_day_${poi.name}")
                             )
-                            ExpressiveBadgeChip(
+                            ExpressiveActionChip(
                                 text = v70.mapAddToWishBtn,
                                 onClick = { controller.addPoiFromMapToTrip(poi, day = TripDay.current(state.activePlan, state.timeline) ?: 1, addToItinerary = false) },
                                 modifier = Modifier.testTag("map_poi_add_wish_${poi.name}")

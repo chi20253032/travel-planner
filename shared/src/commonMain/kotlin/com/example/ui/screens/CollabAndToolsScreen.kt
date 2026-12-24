@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.designsystem.cardGap
 import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -65,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import com.example.core.designsystem.CustomGlyphIcon
 import com.example.core.designsystem.CustomGlyphId
 import com.example.core.designsystem.CustomGlyphs
+import com.example.core.designsystem.ExpressiveActionChip
 import com.example.core.designsystem.ExpressiveBadgeChip
 import com.example.core.designsystem.ExpressiveDirectionalTabContent
 import com.example.core.designsystem.ExpressiveGlassIconButton
@@ -209,7 +211,7 @@ fun CollabAndToolsScreen(
                                 state = collabScroll,
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                                verticalArrangement = Arrangement.spacedBy(cardGap(14.dp))
                             ) {
                         // Sync Conflict Guard Notice if another device pushed changes to currently open plan
                         if (pendingConflicts.isNotEmpty()) {
@@ -590,7 +592,7 @@ fun CollabAndToolsScreen(
                                     emoji = "bell"
                                 ) {
                                     if (unreadFamilyAlertCount > 0) {
-                                        ExpressiveBadgeChip(
+                                        ExpressiveActionChip(
                                             text = "$unreadFamilyAlertCount",
                                             glyph = "bell",
                                             color = tokens.warningColor,
@@ -765,7 +767,7 @@ fun CollabAndToolsScreen(
                                             }
                                         }
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            ExpressiveBadgeChip(strings.copy, onClick = {
+                                            ExpressiveActionChip(strings.copy, onClick = {
                                                 platformCopyToClipboard(strings.collab.famGroupTitle, inv.inviteCode)
                                                 controller.showToast(strings.collab.toastCopiedInviteFmt.fmt(inv.inviteCode))
                                             })
@@ -792,7 +794,7 @@ fun CollabAndToolsScreen(
                                 state = shareScroll,
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                                verticalArrangement = Arrangement.spacedBy(cardGap(14.dp))
                             ) {
                         // Full Data Cloud Auto-Save Card
                         item(key = "full_cloud_autosave_card") {
@@ -1008,7 +1010,7 @@ fun CollabAndToolsScreen(
                                 state = labScroll,
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                                verticalArrangement = Arrangement.spacedBy(cardGap(14.dp))
                             ) {
                         item(key = "lab_settings_card") {
                             LiquidGlassCard(cornerRadius = 28.dp, strong = true, modifier = Modifier.animateItem()) {
@@ -1112,7 +1114,7 @@ fun CollabAndToolsScreen(
                                     emoji = "check_shield"
                                 ) {
                                     if (diagnosticsLog.isNotEmpty()) {
-                                        ExpressiveBadgeChip(
+                                        ExpressiveActionChip(
                                             text = strings.collab.clearLogBtn,
                                             color = tokens.warningColor,
                                             onClick = { controller.clearDiagnosticsLog() }
@@ -1465,13 +1467,13 @@ fun DetachedFamilyChatWindowContent(
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(cardGap(12.dp))
     ) {
         item(key = "detached_checkin") {
             LiquidGlassCard(cornerRadius = 26.dp, strong = true) {
                 ExpressiveSectionHeader(title = v70.checkInSectionTitle, emoji = "bell") {
                     if (unreadFamilyAlertCount > 0) {
-                        ExpressiveBadgeChip(
+                        ExpressiveActionChip(
                             text = v70.markAlertsReadBtn,
                             glyph = "bell",
                             color = tokens.warningColor,

@@ -11,7 +11,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material3.LocalContentColor
@@ -19,19 +18,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material3.ripple
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -59,23 +57,29 @@ internal val LocalGlassBackdrop = compositionLocalOf<Backdrop?> { null }
 @Composable
 internal fun isGlassActive(): Boolean = LocalUiStyle.current.liquid && LocalGlassBackdrop.current != null
 
-private fun glassEffects(blurRadius: Dp): BackdropEffectScope.() -> Unit = {
+private fun glassEffects(blurRadius: Dp, height: Dp, amount: Dp, deep: Boolean, grown: () -> Float = { 1f }): BackdropEffectScope.() -> Unit = {
+    val g = grown()
     // The lens cannot be deeper than half of the shape it is cut into.
     val reach = size.minDimension / 2f
     vibrancy()
-    blur(blurRadius.toPx())
+    blur(blurRadius.toPx() * g)
     lens(
-        refractionHeight = minOf(18f.dp.toPx(), reach),
-        refractionAmount = minOf(36f.dp.toPx(), reach * 2f),
-        depthEffect = true,
+        refractionHeight = minOf(height.toPx(), reach) * g,
+        refractionAmount = minOf(amount.toPx(), size.minDimension) * g,
+        depthEffect = deep,
         chromaticAberration = true
     )
 }
 
-private val CardGlass = glassEffects(3.dp)
+/** The library's own values: clear glass for what lies on the wallpaper, more blur over text. */
+private val CardGlass = glassEffects(2.dp, 16.dp, 32.dp, false)
+private val FloatingGlass = glassEffects(8.dp, 24.dp, 32.dp, false)
 
-/** Bars, menus and dialogs lie over text, so what is behind them is blurred more. */
-private val FloatingGlass = glassEffects(10.dp)
+/** How far an opening overlay has turned from clear air into glass, 0 to 1. */
+internal val LocalGlassGrowth = staticCompositionLocalOf<() -> Float> { { 1f } }
+
+/** True for what an overlay draws: it lies over a whole screen of text. */
+internal val LocalInOverlay = staticCompositionLocalOf { false }
 
 /** Refracting glass in [shape], tinted with [tint] so text on it stays readable. */
 @Composable
@@ -85,7 +89,8 @@ internal fun Modifier.liquidGlass(
     tintBrush: (() -> Brush)? = null,
     shadowRadius: Dp = 12.dp,
     exportTo: LayerBackdrop? = null,
-    floating: Boolean = false
+    floating: Boolean = false,
+    layerBlock: (GraphicsLayerScope.() -> Unit)? = null
 ): Modifier {
     val backdrop = LocalGlassBackdrop.current ?: return this
     val dark = LocalLiquidGlassTokens.current.isDark
@@ -95,14 +100,17 @@ internal fun Modifier.liquidGlass(
     }
     val inner = remember { { InnerShadow(radius = 6.dp, alpha = 0.35f) } }
     val highlight = remember { { Highlight.Default } }
+    val growth = LocalGlassGrowth.current
+    val dialogGlass = remember(growth) { glassEffects(16.dp, 24.dp, 48.dp, true, growth) }
     return drawBackdrop(
         backdrop = backdrop,
         shape = shapeProvider,
-        effects = if (floating) FloatingGlass else CardGlass,
+        effects = if (!floating) CardGlass else if (LocalInOverlay.current) dialogGlass else FloatingGlass,
         highlight = highlight,
         shadow = shadow,
         innerShadow = inner,
         exportedBackdrop = exportTo,
+        layerBlock = layerBlock,
         onDrawSurface = remember(tint, tintBrush) {
             {
                 if (tintBrush != null) drawRect(tintBrush()) else drawRect(tint)
@@ -117,21 +125,32 @@ internal fun Modifier.liquidGlass(
  */
 @Composable
 internal fun glassTint(color: Color, ink: Color, floating: Boolean = false): Color {
-    val dark = LocalLiquidGlassTokens.current.isDark
-    val base = MaterialTheme.colorScheme.surface
-    return remember(color, ink, floating, dark, base) {
-        solveGlassTint(color, ink, base, if (floating) 0.68f else if (dark) 0.52f else 0.46f)
+    val tokens = LocalLiquidGlassTokens.current
+    val behind = rememberGlassPalette()
+    val start = when {
+        !floating -> if (tokens.isDark) 0.34f else 0.30f
+        LocalInOverlay.current -> if (tokens.isDark) 0.50f else 0.60f
+        else -> 0.40f
     }
+    return remember(color, ink, behind, start) { solveGlassTint(color, ink, behind, start) }
 }
 
-internal fun solveGlassTint(color: Color, ink: Color, base: Color, start: Float): Color {
+@Composable
+internal fun rememberGlassPalette(): List<Color> {
+    val tokens = LocalLiquidGlassTokens.current
+    return remember(tokens) { glassPalette(tokens) }
+}
+
+/** The thinnest tint, from [start] on, that [ink] can be read on in front of every color of [behind]. */
+internal fun solveGlassTint(color: Color, ink: Color, behind: List<Color>, start: Float): Color {
     if (color.alpha < 1f) return color.copy(alpha = color.alpha * start)
+    fun reads(tint: Color) = behind.all { contrastRatio(ink, tint.compositeOver(it)) >= MIN_TEXT_CONTRAST }
     var alpha = start
-    while (alpha < 0.82f && contrastRatio(ink, color.copy(alpha = alpha).compositeOver(base)) < MIN_TEXT_CONTRAST) alpha += 0.04f
+    while (alpha < 0.80f && !reads(color.copy(alpha = alpha))) alpha += 0.04f
     val away = if (ink.luminance() > 0.5f) Color.Black else Color.White
     var tint = color
     var step = 0
-    while (step < 20 && contrastRatio(ink, tint.copy(alpha = alpha).compositeOver(base)) < MIN_TEXT_CONTRAST) {
+    while (step < 20 && !reads(tint.copy(alpha = alpha))) {
         step++
         tint = lerp(color, away, step / 20f)
     }
@@ -157,7 +176,7 @@ fun StyledSurface(
     content: @Composable () -> Unit
 ) {
     if (color.alpha > 0f && shape is CornerBasedShape && isGlassActive()) {
-        GlassBox(modifier, Modifier, shape, color, contentColor, border, brush, nestsGlass, floating, content)
+        GlassBox(modifier, Modifier, shape, color, contentColor, border, brush, nestsGlass, floating, content = content)
     } else {
         Surface(modifier, shape, if (brush != null) Color.Transparent else color, contentColor, tonalElevation, shadowElevation, border) {
             if (brush != null) Box(Modifier.drawBehind { drawRect(brush()) }, propagateMinConstraints = true) { content() } else content()
@@ -188,28 +207,18 @@ fun StyledSurface(
     val source = interactionSource ?: remember { MutableInteractionSource() }
     val state = if (selected != null) Modifier.semantics { this.selected = selected } else Modifier
     if (color.alpha > 0f && shape is CornerBasedShape && isGlassActive()) {
-        val pressed by source.collectIsPressedAsState()
-        // Glass swells under the finger instead of darkening.
-        val scale by animateFloatAsState(
-            targetValue = if (pressed && enabled) 1.035f else 1f,
-            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-            label = "glass_press"
-        )
+        val scope = rememberCoroutineScope()
+        val touch = remember(scope) { GlassTouch(scope) }
         GlassBox(
-            modifier = modifier
-                .minimumInteractiveComponentSize()
-                .then(state)
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                },
+            modifier = modifier.minimumInteractiveComponentSize().then(state),
             inside = Modifier.clickable(
                 interactionSource = source,
-                indication = ripple(color = contentColor),
+                indication = null,
                 enabled = enabled,
                 role = role,
                 onClick = onClick
-            ),
+            ).then(if (enabled) touch.glow.then(touch.gesture) else Modifier),
+            layerBlock = if (enabled) touch.stretch else null,
             shape = shape,
             color = color,
             contentColor = contentColor,
@@ -248,6 +257,7 @@ private fun GlassBox(
     brush: (() -> Brush)?,
     nestsGlass: Boolean,
     floating: Boolean,
+    layerBlock: (GraphicsLayerScope.() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     val exported = if (nestsGlass) rememberLayerBackdrop() else null
@@ -257,7 +267,8 @@ private fun GlassBox(
         tintBrush = brush,
         shadowRadius = if (nestsGlass) 12.dp else 5.dp,
         exportTo = exported,
-        floating = floating
+        floating = floating,
+        layerBlock = layerBlock
     )
     Box(
         modifier

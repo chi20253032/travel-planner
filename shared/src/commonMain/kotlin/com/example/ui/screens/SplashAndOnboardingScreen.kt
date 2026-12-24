@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.designsystem.titleWeight
 import com.example.core.designsystem.styleShape
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -256,7 +257,7 @@ fun AnimatedIntroSplash(onFinished: () -> Unit) {
                                 Text(
                                     text = strings.appTitle,
                                     style = MaterialTheme.typography.headlineSmall,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = titleWeight(),
                                     textAlign = TextAlign.Center
                                 )
                                 Spacer(Modifier.height(6.dp))

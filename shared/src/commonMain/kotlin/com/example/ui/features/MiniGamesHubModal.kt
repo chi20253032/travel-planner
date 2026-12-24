@@ -89,6 +89,7 @@ fun MiniGamesHubModal(onDismiss: () -> Unit) {
     )
 
     ExpressiveDialogShell(
+        wide = true,
         title = strings.toolsGames.gamesHubTitle,
         subtitle = strings.toolsGames.gamesHubSub,
         emoji = "gamepad",

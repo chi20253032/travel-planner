@@ -61,6 +61,7 @@ fun TelemetryAstronomyModal(
     }
 
     ExpressiveDialogShell(
+        wide = true,
         title = strings.toolsGames.astroTitle,
         subtitle = strings.toolsGames.astroSub,
         emoji = "telescope",
