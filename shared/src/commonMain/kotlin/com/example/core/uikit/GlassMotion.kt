@@ -138,10 +138,10 @@ internal class GlassTouch(private val scope: CoroutineScope, private val quiet: 
         if (p > 0f) {
             if (shader != null) {
                 drawRect(Color.White.copy(alpha = 0.05f * p), blendMode = BlendMode.Screen)
-                shader.setFloatUniform("strength", (if (waves) 0.16f else 0.24f) * p)
+                shader.setFloatUniform("strength", (if (waves) 0.26f else 0.32f) * p)
                 // The light runs out from the finger, quickly at first, and goes on doing so while it dies away.
                 shader.setFloatUniform("radius", lerp(26.dp.toPx(), minOf(size.minDimension * 2.4f, size.maxDimension) + 70.dp.toPx(), spread.value))
-                shader.setFloatUniform("water", if (waves && !quiet) 0.24f * p else 0f)
+                shader.setFloatUniform("water", if (waves && !quiet) 0.50f * p else 0f)
                 shader.setFloatUniform("cell", 15.dp.toPx())
                 shader.setFloatUniform("flow", spread.value)
                 shader.setFloatUniform("position", at.value.x.coerceIn(0f, size.width), at.value.y.coerceIn(0f, size.height))
