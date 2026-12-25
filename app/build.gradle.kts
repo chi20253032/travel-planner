@@ -18,8 +18,8 @@ android {
     applicationId = "com.aistudio.familytravelplanner.pvmkyb"
     minSdk = 33
     targetSdk = 37
-    versionCode = 28
-    versionName = "18.5.0"
+    versionCode = 29
+    versionName = "18.6.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -43,7 +43,7 @@ android {
   buildTypes {
     release {
       isCrunchPngs = false
-      isMinifyEnabled = false
+      isMinifyEnabled = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig = signingConfigs.getByName("release")
     }
@@ -55,6 +55,8 @@ android {
     sourceCompatibility = JavaVersion.VERSION_11
     targetCompatibility = JavaVersion.VERSION_11
   }
+  // The data updates as they were at build time, so that a first start without a connection has them.
+  sourceSets.getByName("main").assets.srcDir(rootProject.file("data-patch"))
   buildFeatures {
     compose = true
     buildConfig = true
@@ -116,6 +118,7 @@ dependencies {
   implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.core.splashscreen)
+  implementation(libs.androidx.profileinstaller)
   implementation(libs.lottie.compose)
   implementation(libs.androidx.datastore.preferences)
   implementation(libs.androidx.lifecycle.runtime.compose)

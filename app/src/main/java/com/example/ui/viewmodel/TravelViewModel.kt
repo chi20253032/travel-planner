@@ -101,6 +101,11 @@ import com.example.service.LiveUpdatesManager
 import com.example.service.LocationService
 import com.example.service.OfficialTravelApisService
 import com.example.service.OsmPoiResult
+import com.example.core.uikit.UiActivity
+import androidx.room.withTransaction
+import com.example.optimize.AppOptimizer
+import com.example.optimize.OptimizeState
+import com.example.optimize.RestartConditions
 import com.example.service.QuickDataUpdatePhase
 import com.example.service.QuickDataUpdateService
 import com.example.service.SharedTravelApisService
@@ -433,6 +438,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
     private val _quickDataUpdatePhase = MutableStateFlow<QuickDataUpdatePhase>(QuickDataUpdatePhase.Idle)
     override val quickDataUpdatePhase: StateFlow<QuickDataUpdatePhase> = _quickDataUpdatePhase.asStateFlow()
     private var isQuickDataUpdating = false
+    private var dataUpdateLoop: kotlinx.coroutines.Job? = null
     override val obtainiumStatus: StateFlow<ObtainiumStatus> = AppUpdateManager.obtainiumStatus
     override val googleAuthState: StateFlow<GoogleAuthUiState> = _googleAuthState.asStateFlow()
     override val activeFamilyGroup: StateFlow<FamilyGroupUi?> = _activeFamilyGroup
@@ -3424,6 +3430,37 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         }
     }
 
+    /** Everything the app is in the middle of that a restart would cut off. */
+    fun restartConditions(typing: Boolean): RestartConditions {
+        val prefs = uiState.value.prefs
+        val appUpdate = appUpdateState.value
+        val dataUpdate = quickDataUpdatePhase.value
+        return RestartConditions(
+            typing = typing,
+            somethingOpen = UiActivity.featureOpen || UiActivity.hasOpenOverlay,
+            busy = isAiThinking.value || isGeneratingAiShiori.value || isFamilySyncBusy.value || isCloudBackupBusy.value ||
+                isLoadingApis.value || isQuickDataUpdating || isShizukuToolBusy.value || googleAuthState.value.isBusy ||
+                toastEvent.value != null ||
+                appUpdate is AppUpdateUiState.Checking || appUpdate is AppUpdateUiState.Downloading ||
+                appUpdate is AppUpdateUiState.Verifying || appUpdate is AppUpdateUiState.InstallingViaShizuku ||
+                (dataUpdate !is QuickDataUpdatePhase.Idle && dataUpdate !is QuickDataUpdatePhase.Completed),
+            // These live in memory only. (Trips waiting for a connection are on the disk and are sent after a restart, too.)
+            unsaved = canUndoTimeline.value || canRedoTimeline.value || canUndoPlanScript.value || aiMessages.value.any { it.isUser },
+            travelling = prefs.tripModeEnabled,
+            serving = isShioriServerRunning.value,
+            millisSinceTouch = UiActivity.millisSinceTouch
+        )
+    }
+
+    /** Waits until all that has been written is really on the disk. Returns false if that cannot be said. */
+    suspend fun flushEverything(): Boolean = runCatching {
+        kotlinx.coroutines.withTimeout(5_000L) {
+            // Both queue up behind whatever is still being written.
+            db.withTransaction { }
+            settings.settle()
+        }
+    }.isSuccess
+
     fun optimizeAppDexViaShizuku() {
         val lang = currentLanguage()
         val s = currentStrings(lang)
@@ -3433,17 +3470,13 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         }
         viewModelScope.launch {
             AppHapticsManager.play(appContext, HapticPattern.TICK)
-            val result = ShizukuManager.optimizeAppDexProfileViaShizuku(appContext, lang)
-            result.fold(
-                onSuccess = { msg ->
-                    AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
-                    ShizukuManager.fetchPrivilegedDiagnostics(appContext, lang)
-                    showToast(msg)
-                },
-                onFailure = { err ->
-                    showToast(err.message ?: s.services.toastShizukuDexFail)
-                }
-            )
+            if (AppOptimizer.run(appContext, byHand = true) == OptimizeState.DONE) {
+                AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
+                ShizukuManager.fetchPrivilegedDiagnostics(appContext, lang)
+                showToast(s.services.shizukuDexDone)
+            } else {
+                showToast(s.services.toastShizukuDexFail)
+            }
         }
     }
 
@@ -3539,55 +3572,59 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
     }
 
     override fun runQuickDataUpdate(manual: Boolean) {
-        if (isQuickDataUpdating) return
-        val lang = currentLanguage()
-        val prefs = uiState.value.prefs
-        val currentRev = prefs.dataRevision
-        val existingBundle = com.example.service.DataUpdateCodec.decodeBundle(prefs.cachedDataPacksJson)
-        isQuickDataUpdating = true
-        viewModelScope.launch {
-            try {
-                val outcome = QuickDataUpdateService.checkAndApply(
-                    currentRevision = currentRev,
-                    language = lang,
-                    existingThemeJson = prefs.dataUpdateSduiJson,
-                    existingBundle = existingBundle,
-                    onPhase = { phase -> _quickDataUpdatePhase.value = phase }
-                )
-                if (outcome.shouldPersist) {
-                    val encodedBundle = com.example.service.DataUpdateCodec.encodeBundle(outcome.appliedContentBundle)
-                    settings.setDataUpdateBundle(
-                        revision = outcome.appliedRevision,
-                        updatedAtMs = System.currentTimeMillis(),
-                        sizeBytes = outcome.appliedSizeBytes,
-                        notice = outcome.appliedNotice,
-                        sduiThemeJson = outcome.appliedSduiThemeJson,
-                        cachedPacksJson = encodedBundle
-                    )
-                    ShioriSyncBridge.notifyAppRevision()
-                }
-                if (manual) {
-                    when (val p = outcome.phase) {
-                        is QuickDataUpdatePhase.Completed -> {
-                            val rejectedNote = if (outcome.rejectedPackIds.isNotEmpty()) {
-                                "（署名検証NGのためスキップ: ${outcome.rejectedPackIds.joinToString()}）"
-                            } else ""
-                            val msg = if (p.wasUpdated) {
-                                "データ更新完了 (${p.revision} · ${QuickDataUpdateService.formatBytes(p.sizeBytes)})$rejectedNote"
-                            } else {
-                                "最新データです (${p.revision})$rejectedNote"
-                            }
-                            showToast(msg)
-                        }
-                        is QuickDataUpdatePhase.OfflineFallback -> {
-                            showToast("オフラインのためキャッシュデータを使用します (${p.revision})")
-                        }
-                        else -> Unit
-                    }
-                }
-            } finally {
-                isQuickDataUpdating = false
+        if (!manual && dataUpdateLoop?.isActive == true) return
+        if (manual) {
+            viewModelScope.launch { updateData(manual = true) }
+            return
+        }
+        // Keeps looking on its own while the app is open, and soon again after a failed try.
+        dataUpdateLoop = viewModelScope.launch {
+            var failures = 0
+            while (true) {
+                failures = if (updateData(manual = false)) 0 else failures + 1
+                kotlinx.coroutines.delay(QuickDataUpdateService.nextAutoCheckDelayMs(failures))
             }
+        }
+    }
+
+    private suspend fun saveDataUpdate(outcome: com.example.service.QuickDataUpdateOutcome, checked: Boolean) {
+        settings.setDataUpdateBundle(
+            revision = outcome.appliedRevision,
+            updatedAtMs = if (checked) System.currentTimeMillis() else settings.stateFlow.first().lastDataUpdateAt,
+            sizeBytes = outcome.appliedSizeBytes,
+            notice = outcome.appliedNotice,
+            sduiThemeJson = outcome.appliedSduiThemeJson,
+            cachedPacksJson = com.example.service.DataUpdateCodec.encodeBundle(outcome.appliedContentBundle)
+        )
+        ShioriSyncBridge.notifyAppRevision()
+    }
+
+    /** Returns false when it has to be tried again soon. */
+    private suspend fun updateData(manual: Boolean): Boolean {
+        if (isQuickDataUpdating) return true
+        isQuickDataUpdating = true
+        try {
+            val lang = currentLanguage()
+            settings.stateFlow.first().let { now ->
+                QuickDataUpdateService.applyBundled(
+                    now.dataRevision, lang, now.dataUpdateSduiJson,
+                    com.example.service.DataUpdateCodec.decodeBundle(now.cachedDataPacksJson)
+                )?.let { saveDataUpdate(it, checked = false) }
+            }
+            val prefs = settings.stateFlow.first()
+            val outcome = QuickDataUpdateService.checkAndApply(
+                currentRevision = prefs.dataRevision,
+                language = lang,
+                existingThemeJson = prefs.dataUpdateSduiJson,
+                existingBundle = com.example.service.DataUpdateCodec.decodeBundle(prefs.cachedDataPacksJson),
+                onPhase = { phase -> if (QuickDataUpdateService.isWorthShowing(phase, manual)) _quickDataUpdatePhase.value = phase }
+            )
+            if (outcome.shouldPersist) saveDataUpdate(outcome, checked = true)
+            if (manual) showToast(QuickDataUpdateService.summary(outcome, lang))
+            else if (outcome.phase !is QuickDataUpdatePhase.Completed) _quickDataUpdatePhase.value = QuickDataUpdatePhase.Idle
+            return outcome.phase is QuickDataUpdatePhase.Completed && outcome.unreachablePackIds.isEmpty()
+        } finally {
+            isQuickDataUpdating = false
         }
     }
 

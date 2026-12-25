@@ -20,7 +20,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import com.example.core.designsystem.styleShape
-import androidx.compose.animation.AnimatedVisibility
+import com.example.core.uikit.LocalGlassPicture
+import com.example.core.uikit.StyledVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -72,6 +73,8 @@ import com.example.core.uikit.ExpressiveNavigationRail
 import com.example.core.uikit.AppBottomNavigation
 import com.example.core.uikit.GlassContentScope
 import com.example.core.uikit.LocalOverlayHost
+import com.example.core.uikit.UiActivity
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.example.core.uikit.ExpressiveTonalButton
 import com.example.core.uikit.HapticUtils
@@ -110,7 +113,10 @@ fun MainShellScreen(
     controller: TravelPlannerController,
     widthClass: PlannerWidthClass,
     isBookPosture: Boolean = false,
-    desktopSignal: DesktopCommandSignal = DesktopCommandSignal()
+    desktopSignal: DesktopCommandSignal = DesktopCommandSignal(),
+    startTab: MainTab = MainTab.HOME,
+    /** Something to say above the bar at the bottom, or null. */
+    notice: (@Composable () -> Unit)? = null
 ) {
     val state by controller.uiState.collectAsState()
     val homeWeather by controller.homeWeather.collectAsState()
@@ -129,9 +135,14 @@ fun MainShellScreen(
     val v70 = remember(strings.language) { V70Translations.forLanguage(strings.language) }
     val tokens = LocalLiquidGlassTokens.current
 
-    var currentTab by rememberSaveable { mutableStateOf(MainTab.HOME) }
+    var currentTab by rememberSaveable { mutableStateOf(startTab) }
     var activeModal by remember { mutableStateOf<ModalFeature?>(null) }
     var activeConflictForDialog by remember { mutableStateOf<SyncConflictUi?>(null) }
+
+    SideEffect {
+        UiActivity.featureOpen = activeModal != null || activeConflictForDialog != null
+        UiActivity.tabRoute = currentTab.route
+    }
 
     // Material fills the top bar once content has scrolled under it. Kept per tab, as each keeps its place.
     val scrolledBy = remember { mutableStateMapOf<MainTab, Float>() }
@@ -212,7 +223,8 @@ fun MainShellScreen(
 
     // The bar is 64dp high and floats 10dp above the system's own navigation.
     val barTop = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 74.dp
-    AuroraFlowBackground {
+    // The newest photo of this trip lies behind the glass.
+    CompositionLocalProvider(LocalGlassPicture provides state.photos.lastOrNull { it.travelId == state.activePlan?.id }?.photoUri) { AuroraFlowBackground {
         Box(modifier = Modifier.fillMaxSize()) {
             Row(modifier = Modifier.fillMaxSize()) {
                 if (useRail) {
@@ -301,7 +313,7 @@ fun MainShellScreen(
                             scrolled = (scrolledBy[currentTab] ?: 0f) < -1f
                         )
 
-                        AnimatedVisibility(visible = pendingConflicts.isNotEmpty()) {
+                        StyledVisibility(visible = pendingConflicts.isNotEmpty()) {
                             val topConflict = pendingConflicts.firstOrNull()
                             if (topConflict != null) {
                                 StyledSurface(
@@ -378,7 +390,10 @@ fun MainShellScreen(
                                 .navigationBarsPadding()
                                 .padding(bottom = if (useRail) 12.dp else 76.dp)
                         ) {
-                            ExpressiveGlassSnackbarHost(hostState = snackbarHostState)
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                notice?.invoke()
+                                ExpressiveGlassSnackbarHost(hostState = snackbarHostState)
+                            }
                         }
                     }
                 ) { recorded ->
@@ -641,5 +656,5 @@ fun MainShellScreen(
                 )
             }
         }
-    }
+    } }
 }

@@ -161,7 +161,7 @@ internal fun GlassSegmentedGroup(
                 floating = floats
             )
         )
-        CompositionLocalProvider(LocalGlassBackdrop provides panel, LocalInGlass provides true, LocalFloats provides false, LocalPlate provides (if (floats) null else LocalPlate.current)) {
+        CompositionLocalProvider(LocalGlassBackdrop provides panel, LocalInGlass provides true, LocalFloats provides false) {
             Box(
                 Modifier
                     .fillMaxWidth()

@@ -175,6 +175,26 @@ class ShizukuUpdaterUserService : IShizukuUpdaterService.Stub {
         }
     }
 
+    override fun compileEverything(targetPackageName: String?): String {
+        val safePkg = validatePackageName(targetPackageName)
+            ?: return "ERR:Invalid target package name"
+        val (code, out) = runCommand(listOf("cmd", "package", "compile", "-m", "speed", "-f", safePkg), timeoutSeconds = 300L)
+        val status = compiledStatus(safePkg)
+        return if (code == 0 && (status == "speed" || status == "everything")) "OK:$status"
+        else "ERR:Compilation not confirmed (exit=$code, status=$status): ${out.ifBlank { "no message" }}"
+    }
+
+    override fun getCompiledStatus(targetPackageName: String?): String {
+        val safePkg = validatePackageName(targetPackageName)
+            ?: return "ERR:Invalid target package name"
+        return "OK:${compiledStatus(safePkg)}"
+    }
+
+    private fun compiledStatus(safePkg: String): String {
+        val (_, out) = runCommand(listOf("dumpsys", "package", safePkg), timeoutSeconds = 12L)
+        return Regex("\\[status=([^\\]]+)]").find(out)?.groupValues?.getOrNull(1)?.trim().orEmpty().ifBlank { "unknown" }
+    }
+
     override fun getPrivilegedDiagnostics(targetPackageName: String?): String {
         val safePkg = validatePackageName(targetPackageName)
             ?: return "ERR:Invalid target package name"

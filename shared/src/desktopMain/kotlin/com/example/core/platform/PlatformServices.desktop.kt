@@ -182,3 +182,7 @@ private object PlatformAndroidBridgeHelper
 actual fun provideRoundedAppFontFamily(): FontFamily = desktopRoundedFontFamily
 
 actual fun provideDisplayLatinFontFamily(): FontFamily = desktopDisplayFontFamily
+
+actual fun platformBundledData(path: String): String? = runCatching {
+    PlatformAndroidBridgeHelper::class.java.classLoader?.getResourceAsStream("data-patch/$path")?.use { it.readBytes().decodeToString() }
+}.getOrNull()

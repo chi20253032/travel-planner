@@ -1,5 +1,8 @@
 package com.example.core.uikit
 
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.layout.positionInParent
@@ -319,7 +322,11 @@ fun DynamicLiquidTopIsland(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    AnimatedVisibility(visible = canUndo || canRedo) {
+                    AnimatedVisibility(
+                        visible = canUndo || canRedo,
+                        enter = if (style.pureLiquid) scaleIn(spring(0.5f, 320f), 0.2f) + expandHorizontally(spring(0.7f, 320f), clip = false) + fadeIn(spring(1f, 500f)) else fadeIn() + expandHorizontally(),
+                        exit = if (style.pureLiquid) scaleOut(spring(1f, 420f), 0.2f) + shrinkHorizontally(spring(1f, 420f), clip = false) + fadeOut(spring(1f, 700f)) else fadeOut() + shrinkHorizontally()
+                    ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             ExpressiveGlassIconButton(
                                 onClick = onUndo,
@@ -419,11 +426,11 @@ fun DynamicLiquidTopIsland(
 
             AnimatedVisibility(
                 visible = expanded,
-                enter = expandVertically(
+                enter = if (style.pureLiquid) wellIn() else expandVertically(
                     expandFrom = Alignment.Top,
                     animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()
                 ) + fadeIn(animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()),
-                exit = shrinkVertically(
+                exit = if (style.pureLiquid) wellOut() else shrinkVertically(
                     shrinkTowards = Alignment.Top,
                     animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()
                 ) + fadeOut(animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec())

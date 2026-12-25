@@ -115,5 +115,8 @@ tasks.matching { it.name == "desktopProcessResources" }.configureEach {
         from(rootProject.file("app/src/main/res/drawable/img_travel_banner.jpg")) {
             into("drawable")
         }
+        from(rootProject.file("data-patch")) {
+            into("data-patch")
+        }
     }
 }

@@ -1,0 +1,15 @@
+# Everything in the app is translated to machine code when Android next does so, not only what has run before.
+HSPLcom/example/**;->**(**)**
+HSPLcom/kyant/**;->**(**)**
+HSPLandroidx/**;->**(**)**
+HSPLkotlin/**;->**(**)**
+HSPLkotlinx/**;->**(**)**
+HSPLcoil3/**;->**(**)**
+HSPLokhttp3/**;->**(**)**
+HSPLokio/**;->**(**)**
+HSPLcom/squareup/moshi/**;->**(**)**
+HSPLcom/airbnb/lottie/**;->**(**)**
+HSPLrikka/**;->**(**)**
+Lcom/example/**;
+Lcom/kyant/**;
+Landroidx/compose/**;

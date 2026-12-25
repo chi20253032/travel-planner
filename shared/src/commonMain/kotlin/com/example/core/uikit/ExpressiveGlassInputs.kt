@@ -1,5 +1,8 @@
 package com.example.core.uikit
 
+import com.example.core.designsystem.LocalLiquidGlassTokens
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
@@ -201,6 +204,8 @@ fun ExpressiveGlassTextField(
     }
     if (isGlassActive()) {
         val scheme = MaterialTheme.colorScheme
+        val pure = isPureGlass()
+        val glow = animateFloatAsState(if (isFocused) 1f else 0f, spring(0.6f, 240f), label = "field_glow")
         val glassShape = resolvedShape as? CornerBasedShape ?: RoundedCornerShape(cornerDp.coerceAtLeast(10.dp))
         TextField(
             value = value,
@@ -209,14 +214,14 @@ fun ExpressiveGlassTextField(
                 .fillMaxWidth()
                 .then(
                     // Something to read and write in belongs to the content, so it is a hollow and not glass.
-                    if (isPureGlass()) Modifier.clip(glassShape).background(scheme.onSurface.copy(alpha = 0.06f))
+                    if (pure) Modifier.hollow(glassShape, scheme.onSurface.copy(alpha = 0.05f), LocalLiquidGlassTokens.current.isDark, glow = { scheme.primary.copy(alpha = 0.85f * glow.value.coerceIn(0f, 1f)) })
                     else Modifier.liquidGlass(glassShape, glassTint(scheme.surfaceContainerLowest, scheme.onSurface), shadowRadius = 6.dp)
                 )
-                .border(
+                .then(if (pure) Modifier else Modifier.border(
                     width = if (isFocused) 1.5.dp else 1.dp,
                     color = if (isFocused) scheme.primary.copy(alpha = 0.8f) else scheme.outline.copy(alpha = 0.18f),
                     shape = glassShape
-                ),
+                )),
             enabled = enabled,
             readOnly = readOnly,
             textStyle = textStyle,

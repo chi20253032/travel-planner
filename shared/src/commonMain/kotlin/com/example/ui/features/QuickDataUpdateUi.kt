@@ -1,5 +1,10 @@
 package com.example.ui.features
 
+import com.example.core.uikit.glassHero
+import com.example.core.uikit.wellOut
+import com.example.core.uikit.wellIn
+import com.example.core.uikit.pureLiquid
+import com.example.core.designsystem.LocalUiStyle
 import com.example.core.uikit.isPureGlass
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
@@ -106,12 +111,13 @@ fun QuickDataUpdateStartupOverlay(
         }
     }
 
-    val enterAnim = if (layout == UpdateScreenLayout.MINIMAL_STRIP) {
+    val pure = LocalUiStyle.current.pureLiquid
+    val enterAnim = if (pure) wellIn() else if (layout == UpdateScreenLayout.MINIMAL_STRIP) {
         fadeIn() + slideInVertically { -it / 2 }
     } else {
         fadeIn() + scaleIn(initialScale = 0.94f)
     }
-    val exitAnim = if (layout == UpdateScreenLayout.MINIMAL_STRIP) {
+    val exitAnim = if (pure) wellOut() else if (layout == UpdateScreenLayout.MINIMAL_STRIP) {
         fadeOut() + slideOutVertically { -it / 2 }
     } else {
         fadeOut()
@@ -150,7 +156,7 @@ fun QuickDataUpdateStartupOverlay(
         val statusText = when (phase) {
             is QuickDataUpdatePhase.Checking -> activeTheme.localizedSubtitle(
                 language,
-                if (isJa) "軽量データマニフェストを確認中..." else "Checking lightweight data manifest..."
+                if (isJa) "新しいデータがあるか確認しています" else "Checking lightweight data manifest..."
             )
             is QuickDataUpdatePhase.Downloading -> when {
                 phase.totalCount > 0 -> if (isJa) {
@@ -166,6 +172,8 @@ fun QuickDataUpdateStartupOverlay(
             }
             is QuickDataUpdatePhase.Applying -> if (isJa) "安全なテーマとデータを反映しています..." else "Applying safe theme & content packs..."
             is QuickDataUpdatePhase.Completed -> when {
+                phase.needsAppUpdate -> if (isJa) "新しいデータにはアプリ本体の更新が必要です" else "The new data needs a newer app"
+                phase.changes.isNotEmpty() -> dataChangesText(phase.changes, isJa)
                 phase.remoteMissing -> if (isJa) "同梱データで起動します" else "Using bundled data"
                 phase.wasUpdated -> {
                     val packInfo = if (phase.updatedPackCount > 0) {
@@ -241,9 +249,11 @@ fun QuickDataUpdateStartupOverlay(
                         modifier = Modifier
                             .fillMaxWidth()
                             .widthIn(max = 420.dp)
-                            .clip(cardShape)
-                            .background(Brush.linearGradient(listOf(start, end)))
-                            .border(1.dp, accentColor.copy(alpha = 0.42f), cardShape)
+                            .then(
+                                if (pure) Modifier.glassHero(cardShape, listOf(start, end), onHero)
+                                else Modifier.clip(cardShape).background(Brush.linearGradient(listOf(start, end)))
+                                    .border(1.dp, accentColor.copy(alpha = 0.42f), cardShape)
+                            )
                             .testTag("quick_data_update_overlay")
                     ) {
                         SduiMotifCanvas(
@@ -599,3 +609,15 @@ fun QuickDataUpdateCard(
 ) {
     UnifiedUpdateCenterCard(controller = controller, modifier = modifier)
 }
+
+/** What an update has brought, for example 季節スポット +16・お知らせ +1. */
+internal fun dataChangesText(changes: Map<String, Int>, isJa: Boolean): String =
+    changes.entries.joinToString(if (isJa) "・" else ", ") { (id, count) ->
+        val name = when (id) {
+            com.example.service.RemotePackIds.TEMPLATES -> if (isJa) "テンプレート" else "Templates"
+            com.example.service.RemotePackIds.SEASONAL_SPOTS -> if (isJa) "季節スポット" else "Seasonal spots"
+            com.example.service.RemotePackIds.SHIORI_AI_PROMPTS -> if (isJa) "AI・しおり" else "AI & booklet"
+            else -> if (isJa) "お知らせ" else "Notices"
+        }
+        if (count > 0) "$name +$count" else name
+    }

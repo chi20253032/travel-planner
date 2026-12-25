@@ -1,5 +1,10 @@
 package com.example.core.uikit
 
+import com.example.core.designsystem.LocalLiquidGlassTokens
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -39,14 +44,15 @@ import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
-// Liquid Glass alone has two layers. What the app is about lies on solid plates; bars, buttons and dialogs
-// are clear glass that floats above, and bends the words and pictures passing underneath.
-
-/** The color of the plate that glass at this point lies on, or null in front of anything else. */
-internal val LocalPlate = compositionLocalOf<Color?> { null }
+// Liquid Glass alone is glass all the way: cards are clear glass in front of the wallpaper, and bars, buttons
+// and dialogs float above them and bend the cards. Inside a piece of glass, what only shows something is a
+// hollow in it, and what can be pressed is a tinted drop on it.
 
 /** True for controls that float over moving content without a surface of their own around them. */
 internal val LocalFloats = staticCompositionLocalOf { false }
+
+/** True in front of a picture, which may be of any brightness anywhere. */
+internal val LocalOnPicture = staticCompositionLocalOf { false }
 
 /** The room that floating bars take at the top; content begins below it and scrolls on beneath them. */
 internal val LocalContentTop = compositionLocalOf { 0.dp }
@@ -55,44 +61,40 @@ internal val LocalContentTop = compositionLocalOf { 0.dp }
 @Composable
 fun contentTop(): Dp = LocalContentTop.current + 8.dp
 
-/** A solid plate. Glass on it refracts the plate, and inside glass it is only a paler patch. */
-@Composable
-internal fun Plate(
-    modifier: Modifier,
-    inside: Modifier,
-    shape: Shape,
-    color: Color,
-    contentColor: Color,
-    brush: (() -> Brush)?,
-    layerBlock: (GraphicsLayerScope.() -> Unit)? = null,
-    content: @Composable () -> Unit
-) {
-    val layer = rememberLayerBackdrop()
-    val base = LocalPlate.current ?: MaterialTheme.colorScheme.surface
-    val solid = color.copy(alpha = color.alpha).compositeOver(base)
-    val onGlass = LocalInGlass.current && LocalPlate.current == null
-    val raised = !LocalInGlass.current
-    Box(
-        modifier
-            .then(if (layerBlock != null) Modifier.graphicsLayer(layerBlock) else Modifier)
-            .then(if (raised) Modifier.shadow(7.dp, shape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.22f)) else Modifier)
-            .clip(shape),
-        propagateMinConstraints = true
-    ) {
-        Box(
-            Modifier.matchParentSize().layerBackdrop(layer)
-                .then(if (brush != null) Modifier.drawBehind { drawRect(brush()) } else Modifier.background(if (onGlass) solid.copy(alpha = 0.62f) else solid))
+/** A hollow in the glass around it, washed with [color]: its upper rim lies in shadow and the lower one is lit. */
+internal fun Modifier.hollow(shape: Shape, color: Color, dark: Boolean, brush: (() -> Brush)? = null, glow: () -> Color = { Color.Transparent }): Modifier =
+    clip(shape).drawWithCache {
+        val outline = shape.createOutline(size, layoutDirection, this)
+        val path = Path().apply { addOutline(outline) }
+        val line = 1.dp.toPx()
+        val shade = Brush.verticalGradient(
+            0f to Color.Black.copy(alpha = if (dark) 0.34f else 0.15f), 0.45f to Color.Transparent, 0.6f to Color.Transparent,
+            1f to Color.White.copy(alpha = if (dark) 0.26f else 0.85f)
         )
-        Box(inside, propagateMinConstraints = true) {
-            CompositionLocalProvider(
-                LocalContentColor provides contentColor,
-                LocalGlassBackdrop provides layer,
-                LocalInGlass provides true,
-                LocalFloats provides false,
-                LocalPlate provides solid,
-                content = content
-            )
+        val inner = Brush.verticalGradient(
+            listOf(Color.Black.copy(alpha = if (dark) 0.16f else 0.05f), Color.Transparent), 0f, minOf(9.dp.toPx(), size.height * 0.4f).coerceAtLeast(1f)
+        )
+        onDrawWithContent {
+            if (brush != null) drawPath(path, brush()) else drawPath(path, color)
+            drawPath(path, inner)
+            val shine = glow()
+            if (shine.alpha > 0.004f) {
+                // Light gathers along the rim while something is written here.
+                drawPath(path, shine.copy(alpha = shine.alpha * 0.10f))
+                for (ring in 1..4) drawPath(path, shine.copy(alpha = shine.alpha * 0.17f), style = Stroke(line * ring * 3f))
+                drawPath(path, shine, style = Stroke(line * 3f))
+            }
+            drawContent()
+            drawPath(path, shade, style = Stroke(line * 2f))
         }
+    }
+
+/** A surface that only shows something, inside glass. */
+@Composable
+internal fun Hollow(modifier: Modifier, shape: Shape, color: Color, contentColor: Color, brush: (() -> Brush)?, content: @Composable () -> Unit) {
+    val dark = LocalLiquidGlassTokens.current.isDark
+    Box(modifier.hollow(shape, glassTint(color, contentColor), dark, brush), propagateMinConstraints = true) {
+        CompositionLocalProvider(LocalContentColor provides contentColor, LocalInGlass provides true, LocalFloats provides false, content = content)
     }
 }
 
@@ -104,10 +106,10 @@ fun BoxScope.OverPicture(picture: @Composable BoxScope.() -> Unit, content: @Com
         content()
         return
     }
-    val layer = rememberLayerBackdrop()
-    Box(Modifier.matchParentSize().layerBackdrop(layer), content = picture)
+    val layer = rememberStageLayer()
+    Box(Modifier.matchParentSize().stageLayer(layer), content = picture)
     val scope = this
-    CompositionLocalProvider(LocalGlassBackdrop provides layer, LocalPlate provides null, LocalFloats provides true, LocalInGlass provides false) {
+    CompositionLocalProvider(LocalGlassBackdrop provides layer, LocalWallpaperLight provides null, LocalOnPicture provides true, LocalFloats provides true, LocalInGlass provides false) {
         scope.content()
     }
 }
@@ -132,7 +134,7 @@ fun HeaderedScreen(modifier: Modifier, header: @Composable ColumnScope.() -> Uni
     GlassContentScope(
         modifier.fillMaxSize(),
         bars = {
-            CompositionLocalProvider(LocalFloats provides true, LocalInGlass provides false, LocalPlate provides null) {
+            CompositionLocalProvider(LocalFloats provides true, LocalInGlass provides false) {
                 Column(
                     Modifier.align(Alignment.TopCenter).padding(top = top)
                         .onSizeChanged { height = with(density) { it.height.toDp() } }.padding(edge),

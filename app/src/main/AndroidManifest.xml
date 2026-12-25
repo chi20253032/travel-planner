@@ -78,6 +78,14 @@
             </intent-filter>
         </activity>
 
+        <!-- Opens the app again after it has been translated to machine code. -->
+        <activity
+            android:name=".optimize.RestartActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:process=":restart"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <service
             android:name=".car.TravelCarAppService"
             android:exported="true"

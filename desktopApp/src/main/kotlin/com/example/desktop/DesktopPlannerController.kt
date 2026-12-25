@@ -230,6 +230,7 @@ class DesktopPlannerController(
     private val _quickDataUpdatePhase = MutableStateFlow<QuickDataUpdatePhase>(QuickDataUpdatePhase.Idle)
     override val quickDataUpdatePhase: StateFlow<QuickDataUpdatePhase> = _quickDataUpdatePhase.asStateFlow()
     private var isQuickDataUpdating = false
+    private var dataUpdateLoop: Job? = null
 
     override val obtainiumStatus: StateFlow<ObtainiumStatus> = MutableStateFlow(ObtainiumStatus(false)).asStateFlow()
 
@@ -2604,58 +2605,62 @@ class DesktopPlannerController(
     }
 
     override fun runQuickDataUpdate(manual: Boolean) {
-        if (isQuickDataUpdating) return
-        val lang = currentLanguage()
-        val prefs = store.prefs
-        val currentRev = prefs.dataRevision
-        val existingBundle = com.example.service.DataUpdateCodec.decodeBundle(prefs.cachedDataPacksJson)
-        isQuickDataUpdating = true
-        scope.launch {
-            try {
-                val outcome = QuickDataUpdateService.checkAndApply(
-                    currentRevision = currentRev,
-                    language = lang,
-                    existingThemeJson = prefs.dataUpdateSduiJson,
-                    existingBundle = existingBundle,
-                    onPhase = { phase -> _quickDataUpdatePhase.value = phase }
-                )
-                if (outcome.shouldPersist) {
-                    val encodedBundle = com.example.service.DataUpdateCodec.encodeBundle(outcome.appliedContentBundle)
-                    mutate {
-                        it.copy(
-                            prefs = it.prefs.copy(
-                                dataRevision = outcome.appliedRevision,
-                                lastDataUpdateAt = System.currentTimeMillis(),
-                                lastDataUpdateBytes = outcome.appliedSizeBytes,
-                                dataUpdateNotice = outcome.appliedNotice,
-                                dataUpdateSduiJson = outcome.appliedSduiThemeJson,
-                                cachedDataPacksJson = encodedBundle
-                            )
-                        )
-                    }
-                }
-                if (manual) {
-                    when (val p = outcome.phase) {
-                        is QuickDataUpdatePhase.Completed -> {
-                            val rejectedNote = if (outcome.rejectedPackIds.isNotEmpty()) {
-                                "（署名検証NGのためスキップ: ${outcome.rejectedPackIds.joinToString()}）"
-                            } else ""
-                            val msg = if (p.wasUpdated) {
-                                "データ更新完了 (${p.revision} · ${QuickDataUpdateService.formatBytes(p.sizeBytes)})$rejectedNote"
-                            } else {
-                                "最新データです (${p.revision})$rejectedNote"
-                            }
-                            showToast(msg)
-                        }
-                        is QuickDataUpdatePhase.OfflineFallback -> {
-                            showToast("オフラインのためキャッシュデータを使用します (${p.revision})")
-                        }
-                        else -> Unit
-                    }
-                }
-            } finally {
-                isQuickDataUpdating = false
+        if (!manual && dataUpdateLoop?.isActive == true) return
+        if (manual) {
+            scope.launch { updateData(manual = true) }
+            return
+        }
+        // Keeps looking on its own while the app is open, and soon again after a failed try.
+        dataUpdateLoop = scope.launch {
+            var failures = 0
+            while (true) {
+                failures = if (updateData(manual = false)) 0 else failures + 1
+                kotlinx.coroutines.delay(QuickDataUpdateService.nextAutoCheckDelayMs(failures))
             }
+        }
+    }
+
+    private suspend fun saveDataUpdate(outcome: com.example.service.QuickDataUpdateOutcome, checked: Boolean) {
+        mutate {
+            it.copy(
+                prefs = it.prefs.copy(
+                    dataRevision = outcome.appliedRevision,
+                    lastDataUpdateAt = if (checked) System.currentTimeMillis() else it.prefs.lastDataUpdateAt,
+                    lastDataUpdateBytes = outcome.appliedSizeBytes,
+                    dataUpdateNotice = outcome.appliedNotice,
+                    dataUpdateSduiJson = outcome.appliedSduiThemeJson,
+                    cachedDataPacksJson = com.example.service.DataUpdateCodec.encodeBundle(outcome.appliedContentBundle)
+                )
+            )
+        }
+    }
+
+    /** Returns false when it has to be tried again soon. */
+    private suspend fun updateData(manual: Boolean): Boolean {
+        if (isQuickDataUpdating) return true
+        isQuickDataUpdating = true
+        try {
+            val lang = currentLanguage()
+            store.prefs.let { now ->
+                QuickDataUpdateService.applyBundled(
+                    now.dataRevision, lang, now.dataUpdateSduiJson,
+                    com.example.service.DataUpdateCodec.decodeBundle(now.cachedDataPacksJson)
+                )?.let { saveDataUpdate(it, checked = false) }
+            }
+            val prefs = store.prefs
+            val outcome = QuickDataUpdateService.checkAndApply(
+                currentRevision = prefs.dataRevision,
+                language = lang,
+                existingThemeJson = prefs.dataUpdateSduiJson,
+                existingBundle = com.example.service.DataUpdateCodec.decodeBundle(prefs.cachedDataPacksJson),
+                onPhase = { phase -> if (QuickDataUpdateService.isWorthShowing(phase, manual)) _quickDataUpdatePhase.value = phase }
+            )
+            if (outcome.shouldPersist) saveDataUpdate(outcome, checked = true)
+            if (manual) showToast(QuickDataUpdateService.summary(outcome, lang))
+            else if (outcome.phase !is QuickDataUpdatePhase.Completed) _quickDataUpdatePhase.value = QuickDataUpdatePhase.Idle
+            return outcome.phase is QuickDataUpdatePhase.Completed && outcome.unreachablePackIds.isEmpty()
+        } finally {
+            isQuickDataUpdating = false
         }
     }
 

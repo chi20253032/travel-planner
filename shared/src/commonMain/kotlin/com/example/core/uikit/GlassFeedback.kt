@@ -233,27 +233,26 @@ internal fun GlassSnackbars(state: SnackbarHostState, modifier: Modifier, bar: @
         if (current != null) growth.animateTo(1f, spring(0.62f, 300f, 0.001f))
     }
     val progress = remember { { growth.value } }
+    val dark = com.example.core.designsystem.LocalLiquidGlassTokens.current.isDark
     Box(modifier) {
         shown?.let { data ->
             key(data) {
                 var home by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
                 val morph = remember {
-                    GlassMorph(progress, { home }, { home?.takeIf { it.isAttached }?.size?.let { Offset(it.width / 2f, it.height + 30f) } })
+                    GlassMorph(progress, { home }) { home?.takeIf { it.isAttached }?.size?.let { Rect(Offset(it.width / 2f, it.height + 60f), 44f) } }
                 }
                 CompositionLocalProvider(LocalGlassMorph provides morph) {
                     Box(
                         Modifier
                             .positioned { home = it }
-                            .graphicsLayer {
-                                alpha = (growth.value * 5f).coerceIn(0f, 1f)
-                                clip = false
-                                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
-                            }
                             .semantics {
                                 liveRegion = LiveRegionMode.Polite
                                 dismiss { data.dismiss(); true }
                             }
-                    ) { bar(data) }
+                    ) {
+                        LocalGlassBackdrop.current?.let { GooGlass(morph, it, null, dark) }
+                        bar(data)
+                    }
                 }
             }
         }

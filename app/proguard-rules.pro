@@ -3,6 +3,17 @@
 -keepattributes SourceFile,LineNumberTable
 -keepattributes Signature,InnerClasses,EnclosingMethod,RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations
 
+# Only the libraries are shrunk. The app's own classes stay whole, since JSON, Firestore, AIDL and Room look
+# into them by name, and names stay readable in crash reports.
+-dontobfuscate
+-keep class com.example.** { *; }
+-keep class com.kyant.backdrop.** { *; }
+
+# Moshi and Firestore read Kotlin classes through reflection.
+-keep class kotlin.Metadata { *; }
+-keep class kotlin.reflect.jvm.internal.** { *; }
+-dontwarn org.jetbrains.annotations.**
+
 # Keep Room entities, DAOs, and Database classes
 -keep class * extends androidx.room.RoomDatabase
 -keep @androidx.room.Entity class * { *; }

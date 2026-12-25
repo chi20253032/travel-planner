@@ -1,5 +1,16 @@
 package com.example.core.uikit
 
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import androidx.compose.ui.unit.Density
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.node.requireLayoutCoordinates
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.Job
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.Animatable
@@ -56,102 +67,130 @@ internal val UiStyle.pureLiquid: Boolean get() = liquid && !m3e && !original
 @Composable
 internal fun isPureGlass(): Boolean = LocalUiStyle.current.pureLiquid && LocalGlassBackdrop.current != null
 
-private const val DROP_DP = 46
-
 /**
- * Glass that grows out of a drop at [origin] into its full size, and back. The glass itself changes size
- * and is never scaled, so what is behind it is bent correctly at every moment.
+ * Glass that grows out of [from], the thing that was pressed, into its full size, and back. The glass itself
+ * changes size and is never scaled, so what is behind it is bent correctly at every moment. It is drawn by
+ * [GooGlass]; what it holds is only uncovered.
  */
-internal class GlassMorph(val progress: () -> Float, private val stage: () -> LayoutCoordinates?, val origin: () -> Offset?) {
+internal class GlassMorph(
+    val progress: () -> Float,
+    private val stage: () -> LayoutCoordinates?,
+    val exported: LayerBackdrop? = null,
+    val from: () -> Rect?
+) {
     private var asked = Constraints()
-    private var size = IntSize.Zero
 
     /** Where the open glass lies on the stage, and what it is made of. Kept for the way back. */
-    var bounds: Rect? = null
-    var shape: CornerBasedShape = RoundedCornerShape(30.dp)
-    var tint: Color = Color.Transparent
+    var bounds by mutableStateOf<Rect?>(null)
+    var shape: CornerBasedShape by mutableStateOf(RoundedCornerShape(30.dp))
+    var tint: Color by mutableStateOf(Color.Transparent)
+    private var room by mutableStateOf(0f)
 
-    /** Goes around the glass: keeps the room of the full size and puts the glass on its way there. */
+    private fun start(full: Rect): Rect {
+        val own = from() ?: return Rect(full.center, room * 0.4f)
+        // Something as large as a card gives way to the glass where that will lie.
+        return own
+    }
+
+    /** The glass at this moment. Width runs a little ahead of height, the way a drop spreads. */
+    fun glassNow(): Rect? {
+        val full = bounds ?: return null
+        val start = start(full)
+        val t = progress()
+        val h = if (t in 0f..1f) t * (0.62f + 0.38f * t) else t
+        val width = lerp(minOf(start.width, full.width), full.width, t).coerceAtLeast(1f)
+        val height = lerp(minOf(start.height, full.height), full.height, h).coerceAtLeast(1f)
+        val x = lerp(start.center.x, full.center.x, t)
+        val y = lerp(start.center.y, full.center.y, t)
+        return Rect(x - width / 2f, y - height / 2f, x + width / 2f, y + height / 2f)
+    }
+
+    /** What is left of the thing it came from: it hangs on the glass by a neck and is drawn in. */
+    fun dropNow(): Rect? {
+        val full = bounds ?: return null
+        val left = 1f - progress() / 0.72f
+        if (left <= 0.02f) return null
+        val own = from() ?: return null
+        val size = left.coerceAtMost(1f)
+        val w = minOf(own.width, full.width) * size
+        val h = minOf(own.height, full.height) * size
+        return Rect(own.center.x - w / 2f, own.center.y - h / 2f, own.center.x + w / 2f, own.center.y + h / 2f)
+    }
+
+    fun cornerNow(now: Rect, density: Density): Float {
+        val full = bounds ?: return 0f
+        return shape.topStart.toPx(full.size, density).coerceAtMost(now.minDimension / 2f)
+    }
+
+    /** All of the stage that the glass touches on its way. */
+    fun area(): Rect? {
+        val full = bounds ?: return null
+        val start = start(full)
+        return Rect(minOf(full.left, start.left), minOf(full.top, start.top), maxOf(full.right, start.right), maxOf(full.bottom, start.bottom))
+            .inflate(maxOf(room, full.maxDimension * 0.07f))
+    }
+
+    /** Goes around the content: keeps the room of the full size and puts what is uncovered on its way there. */
     val around: Modifier = Modifier.layout { measurable, constraints ->
         asked = constraints
+        room = 44.dp.toPx()
         val glass = measurable.measure(Constraints())
         val full = size
         layout(full.width, full.height) {
-            val center = Offset(full.width / 2f, full.height / 2f)
             val here = coordinates
             val root = stage()
-            var from = center
+            var corner = Offset.Zero
             if (here != null && root != null && here.isAttached && root.isAttached) {
-                val corner = root.localPositionOf(here, Offset.Zero)
+                corner = root.localPositionOf(here, Offset.Zero)
                 bounds = Rect(corner, androidx.compose.ui.geometry.Size(full.width.toFloat(), full.height.toFloat()))
-                origin()?.let { from = it - corner }
             }
-            val t = progress()
-            glass.place(
-                (lerp(from.x, center.x, t) - glass.width / 2f).roundToInt(),
-                (lerp(from.y, center.y, t) - glass.height / 2f).roundToInt()
-            )
+            val now = glassNow()?.translate(-corner.x, -corner.y) ?: Rect.Zero
+            glass.place((now.center.x - glass.width / 2f).roundToInt(), (now.center.y - glass.height / 2f).roundToInt())
         }
     }
+    private var size = IntSize.Zero
 
-    /** Goes inside the glass: the content always has its full size and is only uncovered. */
+    /** Goes inside: the content always has its full size. */
     val inside: Modifier = Modifier.layout { measurable, _ ->
         val content = measurable.measure(asked)
         size = IntSize(content.width, content.height)
-        val now = grown(content.width.toFloat(), content.height.toFloat(), DROP_DP.dp.toPx(), progress())
-        layout(now.width, now.height) {
-            content.place((now.width - content.width) / 2, (now.height - content.height) / 2)
-        }
+        val now = glassNow()
+        val width = now?.width?.roundToInt() ?: content.width
+        val height = now?.height?.roundToInt() ?: content.height
+        layout(width, height) { content.place((width - content.width) / 2, (height - content.height) / 2) }
     }.graphicsLayer {
         val t = progress()
-        alpha = ((t - 0.25f) / 0.45f).coerceIn(0f, 1f)
-        val s = lerp(0.9f, 1f, t.coerceIn(0f, 1f))
+        alpha = ((t - 0.30f) / 0.45f).coerceIn(0f, 1f)
+        val s = lerp(0.82f, 1f, t.coerceIn(0f, 1.1f))
         scaleX = s
         scaleY = s
+        // It comes into focus as the glass around it settles.
+        val radius = 10.dp.toPx() * (1f - t).coerceIn(0f, 1f)
+        renderEffect = if (radius > 0.5f) BlurEffect(radius, radius) else null
     }
-}
 
-/** Width runs a little ahead of height, the way a drop spreads. */
-private fun grown(width: Float, height: Float, drop: Float, t: Float): IntSize {
-    val h = if (t in 0f..1f) t * (0.7f + 0.3f * t) else t
-    return IntSize(
-        lerp(minOf(drop, width), width, t).roundToInt().coerceAtLeast(1),
-        lerp(minOf(drop, height), height, h).roundToInt().coerceAtLeast(1)
-    )
+    companion object {
+        val BLUR = 14.dp
+    }
 }
 
 internal val LocalGlassMorph = staticCompositionLocalOf<GlassMorph?> { null }
 
-/** The way back: the same glass with a [still] of what it held, whose data may be gone by now. */
+/** The way back: a [still] of what the glass held, whose data may be gone by now. */
 @Composable
 internal fun GlassGhost(morph: GlassMorph, still: ImageBitmap?) {
     val full = morph.bounds ?: return
-    Box(Modifier.fillMaxSize()) {
-        Box(
-            Modifier
-                .layout { measurable, constraints ->
-                    val t = morph.progress()
-                    val now = grown(full.width, full.height, DROP_DP.dp.toPx(), t)
-                    val glass = measurable.measure(Constraints.fixed(now.width, now.height))
-                    layout(constraints.maxWidth, constraints.maxHeight) {
-                        val from = morph.origin() ?: full.center
-                        glass.place(
-                            IntOffset(
-                                (lerp(from.x, full.center.x, t) - now.width / 2f).roundToInt(),
-                                (lerp(from.y, full.center.y, t) - now.height / 2f).roundToInt()
-                            )
-                        )
-                    }
-                }
-                .liquidGlass(morph.shape, morph.tint, floating = true)
-                .drawBehind {
-                    val alpha = ((morph.progress() - 0.35f) / 0.6f).coerceIn(0f, 1f)
-                    if (still != null && alpha > 0f) {
-                        drawImage(still, Offset(size.width / 2f - full.center.x, size.height / 2f - full.center.y), alpha = alpha)
-                    }
-                }
-        )
-    }
+    val path = remember { Path() }
+    Box(
+        Modifier.fillMaxSize().drawBehind {
+            val now = morph.glassNow() ?: return@drawBehind
+            val alpha = ((morph.progress() - 0.35f) / 0.6f).coerceIn(0f, 1f)
+            if (still == null || alpha <= 0f) return@drawBehind
+            path.rewind()
+            path.addRoundRect(RoundRect(now, CornerRadius(morph.cornerNow(now, this))))
+            clipPath(path) { drawImage(still, now.center - full.center, alpha = alpha) }
+        }
+    )
 }
 
 /** A press on something without glass of its own: light under the finger, and it swells with a spring. */
@@ -163,6 +202,7 @@ internal object GlassIndication : IndicationNodeFactory {
     private class Node(private val source: InteractionSource) : Modifier.Node(), DrawModifierNode {
         private val press = Animatable(0f, 0.001f)
         private var at = Offset.Zero
+        private var going: Job? = null
 
         override fun onAttach() {
             coroutineScope.launch {
@@ -170,10 +210,22 @@ internal object GlassIndication : IndicationNodeFactory {
                     when (it) {
                         is PressInteraction.Press -> {
                             at = it.pressPosition
-                            launch { press.animateTo(1f, spring(0.5f, 300f, 0.001f)) }
+                            PressedGlass.pressed(runCatching { requireLayoutCoordinates() }.getOrNull())
+                            going?.cancel()
+                            going = launch { press.animateTo(1f, spring(0.5f, 520f, 0.001f)) }
                         }
-                        is PressInteraction.Release, is PressInteraction.Cancel ->
-                            launch { press.animateTo(0f, spring(0.5f, 300f, 0.001f)) }
+                        is PressInteraction.Release -> {
+                            val swelling = going
+                            going = launch {
+                                swellFully { press.value }
+                                swelling?.cancel()
+                                press.animateTo(0f, spring(0.28f, 260f, 0.001f))
+                            }
+                        }
+                        is PressInteraction.Cancel -> {
+                            going?.cancel()
+                            going = launch { press.animateTo(0f, spring(0.5f, 300f, 0.001f)) }
+                        }
                     }
                 }
             }
@@ -195,7 +247,7 @@ internal object GlassIndication : IndicationNodeFactory {
                 ),
                 blendMode = BlendMode.Plus
             )
-            scale(1f + 3.dp.toPx() / size.height * p, at) { this@draw.drawContent() }
+            scale(1f + (6.dp.toPx() / size.height).coerceAtMost(0.16f) * p, at) { this@draw.drawContent() }
         }
     }
 }

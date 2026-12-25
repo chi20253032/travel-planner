@@ -1,5 +1,15 @@
 package com.example.desktop
 
+import com.example.core.uikit.GlassContentScope
+import androidx.compose.ui.draw.drawBehind
+import com.example.core.uikit.solveGlassTint
+import com.example.core.uikit.lightAngle
+import com.example.core.uikit.gray
+import com.example.core.designsystem.contrastRatio
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.Color
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -261,6 +271,77 @@ class GlassMotionTest {
             run(24, every = 4)
             run(60)
             assertEquals(null, state.currentSnackbarData)
+        }
+    }
+
+    /** Held text rises into the loupe, which goes when the finger lifts; scrolling never calls it. */
+    @Test
+    fun loupeShowsWhatIsHeld() {
+        var clicks = 0
+        film("loupe", 330, 330, {
+            Column(Modifier.fillMaxSize().padding(16.dp), Arrangement.spacedBy(12.dp)) {
+                LiquidGlassCard { repeat(8) { Text("宿の部屋割りと持ち物の一覧 $it") } }
+                ExpressiveBadgeChip("押す", onClick = { clicks++ })
+            }
+        }) {
+            run(60, every = 59)
+            touch(PointerEventType.Press, 120f, 160f)
+            runBlocking { delay(700) }
+            run(60, every = 12)
+            touch(PointerEventType.Move, 180f, 170f)
+            run(12, every = 6)
+            touch(PointerEventType.Release, 180f, 170f)
+            run(40, every = 39)
+            assertEquals(0, clicks)
+        }
+    }
+
+    /** Glass takes just as much tint as the brightness behind it asks for, and words stay readable everywhere. */
+    @Test
+    fun tintFollowsWhatIsBehind() {
+        for (dark in listOf(false, true)) {
+            val color = if (dark) Color(0xFF1D1F2B) else Color.White
+            val ink = if (dark) Color(0xFFE6E8F5) else Color(0xFF14172B)
+            var last = -1f
+            for (step in 0..20) {
+                val light = if (dark) step / 20f else 1f - step / 20f
+                val behind = gray(light)
+                val tint = solveGlassTint(color, ink, listOf(behind), 0.16f, 7f, 0.01f)
+                assertTrue("unreadable in front of $light, dark=$dark", contrastRatio(ink, tint.compositeOver(behind)) >= 7f)
+                assertTrue("harder to read in front of, yet clearer", tint.alpha >= last - 0.001f)
+                last = tint.alpha
+            }
+            assertEquals("easy to read in front of: nearly clear", 0.16f, solveGlassTint(color, ink, listOf(gray(if (dark) 0f else 1f)), 0.16f, 7f, 0.01f).alpha, 0.01f)
+        }
+    }
+
+    @Test
+    fun lightWandersWithTheTilt() {
+        assertEquals(45f, lightAngle(0f, 0f), 0.01f)
+        assertEquals(45f, lightAngle(0f, 1f), 0.01f)
+        assertTrue(lightAngle(0.5f, 0.8f) > 60f)
+        assertTrue(lightAngle(-0.5f, 0.8f) < 30f)
+    }
+
+    /** What glass refracts is painted once for each frame it changes in, and not at all while it stands still. */
+    @Test
+    fun contentUnderGlassIsPaintedOnce() {
+        var paints = 0
+        val moved = mutableIntStateOf(0)
+        film("once", 330, 330, {
+            GlassContentScope(Modifier.fillMaxSize(), bars = { LiquidGlassCard { Text("上のガラス") } }) { recorded ->
+                Box(recorded.fillMaxSize().drawBehind { moved.intValue; paints++ })
+            }
+        }) {
+            run(60)
+            paints = 0
+            run(20)
+            assertEquals("nothing has changed", 0, paints)
+            repeat(10) {
+                moved.intValue++
+                run(1)
+            }
+            assertEquals(10, paints)
         }
     }
 }

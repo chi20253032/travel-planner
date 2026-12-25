@@ -497,6 +497,7 @@ fun ExpressiveBadgeChip(
         selected && usePrimaryDefault -> MaterialTheme.colorScheme.onPrimary
         selected -> inkOn(bg)
         usePrimaryDefault -> MaterialTheme.colorScheme.onSecondaryContainer
+        color == Color.White && style.pureLiquid -> MaterialTheme.colorScheme.onSurface
         else -> readableOn(color, bg)
     }
     val border = if (selected || style.liquid || !style.original) null else BorderStroke(0.9.dp, color.copy(alpha = 0.28f))

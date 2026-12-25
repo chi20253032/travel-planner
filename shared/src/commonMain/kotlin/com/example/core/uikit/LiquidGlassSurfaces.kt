@@ -1,5 +1,7 @@
 package com.example.core.uikit
 
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Animatable
@@ -194,9 +196,8 @@ fun <T> ExpressiveDirectionalTabContent(
         targetState = targetState,
         modifier = modifier,
         transitionSpec = {
-            // Glass does not slide sideways: one screen sinks out of focus and the next comes into it.
-            if (pure) return@AnimatedContent (fadeIn(spring(1f, 300f)) + scaleIn(spring(0.8f, 260f), 1.05f) togetherWith
-                fadeOut(spring(1f, 420f)) + scaleOut(spring(1f, 260f), 0.93f)).using(SizeTransform(clip = false))
+            // Glass does not slide sideways: the next screen lands as a drop and spreads over the old one.
+            if (pure) return@AnimatedContent (EnterTransition.None togetherWith ExitTransition.None).using(SizeTransform(clip = false))
             val fromIdx = indexOf(initialState)
             val toIdx = indexOf(targetState)
             val direction = if (toIdx >= fromIdx) 1 else -1
@@ -216,7 +217,7 @@ fun <T> ExpressiveDirectionalTabContent(
         },
         label = label
     ) { state ->
-        if (pure) Box(focusing(), propagateMinConstraints = true) { content(state) } else content(state)
+        if (pure) Box(spreading(), propagateMinConstraints = true) { content(state) } else content(state)
     }
 }
 
@@ -273,7 +274,7 @@ fun AuroraFlowBackground(
     val style = LocalUiStyle.current
     if (!style.original) {
         BackgroundStage(modifier, content) {
-            if (style.liquid) GlassWallpaper { 0f } else Box(Modifier.fillMaxSize().background(baseBg))
+            if (style.liquid) GlassPictureOrWallpaper(style.pureLiquid) else Box(Modifier.fillMaxSize().background(baseBg))
         }
         return
     }
@@ -370,10 +371,13 @@ private fun BackgroundStage(
     background: @Composable () -> Unit
 ) {
     val liquid = LocalUiStyle.current.liquid
-    val layer = rememberLayerBackdrop()
+    val resting = LocalUiStyle.current.pureLiquid
+    val layer = rememberStageLayer(rests = resting)
+    val picture = LocalGlassPicture.current
+    val light = if (resting) rememberWallpaperLight(layer, Pair(LocalLiquidGlassTokens.current, picture), picture != null) else null
     Box(modifier.fillMaxSize()) {
-        Box(Modifier.matchParentSize().then(if (liquid) Modifier.layerBackdrop(layer) else Modifier)) { background() }
-        CompositionLocalProvider(LocalGlassBackdrop provides if (liquid) layer else LocalGlassBackdrop.current) {
+        Box(Modifier.matchParentSize().then(if (liquid) Modifier.stageLayer(layer) else Modifier)) { background() }
+        CompositionLocalProvider(LocalGlassBackdrop provides if (liquid) layer else LocalGlassBackdrop.current, LocalWallpaperLight provides light) {
             Box(Modifier.fillMaxSize(), content = content)
         }
     }
@@ -498,7 +502,7 @@ private fun rememberForming(): (() -> Float)? {
     val growth = remember { Animatable(if (seen) 1f else 0f) }
     LaunchedEffect(Unit) {
         seen = true
-        growth.animateTo(1f, spring(0.55f, 90f, 0.001f))
+        growth.animateTo(1f, spring(0.52f, 130f, 0.001f))
     }
     return remember(growth) { { growth.value.coerceAtLeast(0f) } }
 }

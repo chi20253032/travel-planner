@@ -37,6 +37,9 @@ import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.LocalAppStrings
 import com.example.core.platform.platformFormatDateYmdHm
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.example.core.platform.platformCurrentDateIso
 import com.example.core.platform.isDesktopPlatform
 import com.example.core.uikit.ExpressiveBadgeChip
 import com.example.core.uikit.ExpressiveGradientButton
@@ -248,6 +251,15 @@ fun UnifiedUpdateCenterCard(
             }
         }
 
+        if (contentBundle.lastChanges.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = (if (isJa) "前回の更新で増えたもの: " else "Last update: ") + dataChangesText(contentBundle.lastChanges, isJa),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
         // Remote notices
         val remoteNotices = contentBundle.notices.notices
         if (remoteNotices.isNotEmpty()) {
@@ -290,11 +302,15 @@ fun UnifiedUpdateCenterCard(
                 fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(6.dp))
+            var showAllContent by remember { mutableStateOf(false) }
+            val spots = remember(contentBundle) {
+                contentBundle.spotsFor(platformCurrentDateIso().split('-').getOrNull(1)?.toIntOrNull() ?: 1)
+            }
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                contentBundle.templates.blueprints.take(2).forEach { bp ->
+                contentBundle.templates.blueprints.take(if (showAllContent) 24 else 2).forEach { bp ->
                     ExpressiveTonalButton(
                         text = bp.title.take(18),
                         icon = Icons.Default.Add,
@@ -302,7 +318,7 @@ fun UnifiedUpdateCenterCard(
                         modifier = Modifier.heightIn(min = 48.dp).testTag("remote_blueprint_${bp.id}")
                     )
                 }
-                contentBundle.templates.packingPresets.take(2).forEach { preset ->
+                contentBundle.templates.packingPresets.take(if (showAllContent) 24 else 2).forEach { preset ->
                     ExpressiveTonalButton(
                         text = preset.label,
                         icon = Icons.Default.Add,
@@ -310,7 +326,7 @@ fun UnifiedUpdateCenterCard(
                         modifier = Modifier.heightIn(min = 48.dp).testTag("remote_packing_${preset.id}")
                     )
                 }
-                contentBundle.seasonalSpots.spots.take(2).forEach { spot ->
+                spots.take(if (showAllContent) 60 else 3).forEach { spot ->
                     ExpressiveTonalButton(
                         text = if (isJa) "行きたい追加: ${spot.name.take(10)}" else "Add: ${spot.name.take(10)}",
                         icon = Icons.Default.Add,
@@ -318,6 +334,12 @@ fun UnifiedUpdateCenterCard(
                         modifier = Modifier.heightIn(min = 48.dp).testTag("remote_spot_${spot.id}")
                     )
                 }
+                ExpressiveTonalButton(
+                    text = if (showAllContent) (if (isJa) "たたむ" else "Show less") else (if (isJa) "すべて見る" else "Show all"),
+                    icon = Icons.Default.Refresh,
+                    onClick = { showAllContent = !showAllContent },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("remote_show_all")
+                )
             }
         }
 

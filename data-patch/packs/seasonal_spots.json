@@ -1,5 +1,5 @@
 {
-  "revision": "2026.12.22.1",
+  "revision": "2026.12.25.1",
   "spots": [
     {
       "id": "spot_karuizawa_outlet",
@@ -36,6 +36,150 @@
       "category": "絶景・散歩",
       "note": "朝8〜9時台の到着で混雑回避しやすい",
       "estimatedCost": 0
+    },
+    {
+      "id": "spot_sapporo_snow",
+      "name": "さっぽろ雪まつり（大通公園）",
+      "area": "北海道・札幌",
+      "season": "winter",
+      "category": "イベント・夜景",
+      "note": "例年2月上旬に開催。足元が滑るので、滑りにくい靴と手袋を",
+      "estimatedCost": 0
+    },
+    {
+      "id": "spot_shirakawago",
+      "name": "白川郷・合掌造り集落",
+      "area": "岐阜・白川村",
+      "season": "winter",
+      "category": "絶景・世界遺産",
+      "note": "冬は雪深いので長靴が安心。ライトアップの日は事前予約制",
+      "estimatedCost": 0
+    },
+    {
+      "id": "spot_nabana",
+      "name": "なばなの里・イルミネーション",
+      "area": "三重・桑名",
+      "season": "winter",
+      "category": "夜景・花",
+      "note": "点灯直後は混みやすいので、早めに入って園内で夕食をとると楽",
+      "estimatedCost": 10000
+    },
+    {
+      "id": "spot_zao",
+      "name": "蔵王の樹氷",
+      "area": "山形・蔵王",
+      "season": "winter",
+      "category": "絶景・雪",
+      "note": "見ごろは例年1月下旬〜2月。風で運休することがあるので当日の運行を確認",
+      "estimatedCost": 15000
+    },
+    {
+      "id": "spot_kawazu",
+      "name": "河津桜（河津川沿い）",
+      "area": "静岡・河津",
+      "season": "winter",
+      "category": "花・散歩",
+      "note": "例年2月に咲く早咲きの桜。川沿いは平らで歩きやすい",
+      "estimatedCost": 0
+    },
+    {
+      "id": "spot_kairakuen",
+      "name": "偕楽園の梅",
+      "area": "茨城・水戸",
+      "season": "winter",
+      "category": "花・散歩",
+      "note": "例年2月中旬から梅の季節。朝のうちが静か",
+      "estimatedCost": 1500
+    },
+    {
+      "id": "spot_hirosaki",
+      "name": "弘前公園の桜",
+      "area": "青森・弘前",
+      "season": "spring",
+      "category": "花・お城",
+      "note": "見ごろは例年4月下旬ごろ。お堀の花びらも見どころ",
+      "estimatedCost": 0
+    },
+    {
+      "id": "spot_hitachi",
+      "name": "国営ひたち海浜公園",
+      "area": "茨城・ひたちなか",
+      "season": "spring",
+      "category": "花・ピクニック",
+      "note": "春はネモフィラ、秋はコキア。広いので歩きやすい靴で",
+      "estimatedCost": 2000
+    },
+    {
+      "id": "spot_ashikaga",
+      "name": "あしかがフラワーパークの大藤",
+      "area": "栃木・足利",
+      "season": "spring",
+      "category": "花・夜景",
+      "note": "藤の見ごろは例年4月中旬〜5月中旬。夕方からの点灯もきれい",
+      "estimatedCost": 7000
+    },
+    {
+      "id": "spot_kamikochi",
+      "name": "上高地・河童橋",
+      "area": "長野・松本",
+      "season": "summer",
+      "category": "自然・散歩",
+      "note": "マイカーは入れないのでバスに乗り換え。夏でも羽織るものを",
+      "estimatedCost": 10000
+    },
+    {
+      "id": "spot_furano",
+      "name": "富良野・ラベンダー畑",
+      "area": "北海道・富良野",
+      "season": "summer",
+      "category": "花・ドライブ",
+      "note": "見ごろは例年7月。午前中のほうが涼しくて歩きやすい",
+      "estimatedCost": 0
+    },
+    {
+      "id": "spot_churaumi",
+      "name": "沖縄美ら海水族館",
+      "area": "沖縄・本部",
+      "season": "summer",
+      "category": "水族館・室内",
+      "note": "大水槽が人気。暑い日や雨の日の行き先にも",
+      "estimatedCost": 6000
+    },
+    {
+      "id": "spot_nikko",
+      "name": "日光・いろは坂と中禅寺湖",
+      "area": "栃木・日光",
+      "season": "autumn",
+      "category": "紅葉・ドライブ",
+      "note": "紅葉の時期は渋滞しやすいので、朝早く出るのがおすすめ",
+      "estimatedCost": 0
+    },
+    {
+      "id": "spot_kiyomizu",
+      "name": "清水寺の紅葉",
+      "area": "京都・東山",
+      "season": "autumn",
+      "category": "紅葉・お寺",
+      "note": "坂と階段が多め。朝早い時間が歩きやすい",
+      "estimatedCost": 2000
+    },
+    {
+      "id": "spot_railway",
+      "name": "鉄道博物館",
+      "area": "埼玉・大宮",
+      "season": "all",
+      "category": "室内・体験",
+      "note": "本物の車両がたくさん。雨の日や寒い日でも一日遊べる",
+      "estimatedCost": 5000
+    },
+    {
+      "id": "spot_kaiyukan",
+      "name": "海遊館",
+      "area": "大阪・天保山",
+      "season": "all",
+      "category": "水族館・室内",
+      "note": "上の階から下りながら見る造り。ベビーカーでも回れる",
+      "estimatedCost": 9000
     }
   ]
 }

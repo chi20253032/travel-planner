@@ -1,0 +1,39 @@
+package com.example.core.uikit
+
+import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.RenderEffect
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.kyant.backdrop.RuntimeShader
+import com.kyant.backdrop.asAndroidRuntimeShader
+
+internal actual fun shaderEffect(shader: RuntimeShader, content: String): RenderEffect =
+    android.graphics.RenderEffect.createRuntimeShaderEffect(shader.asAndroidRuntimeShader(), content).asComposeRenderEffect()
+
+/** Listens only while the app is in front. */
+@Composable
+internal actual fun PhoneTilt(onTilt: (x: Float, y: Float) -> Unit) {
+    val context = LocalContext.current
+    val report by rememberUpdatedState(onTilt)
+    LifecycleResumeEffect(context) {
+        val sensors = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        val gravity = sensors?.getDefaultSensor(Sensor.TYPE_GRAVITY) ?: sensors?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) =
+                report(event.values[0] / SensorManager.GRAVITY_EARTH, event.values[1] / SensorManager.GRAVITY_EARTH)
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+        }
+        if (gravity != null) runCatching { sensors?.registerListener(listener, gravity, SensorManager.SENSOR_DELAY_UI) }
+        onPauseOrDispose { runCatching { sensors?.unregisterListener(listener) } }
+    }
+}
+
+internal actual val KEEPS_LAYERS: Boolean = true

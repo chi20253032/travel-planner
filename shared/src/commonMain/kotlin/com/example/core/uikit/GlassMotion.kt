@@ -1,5 +1,9 @@
 package com.example.core.uikit
 
+import kotlinx.coroutines.Job
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.VisibilityThreshold
@@ -46,17 +50,22 @@ import kotlin.time.Clock
 private suspend fun PointerInputScope.inspectDrag(
     takes: Boolean = false,
     onStart: (Offset) -> Unit,
-    onEnd: () -> Unit,
+    onEnd: (tapped: Boolean) -> Unit,
     onMove: (position: Offset, amount: Offset) -> Unit
 ) = awaitEachGesture {
     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
     onStart(down.position)
     var way = Offset.Zero
     var taken = !takes
+    var tapped = false
     try {
         while (true) {
             val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-            if (change.isConsumed || change.changedToUpIgnoreConsumed() || !change.pressed) break
+            if (change.changedToUpIgnoreConsumed() || !change.pressed) {
+                tapped = true
+                break
+            }
+            if (change.isConsumed) break
             val step = change.positionChange()
             way += step
             if (!taken && abs(way.x) > viewConfiguration.touchSlop && abs(way.x) > abs(way.y)) taken = true
@@ -65,7 +74,7 @@ private suspend fun PointerInputScope.inspectDrag(
             if (takes) change.consume()
         }
     } finally {
-        onEnd()
+        onEnd(tapped)
     }
 }
 
@@ -81,21 +90,51 @@ half4 main(float2 coord) {
     return color * intensity;
 }"""
 
-/** Glass that lights up under the finger, swells, and gives way in the direction it is pulled. */
+/** Waits until a swelling has reached its full size, or for a quarter of a second at most. */
+internal suspend fun swellFully(size: () -> Float) {
+    val from = withFrameNanos { it }
+    while (size() < 0.94f && withFrameNanos { it } - from < 250_000_000L) Unit
+}
+
+/** What was pressed last, so that a menu or dialog can come out of it. */
+internal object PressedGlass {
+    private var place: LayoutCoordinates? = null
+
+    fun pressed(at: LayoutCoordinates?) {
+        place = at
+    }
+
+    /** Where that lies on [stage], if the finger was on it at [touch]. */
+    fun on(stage: LayoutCoordinates?, touch: Offset?): Rect? {
+        val here = place?.takeIf { it.isAttached } ?: return null
+        val root = stage?.takeIf { it.isAttached } ?: return null
+        val bounds = runCatching { root.localBoundingBoxOf(here) }.getOrNull() ?: return null
+        return bounds.takeIf { touch != null && it.inflate(2f).contains(touch) && it.width > 1f && it.height > 1f }
+    }
+}
+
+/** Glass that lights up under the finger, swells, wobbles, and gives way in the direction it is pulled. */
 internal class GlassTouch(private val scope: CoroutineScope) {
     private val press = Animatable(0f, 0.001f)
+
+    // Out of step, the way a drop swings: wide while it is low, and high while it is narrow.
+    private val wide = Animatable(0f, 0.001f)
+    private val high = Animatable(0f, 0.001f)
     private val at = Animatable(Offset.Zero, Offset.VectorConverter, Offset.VisibilityThreshold)
     private var start = Offset.Zero
+    private var place: LayoutCoordinates? = null
+    private var going: Job? = null
     private val shader = if (isRuntimeShaderSupported()) RuntimeShader(GLOW) else null
 
     val glow: Modifier = Modifier.drawWithContent {
         val p = press.value.coerceIn(0f, 1f)
         if (p > 0f) {
             if (shader != null) {
-                drawRect(Color.White.copy(alpha = 0.08f * p), blendMode = BlendMode.Plus)
+                drawRect(Color.White.copy(alpha = 0.05f * p), blendMode = BlendMode.Plus)
                 shader.setFloatUniform("size", size.width, size.height)
-                shader.setColorUniform("color", Color.White.copy(alpha = 0.15f * p))
-                shader.setFloatUniform("radius", size.minDimension * 1.5f)
+                shader.setColorUniform("color", Color.White.copy(alpha = 0.17f * p))
+                // The light runs out from the finger.
+                shader.setFloatUniform("radius", (size.minDimension * 1.6f + 40.dp.toPx()) * (0.25f + 0.75f * p))
                 shader.setFloatUniform("position", at.value.x.coerceIn(0f, size.width), at.value.y.coerceIn(0f, size.height))
                 drawRect(ShaderBrush(shader.asComposeShader()), blendMode = BlendMode.Plus)
             } else {
@@ -105,16 +144,30 @@ internal class GlassTouch(private val scope: CoroutineScope) {
         drawContent()
     }
 
-    val gesture: Modifier = Modifier.pointerInput(this) {
+    val gesture: Modifier = Modifier.onPlaced { place = it }.pointerInput(this) {
         inspectDrag(
             onStart = {
                 start = it
-                scope.launch { press.animateTo(1f, spring(0.5f, 300f, 0.001f)) }
-                scope.launch { at.snapTo(it) }
+                PressedGlass.pressed(place)
+                going?.cancel()
+                going = scope.launch {
+                    launch { at.snapTo(it) }
+                    launch { press.animateTo(1f, spring(0.7f, 520f, 0.001f)) }
+                    launch { wide.animateTo(1f, spring(0.48f, 560f, 0.001f)) }
+                    high.animateTo(1f, spring(0.52f, 430f, 0.001f))
+                }
             },
-            onEnd = {
-                scope.launch { press.animateTo(0f, spring(0.5f, 300f, 0.001f)) }
-                scope.launch { at.animateTo(start, spring(0.5f, 300f, Offset.VisibilityThreshold)) }
+            onEnd = { tapped ->
+                val swelling = going
+                going = scope.launch {
+                    // However short a tap is, the glass swells fully once before it swings back.
+                    if (tapped) swellFully { minOf(wide.value, high.value) }
+                    swelling?.cancel()
+                    launch { press.animateTo(0f, spring(1f, 170f, 0.001f)) }
+                    launch { at.animateTo(start, spring(0.42f, 260f, Offset.VisibilityThreshold)) }
+                    launch { wide.animateTo(0f, spring(0.24f, 300f, 0.001f)) }
+                    high.animateTo(0f, spring(0.30f, 210f, 0.001f))
+                }
             },
             onMove = { position, _ -> scope.launch { at.snapTo(position) } }
         )
@@ -123,14 +176,16 @@ internal class GlassTouch(private val scope: CoroutineScope) {
     val stretch: GraphicsLayerScope.() -> Unit = {
         if (size.minDimension > 0f) {
             val offset = at.value - start
-            val pull = 4.dp.toPx() / size.height
-            val scale = lerp(1f, 1f + pull, press.value)
+            // Small glass swells more than a whole card does.
+            val by = lerp(9.dp.toPx(), 5.dp.toPx(), ((size.height - 56.dp.toPx()) / 120.dp.toPx()).coerceIn(0f, 1f))
             val reach = size.minDimension
-            translationX = reach * tanh(0.05f * offset.x / reach)
-            translationY = reach * tanh(0.05f * offset.y / reach)
-            val angle = atan2(offset.y, offset.x)
-            scaleX = scale + pull * abs(cos(angle) * offset.x / size.maxDimension) * (size.width / size.height).coerceAtMost(1f)
-            scaleY = scale + pull * abs(sin(angle) * offset.y / size.maxDimension) * (size.height / size.width).coerceAtMost(1f)
+            translationX = reach * tanh(0.07f * offset.x / reach)
+            translationY = reach * tanh(0.07f * offset.y / reach)
+            val pullX = 14.dp.toPx() * tanh(abs(offset.x) / 160.dp.toPx())
+            val pullY = 14.dp.toPx() * tanh(abs(offset.y) / 160.dp.toPx())
+            // Drawn out one way, it gets thinner the other.
+            scaleX = (1f + (by * 1.3f * wide.value + pullX - pullY * 0.45f) / size.width).coerceIn(0.8f, 1.3f)
+            scaleY = (1f + (by * high.value + pullY - pullX * 0.45f) / size.height).coerceIn(0.8f, 1.3f)
         }
     }
 }
@@ -146,18 +201,18 @@ internal class GlassDrag(
     private val onStop: GlassDrag.() -> Unit
 ) {
     private val position = Animatable(initial, 0.001f)
-    private val speed = Animatable(0f, 5f)
     private val pressed = Animatable(0f, 0.001f)
     private val stretchX = Animatable(1f, 0.001f)
     private val stretchY = Animatable(1f, 0.001f)
-    private val tracker = VelocityTracker()
 
     val value: Float get() = position.value
     val target: Float get() = position.targetValue
     val press: Float get() = pressed.value.coerceIn(0f, 1f)
     val scaleX: Float get() = stretchX.value
     val scaleY: Float get() = stretchY.value
-    val velocity: Float get() = speed.value
+    
+    /** Lengths of the whole way per second, on a pull and on a glide alike. */
+    val velocity: Float get() = position.velocity / last.coerceAtLeast(1f)
 
     val gesture: Modifier = Modifier.pointerInput(this) {
         inspectDrag(
@@ -172,7 +227,6 @@ internal class GlassDrag(
     }
 
     private fun press() {
-        tracker.resetTracking()
         scope.launch { pressed.animateTo(1f, spring(1f, 1000f, 0.001f)) }
         scope.launch { stretchX.animateTo(pressedScale, spring(0.6f, 250f, 0.001f)) }
         scope.launch { stretchY.animateTo(pressedScale, spring(0.7f, 250f, 0.001f)) }
@@ -184,25 +238,20 @@ internal class GlassDrag(
             // Stay a lens until the new place is almost reached.
             snapshotFlow { position.value }.first { abs(it - position.targetValue) < last * 0.025f + 0.001f }
             launch { pressed.animateTo(0f, spring(1f, 1000f, 0.001f)) }
-            launch { stretchX.animateTo(1f, spring(0.6f, 250f, 0.001f)) }
-            launch { stretchY.animateTo(1f, spring(0.7f, 250f, 0.001f)) }
+            launch { stretchX.animateTo(1f, spring(0.34f, 260f, 0.001f)) }
+            launch { stretchY.animateTo(1f, spring(0.42f, 220f, 0.001f)) }
         }
     }
 
     fun dragTo(to: Float) {
         scope.launch {
-            position.animateTo(to.coerceIn(0f, last), spring(1f, 1000f, 0.001f)) {
-                tracker.addPosition(Clock.System.now().toEpochMilliseconds(), Offset(value, 0f))
-                val now = tracker.calculateVelocity().x / last.coerceAtLeast(1f)
-                scope.launch { speed.animateTo(now, spring(0.5f, 300f, 0.01f)) }
-            }
+            position.animateTo(to.coerceIn(0f, last), spring(1f, 1000f, 0.001f))
         }
     }
 
     fun glideTo(to: Float) {
         press()
-        scope.launch { position.animateTo(to.coerceIn(0f, last), spring(1f, 1000f, 0.001f)) }
-        scope.launch { speed.animateTo(0f, spring(0.5f, 300f, 0.01f)) }
+        scope.launch { position.animateTo(to.coerceIn(0f, last), spring(0.66f, 330f, 0.001f)) }
         release()
     }
 }

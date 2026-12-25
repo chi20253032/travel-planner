@@ -1,5 +1,13 @@
 package com.example.core.uikit
 
+import androidx.compose.ui.util.lerp
+import androidx.compose.ui.layout.onGloballyPositioned
+import kotlin.math.pow
+import kotlin.math.abs
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineScope
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.Animatable
 import androidx.compose.runtime.SideEffect
 import com.kyant.backdrop.highlight.HighlightStyle
 import androidx.compose.ui.draw.clip
@@ -75,16 +83,16 @@ private fun glassEffects(blurRadius: Dp, height: Dp, amount: Dp, deep: Boolean, 
 }
 
 /** Clear glass: what is behind stays sharp, and only the rim bends it. Blur is kept for glass over text. */
-private val CardGlass = glassEffects(0.dp, 18.dp, 40.dp, false)
+private val CardGlass = glassEffects(0.dp, 30.dp, 64.dp, false)
 
 /** Glass on glass: its background has had its colors lifted once already. */
 private val NestedGlass = glassEffects(0.dp, 18.dp, 40.dp, false, vivid = false)
 private val FloatingGlass = glassEffects(4.dp, 24.dp, 48.dp, false)
 
 /** The hairline of light on two opposite corners that a cut edge shows. */
-internal fun edgeHighlight(dark: Boolean): Highlight = Highlight(
+internal fun edgeHighlight(dark: Boolean, angle: Float = 45f): Highlight = Highlight(
     alpha = if (dark) 0.75f else 0.90f,
-    style = HighlightStyle.Default(falloff = 1.6f)
+    style = HighlightStyle.Default(angle = angle, falloff = 1.6f)
 )
 
 /** True inside any glass: plain icons there need no glass of their own. */
@@ -108,6 +116,7 @@ internal fun Modifier.liquidGlass(
     shadowRadius: Dp = 12.dp,
     exportTo: LayerBackdrop? = null,
     floating: Boolean = false,
+    adaptive: (() -> Color)? = null,
     layerBlock: (GraphicsLayerScope.() -> Unit)? = null
 ): Modifier {
     val backdrop = LocalGlassBackdrop.current ?: return this
@@ -116,12 +125,13 @@ internal fun Modifier.liquidGlass(
     val shadow = remember(shadowRadius, dark) {
         { Shadow(radius = shadowRadius, color = Color.Black.copy(alpha = if (dark) 0.30f else 0.12f)) }
     }
-    val highlight = remember(dark) { val glow = edgeHighlight(dark); { glow } }
+    val light = LocalGlassLight.current
+    val highlight = remember(dark, light) { { edgeHighlight(dark, light()) } }
     val growth = LocalGlassGrowth.current
     val dialogGlass = remember(growth) { glassEffects(16.dp, 24.dp, 48.dp, true, grown = growth) }
     // A card that has just appeared turns from clear air into glass: its rim starts to bend the light.
     val formed = LocalGlassForming.current
-    val formingGlass = remember(formed) { formed?.let { glassEffects(0.dp, 18.dp, 40.dp, false, grown = it) } }
+    val formingGlass = remember(formed) { formed?.let { glassEffects(0.dp, 30.dp, 64.dp, false, grown = it) } }
     return drawBackdrop(
         backdrop = backdrop,
         shape = shapeProvider,
@@ -130,9 +140,9 @@ internal fun Modifier.liquidGlass(
         shadow = shadow,
         exportedBackdrop = exportTo,
         layerBlock = layerBlock,
-        onDrawSurface = remember(tint, tintBrush) {
+        onDrawSurface = remember(tint, tintBrush, adaptive) {
             {
-                if (tintBrush != null) drawRect(tintBrush()) else drawRect(tint)
+                if (tintBrush != null) drawRect(tintBrush()) else drawRect(adaptive?.invoke() ?: tint)
             }
         }
     )
@@ -149,41 +159,83 @@ internal fun glassTint(color: Color, ink: Color, floating: Boolean = false): Col
     val scheme = MaterialTheme.colorScheme
     val inGlass = LocalInGlass.current
     // Inside a card the glass around has already taken the edge off what is behind.
-    val plate = LocalPlate.current
-    val behind = remember(palette, inGlass, plate, scheme.surface) {
-        if (plate != null) listOf(plate) else if (inGlass) palette.map { scheme.surface.copy(alpha = 0.36f).compositeOver(it) } else palette
+    val behind = remember(palette, inGlass, scheme.surface) {
+        if (inGlass) palette.map { scheme.surface.copy(alpha = 0.36f).compositeOver(it) } else palette
     }
     val start = when {
         // Colored glass, for the actions that matter, is deeply dyed.
-        contrastRatio(color.copy(alpha = 1f), scheme.surface) >= 3f -> 0.80f
+        contrastRatio(color.copy(alpha = 1f), scheme.surface) >= 3f -> if (isPureGlass()) 0.62f else 0.80f
+        isPureGlass() && !floating -> if (inGlass) 0.22f else CLEAR
         floating && LocalInOverlay.current -> if (tokens.isDark) 0.50f else 0.60f
         floating -> 0.38f
         inGlass -> 0.34f
         else -> 0.36f
     }
     // Quieter text in the variant color stands on neutral glass as well, so its main ink needs room to spare.
-    val contrast = if (ink == scheme.onSurface) (if (floating) 7f else 9f) else MIN_TEXT_CONTRAST
+    val contrast = if (ink == scheme.onSurface) (if (floating || isPureGlass()) 7f else 9f) else MIN_TEXT_CONTRAST
     return remember(color, ink, behind, start, contrast) { solveGlassTint(color, ink, behind, start, contrast) }
 }
 
 @Composable
 internal fun rememberGlassPalette(): List<Color> {
     val tokens = LocalLiquidGlassTokens.current
-    return remember(tokens) { glassPalette(tokens) }
+    val picture = LocalOnPicture.current && LocalUiStyle.current.pureLiquid
+    return remember(tokens, picture) { if (picture) listOf(gray(0.02f), gray(0.55f)) else glassPalette(tokens) }
+}
+
+/** The least that a card is tinted with: just enough to stand out as a piece of its own. */
+private const val CLEAR = 0.16f
+
+/** A tint that is only as strong as the part of the wallpaper it lies in front of asks for. */
+internal class AdaptiveTint(private val scope: CoroutineScope, first: Color, private val light: WallpaperLight, private val solve: (low: Float, high: Float) -> Color) {
+    private val now = Animatable(first)
+    private var solved: Color? = null
+    val color: () -> Color = { now.value }
+
+    val place: Modifier = Modifier.onGloballyPositioned { at ->
+        val behind = light.behind(at) ?: return@onGloballyPositioned
+        val target = solve(behind.start, behind.endInclusive)
+        if (target == solved) return@onGloballyPositioned
+        val first = solved == null
+        solved = target
+        scope.launch { if (first) now.snapTo(target) else now.animateTo(target, spring(1f, 220f)) }
+    }
+}
+
+@Composable
+private fun rememberAdaptiveTint(color: Color, ink: Color, floating: Boolean, first: Color): AdaptiveTint? {
+    val light = LocalWallpaperLight.current ?: return null
+    val scheme = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    // Once the wallpaper is measured, everything looks again at what it lies in front of.
+    val measured = light.cells
+    val dyed = contrastRatio(color.copy(alpha = 1f), scheme.surface) >= 3f
+    val start = if (dyed) 0.62f else if (floating) 0.30f else CLEAR
+    val contrast = if (ink == scheme.onSurface) 7f else MIN_TEXT_CONTRAST
+    return remember(light, measured, color, ink, start, contrast, first) {
+        AdaptiveTint(scope, first, light) { low, high -> solveGlassTint(color, ink, listOf(gray(low), gray(high)), start, contrast, 0.01f) }
+    }
+}
+
+/** A gray with this luminance. */
+fun gray(luminance: Float): Color {
+    val l = luminance.coerceIn(0f, 1f)
+    val v = if (l <= 0.0031308f) l * 12.92f else 1.055f * l.pow(1f / 2.4f) - 0.055f
+    return Color(v, v, v)
 }
 
 /** The thinnest tint, from [start] on, that [ink] can be read on in front of every color of [behind]. */
-internal fun solveGlassTint(color: Color, ink: Color, behind: List<Color>, start: Float, contrast: Float = MIN_TEXT_CONTRAST): Color {
+fun solveGlassTint(color: Color, ink: Color, behind: List<Color>, start: Float, contrast: Float = MIN_TEXT_CONTRAST, step: Float = 0.04f): Color {
     if (color.alpha < 1f) return color.copy(alpha = color.alpha * start)
     fun reads(tint: Color) = behind.all { contrastRatio(ink, tint.compositeOver(it)) >= contrast }
     var alpha = start
-    while (alpha < 0.84f && !reads(color.copy(alpha = alpha))) alpha += 0.04f
+    while (alpha < 0.84f && !reads(color.copy(alpha = alpha))) alpha += step
     val away = if (ink.luminance() > 0.5f) Color.Black else Color.White
     var tint = color
-    var step = 0
-    while (step < 20 && !reads(tint.copy(alpha = alpha))) {
-        step++
-        tint = lerp(color, away, step / 20f)
+    var shift = 0
+    while (shift < 20 && !reads(tint.copy(alpha = alpha))) {
+        shift++
+        tint = lerp(color, away, shift / 20f)
     }
     return tint.copy(alpha = alpha)
 }
@@ -210,8 +262,8 @@ fun Modifier.insetPanel(
         else -> Modifier.clickable(onClick = onClick)
     }
     if (isPureGlass()) {
-        // Part of the content: a flat patch on its plate, with a line only where it marks what is chosen.
-        return (if (touch != null) graphicsLayer(touch.stretch) else this).clip(shape).background(color)
+        // A hollow in the glass it lies on, with a line only where it marks what is chosen.
+        return (if (touch != null) graphicsLayer(touch.stretch) else this).hollow(shape, color, LocalLiquidGlassTokens.current.isDark)
             .then(if (border != null && borderWidth > 1.dp) Modifier.border(borderWidth, border, shape) else Modifier)
             .then(press)
     }
@@ -246,8 +298,8 @@ fun StyledSurface(
     content: @Composable () -> Unit
 ) {
     val floats = floating || LocalFloats.current
-    if (color.alpha > 0f && !floats && isPureGlass()) {
-        Plate(modifier, Modifier, shape, color, contentColor, brush, content = content)
+    if (color.alpha > 0f && !floats && isPureGlass() && (LocalInGlass.current || shape !is CornerBasedShape)) {
+        Hollow(modifier, shape, color, contentColor, brush, content)
     } else if (color.alpha > 0f && shape is CornerBasedShape && isGlassActive()) {
         GlassBox(modifier, Modifier, shape, color, contentColor, brush, nestsGlass, floats, content = content)
     } else {
@@ -280,21 +332,7 @@ fun StyledSurface(
     val source = interactionSource ?: remember { MutableInteractionSource() }
     val state = if (selected != null) Modifier.semantics { this.selected = selected } else Modifier
     val floats = floating || LocalFloats.current
-    if (color.alpha > 0f && nestsGlass && !floats && isPureGlass()) {
-        val scope = rememberCoroutineScope()
-        val touch = remember(scope) { GlassTouch(scope) }
-        Plate(
-            modifier = modifier.minimumInteractiveComponentSize().then(state),
-            inside = Modifier.clickable(interactionSource = source, indication = null, enabled = enabled, role = role, onClick = onClick)
-                .then(if (enabled) touch.glow.then(touch.gesture) else Modifier),
-            shape = shape,
-            color = color,
-            contentColor = contentColor,
-            brush = brush,
-            layerBlock = if (enabled) touch.stretch else null,
-            content = content
-        )
-    } else if (color.alpha > 0f && shape is CornerBasedShape && isGlassActive()) {
+    if (color.alpha > 0f && shape is CornerBasedShape && isGlassActive()) {
         val scope = rememberCoroutineScope()
         val touch = remember(scope) { GlassTouch(scope) }
         GlassBox(
@@ -365,31 +403,57 @@ private fun GlassBox(
         morph.shape = shape
         morph.tint = tint
     }
+    val adaptive = if (isPureGlass() && !LocalInGlass.current && morph == null && brush == null) rememberAdaptiveTint(color, contentColor, floating, tint) else null
+    val pull = LocalScrollPull.current
+    val formed = LocalGlassForming.current.takeIf { nestsGlass && !floating }
+    val moving: (GraphicsLayerScope.() -> Unit)? = if (!isPureGlass() || LocalInGlass.current || floating) layerBlock else remember(layerBlock, pull, formed) {
+        {
+            layerBlock?.invoke(this)
+            // Cards are drawn out a little by a quick scroll, and swell up when they first appear.
+            val by = pull()
+            scaleY *= 1f + 0.022f * abs(by)
+            scaleX *= 1f - 0.012f * abs(by)
+            if (formed != null) {
+                val born = lerp(0.86f, 1f, formed().coerceIn(0f, 1.2f))
+                scaleX *= born
+                scaleY *= born
+            }
+        }
+    }
     val glass = Modifier.liquidGlass(
         shape = shape,
         tint = tint,
         tintBrush = brush,
         // Close to a plate the shadow is tight, and a scrolling row does not cut it off.
-        shadowRadius = if (nestsGlass) 12.dp else if (LocalPlate.current != null) 2.dp else 5.dp,
+        shadowRadius = if (nestsGlass) 12.dp else if (isPureGlass() && LocalInGlass.current) 2.dp else 5.dp,
         exportTo = exported,
         floating = floating,
-        layerBlock = layerBlock
+        adaptive = adaptive?.color,
+        layerBlock = moving
     )
     Box(
         modifier
-            .then(morph?.around ?: Modifier)
-            .then(glass)
+            .then(adaptive?.place ?: Modifier)
+            // The glass of an overlay is drawn below it by [GooGlass].
+            .then(if (morph != null) morph.around.clip(shape) else glass)
             .then(morph?.inside ?: Modifier)
             .then(inside),
         propagateMinConstraints = true
     ) {
         CompositionLocalProvider(
             LocalContentColor provides contentColor,
-            LocalGlassBackdrop provides (exported ?: LocalGlassBackdrop.current),
+            LocalGlassBackdrop provides (morph?.exported ?: exported.takeIf { morph == null } ?: LocalGlassBackdrop.current),
             LocalInGlass provides true,
             LocalFloats provides false,
-            LocalPlate provides null,
             content = content
         )
     }
+}
+
+/** Floating glass dyed with a gradient of its own, which [ink] stays readable on. */
+@Composable
+internal fun Modifier.glassHero(shape: CornerBasedShape, colors: List<Color>, ink: Color): Modifier {
+    val behind = rememberGlassPalette()
+    val brush = remember(colors, ink, behind) { Brush.linearGradient(colors.map { solveGlassTint(it, ink, behind, 0.62f) }) }
+    return liquidGlass(shape, colors.first(), tintBrush = { brush }, floating = true)
 }

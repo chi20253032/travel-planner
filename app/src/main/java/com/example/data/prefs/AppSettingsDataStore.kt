@@ -388,6 +388,9 @@ class AppSettingsDataStore(private val context: Context) {
         it[Keys.DATA_UPDATE_NOTICE] = notice
     }
 
+    /** Returns once every change made before this call is on the disk. */
+    suspend fun settle() = edit { }
+
     suspend fun setDataUpdateBundle(
         revision: String,
         updatedAtMs: Long,

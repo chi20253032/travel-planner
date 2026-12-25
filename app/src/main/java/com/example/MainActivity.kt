@@ -22,6 +22,7 @@ import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -69,6 +70,8 @@ import com.example.service.shiori.ShioriPrintManager
 import com.example.shared.AppBuildInfo
 import com.example.ui.features.KeepAndroidOpenBanner
 import com.example.ui.features.KeepAndroidOpenCard
+import com.example.optimize.rememberOptimization
+import com.example.ui.navigation.MainTab
 import com.example.ui.features.QuickDataUpdateStartupOverlay
 import com.example.ui.features.ShizukuUpdaterCard
 import com.example.ui.foldable.DevicePosture
@@ -132,7 +135,13 @@ class MainActivity : ComponentActivity() {
             }
             val posture by rememberDevicePosture()
 
-            var showSplash by rememberSaveable { mutableStateOf(true) }
+            // After the restart that follows the optimization the app is simply back where it was.
+            val returnTo = remember { intent.getStringExtra(EXTRA_RETURN_TO_TAB) }
+            var showSplash by rememberSaveable { mutableStateOf(returnTo == null) }
+            val restartNotice = rememberOptimization(
+                viewModel,
+                ready = !showSplash && state.prefs.onboardingCompleted
+            )
             var didRunStartupDataCheck by rememberSaveable { mutableStateOf(false) }
             val quickDataUpdatePhase by viewModel.quickDataUpdatePhase.collectAsStateWithLifecycle()
 
@@ -226,7 +235,9 @@ class MainActivity : ComponentActivity() {
                         MainShellScreen(
                             controller = viewModel,
                             widthClass = plannerWidthClass,
-                            isBookPosture = posture == DevicePosture.BOOK
+                            isBookPosture = posture == DevicePosture.BOOK,
+                            startTab = MainTab.entries.firstOrNull { it.route == returnTo } ?: MainTab.HOME,
+                            notice = restartNotice
                         )
                         QuickDataUpdateStartupOverlay(
                             phase = quickDataUpdatePhase,
@@ -533,6 +544,10 @@ class MainActivity : ComponentActivity() {
         PlatformAndroidUiBridge.openPromotedNotificationSettingsHandler = { ctx ->
             LiveUpdatesManager.openPromotedNotificationSettings(ctx)
         }
+    }
+
+    companion object {
+        const val EXTRA_RETURN_TO_TAB = "return_to_tab"
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -1,5 +1,7 @@
 package com.example.core.uikit
 
+import com.example.core.platform.PlatformPhotoImage
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.geometry.Size
@@ -163,4 +165,15 @@ internal fun GlassWallpaper(phase: () -> Float) {
             }
         }
     )
+}
+
+/** A photo of the trip to lie behind the glass, or null for the drawn wallpaper. */
+val LocalGlassPicture = staticCompositionLocalOf<String?> { null }
+
+@Composable
+internal fun GlassPictureOrWallpaper(photos: Boolean) {
+    GlassWallpaper { 0f }
+    val picture = LocalGlassPicture.current
+    // Until it has loaded, or where it cannot be, the drawn one shows.
+    if (photos && picture != null) PlatformPhotoImage(picture, null, Modifier.fillMaxSize())
 }

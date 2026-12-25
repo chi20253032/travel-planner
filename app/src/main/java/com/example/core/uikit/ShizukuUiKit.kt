@@ -127,6 +127,19 @@ fun ShizukuPowerUpdaterCard(
 
         Spacer(Modifier.height(10.dp))
 
+        val optimized by com.example.optimize.AppOptimizer.state.collectAsStateWithLifecycle()
+        ExpressiveBadgeChip(
+            text = com.example.optimize.optimizeStateText(optimized),
+            color = when (optimized) {
+                com.example.optimize.OptimizeState.DONE -> tokens.successColor
+                com.example.optimize.OptimizeState.FAILED -> tokens.warningColor
+                else -> MaterialTheme.colorScheme.primary
+            },
+            selected = optimized == com.example.optimize.OptimizeState.DONE,
+            modifier = Modifier.testTag("optimize_state")
+        )
+        Spacer(Modifier.height(8.dp))
+
         val ui = strings.uiKit
         val statusSummary = when (val s = shizukuState) {
             is ShizukuConnectionState.Connected ->

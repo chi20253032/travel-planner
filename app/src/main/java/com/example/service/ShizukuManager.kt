@@ -435,31 +435,19 @@ object ShizukuManager {
         }
     }
 
-    suspend fun optimizeAppDexProfileViaShizuku(
-        context: Context,
-        language: AppLanguage = AppLanguage.JA
-    ): Result<String> {
-        val strings = AppLocalization.stringsFor(language)
-        _isToolBusy.value = true
-        return try {
-            withUserService(context, language = language, timeoutMs = 20_000L) { service, _ ->
-                service.compileSpeedProfile(context.packageName)
-            }.fold(
-                onSuccess = { raw ->
-                    if (raw.startsWith("OK:")) {
-                        val clean = strings.services.shizukuDexDone
-                        AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, clean)
-                        Result.success(clean)
-                    } else {
-                        val err = raw.removePrefix("ERR:")
-                        AppDiagnosticsLog.error(DiagnosticCategory.SYSTEM, err)
-                        Result.failure(IllegalStateException(err))
-                    }
-                },
-                onFailure = { Result.failure(it) }
-            )
-        } finally {
-            _isToolBusy.value = false
+    /** What Android says the app is compiled as, for example `speed` or `verify`. */
+    suspend fun compiledStatus(context: Context): Result<String> =
+        withUserService(context, activeLanguage) { service, _ -> service.getCompiledStatus(context.packageName) }.readAnswer()
+
+    /** Has every method of the app compiled and returns the status that Android then reports. */
+    suspend fun compileEverything(context: Context): Result<String> =
+        withUserService(context, activeLanguage, timeoutMs = 20_000L) { service, _ -> service.compileEverything(context.packageName) }.readAnswer()
+
+    private fun Result<String>.readAnswer(): Result<String> = mapCatching { raw ->
+        if (raw.startsWith("OK:")) raw.removePrefix("OK:")
+        else raw.removePrefix("ERR:").let {
+            AppDiagnosticsLog.error(DiagnosticCategory.SYSTEM, it)
+            error(it)
         }
     }
 
@@ -578,7 +566,7 @@ object ShizukuManager {
                 }
                 val batteryRaw = runCatching { service.setBatteryWhitelist(pkg, true) }.getOrDefault("")
                 val bucketRaw = runCatching { service.setAppStandbyBucketActive(pkg) }.getOrDefault("")
-                val dexRaw = runCatching { service.compileSpeedProfile(pkg) }.getOrDefault("")
+                val dexRaw = runCatching { service.compileEverything(pkg) }.getOrDefault("")
                 val diagRaw = runCatching { service.getPrivilegedDiagnostics(pkg) }.getOrDefault("")
 
                 val parsed = parseDiagnosticsPayload(

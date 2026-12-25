@@ -1,15 +1,15 @@
 {
   "schemaVersion": 2,
-  "dataRevision": "2026.12.22.1",
+  "dataRevision": "2026.12.25.1",
   "minAppVersion": "15.0.0",
   "defaultAiModel": "gemini-helium",
   "supportedAiModels": [
     "gemini-helium",
     "gemini-4-hydrogen"
   ],
-  "noticeJa": "データ更新 v2 に対応しました。更新画面のデザイン着せ替え・季節スポット・旅テンプレート・AIスクリプトを本体更新なしで配信します。",
-  "noticeEn": "Data Update v2 is ready. Refresh the update screen design, seasonal spots, trip templates, and AI scripts without reinstalling.",
-  "updatedAtIso": "2026-12-22T00:00:00Z",
+  "noticeJa": "季節の行き先と持ち物リストを増やしました。",
+  "noticeEn": "Added more seasonal places and packing lists.",
+  "updatedAtIso": "2026-12-25T00:00:00Z",
   "updateScreen": {
     "themeId": "winter_aurora_2026",
     "layout": "SEASONAL_HERO",
@@ -54,17 +54,17 @@
   "packs": [
     {
       "id": "templates",
-      "revision": "2026.12.22.1",
+      "revision": "2026.12.25.1",
       "path": "packs/templates.json",
-      "sizeBytes": 1853,
-      "sha256": "33aac762af4bfcff4cbd6bdeb18dc95f63c9df4aa67531cadf26dfa60b9c6bdb"
+      "sizeBytes": 3531,
+      "sha256": "2bf9848754a84d9882826b149437bcd670eccdf427a2d895cd41934ae95ddfe4"
     },
     {
       "id": "seasonal_spots",
-      "revision": "2026.12.22.1",
+      "revision": "2026.12.25.1",
       "path": "packs/seasonal_spots.json",
-      "sizeBytes": 1301,
-      "sha256": "47119a94cdd00147abe540ad1b033ca3b984178e648c2ad58b2889d7353a1e6b"
+      "sizeBytes": 6170,
+      "sha256": "ff834012a280efbe68ce23e4a05f0e11c5d3681082195ebd4a885718bdf401f8"
     },
     {
       "id": "shiori_ai_prompts",
@@ -75,10 +75,10 @@
     },
     {
       "id": "notices",
-      "revision": "2026.12.22.1",
+      "revision": "2026.12.25.1",
       "path": "packs/notices.json",
-      "sizeBytes": 1289,
-      "sha256": "56c721b5fc178c1289afb4ab52127254247503d6cf1e4c0ae8a0b76ef16c57de"
+      "sizeBytes": 1905,
+      "sha256": "592dd38da1727a59aefa6eddef5afdd1189fd2a7498d8d19bbde929dbd3a3230"
     }
   ]
 }

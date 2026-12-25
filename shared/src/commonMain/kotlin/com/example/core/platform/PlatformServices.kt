@@ -82,3 +82,6 @@ fun Long.formatGrouped(): String = platformFormatIntGrouped(this)
 fun Float.formatDecimal(decimals: Int = 1): String = platformFormatDecimal(this.toDouble(), decimals)
 
 fun Double.formatDecimal(decimals: Int = 1): String = platformFormatDecimal(this, decimals)
+
+/** A file of `data-patch/` as it was when this version of the app was built, or null. */
+expect fun platformBundledData(path: String): String?

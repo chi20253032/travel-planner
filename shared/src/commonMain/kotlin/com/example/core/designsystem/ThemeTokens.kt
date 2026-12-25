@@ -1,5 +1,6 @@
 package com.example.core.designsystem
 
+import androidx.compose.ui.graphics.lerp
 import com.example.core.uikit.pureLiquid
 import com.example.core.uikit.GlassIndication
 import androidx.compose.material3.LocalRippleConfiguration
@@ -760,6 +761,9 @@ object PureGlassMotion {
     )
 }
 
+/** [color] as words on clear glass, which is never darker by day, or brighter by night, than this gray. */
+private fun clearInk(color: Color, dark: Boolean): Color = readableOn(color, if (dark) Color(0xFF585858) else Color(0xFFA3A3A3))
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun FamilyTravelExpressiveTheme(
@@ -778,9 +782,16 @@ fun FamilyTravelExpressiveTheme(
     val (baseScheme, baseTokens) = resolvePalette(themeId, isDark, oledBlack)
     val wallpaper = dynamicSchemeOverride?.takeIf { useDynamicColor }
         ?.let { if (isDark && oledBlack) it.copy(background = Color.Black, surface = Color.Black, surfaceContainerLowest = Color.Black) else it }
-    val finalScheme = wallpaper ?: baseScheme
+    // Quiet text gets a little more ink in front of clear glass, so that the glass itself needs less.
+    val finalScheme = (wallpaper ?: baseScheme).let {
+        if (!uiStyle.pureLiquid) it else it.copy(
+            onSurfaceVariant = lerp(it.onSurfaceVariant, it.onSurface, 0.6f),
+            primary = clearInk(it.primary, isDark), secondary = clearInk(it.secondary, isDark),
+            tertiary = clearInk(it.tertiary, isDark), error = clearInk(it.error, isDark)
+        )
+    }
     // Gradients and the flowing background follow the wallpaper colors too.
-    val tokens = if (wallpaper == null) baseTokens else baseTokens.copy(
+    val themeTokens = if (wallpaper == null) baseTokens else baseTokens.copy(
         auroraColors = listOf(wallpaper.primaryContainer, wallpaper.secondaryContainer, wallpaper.tertiaryContainer, wallpaper.surfaceContainer),
         glassContainer = wallpaper.surfaceContainerLow,
         glassContainerStrong = wallpaper.surfaceContainerHigh,
@@ -788,6 +799,11 @@ fun FamilyTravelExpressiveTheme(
         glassBorderEnd = wallpaper.primary.copy(alpha = 0.35f),
         accentGradient = listOf(wallpaper.primary, wallpaper.secondary, wallpaper.tertiary),
         secondaryGradient = listOf(wallpaper.tertiary, wallpaper.primary)
+    )
+    val tokens = if (!uiStyle.pureLiquid) themeTokens else themeTokens.copy(
+        successColor = clearInk(themeTokens.successColor, isDark),
+        warningColor = clearInk(themeTokens.warningColor, isDark),
+        dangerColor = clearInk(themeTokens.dangerColor, isDark)
     )
     val appStrings = AppLocalization.stringsFor(appLanguage)
     val pureLiquid = uiStyle.pureLiquid

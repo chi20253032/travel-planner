@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.spring
+import com.example.core.uikit.wellIn
+import com.example.core.uikit.pureLiquid
+import com.example.core.designsystem.LocalUiStyle
 import com.example.core.designsystem.titleWeight
 import com.example.core.designsystem.styleShape
 import androidx.compose.animation.AnimatedVisibility
@@ -146,7 +150,8 @@ fun AnimatedIntroSplash(onFinished: () -> Unit) {
             val innerFlower = remember { customScallopShape(lobes = 12, depthRatio = 0.12f) }
             AnimatedVisibility(
                 visible = revealStage1,
-                enter = fadeIn(tween(420)) + scaleIn(initialScale = 0.86f, animationSpec = PureGlassMotion.defaultSpatial())
+                enter = if (LocalUiStyle.current.pureLiquid) fadeIn(spring(1f, 300f)) + scaleIn(spring(0.5f, 170f), 0.3f)
+                else fadeIn(tween(420)) + scaleIn(initialScale = 0.86f, animationSpec = PureGlassMotion.defaultSpatial())
             ) {
                 LiquidGlassCard(
                     modifier = Modifier.widthIn(max = 420.dp),
@@ -248,7 +253,7 @@ fun AnimatedIntroSplash(onFinished: () -> Unit) {
 
                         AnimatedVisibility(
                             visible = revealStage2,
-                            enter = fadeIn(tween(380)) + slideInVertically(
+                            enter = if (LocalUiStyle.current.pureLiquid) wellIn() else fadeIn(tween(380)) + slideInVertically(
                                 initialOffsetY = { it / 3 },
                                 animationSpec = PureGlassMotion.defaultSpatial()
                             )

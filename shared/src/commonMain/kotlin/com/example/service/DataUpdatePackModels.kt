@@ -286,7 +286,8 @@ data class RemotePackStatus(
     val id: String = "",
     val revision: String = "",
     val sizeBytes: Long = 0L,
-    val verifiedSha256: Boolean = false
+    val verifiedSha256: Boolean = false,
+    val sha256: String = ""
 )
 
 @Immutable
@@ -297,8 +298,24 @@ data class RemoteContentBundle(
     val templates: RemoteTemplatesPack = RemoteTemplatesPack(),
     val seasonalSpots: RemoteSeasonalSpotsPack = RemoteSeasonalSpotsPack(),
     val shioriAiPrompts: RemoteShioriAiPromptsPack = RemoteShioriAiPromptsPack(),
-    val notices: RemoteNoticesPack = RemoteNoticesPack()
+    val notices: RemoteNoticesPack = RemoteNoticesPack(),
+    /** How many entries the last update brought, by pack. */
+    val lastChanges: Map<String, Int> = emptyMap()
 ) {
+    /** The spots of [month] first, then those for any time, then the rest of the year in order. */
+    fun spotsFor(month: Int): List<RemoteSeasonalSpot> {
+        val year = listOf("winter", "spring", "summer", "autumn")
+        val now = (month % 12) / 3
+        return seasonalSpots.spots.sortedBy { spot ->
+            val at = year.indexOf(spot.season.lowercase())
+            when {
+                at == now -> 0
+                at < 0 -> 1
+                else -> 2 + (at - now).mod(4)
+            }
+        }
+    }
+
     fun hasAnyContent(): Boolean =
         templates.blueprints.isNotEmpty() ||
             templates.packingPresets.isNotEmpty() ||

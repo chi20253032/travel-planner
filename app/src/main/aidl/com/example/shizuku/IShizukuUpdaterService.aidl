@@ -16,4 +16,6 @@ interface IShizukuUpdaterService {
     String applySystemSettingsBatch(in String[] specs) = 10;
     String setDndMode(String mode) = 11;
     String getSystemTripStatus() = 12;
+    String compileEverything(String targetPackageName) = 13;
+    String getCompiledStatus(String targetPackageName) = 14;
 }

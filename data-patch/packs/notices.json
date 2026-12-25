@@ -1,6 +1,15 @@
 {
-  "revision": "2026.12.22.1",
+  "revision": "2026.12.25.1",
   "notices": [
+    {
+      "id": "notice_v186_data",
+      "titleJa": "季節スポットとテンプレートを増やしました",
+      "titleEn": "More seasonal spots and templates",
+      "bodyJa": "冬・春・夏・秋の行き先と、雪の旅・温泉の旅の持ち物を追加しました。18.6.0からは、電波がない初回起動でも配信データを使えます。",
+      "bodyEn": "Added places for every season and packing lists for snow and hot spring trips. From 18.6.0 delivered data also works on a first start without a connection.",
+      "level": "highlight",
+      "dateIso": "2026-12-25"
+    },
     {
       "id": "notice_v15_sdui",
       "titleJa": "v15.0.0：データ更新画面の着せ替えに対応しました",

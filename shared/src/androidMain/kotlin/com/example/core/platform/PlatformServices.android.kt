@@ -175,6 +175,10 @@ actual suspend fun platformHttpGetText(
     }
 }
 
+actual fun platformBundledData(path: String): String? = runCatching {
+    PlatformAndroidBridge.contextOrNull()?.assets?.open(path)?.use { it.readBytes().decodeToString() }
+}.getOrNull()
+
 actual fun provideRoundedAppFontFamily(): FontFamily =
     runCatching { PlatformAndroidBridge.roundedFontFamilyProvider?.invoke() }.getOrNull() ?: FontFamily.SansSerif
 
