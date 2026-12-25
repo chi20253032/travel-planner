@@ -68,7 +68,6 @@ import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
-import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 import kotlin.math.roundToInt
@@ -102,9 +101,9 @@ private fun GlassTabBar(currentTab: MainTab, onSelect: (MainTab) -> Unit, modifi
     val select by rememberUpdatedState(onSelect)
     val edge = if (style.original && LocalFlowGradientConfig.current.enabled) {
         Modifier.safeGradientRoundedBorder(
-            brush = rememberFlowingGradient(tokens.accentGradient.map { it.copy(alpha = 0.7f) }, spanPx = 680f, verticalRatio = 0.2f),
+            brush = rememberFlowingGradient(tokens.accentGradient.map { it.copy(alpha = 0.32f) }, spanPx = 680f, verticalRatio = 0.2f),
             cornerRadius = 32.dp,
-            strokeWidth = 1.2.dp
+            strokeWidth = 1.dp
         )
     } else Modifier
 
@@ -135,15 +134,20 @@ private fun GlassTabBar(currentTab: MainTab, onSelect: (MainTab) -> Unit, modifi
                     shape = { CircleShape },
                     effects = {
                         vibrancy()
-                        blur(8.dp.toPx())
-                        lens(24.dp.toPx(), 24.dp.toPx())
+                        blur(18.dp.toPx())
+                        lens(24.dp.toPx(), 40.dp.toPx())
                     },
+                    highlight = { softHighlight(dark) },
+                    innerShadow = { rimShade(dark) },
                     layerBlock = {
                         val scale = 1f + 16.dp.toPx() / size.width * drag.press
                         scaleX = scale
                         scaleY = scale
                     },
-                    onDrawSurface = { drawRect(tint) }
+                    onDrawSurface = {
+                        drawRect(tint)
+                        glassSheen(dark)
+                    }
                 )
                 .height(64.dp)
                 .fillMaxWidth()
@@ -176,10 +180,10 @@ private fun GlassTabBar(currentTab: MainTab, onSelect: (MainTab) -> Unit, modifi
                     shape = { CircleShape },
                     effects = {
                         vibrancy()
-                        blur(8.dp.toPx())
+                        blur(18.dp.toPx())
                         lens(24.dp.toPx() * drag.press, 24.dp.toPx() * drag.press)
                     },
-                    highlight = { Highlight.Default.copy(alpha = drag.press) },
+                    highlight = { softHighlight(dark).let { it.copy(alpha = it.alpha * drag.press) } },
                     onDrawSurface = { drawRect(tint) }
                 )
                 .height(56.dp)
@@ -200,7 +204,7 @@ private fun GlassTabBar(currentTab: MainTab, onSelect: (MainTab) -> Unit, modifi
                     backdrop = rememberCombinedBackdrop(behind, tinted),
                     shape = { CircleShape },
                     effects = { lens(10.dp.toPx() * drag.press, 14.dp.toPx() * drag.press, chromaticAberration = true) },
-                    highlight = { Highlight.Default.copy(alpha = drag.press) },
+                    highlight = { softHighlight(dark).let { it.copy(alpha = it.alpha * drag.press) } },
                     shadow = { Shadow(alpha = drag.press) },
                     innerShadow = { InnerShadow(radius = 8.dp * drag.press, alpha = drag.press) },
                     layerBlock = {

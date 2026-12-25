@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.ui.unit.coerceAtLeast
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.WindowInsets
+import com.example.core.uikit.dissolveUnderBar
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.geometry.Offset
@@ -197,6 +202,8 @@ fun MainShellScreen(
         }
     }
 
+    // The bar is 64dp high and floats 10dp above the system's own navigation.
+    val barTop = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 74.dp
     AuroraFlowBackground {
         Box(modifier = Modifier.fillMaxSize()) {
             Row(modifier = Modifier.fillMaxSize()) {
@@ -360,7 +367,8 @@ fun MainShellScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
-                                .nestedScroll(scrollWatcher),
+                                .nestedScroll(scrollWatcher)
+                                .then(if (useRail) Modifier else Modifier.dissolveUnderBar(barTop)),
                             contentAlignment = Alignment.TopCenter
                         ) {
                             ExpressiveDirectionalTabContent(
@@ -368,7 +376,7 @@ fun MainShellScreen(
                                 indexOf = { it.ordinal },
                                 label = "main_tab_transition"
                             ) { tab ->
-                                val bottomClearance = if (useRail) 24.dp else 108.dp
+                                val bottomClearance = if (useRail) 24.dp else (barTop + 18.dp).coerceAtLeast(108.dp)
                                 val contentModifier = Modifier
                                     .widthIn(max = if (useRail) 1180.dp else 960.dp)
                                     .fillMaxSize()

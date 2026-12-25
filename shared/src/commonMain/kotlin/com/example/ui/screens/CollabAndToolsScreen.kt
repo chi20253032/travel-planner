@@ -1,8 +1,8 @@
 package com.example.ui.screens
 
+import com.example.core.uikit.insetPanel
 import com.example.core.designsystem.cardGap
 import com.example.core.designsystem.styleShape
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,7 +59,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -703,8 +702,7 @@ fun CollabAndToolsScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(vertical = 3.dp)
-                                                .clip(styleShape(14.dp))
-                                                .background(tint.copy(alpha = if (isUnread) 0.14f else 0.06f))
+                                                .insetPanel(styleShape(14.dp), tint.copy(alpha = if (isUnread) 0.14f else 0.06f))
                                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1153,8 +1151,7 @@ fun CollabAndToolsScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(vertical = 3.dp)
-                                                .clip(styleShape(14.dp))
-                                                .background(sevColor.copy(alpha = 0.08f))
+                                                .insetPanel(styleShape(14.dp), sevColor.copy(alpha = 0.08f))
                                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1330,8 +1327,7 @@ private fun StickyBoardCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 4.dp)
-                    .clip(styleShape(18.dp))
-                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+                    .insetPanel(styleShape(18.dp), MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
                     .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -1393,8 +1389,7 @@ private fun FamilyChatCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 3.dp)
-                            .clip(styleShape(18.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
+                            .insetPanel(styleShape(18.dp), MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
                             .padding(10.dp)
                     ) {
                         Text(msg.senderName, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
@@ -1411,8 +1406,7 @@ private fun FamilyChatCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 3.dp)
-                            .clip(styleShape(18.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
+                            .insetPanel(styleShape(18.dp), MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
                             .padding(10.dp)
                     ) {
                         Text(msg.sender, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)

@@ -1,7 +1,7 @@
 package com.example.ui.features
 
+import com.example.core.uikit.insetPanel
 import com.example.core.designsystem.styleShape
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -416,11 +416,8 @@ fun ThemeSettingsModal(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 3.dp)
-                            .clip(styleShape(16.dp))
-                            .background(
-                                if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
-                            )
+                            .insetPanel(styleShape(16.dp), if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
                             .clickable { controller.switchActiveAccount(acc.id) }
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -493,11 +490,8 @@ fun ThemeSettingsModal(
                             Box(
                                 modifier = Modifier
                                     .size(48.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (picked) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
-                                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
-                                    )
+                                    .insetPanel(CircleShape, if (picked) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
+                                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
                                     .clickable { accAvatar = key },
                                 contentAlignment = Alignment.Center
                             ) {

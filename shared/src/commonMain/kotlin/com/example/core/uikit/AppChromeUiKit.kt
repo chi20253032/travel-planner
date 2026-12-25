@@ -178,7 +178,7 @@ fun DynamicLiquidTopIsland(
     val useFlowingBorder = flowConfig.enabled && (expanded || famCode.isNotBlank() || serverRunning)
     val islandBorderBrush = if (useFlowingBorder) {
         rememberFlowingGradient(
-            colors = tokens.accentGradient.map { it.copy(alpha = 0.65f) },
+            colors = tokens.accentGradient.map { it.copy(alpha = if (style.liquid) 0.30f else 0.65f) },
             spanPx = 720f,
             verticalRatio = 0.22f
         )

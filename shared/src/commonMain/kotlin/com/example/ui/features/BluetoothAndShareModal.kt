@@ -1,7 +1,7 @@
 package com.example.ui.features
 
+import com.example.core.uikit.insetPanel
 import com.example.core.designsystem.styleShape
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -39,7 +39,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.core.designsystem.CustomGlyphIcon
@@ -160,11 +159,8 @@ fun BluetoothAndShareModal(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 3.dp)
-                            .clip(styleShape(14.dp))
-                            .background(
-                                if (checked) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f)
-                            )
+                            .insetPanel(styleShape(14.dp), if (checked) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f))
                             .clickable {
                                 if (checked) selectedPlanIds.remove(plan.id) else selectedPlanIds.add(plan.id)
                             }

@@ -1,5 +1,6 @@
 package com.example.core.uikit
 
+import androidx.compose.foundation.shape.CircleShape
 import com.example.core.designsystem.titleWeight
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -429,7 +430,7 @@ fun LiquidGlassCard(
     val glow = if (glowAccent && style.original) {
         Modifier.safeGradientRoundedBorder(
             brush = rememberFlowingGradient(
-                colors = tokens.accentGradient.map { it.copy(alpha = if (tokens.isDark) 0.70f else 0.58f) },
+                colors = tokens.accentGradient.map { it.copy(alpha = if (style.liquid) 0.30f else if (tokens.isDark) 0.70f else 0.58f) },
                 spanPx = 680f,
                 verticalRatio = 0.25f
             ),
@@ -511,12 +512,20 @@ fun ExpressiveShapeMedallion(
     }
     val strings = LocalAppStrings.current
     val isDefault = containerColor == MaterialTheme.colorScheme.primaryContainer
+    val style = LocalUiStyle.current
+    val glass = isGlassActive()
+    val fill = if (glass && !style.m3e && !style.original) {
+        Modifier.insetPanel(CircleShape, MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+    } else {
+        // Shapes the lens cannot follow stay see-through in a glass mix.
+        val color = if (isDefault && !style.original) MaterialTheme.colorScheme.secondaryContainer else containerColor
+        Modifier.clip(shape).background(if (glass) color.copy(alpha = 0.82f) else color)
+    }
     Box(
         modifier = modifier
             .size(size)
-            .clip(shape)
             // Material draws highlighted cards in primaryContainer, where a badge of that color would vanish.
-            .background(if (isDefault && !LocalUiStyle.current.original) MaterialTheme.colorScheme.secondaryContainer else containerColor),
+            .then(fill),
         contentAlignment = Alignment.Center
     ) {
         CustomGlyphIcon(

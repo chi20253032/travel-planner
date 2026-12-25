@@ -395,7 +395,12 @@ fun ExpressiveSegmentedGroup(
                     label = "m3e_seg_be_$index"
                 )
                 val itemBg by animateColorAsState(
-                    targetValue = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLowest,
+                    targetValue = when {
+                        isSelected -> MaterialTheme.colorScheme.primary
+                        // Only the chosen one is a piece of glass; the others are words on the glass below.
+                        isGlassActive() -> MaterialTheme.colorScheme.primary.copy(alpha = 0f)
+                        else -> MaterialTheme.colorScheme.surfaceContainerLowest
+                    },
                     animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
                     label = "m3e_seg_bg_$index"
                 )

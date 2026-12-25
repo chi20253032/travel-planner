@@ -1,8 +1,7 @@
 package com.example.ui.features
 
+import com.example.core.uikit.insetPanel
 import com.example.core.designsystem.styleShape
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,7 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -426,14 +424,8 @@ fun TripModeControlCenterCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(panelShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.52f), panelShape)
-                    .border(
-                        1.dp,
-                        if (isShizukuConnected) tokens.successColor.copy(alpha = 0.35f)
-                        else MaterialTheme.colorScheme.outlineVariant,
-                        panelShape
-                    )
+                    .insetPanel(panelShape, MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.52f), border = if (isShizukuConnected) tokens.successColor.copy(alpha = 0.35f)
+                        else MaterialTheme.colorScheme.outlineVariant)
                     .padding(12.dp)
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -599,9 +591,7 @@ fun TripModeControlCenterCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(auditShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f), auditShape)
-                .border(1.dp, auditTint.copy(alpha = 0.35f), auditShape)
+                .insetPanel(auditShape, MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f), border = auditTint.copy(alpha = 0.35f))
                 .padding(12.dp)
                 .testTag("trip_preflight_audit_panel")
         ) {

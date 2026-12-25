@@ -1,9 +1,8 @@
 package com.example.ui.screens
 
+import com.example.core.uikit.insetPanel
 import com.example.core.designsystem.cardGap
 import com.example.core.designsystem.styleShape
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,7 +46,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -382,9 +380,7 @@ fun AiConciergeScreen(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(proposalShape)
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.50f))
-                                        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f), proposalShape)
+                                        .insetPanel(proposalShape, MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.50f), border = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f))
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),

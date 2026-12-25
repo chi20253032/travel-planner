@@ -1,5 +1,10 @@
 package com.example.core.uikit
 
+import com.kyant.backdrop.highlight.HighlightStyle
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import com.example.core.designsystem.contrastRatio
 import com.example.core.designsystem.MIN_TEXT_CONTRAST
 import androidx.compose.ui.graphics.luminance
@@ -71,9 +76,39 @@ private fun glassEffects(blurRadius: Dp, height: Dp, amount: Dp, deep: Boolean, 
     )
 }
 
-/** The library's own values: clear glass for what lies on the wallpaper, more blur over text. */
-private val CardGlass = glassEffects(2.dp, 16.dp, 32.dp, false)
-private val FloatingGlass = glassEffects(8.dp, 24.dp, 32.dp, false)
+/** Milky enough to melt the wallpaper's edges in the middle, while the wide lens still bends them at the rim. */
+private val CardGlass = glassEffects(7.dp, 20.dp, 44.dp, false)
+private val FloatingGlass = glassEffects(18.dp, 24.dp, 48.dp, false)
+
+/** A glow that catches the light in two corners and fades between them, instead of a line all the way round. */
+internal fun softHighlight(dark: Boolean): Highlight = Highlight(
+    width = 1.dp,
+    blurRadius = 2.dp,
+    alpha = if (dark) 0.32f else 0.34f,
+    style = HighlightStyle.Default(falloff = 2.2f)
+)
+
+/** The rim gets darker towards the edge, the way thick glass does, so that no outline is needed. */
+internal fun rimShade(dark: Boolean, radius: Dp = 14.dp): InnerShadow = InnerShadow(
+    radius = radius,
+    offset = DpOffset(0.dp, 1.dp),
+    color = Color.Black.copy(alpha = if (dark) 0.34f else 0.13f)
+)
+
+/** Light from above on the body of the glass. It ends above the middle, where text begins. */
+internal fun DrawScope.glassSheen(dark: Boolean) {
+    drawRect(
+        Brush.verticalGradient(
+            0f to Color.White.copy(alpha = if (dark) 0.06f else 0.16f),
+            0.42f to Color.Transparent,
+            1f to Color.Transparent,
+            endY = minOf(size.height, 120.dp.toPx())
+        )
+    )
+}
+
+/** True inside any glass: plain icons there need no glass of their own. */
+internal val LocalInGlass = staticCompositionLocalOf { false }
 
 /** How far an opening overlay has turned from clear air into glass, 0 to 1. */
 internal val LocalGlassGrowth = staticCompositionLocalOf<() -> Float> { { 1f } }
@@ -98,8 +133,8 @@ internal fun Modifier.liquidGlass(
     val shadow = remember(shadowRadius, dark) {
         { Shadow(radius = shadowRadius, color = Color.Black.copy(alpha = if (dark) 0.30f else 0.12f)) }
     }
-    val inner = remember { { InnerShadow(radius = 6.dp, alpha = 0.35f) } }
-    val highlight = remember { { Highlight.Default } }
+    val inner = remember(dark) { val shade = rimShade(dark); { shade } }
+    val highlight = remember(dark) { val glow = softHighlight(dark); { glow } }
     val growth = LocalGlassGrowth.current
     val dialogGlass = remember(growth) { glassEffects(16.dp, 24.dp, 48.dp, true, growth) }
     return drawBackdrop(
@@ -111,9 +146,10 @@ internal fun Modifier.liquidGlass(
         innerShadow = inner,
         exportedBackdrop = exportTo,
         layerBlock = layerBlock,
-        onDrawSurface = remember(tint, tintBrush) {
+        onDrawSurface = remember(tint, tintBrush, dark) {
             {
                 if (tintBrush != null) drawRect(tintBrush()) else drawRect(tint)
+                glassSheen(dark)
             }
         }
     )
@@ -128,9 +164,9 @@ internal fun glassTint(color: Color, ink: Color, floating: Boolean = false): Col
     val tokens = LocalLiquidGlassTokens.current
     val behind = rememberGlassPalette()
     val start = when {
-        !floating -> if (tokens.isDark) 0.34f else 0.30f
+        !floating -> if (tokens.isDark) 0.48f else 0.46f
         LocalInOverlay.current -> if (tokens.isDark) 0.50f else 0.60f
-        else -> 0.40f
+        else -> 0.60f
     }
     return remember(color, ink, behind, start) { solveGlassTint(color, ink, behind, start) }
 }
@@ -158,6 +194,23 @@ internal fun solveGlassTint(color: Color, ink: Color, behind: List<Color>, start
 }
 
 /**
+ * A panel set into a card: a flat wash of [color] with a line around it, or, in Liquid Glass, a piece of
+ * glass of its own in the same hue.
+ */
+@Composable
+fun Modifier.insetPanel(shape: Shape, color: Color, border: Color? = null, borderWidth: Dp = 1.dp): Modifier {
+    if (shape is CornerBasedShape && isGlassActive()) {
+        val scheme = MaterialTheme.colorScheme
+        val hue = color.copy(alpha = (color.alpha * 2.2f).coerceAtMost(0.8f)).compositeOver(scheme.surfaceContainerLowest)
+        return liquidGlass(shape, glassTint(hue, scheme.onSurface), shadowRadius = 5.dp)
+            // A thicker line marks what is chosen, and that has to stay.
+            .then(if (border != null && borderWidth > 1.dp) Modifier.border(borderWidth, border, shape) else Modifier)
+            .clip(shape)
+    }
+    return clip(shape).background(color).then(if (border != null) Modifier.border(borderWidth, border, shape) else Modifier)
+}
+
+/**
  * The one surface every component is built from: a Material surface, or refracting glass while the
  * Liquid Glass style is on. [nestsGlass] makes glass inside it refract this surface as well.
  */
@@ -176,7 +229,7 @@ fun StyledSurface(
     content: @Composable () -> Unit
 ) {
     if (color.alpha > 0f && shape is CornerBasedShape && isGlassActive()) {
-        GlassBox(modifier, Modifier, shape, color, contentColor, border, brush, nestsGlass, floating, content = content)
+        GlassBox(modifier, Modifier, shape, color, contentColor, brush, nestsGlass, floating, content = content)
     } else {
         Surface(modifier, shape, if (brush != null) Color.Transparent else color, contentColor, tonalElevation, shadowElevation, border) {
             if (brush != null) Box(Modifier.drawBehind { drawRect(brush()) }, propagateMinConstraints = true) { content() } else content()
@@ -222,12 +275,23 @@ fun StyledSurface(
             shape = shape,
             color = color,
             contentColor = contentColor,
-            border = border,
             brush = brush,
             nestsGlass = nestsGlass,
             floating = floating,
             content = content
         )
+    } else if (color.alpha == 0f && shape is CornerBasedShape && isGlassActive()) {
+        // No glass of its own, but it lights up and gives way like the glass it lies on.
+        val scope = rememberCoroutineScope()
+        val touch = remember(scope) { GlassTouch(scope) }
+        Box(
+            modifier.minimumInteractiveComponentSize().then(state)
+                .graphicsLayer { if (enabled) touch.stretch(this) }
+                .clip(shape)
+                .clickable(interactionSource = source, indication = null, enabled = enabled, role = role, onClick = onClick)
+                .then(if (enabled) touch.glow.then(touch.gesture) else Modifier),
+            propagateMinConstraints = true
+        ) { CompositionLocalProvider(LocalContentColor provides contentColor, content = content) }
     } else {
         Surface(
             onClick = onClick,
@@ -253,7 +317,6 @@ private fun GlassBox(
     shape: CornerBasedShape,
     color: Color,
     contentColor: Color,
-    border: BorderStroke?,
     brush: (() -> Brush)?,
     nestsGlass: Boolean,
     floating: Boolean,
@@ -273,13 +336,13 @@ private fun GlassBox(
     Box(
         modifier
             .then(glass)
-            .then(if (border != null) Modifier.border(border, shape) else Modifier)
             .then(inside),
         propagateMinConstraints = true
     ) {
         CompositionLocalProvider(
             LocalContentColor provides contentColor,
             LocalGlassBackdrop provides (exported ?: LocalGlassBackdrop.current),
+            LocalInGlass provides true,
             content = content
         )
     }

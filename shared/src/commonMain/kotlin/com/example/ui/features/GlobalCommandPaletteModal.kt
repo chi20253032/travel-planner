@@ -1,8 +1,7 @@
 package com.example.ui.features
 
+import com.example.core.uikit.insetPanel
 import com.example.core.designsystem.styleShape
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,7 +32,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -167,9 +165,7 @@ fun GlobalCommandPaletteModal(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(hitShape)
-                            .background(tokens.glassContainerStrong)
-                            .border(1.dp, tokens.glassBorderStart.copy(alpha = 0.45f), hitShape)
+                            .insetPanel(hitShape, tokens.glassContainerStrong, border = tokens.glassBorderStart.copy(alpha = 0.45f))
                             .clickable {
                                 when (val act = hit.action) {
                                     is GlobalSearchAction.NavigateTab -> {

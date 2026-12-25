@@ -1,5 +1,13 @@
 package com.example.ui.screens
 
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.Layout
+import com.example.core.platform.platformPlayHaptic
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.example.core.uikit.insetPanel
 import com.example.core.designsystem.titleWeight
 import com.example.core.designsystem.cardGap
 import androidx.compose.animation.core.animateFloatAsState
@@ -767,11 +775,12 @@ fun HomeDashboardScreen(
                         modifier = Modifier.fillMaxWidth(),
                         contentAlignment = Alignment.Center
                     ) {
+                        val uiStyle = LocalUiStyle.current
                         val dockShape = styleShape(28.dp)
                         val dockBorder = if (LocalUiStyle.current.original) {
                             Modifier.safeGradientRoundedBorder(
                                 brush = rememberFlowingGradient(
-                                    colors = tokens.accentGradient.map { it.copy(alpha = if (tokens.isDark) 0.78f else 0.65f) },
+                                    colors = tokens.accentGradient.map { it.copy(alpha = if (uiStyle.liquid) 0.30f else if (tokens.isDark) 0.78f else 0.65f) },
                                     spanPx = 620f,
                                     verticalRatio = 0.22f
                                 ),
@@ -820,7 +829,14 @@ fun HomeDashboardScreen(
                                 ) {
                                     Icon(Icons.Default.AutoAwesome, contentDescription = strings.tabAiConcierge, tint = MaterialTheme.colorScheme.tertiary)
                                 }
-                                Box(
+                                if (uiStyle.liquid) ExpressiveGlassIconButton(
+                                    onClick = { onOpenModal(ModalFeature.InteractiveMap) },
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(Icons.Default.Map, contentDescription = strings.home.tileMapTitle)
+                                } else Box(
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clip(styleShape(18.dp))
@@ -834,49 +850,45 @@ fun HomeDashboardScreen(
                         }
                     }
                     Spacer(Modifier.height(12.dp))
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        ExpressiveTonalButton(
+                    ToolGrid(columns = if (isWide) 4 else 2) {
+                        ToolButton(
                             text = strings.home.tileMapTitle,
                             icon = Icons.Default.Map,
                             onClick = { onOpenModal(ModalFeature.InteractiveMap) },
                             modifier = Modifier.testTag("home_open_map_btn")
                         )
-                        ExpressiveTonalButton(
+                        ToolButton(
                             text = strings.home.tileTaxiTitle,
                             icon = Icons.Default.LocalTaxi,
                             onClick = { onOpenModal(ModalFeature.TaxiDispatch) }
                         )
-                        ExpressiveTonalButton(
+                        ToolButton(
                             text = strings.home.tileCrowdTitle,
                             icon = Icons.Default.Shield,
                             tint = tokens.dangerColor,
                             onClick = { onOpenModal(ModalFeature.CrowdGuardian) }
                         )
-                        ExpressiveTonalButton(
+                        ToolButton(
                             text = strings.home.tileHudTitle,
                             icon = Icons.Default.DirectionsCar,
                             onClick = { onOpenModal(ModalFeature.DriverHud) }
                         )
-                        ExpressiveTonalButton(
+                        ToolButton(
                             text = strings.home.tileVrTitle,
                             icon = Icons.Default.ViewInAr,
                             onClick = { onOpenModal(ModalFeature.VrPanorama) }
                         )
-                        ExpressiveTonalButton(
+                        ToolButton(
                             text = strings.home.tileWikiTitle,
                             icon = Icons.Default.Headphones,
                             onClick = { onOpenModal(ModalFeature.WikipediaAudioGuide) }
                         )
-                        ExpressiveTonalButton(
+                        ToolButton(
                             text = strings.home.tileAstroTitle,
                             icon = Icons.Default.Public,
                             onClick = { onOpenModal(ModalFeature.TelemetryAstronomy) }
                         )
-                        ExpressiveTonalButton(
+                        ToolButton(
                             text = strings.home.tileGamesTitle,
                             icon = Icons.Default.SportsEsports,
                             onClick = { onOpenModal(ModalFeature.MiniGamesHub) }
@@ -1136,6 +1148,72 @@ private fun WishPlaceCard(
     }
 }
 
+/** Buttons one after the other, or in Liquid Glass equal tiles, each row as high as its highest tile. */
+@Composable
+private fun ToolGrid(columns: Int, content: @Composable () -> Unit) {
+    if (!LocalUiStyle.current.liquid) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) { content() }
+        return
+    }
+    Layout(content = content, modifier = Modifier.fillMaxWidth()) { tiles, constraints ->
+        val gap = 10.dp.roundToPx()
+        val width = (constraints.maxWidth - gap * (columns - 1)) / columns
+        val rows = tiles.chunked(columns).map { row ->
+            val height = row.maxOf { it.minIntrinsicHeight(width) }
+            row.map { it.measure(Constraints(minWidth = width, maxWidth = width, minHeight = height)) }
+        }
+        val heights = rows.map { row -> row.maxOf { it.height } }
+        layout(constraints.maxWidth, heights.sum() + gap * (rows.size - 1).coerceAtLeast(0)) {
+            var y = 0
+            rows.forEachIndexed { r, row ->
+                row.forEachIndexed { c, tile -> tile.placeRelative(c * (width + gap), y) }
+                y += heights[r] + gap
+            }
+        }
+    }
+}
+
+/** A tool of the home screen: a button as wide as its name, or in Liquid Glass one tile of an even grid. */
+@Composable
+private fun ToolButton(
+    text: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = MaterialTheme.colorScheme.primary
+) {
+    if (!LocalUiStyle.current.liquid) {
+        ExpressiveTonalButton(text = text, onClick = onClick, modifier = modifier, icon = icon, tint = tint)
+        return
+    }
+    val scheme = MaterialTheme.colorScheme
+    StyledSurface(
+        onClick = {
+            platformPlayHaptic("TICK")
+            onClick()
+        },
+        modifier = modifier.heightIn(min = 60.dp).platformClickableCursor(),
+        // Concentric with the 30dp card around it.
+        shape = RoundedCornerShape(20.dp),
+        color = if (tint == scheme.primary) scheme.surfaceContainerLowest else tint.copy(alpha = 0.14f).compositeOver(scheme.surfaceContainerLowest),
+        contentColor = scheme.onSurface,
+        role = Role.Button
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+            Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        }
+    }
+}
+
 @Composable
 private fun WeatherMiniTile(
     label: String,
@@ -1146,8 +1224,12 @@ private fun WeatherMiniTile(
 ) {
     Column(
         modifier = modifier
-            .clip(styleShape(22.dp))
-            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+            .insetPanel(
+                styleShape(22.dp),
+                // Tinted glass, or the white clouds of the forecast would vanish on it.
+                if (LocalUiStyle.current.liquid) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+            )
             .padding(12.dp)
     ) {
         Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

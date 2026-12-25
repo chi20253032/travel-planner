@@ -1,8 +1,8 @@
 package com.example.ui.features
 
+import com.example.core.uikit.insetPanel
 import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -313,9 +313,7 @@ fun ShioriPrintStudioModal(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(noticeShape)
-                            .background(tokens.successColor.copy(alpha = 0.14f))
-                            .border(1.dp, tokens.successColor.copy(alpha = 0.35f), noticeShape)
+                            .insetPanel(noticeShape, tokens.successColor.copy(alpha = 0.14f), border = tokens.successColor.copy(alpha = 0.35f))
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -367,19 +365,11 @@ fun ShioriPrintStudioModal(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth(0.48f)
-                                            .clip(tplShape)
-                                            .background(
-                                                if (selected) {
+                                            .insetPanel(tplShape, if (selected) {
                                                     MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
                                                 } else {
                                                     MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
-                                                }
-                                            )
-                                            .border(
-                                                width = if (selected) 1.5.dp else 1.dp,
-                                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
-                                                shape = tplShape
-                                            )
+                                                }, border = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f), borderWidth = if (selected) 1.5.dp else 1.dp)
                                             .clickable {
                                                 selectedTemplate = tpl
                                                 accentHex = tpl.defaultAccentHex
@@ -637,9 +627,7 @@ fun ShioriPrintStudioModal(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(bottom = 8.dp)
-                                        .clip(errorShape)
-                                        .background(tokens.dangerColor.copy(alpha = 0.12f))
-                                        .border(1.dp, tokens.dangerColor.copy(alpha = 0.35f), errorShape)
+                                        .insetPanel(errorShape, tokens.dangerColor.copy(alpha = 0.12f), border = tokens.dangerColor.copy(alpha = 0.35f))
                                 ) {
                                     Text(
                                         text = aiErrorMessage.orEmpty(),

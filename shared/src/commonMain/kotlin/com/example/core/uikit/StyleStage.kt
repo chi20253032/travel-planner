@@ -1,5 +1,12 @@
 package com.example.core.uikit
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.animation.core.spring
@@ -150,7 +157,7 @@ private fun OverlayLayer(host: OverlayHostState, entry: OverlayEntry, behind: Ba
             .pointerInput(entry) { detectTapGestures { entry.onDismiss() } }
     )
     CompositionLocalProvider(entry.context) {
-        CompositionLocalProvider(LocalGlassBackdrop provides withScrim, LocalInOverlay provides true, LocalGlassGrowth provides growth) {
+        CompositionLocalProvider(LocalGlassBackdrop provides withScrim, LocalInOverlay provides true, LocalInGlass provides false, LocalGlassGrowth provides growth) {
             if (entry.isMenu) {
                 MenuPlacement(host, entry, if (liquid) Modifier.layerBackdrop(ownLayer) else Modifier) {
                     Box(
@@ -260,6 +267,31 @@ internal fun StyledMenu(onDismissRequest: () -> Unit, content: @Composable () ->
         Popup(offset = IntOffset(0, 4), onDismissRequest = onDismissRequest, properties = PopupProperties(focusable = true)) {
             CompositionLocalProvider(LocalGlassBackdrop provides null, content = content)
         }
+    }
+}
+
+/**
+ * Lets scrolling content dissolve as it goes under a floating glass bar that begins [barTop] above the
+ * bottom, so that shapes in the content never collide with the icons of the bar.
+ */
+@Composable
+fun Modifier.dissolveUnderBar(barTop: Dp): Modifier {
+    if (!isGlassActive()) return this
+    return graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+        drawContent()
+        val start = size.height - (barTop + 14.dp).toPx()
+        val end = size.height - (barTop - 26.dp).toPx()
+        drawRect(
+            Brush.verticalGradient(
+                0f to Color.Black,
+                0.5f to Color.Black.copy(alpha = 0.42f),
+                1f to Color.Transparent,
+                startY = start,
+                endY = end
+            ),
+            topLeft = Offset(0f, start),
+            blendMode = BlendMode.DstIn
+        )
     }
 }
 

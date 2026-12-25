@@ -208,8 +208,8 @@ fun ExpressiveGlassTextField(
                 .fillMaxWidth()
                 .liquidGlass(glassShape, glassTint(scheme.surfaceContainerLowest, scheme.onSurface), shadowRadius = 6.dp)
                 .border(
-                    width = if (isFocused) 2.dp else 1.dp,
-                    color = if (isFocused) scheme.primary else scheme.outline.copy(alpha = 0.55f),
+                    width = if (isFocused) 1.5.dp else 1.dp,
+                    color = if (isFocused) scheme.primary.copy(alpha = 0.8f) else scheme.outline.copy(alpha = 0.18f),
                     shape = glassShape
                 ),
             enabled = enabled,
@@ -334,7 +334,8 @@ fun ExpressiveGlassIconButton(
             modifier = btnMod,
             enabled = enabled,
             shape = resolvedShape,
-            color = containerColor ?: MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.4f),
+            // On glass an uncolored icon stands alone; glass rings on glass only add outlines.
+            color = containerColor ?: if (LocalInGlass.current) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.4f),
             contentColor = if (enabled) contentColor else contentColor.copy(alpha = 0.38f),
             role = Role.Button,
             interactionSource = interactionSource

@@ -1,9 +1,8 @@
 package com.example.ui.features
 
+import com.example.core.uikit.insetPanel
 import com.example.core.designsystem.titleWeight
 import com.example.core.designsystem.styleShape
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,7 +43,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -471,9 +469,7 @@ fun PlanScriptStudioModal(
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clip(shape)
-                                                .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f))
-                                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+                                                .insetPanel(shape, MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f), border = MaterialTheme.colorScheme.outlineVariant)
                                                 .padding(8.dp)
                                         ) {
                                             Column {

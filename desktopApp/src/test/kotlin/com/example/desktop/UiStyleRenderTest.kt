@@ -99,6 +99,20 @@ class UiStyleRenderTest {
     @Test
     fun everyMixDrawsTheDesktopShell() = shell(phone = false)
 
+    /** The whole home screen in one long picture: what lies further down than a phone shows. */
+    @Test
+    fun everyGlassMixDrawsTheWholeHomeScreen() {
+        val dir = Files.createTempDirectory("ftp_long")
+        val controller = DesktopPlannerController(dir.resolve("s.json"), DesktopFirebaseSyncService(dir.resolve("a.json")))
+        UiStyle.ALL.filter { it.liquid }.forEach { style ->
+            listOf(false, true).forEach { dark ->
+                render("home_${style.code.replace('+', '-')}_${if (dark) "dark" else "light"}", 411, 2700) {
+                    Themed(style, dark) { MainShellScreen(controller, PlannerWidthClass.COMPACT) }
+                }
+            }
+        }
+    }
+
     /** All other tabs and the settings, in the three pure styles: that is where a wrong surface shows. */
     @Test
     fun everyScreenDrawsInEveryPureStyle() {

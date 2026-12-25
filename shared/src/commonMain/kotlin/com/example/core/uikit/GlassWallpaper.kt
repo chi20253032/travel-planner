@@ -64,7 +64,7 @@ internal fun GlassWallpaper(phase: () -> Float) {
             val base = if (tokens.isOled) Brush.linearGradient(listOf(Color.Black, Color.Black)) else ground
             val ribbon = Path()
             val edge = Path()
-            val rim = Color.White.copy(alpha = if (dark) 0.16f else 0.75f)
+            val rim = Color.White.copy(alpha = if (dark) 0.10f else 0.35f)
             val thin = Stroke(1.5.dp.toPx())
             onDrawBehind {
                 drawRect(base)

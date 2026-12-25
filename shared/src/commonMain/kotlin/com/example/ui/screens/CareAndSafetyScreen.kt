@@ -1,9 +1,8 @@
 package com.example.ui.screens
 
+import com.example.core.uikit.insetPanel
 import com.example.core.designsystem.cardGap
 import com.example.core.designsystem.styleShape
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -45,7 +44,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -284,9 +282,7 @@ fun CareAndSafetyScreen(
                             val pillShape = RoundedCornerShape(999.dp)
                             Box(
                                 modifier = Modifier
-                                    .clip(pillShape)
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-                                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f), pillShape)
+                                    .insetPanel(pillShape, MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), border = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f))
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -378,9 +374,7 @@ fun CareAndSafetyScreen(
                                     val countShape = styleShape(18.dp)
                                     Box(
                                         modifier = Modifier
-                                            .clip(countShape)
-                                            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f))
-                                            .border(1.dp, tokens.glassBorderStart.copy(alpha = 0.35f), countShape)
+                                            .insetPanel(countShape, MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f), border = tokens.glassBorderStart.copy(alpha = 0.35f))
                                     ) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
