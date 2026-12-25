@@ -172,26 +172,27 @@ class GlassMotionTest {
         var refuse = false
         film("segments", 330, 90, {
             Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp)) {
-                ExpressiveSegmentedGroup(listOf("タイムライン", "席", "身長"), index.intValue, { if (!refuse) index.intValue = it })
+                // Equal cells: Japanese text comes from the system's own font, whose width differs from one to the next.
+                ExpressiveSegmentedGroup(listOf("タイムライン", "席", "身長"), index.intValue, { if (!refuse) index.intValue = it }, scrollable = false)
             }
         }) {
             run(60, every = 59)
-            tap(170f, 45f)
+            tap(165f, 45f)
             assertEquals(1, index.intValue)
             run(36, every = 3)
             run(40)
-            touch(PointerEventType.Press, 170f, 45f)
+            touch(PointerEventType.Press, 165f, 45f)
             for (step in 1..16) {
                 run(1, every = if (step % 2 == 0) 1 else 0)
-                touch(PointerEventType.Move, 170f - step * 8f, 45f)
+                touch(PointerEventType.Move, 165f - step * 8f, 45f)
             }
             assertEquals("nothing is chosen before the finger lifts", 1, index.intValue)
-            touch(PointerEventType.Release, 42f, 45f)
+            touch(PointerEventType.Release, 37f, 45f)
             run(12, every = 3)
             assertEquals(0, index.intValue)
             run(60)
             refuse = true
-            tap(170f, 45f)
+            tap(165f, 45f)
             run(60, every = 59)
             assertEquals(0, index.intValue)
         }
