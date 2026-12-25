@@ -7,9 +7,9 @@
 
 A modern, family-first **Android & Windows Desktop** travel planning suite—bringing itinerary design, live trip readiness analytics, split-expense settlement, printable travel booklets ("Shiori"), multi-turn Gemini AI assistance, bidirectional Wi-Fi LAN sync, and Shizuku power tools together in one cohesive ecosystem.
 
-- **Latest Signed Android APK**: [`travel-planner.apk` on GitHub Releases (`v14.0.0`)](https://github.com/chi20253032/travel-planner/releases/latest)
-- **Latest Windows Installer**: [`FamilyTravelPlanner-Setup.exe` & Portable ZIP on GitHub Releases (`v14.0.0`)](https://github.com/chi20253032/travel-planner/releases/latest)
-- **Platforms**: Android 13–16 QPR2 (`minSdk 33`, `targetSdk 36`) & Windows 10/11 64-bit (standalone installer with bundled runtime)
+- **Latest Signed Android APK**: [`travel-planner.apk` on GitHub Releases](https://github.com/chi20253032/travel-planner/releases/latest)
+- **Latest Windows Installer**: [`FamilyTravelPlanner-Setup.exe` & Portable ZIP on GitHub Releases](https://github.com/chi20253032/travel-planner/releases/latest)
+- **Platforms**: Android 13–17 (`minSdk 33`, `targetSdk 37`) & Windows 10/11 64-bit (standalone installer with bundled runtime)
 - **Open Distribution**: Proud supporter of [**Keep Android Open (`https://keepandroidopen.org`)**](https://keepandroidopen.org)
 
 ---
@@ -48,23 +48,30 @@ A modern, family-first **Android & Windows Desktop** travel planning suite—bri
 
 ## Development & Local Build
 
+### Checks
+```bash
+scripts/check.sh            # all tests of Android and the desktop, and the release build
+scripts/check.sh tests      # only the tests
+scripts/check-updates.py    # libraries, plugins and Gradle versions that have a newer stable release
+```
+
 ### Android (Kotlin + Jetpack Compose)
-- **Requirements**: JDK 21, Android SDK (`platforms;android-36.1`, `build-tools;36.1.0`), Gradle 9.3.1, Firebase `app/google-services.json`.
+- **Requirements**: JDK 25, Android SDK (`platforms;android-37.2`, `build-tools;37.0.0`), Gradle 9.9.4, Firebase `app/google-services.json`.
 - **Commands** *(use `gradle`, not `./gradlew`)*:
   ```bash
   gradle :app:assembleDebug
   gradle :app:testDebugUnitTest --tests "com.example.CoreFoundationUnitTest" --tests "com.example.ShioriPureUnitTest"
   ```
 
-### Windows Desktop (`/desktopApp`, Kotlin / Compose Multiplatform + JDK 21)
+### Windows Desktop (`/desktopApp`, Kotlin / Compose Multiplatform + JDK 25)
 - **Linux / CI test & CMP UberJar build**:
   ```bash
   gradle --no-daemon :shared:desktopTest :desktopApp:test :desktopApp:packageUberJarForCurrentOS
   bash desktop/scripts/build-jar.sh
   ```
-- **Windows standalone `.exe` Installer build** *(requires JDK 21 + Gradle 9.3.1 + built-in Windows .NET 4 `csc.exe`, zero Inno Setup required)*:
+- **Windows standalone `.exe` Installer build** *(requires JDK 25 + Gradle 9.9.4 + built-in Windows .NET 4 `csc.exe`, zero Inno Setup required)*:
   ```powershell
-  .\desktop\scripts\build-windows-installer.ps1 -Version "14.0.0"
+  .\desktop\scripts\build-windows-installer.ps1 -Version "19.0.0"
   ```
   Outputs `dist\FamilyTravelPlanner-Setup.exe`, `dist\FamilyTravelPlanner-Windows-Portable.zip`, and `.sha256` checksums.
 

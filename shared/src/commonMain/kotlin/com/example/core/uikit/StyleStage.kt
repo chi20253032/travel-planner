@@ -228,7 +228,7 @@ private fun OverlayLayer(host: OverlayHostState, entry: OverlayEntry, behind: Ba
             swell.animateTo(1f, if (pure) spring(0.66f, 220f, 0.001f) else spring(0.62f, 380f, 0.001f))
         } else {
             // From here on the content may no longer be composed: what it showed can be deleted by now.
-            still = withTimeoutOrNull(150) { runCatching { ownLayer.graphicsLayer.toImageBitmap() }.getOrNull() }
+            still = withTimeoutOrNull(150) { ownLayer.graphicsLayer.pictureOrNull() }
             gone = true
             launch { shown.animateTo(0f, spring(1f, 500f)) }
             launch { tall.animateTo(0f, spring(1f, 380f, 0.004f)) }

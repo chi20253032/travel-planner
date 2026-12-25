@@ -15,6 +15,8 @@ import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import kotlin.coroutines.cancellation.CancellationException
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -60,6 +62,18 @@ internal fun rememberGlassLight(): () -> Float {
 
 /** [picture] in ordinary memory: Android keeps pictures of the screen where only its graphics chip can draw them. */
 internal expect fun readable(picture: ImageBitmap): ImageBitmap
+
+/**
+ * What this layer shows, or null where the graphics chip cannot give it. Android then hands over a picture
+ * around nothing, which only fails when it is looked at.
+ */
+internal suspend fun GraphicsLayer.pictureOrNull(): ImageBitmap? = try {
+    toImageBitmap().takeIf { it.width > 0 && it.height > 0 }
+} catch (stopped: CancellationException) {
+    throw stopped
+} catch (_: Exception) {
+    null
+}
 
 /** How light the wallpaper is, place by place. */
 @Stable
@@ -129,7 +143,7 @@ internal fun rememberWallpaperLight(stage: StageLayer, key: Any?, slowToLoad: Bo
         for (wait in if (slowToLoad) listOf(3, 30, 90, 240) else listOf(3)) {
             // Counted in frames, because the picture may only be read between two of them.
             repeat(wait) { withFrameNanos { } }
-            val picture = runCatching { stage.graphicsLayer.toImageBitmap() }.getOrNull() ?: continue
+            val picture = stage.graphicsLayer.pictureOrNull() ?: continue
             // Without a measurement glass is only tinted for the worst case; that must never stop the app.
             if (picture.width >= 8 && picture.height >= 8) runCatching { WallpaperLight.measure(picture) }.onSuccess { light.cells = it }
         }

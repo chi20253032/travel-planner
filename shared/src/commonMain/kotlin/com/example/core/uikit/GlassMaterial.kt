@@ -115,6 +115,13 @@ private fun paneHighlight(dark: Boolean, angle: Float): Highlight = Highlight(
     style = HighlightStyle.Default(angle = angle, falloff = 1.2f)
 )
 
+/** Keeps what was last made, for as long as it is asked for the same. */
+private class Latest<K : Any, V : Any>(private val make: (K) -> V) {
+    private var key: K? = null
+    private var made: V? = null
+    operator fun get(of: K): V = made?.takeIf { key == of } ?: make(of).also { key = of; made = it }
+}
+
 /** Light caught inside the thickness of the glass, all along its rim. */
 private fun paneGlow(dark: Boolean) = InnerShadow(
     radius = 14.dp, offset = DpOffset.Zero, color = Color.White.copy(alpha = if (dark) 0.20f else 0.70f)
@@ -179,7 +186,11 @@ internal fun Modifier.liquidGlass(
             } else Shadow(radius = shadowRadius * (1f + 0.6f * p), color = Color.Black.copy(alpha = (if (dark) 0.30f else 0.12f) + 0.06f * p))
         }
     }
-    val highlight = remember(dark, light, thick) { { if (thick) paneHighlight(dark, light()) else edgeHighlight(dark, light()) } }
+    val highlight = remember(dark, light, thick) {
+        val shine = Latest<Float, Highlight> { if (thick) paneHighlight(dark, it) else edgeHighlight(dark, it) };
+        { shine[light()] }
+    }
+    val glow = remember(dark, thick) { if (thick) paneGlow(dark) else null }
     val growth = LocalGlassGrowth.current
     val dialogGlass = remember(growth) { glassEffects(16.dp, 24.dp, 48.dp, true, grown = growth) }
     // A card that has just appeared turns from clear air into glass: its rim starts to bend the light.
@@ -206,15 +217,16 @@ internal fun Modifier.liquidGlass(
         } },
         highlight = highlight,
         shadow = shadow,
-        innerShadow = if (thick) ({ paneGlow(dark) }) else if (member != null) ({ member.dyed?.let { gathered(light()) } }) else null,
+        innerShadow = if (glow != null) ({ glow }) else if (member != null) ({ member.dyed?.let { gathered(light()) } }) else null,
         exportedBackdrop = exportTo,
         layerBlock = layerBlock,
         onDrawSurface = remember(tint, tintBrush, adaptive, frost != null, dark, touch, dye, member, ink) {
+            val fromAbove = Latest<Float, Brush> { Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.08f else 0.22f), Color.Transparent), endY = it) };
             {
                 if (tintBrush != null) drawRect(tintBrush()) else (adaptive?.invoke() ?: tint).let { if (dye != null) dye.draw(this, it, touch?.touched) else drawRect(it) }
                 if (member != null) member.group.bleed(this, member, ink)
                 // The pane is lit from above.
-                if (frost != null) drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.08f else 0.22f), Color.Transparent), endY = minOf(size.height, 96.dp.toPx())))
+                if (frost != null) drawRect(fromAbove[minOf(size.height, 96.dp.toPx())])
             }
         }
     )
@@ -262,11 +274,16 @@ private const val CLEAR = 0.16f
 internal class AdaptiveTint(private val scope: CoroutineScope, first: Color, private val light: WallpaperLight, private val solve: (low: Float, high: Float) -> Color) {
     private val now = Animatable(first)
     private var solved: Color? = null
+
+    /** What has been solved already: a scrolling card passes the same few brightnesses again and again. */
+    private val known = HashMap<Long, Color>()
     val color: () -> Color = { now.value }
 
     val place: Modifier = Modifier.onGloballyPositioned { at ->
         val behind = light.behind(at) ?: return@onGloballyPositioned
-        val target = solve(behind.start, behind.endInclusive)
+        val low = behind.start
+        val high = behind.endInclusive
+        val target = known.getOrPut((low.toRawBits().toLong() shl 32) or (high.toRawBits().toLong() and 0xFFFFFFFFL)) { solve(low, high) }
         if (target == solved) return@onGloballyPositioned
         val first = solved == null
         solved = target

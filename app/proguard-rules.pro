@@ -3,11 +3,18 @@
 -keepattributes SourceFile,LineNumberTable
 -keepattributes Signature,InnerClasses,EnclosingMethod,RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations
 
-# Only the libraries are shrunk. The app's own classes stay whole, since JSON, Firestore, AIDL and Room look
-# into them by name, and names stay readable in crash reports.
+# Names stay readable in crash reports. What JSON, Firestore, AIDL, Room and Android look into by name stays
+# whole; screens and components (com.example.core, com.example.ui) are only called by code, so R8 optimizes them.
 -dontobfuscate
--keep class com.example.** { *; }
--keep class com.kyant.backdrop.** { *; }
+-keep class com.example.MainActivity { *; }
+-keep class com.example.car.** { *; }
+-keep class com.example.data.** { *; }
+-keep class com.example.domain.** { *; }
+-keep class com.example.optimize.** { *; }
+-keep class com.example.receiver.** { *; }
+-keep class com.example.service.** { *; }
+-keep class com.example.shizuku.** { *; }
+-keep class com.example.ui.viewmodel.** { *; }
 
 # Moshi and Firestore read Kotlin classes through reflection.
 -keep class kotlin.Metadata { *; }

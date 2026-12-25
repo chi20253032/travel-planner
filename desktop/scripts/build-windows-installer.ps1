@@ -70,6 +70,8 @@ $IconForProps = $IconPath -replace '\\', '/'
     "icon=$IconForProps"
 ) | Set-Content -Path $LauncherProps -Encoding ASCII
 
+# The runtime brings an archive of its own classes, and the first run leaves one with those of the app next to
+# it, so that every later start takes about half as long.
 $NumericVer = ($Version -replace '[^0-9\.]', '')
 & jpackage `
     --type app-image `
@@ -82,9 +84,15 @@ $NumericVer = ($Version -replace '[^0-9\.]', '')
     --main-class "com.example.desktop.MainKt" `
     --add-launcher "FamilyTravelPlannerSetup=$LauncherProps" `
     --add-modules "java.base,java.desktop,java.instrument,java.logging,java.management,java.naming,java.net.http,java.sql,java.xml,jdk.crypto.cryptoki,jdk.crypto.ec,jdk.httpserver,jdk.unsupported" `
+    --jlink-options "--strip-debug --no-man-pages --no-header-files --generate-cds-archive" `
     --icon $IconPath `
     --dest (Join-Path $BuildDir "app-image") `
-    --java-options "-Dsun.java2d.dpiaware=true"
+    --java-options "-Dsun.java2d.dpiaware=true" `
+    --java-options "-XX:+AutoCreateSharedArchive" `
+    --java-options '-XX:SharedArchiveFile=$APPDIR\startup.jsa' `
+    --java-options "-Xshare:auto" `
+    --java-options "-Xlog:disable" `
+    --java-options "-Xlog:all=error:stderr"
 if ($LASTEXITCODE -ne 0) { throw "jpackage app-image failed" }
 
 $AppImageDir = Join-Path $BuildDir "app-image\FamilyTravelPlanner"

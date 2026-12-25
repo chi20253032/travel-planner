@@ -256,6 +256,12 @@ float field(float2 p) {
 half4 main(float2 p) {
     float d = field(p);
     if (d > 0.5) return half4(0.0);
+    if (d < -max(reach, 3.0)) {
+        // Behind the flat middle nothing is bent, so there is no need to work out which way.
+        half3 plain = mix(content.eval(p).rgb, half3(tint.rgb), half(tint.a));
+        float full = clamp((1.0 - time) * 5.0, 0.0, 1.0);
+        return half4(min(plain, half3(1.0)) * half(full), half(full));
+    }
     float2 g = float2(field(p + float2(1.0, 0.0)) - field(p - float2(1.0, 0.0)), field(p + float2(0.0, 1.0)) - field(p - float2(0.0, 1.0)));
     float2 n = g / max(length(g), 0.001);
     float t = clamp(1.0 + d / reach, 0.0, 1.0);

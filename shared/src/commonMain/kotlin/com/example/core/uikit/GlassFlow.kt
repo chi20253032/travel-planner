@@ -134,6 +134,14 @@ half4 main(float2 p) {
     float s = clamp(1.0 - below / shadeReach, 0.0, 1.0);
     float dusk = shade * s * s * solid;
     if (d > 0.5) return half4(0.0, 0.0, 0.0, half(dusk));
+    float4 hue = tint;
+    // Where two colors meet they run into each other.
+    if (b.z > b.x) hue = mix(tint, other, clamp(0.5 + (box(p, a, ra) - box(p, b, rb)) / max(neck, 1.0), 0.0, 1.0));
+    if (d < -max(reach, line)) {
+        // Behind the flat middle nothing is bent, so there is no need to work out which way.
+        half3 plain = mix(content.eval(p).rgb, half3(hue.rgb), half(hue.a));
+        return half4(min(plain, half3(1.0)) * half(solid), half(solid + dusk * (1.0 - solid)));
+    }
     float2 g = float2(field(p + float2(1.0, 0.0)) - field(p - float2(1.0, 0.0)), field(p + float2(0.0, 1.0)) - field(p - float2(0.0, 1.0)));
     float2 n = g / max(length(g), 0.001);
     float t = clamp(1.0 + d / reach, 0.0, 1.0);
@@ -142,9 +150,6 @@ half4 main(float2 p) {
     half red = content.eval(p - n * bend * 1.10).r;
     half blue = content.eval(p - n * bend * 0.90).b;
     half3 c = half3(red, mid.g, blue);
-    // Where two colors meet they run into each other.
-    float4 hue = tint;
-    if (b.z > b.x) hue = mix(tint, other, clamp(0.5 + (box(p, a, ra) - box(p, b, rb)) / max(neck, 1.0), 0.0, 1.0));
     c = mix(c, half3(hue.rgb), half(hue.a));
     float edge = clamp(1.0 + d / line, 0.0, 1.0) * pow(abs(dot(n, light)), 1.6);
     c += half3(half(edge * shine));
@@ -310,6 +315,8 @@ half4 main(float2 p) {
         return content.eval(p - v / max(l, 0.001) * swell) * half(keep);
     }
     if (d > 0.5) return half4(0.0);
+    // Behind the flat middle nothing is bent.
+    if (d < -max(reach, 5.0)) return min(content.eval(p), half4(1.0));
     float t = clamp(1.0 + d / reach, 0.0, 1.0);
     float2 n = v / max(l, 0.001);
     float bend = (1.0 - sqrt(max(1.0 - t * t, 0.0))) * amount;
