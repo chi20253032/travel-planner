@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.uikit.styledItem
 import com.example.core.designsystem.cardGap
 import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.background
@@ -348,7 +349,7 @@ fun ItineraryScreen(
                                     cornerRadius = 24.dp,
                                     strong = true,
                                     glowAccent = state.healthReport.overlapIssues.isNotEmpty(),
-                                    modifier = Modifier.animateItem()
+                                    modifier = styledItem()
                                 ) {
                                     ExpressiveSectionHeader(
                                         title = if (state.healthReport.overlapIssues.isNotEmpty()) {
@@ -380,7 +381,7 @@ fun ItineraryScreen(
                                     glyph = "calendar",
                                     title = strings.itinerary.emptyTimelineTitle,
                                     subtitle = strings.itinerary.emptyTimelineSub,
-                                    modifier = Modifier.animateItem()
+                                    modifier = styledItem()
                                 )
                             }
                         }
@@ -459,7 +460,7 @@ fun ItineraryScreen(
                                     v70.routeLegFmt.fmt(dist, mins)
                                 } else null
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().animateItem(),
+                                    modifier = Modifier.fillMaxWidth().then(styledItem()),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
@@ -654,7 +655,7 @@ fun ItineraryScreen(
                                 h >= att.minHeightWithAdultCm -> MaterialTheme.colorScheme.primary
                                 else -> tokens.warningColor
                             }
-                            LiquidGlassCard(cornerRadius = 24.dp, modifier = Modifier.animateItem()) {
+                            LiquidGlassCard(cornerRadius = 24.dp, modifier = styledItem()) {
                                 Text("${att.name} [${att.parkCategory}]", style = MaterialTheme.typography.titleMedium)
                                 Spacer(Modifier.height(6.dp))
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

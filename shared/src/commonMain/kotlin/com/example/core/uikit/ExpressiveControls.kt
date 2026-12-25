@@ -137,7 +137,7 @@ fun ExpressiveGradientButton(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val corner by animateDpAsState(
-        targetValue = if (isPressed && enabled) 14.dp else 28.dp,
+        targetValue = if (isPressed && enabled && !style.pureLiquid) 14.dp else 28.dp,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "button_corner"
     )
@@ -330,6 +330,10 @@ fun ExpressiveSegmentedGroup(
         ConnectedToggleGroup(options, selectedIndex, onSelect, modifier, scrollable)
         return
     }
+    if (isPureGlass()) {
+        GlassSegmentedGroup(options, selectedIndex, onSelect, modifier, scrollable)
+        return
+    }
     StyledSurface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(28.dp),
@@ -471,6 +475,7 @@ fun ExpressiveBadgeChip(
     val isPressed by interactionSource.collectIsPressedAsState()
     val corner by animateDpAsState(
         targetValue = when {
+            LocalUiStyle.current.pureLiquid -> 24.dp
             isPressed && onClick != null -> 10.dp
             selected -> 14.dp
             else -> 24.dp
@@ -685,6 +690,10 @@ fun ExpressiveWaveProgressBar(
         label = "m3e_wavy_linear_progress"
     )
     val activeColor = gradientColors?.firstOrNull() ?: MaterialTheme.colorScheme.primary
+    if (isPureGlass()) {
+        GlassTube(clamped, { animProgress }, modifier, height, activeColor)
+        return
+    }
     val trackColor = progressTrack()
 
     LinearWavyProgressIndicator(
@@ -715,6 +724,10 @@ fun ExpressiveCircularWavyProgress(
         label = "m3e_wavy_circular_progress"
     )
 
+    if (isPureGlass()) {
+        GlassRing(clamped, { animProgress }, modifier, size, color)
+        return
+    }
     CircularWavyProgressIndicator(
         progress = { animProgress },
         modifier = modifier.size(size),
@@ -738,7 +751,8 @@ fun ExpressiveDialogShell(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val strings = LocalAppStrings.current
-    var entered by remember { mutableStateOf(false) }
+    val pure = isPureGlass()
+    var entered by remember { mutableStateOf(pure) }
     LaunchedEffect(Unit) { entered = true }
 
     val scaleSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()

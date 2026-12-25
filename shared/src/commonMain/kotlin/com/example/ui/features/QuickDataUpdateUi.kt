@@ -1,5 +1,6 @@
 package com.example.ui.features
 
+import com.example.core.uikit.isPureGlass
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -486,7 +487,8 @@ private fun SduiProgressBar(
             }
         }
         UpdateProgressStyle.LINEAR -> {
-            LinearProgressIndicator(
+            if (isPureGlass()) ExpressiveWaveProgressBar(progress, gradientColors = listOf(accentColor))
+            else LinearProgressIndicator(
                 progress = { progress },
                 color = accentColor,
                 trackColor = trackColor,

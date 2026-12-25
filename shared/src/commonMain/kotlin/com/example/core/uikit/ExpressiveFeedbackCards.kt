@@ -72,7 +72,8 @@ fun ExpressiveLoadingPulse(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
-        ContainedLoadingIndicator(
+        if (isPureGlass()) GlassDrops(Modifier.size(48.dp), MaterialTheme.colorScheme.primary)
+        else ContainedLoadingIndicator(
             modifier = Modifier.size(48.dp),
             containerColor = MaterialTheme.colorScheme.primaryContainer,
             indicatorColor = MaterialTheme.colorScheme.onPrimaryContainer

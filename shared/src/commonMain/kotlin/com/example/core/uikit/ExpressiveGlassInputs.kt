@@ -59,6 +59,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
@@ -187,7 +188,7 @@ fun ExpressiveGlassTextField(
     val isFocused by interactionSource.collectIsFocusedAsState()
 
     val cornerDp by animateDpAsState(
-        targetValue = if (isFocused) 14.dp else 20.dp,
+        targetValue = if (isFocused && !LocalUiStyle.current.pureLiquid) 14.dp else 20.dp,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "m3e_textfield_corner"
     )
@@ -315,7 +316,7 @@ fun ExpressiveGlassIconButton(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val corner by animateDpAsState(
-        targetValue = if (isPressed && enabled) 12.dp else 24.dp,
+        targetValue = if (isPressed && enabled && !LocalUiStyle.current.pureLiquid) 12.dp else 24.dp,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "m3e_iconbtn_corner"
     )
@@ -394,7 +395,8 @@ fun ExpressiveConfirmDialog(
     accentColor: Color? = null
 ) {
     val resolvedAccent = accentColor ?: MaterialTheme.colorScheme.primary
-    var entered by remember { mutableStateOf(false) }
+    val pure = isPureGlass()
+    var entered by remember { mutableStateOf(pure) }
     LaunchedEffect(Unit) { entered = true }
 
     val scaleSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
@@ -560,6 +562,24 @@ fun ExpressiveGlassDropdownItem(
     val itemBg = if (!selected) Color.Transparent else if (plain) scheme.tertiaryContainer else scheme.primaryContainer
     val itemFg = if (!selected) scheme.onSurface else if (plain) scheme.onTertiaryContainer else scheme.onPrimaryContainer
 
+    if (isPureGlass()) {
+        StyledSurface(
+            onClick = {
+                platformPlayHaptic("TICK")
+                onClick()
+            },
+            modifier = modifier.fillMaxWidth().heightIn(min = 48.dp).platformClickableCursor(),
+            shape = RoundedCornerShape(16.dp),
+            color = itemBg,
+            contentColor = itemFg
+        ) {
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                leadingIcon?.invoke()
+                ProvideTextStyle(MaterialTheme.typography.bodyMedium.copy(color = itemFg, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)) { text() }
+            }
+        }
+        return
+    }
     DropdownMenuItem(
         text = {
             ProvideTextStyle(
@@ -606,19 +626,22 @@ fun ExpressiveGlassSnackbarHost(
     hostState: SnackbarHostState,
     modifier: Modifier = Modifier
 ) {
-    SnackbarHost(
-        hostState = hostState,
-        modifier = modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-    ) { data ->
+    val place = modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+    if (isPureGlass()) GlassSnackbars(hostState, place) { StyledSnackbar(it) }
+    else SnackbarHost(hostState = hostState, modifier = place) { StyledSnackbar(it) }
+}
+
+@Composable
+private fun StyledSnackbar(data: SnackbarData) {
         if (LocalUiStyle.current.plainM3e) {
             Snackbar(snackbarData = data, modifier = Modifier.widthIn(max = 600.dp))
-            return@SnackbarHost
+            return
         }
         val scheme = MaterialTheme.colorScheme
         StyledSurface(
             modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
             floating = true,
-            shape = styleShape(if (LocalUiStyle.current.original) 20.dp else 4.dp),
+            shape = if (LocalUiStyle.current.pureLiquid) RoundedCornerShape(30.dp) else styleShape(if (LocalUiStyle.current.original) 20.dp else 4.dp),
             color = scheme.inverseSurface,
             contentColor = scheme.inverseOnSurface,
             shadowElevation = 6.dp
@@ -636,11 +659,19 @@ fun ExpressiveGlassSnackbarHost(
                 )
                 val actionLabel = data.visuals.actionLabel
                 if (!actionLabel.isNullOrBlank()) {
-                    TextButton(onClick = { data.performAction() }, modifier = Modifier.platformClickableCursor()) {
+                    if (isPureGlass()) StyledSurface(
+                        onClick = { data.performAction() },
+                        modifier = Modifier.platformClickableCursor(),
+                        shape = RoundedCornerShape(24.dp),
+                        color = Color.Transparent,
+                        contentColor = scheme.inversePrimary,
+                        role = Role.Button
+                    ) {
+                        Text(actionLabel, Modifier.padding(horizontal = 14.dp, vertical = 12.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    } else TextButton(onClick = { data.performAction() }, modifier = Modifier.platformClickableCursor()) {
                         Text(text = actionLabel, color = scheme.inversePrimary, fontWeight = FontWeight.Bold)
                     }
                 }
             }
         }
     }
-}

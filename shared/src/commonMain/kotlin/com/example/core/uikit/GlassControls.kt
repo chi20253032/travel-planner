@@ -1,5 +1,6 @@
 package com.example.core.uikit
 
+import kotlin.math.abs
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,7 +58,7 @@ import com.kyant.backdrop.shadow.Shadow
 
 /** A white knob at rest that turns into a clear lens over [track] while it is held. */
 @Composable
-private fun Modifier.glassKnob(track: Backdrop, press: () -> Float, place: GraphicsLayerScope.() -> Unit = {}): Modifier {
+private fun Modifier.glassKnob(track: Backdrop, press: () -> Float, speed: () -> Float, place: GraphicsLayerScope.() -> Unit = {}): Modifier {
     val behind = LocalGlassBackdrop.current ?: return this
     return drawBackdrop(
         backdrop = rememberCombinedBackdrop(behind, track),
@@ -73,8 +74,10 @@ private fun Modifier.glassKnob(track: Backdrop, press: () -> Float, place: Graph
         layerBlock = {
             place()
             val scale = lerp(1f, 1.35f, press())
-            scaleX = scale
-            scaleY = scale
+            // Fast glass is drawn out along its way and grows thinner across it.
+            val pull = (abs(speed()) * 0.05f).coerceAtMost(0.28f)
+            scaleX = scale * (1f + pull)
+            scaleY = scale * (1f - pull * 0.45f)
         },
         onDrawSurface = { drawRect(Color.White.copy(alpha = 1f - 0.92f * press())) }
     )
@@ -99,6 +102,7 @@ internal fun GlassSwitch(
         val x = position.value.coerceIn(0f, 1f)
         maxOf(press.value, 4f * x * (1f - x)).coerceIn(0f, 1f)
     }
+    val speed = rememberSpeed(remember(position) { { position.value } })
     val track by animateColorAsState(
         if (checked) scheme.primary else scheme.outline.copy(alpha = 0.55f),
         MaterialTheme.motionScheme.fastEffectsSpec(),
@@ -143,7 +147,7 @@ internal fun GlassSwitch(
         Box(Modifier.layerBackdrop(trackLayer).clip(CircleShape).background(track).size(64.dp, 28.dp))
         Box(
             Modifier
-                .glassKnob(trackLayer, lensed) {
+                .glassKnob(trackLayer, lensed, speed) {
                     translationX = lerp(2.dp.toPx(), 22.dp.toPx(), position.value) * direction
                 }
                 .size(40.dp, 24.dp)
@@ -172,6 +176,8 @@ internal fun GlassSlider(
     val current = value.coerceIn(valueRange.start, valueRange.endInclusive)
     val sliderState = remember(valueRange.start, valueRange.endInclusive) { SliderState(value = current, trackRange = valueRange) }
     SideEffect { sliderState.value = current }
+    val width = (valueRange.endInclusive - valueRange.start).takeIf { it > 0f } ?: 1f
+    val speed = rememberSpeed(remember(sliderState) { { sliderState.value / width } })
     Slider(
         state = sliderState,
         onValueChange = onValueChange,
@@ -186,7 +192,7 @@ internal fun GlassSlider(
             .alpha(if (enabled) 1f else 0.38f)
             .platformClickableCursor(enabled = enabled),
         thumb = {
-            Box(Modifier.glassKnob(trackLayer, { press.value.coerceIn(0f, 1f) }).size(40.dp, 24.dp))
+            Box(Modifier.glassKnob(trackLayer, { press.value.coerceIn(0f, 1f) }, speed).size(40.dp, 24.dp))
         },
         track = { state ->
             val span = (valueRange.endInclusive - valueRange.start).takeIf { it > 0f } ?: 1f

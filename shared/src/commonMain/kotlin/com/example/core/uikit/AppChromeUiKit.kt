@@ -1,5 +1,11 @@
 package com.example.core.uikit
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.runtime.mutableStateMapOf
 import com.example.core.designsystem.LocalUiStyle
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -228,7 +234,7 @@ fun DynamicLiquidTopIsland(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Surface(
+                StyledSurface(
                     onClick = onToggleExpand,
                     modifier = Modifier
                         .weight(1f)
@@ -422,7 +428,7 @@ fun DynamicLiquidTopIsland(
                 ) + fadeOut(animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec())
             ) {
                 Column(
-                    modifier = Modifier
+                    modifier = focusing()
                         .fillMaxWidth()
                         .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -831,14 +837,17 @@ fun ExpressiveNavigationRail(
 
             ExpressiveGlassDivider()
 
+            val pure = isPureGlass()
+            val cells = remember { mutableStateMapOf<Int, Rect>() }
+            Box(Modifier.weight(1f)) { if (pure) GlassGlider(cells, currentTab.ordinal, MainTab.entries.lastIndex, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
             Column(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 MainTab.entries.forEach { tab ->
                     val selected = tab == currentTab
                     val itemBg by animateColorAsState(
-                        targetValue = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                        targetValue = if (selected && !pure) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
                         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
                         label = "m3e_rail_bg_${tab.route}"
                     )
@@ -852,6 +861,7 @@ fun ExpressiveNavigationRail(
                         selected = selected,
                         onClick = { onSelectTab(tab) },
                         modifier = Modifier
+                            .onPlaced { cells[tab.ordinal] = Rect(it.positionInParent(), it.size.toSize()) }
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
                             .platformClickableCursor()
@@ -886,7 +896,7 @@ fun ExpressiveNavigationRail(
                         }
                     }
                 }
-            }
+            } }
         }
     }
 }

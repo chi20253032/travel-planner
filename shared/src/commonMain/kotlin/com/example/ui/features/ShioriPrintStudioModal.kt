@@ -369,8 +369,7 @@ fun ShioriPrintStudioModal(
                                                     MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
                                                 } else {
                                                     MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
-                                                }, border = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f), borderWidth = if (selected) 1.5.dp else 1.dp)
-                                            .clickable {
+                                                }, border = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f), borderWidth = if (selected) 1.5.dp else 1.dp, onClick = {
                                                 selectedTemplate = tpl
                                                 accentHex = tpl.defaultAccentHex
                                                 if (tpl == ShioriBookletTemplate.MINIMAL_INK_SAVER) {
@@ -380,7 +379,7 @@ fun ShioriPrintStudioModal(
                                                 }
                                                 currentMode = "TEMPLATE"
                                                 statusNotice = tplTitle
-                                            }
+                                            })
                                             .testTag("shiori_template_${tpl.id}")
                                     ) {
                                         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

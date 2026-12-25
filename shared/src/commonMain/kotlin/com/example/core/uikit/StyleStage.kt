@@ -1,5 +1,13 @@
 package com.example.core.uikit
 
+import kotlin.time.TimeSource
+import kotlin.time.TimeMark
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.launch
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -70,10 +78,20 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 class OverlayHostState internal constructor() {
     internal val entries = mutableStateListOf<OverlayEntry>()
     internal var origin by mutableStateOf<LayoutCoordinates?>(null)
+    private var touch = Offset.Zero
+    private var touchedAt: TimeMark? = null
+
+    internal fun touched(at: Offset) {
+        touch = at
+        touchedAt = TimeSource.Monotonic.markNow()
+    }
+
+    /** Where the finger was that has opened something just now, or null if it was a key or the app itself. */
+    internal fun recentTouch(): Offset? = touch.takeIf { (touchedAt ?: return null).elapsedNow().inWholeMilliseconds < 1200 }
 
     /** Closes the topmost dialog or menu. Returns false when nothing is open. */
     fun dismissTop(): Boolean {
-        val top = entries.lastOrNull() ?: return false
+        val top = entries.lastOrNull { !it.leaving } ?: return false
         top.onDismiss()
         return true
     }
@@ -90,6 +108,10 @@ internal class OverlayEntry(
     var onDismiss by mutableStateOf(onDismiss)
     var content by mutableStateOf(content)
     var anchor by mutableStateOf(Rect.Zero)
+
+    /** Set where closing is animated: the caller is gone, but the glass still has to run together. */
+    var animatesExit = false
+    var leaving by mutableStateOf(false)
 }
 
 val LocalOverlayHost = staticCompositionLocalOf<OverlayHostState?> { null }
@@ -102,10 +124,12 @@ internal fun StyleStage(content: @Composable () -> Unit) {
     val plainColor = MaterialTheme.colorScheme.background
     val plain = rememberCanvasBackdrop { drawRect(plainColor) }
     val contentLayer = rememberLayerBackdrop()
-    val open = host.entries.isNotEmpty()
+    val open = host.entries.any { !it.leaving }
 
     Box(
-        modifier = Modifier.onGloballyPositioned { host.origin = it },
+        modifier = Modifier.onGloballyPositioned { host.origin = it }.pointerInput(host) {
+            awaitEachGesture { host.touched(awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).position) }
+        },
         propagateMinConstraints = true
     ) {
         CompositionLocalProvider(
@@ -140,12 +164,37 @@ private fun OverlayLayer(host: OverlayHostState, entry: OverlayEntry, behind: Ba
     // Glass does not just fade in: it swells out of its anchor while its lens grows.
     val swell = remember { Animatable(if (liquid) 0f else 1f) }
     val growth = remember(swell) { { swell.value.coerceIn(0f, 1f) } }
-    LaunchedEffect(Unit) { swell.animateTo(1f, spring(0.62f, 380f, 0.001f)) }
+    val pure = LocalUiStyle.current.pureLiquid
+    // Alone, Liquid Glass opens as a drop where it was touched, and runs back there when it closes.
+    val morph = remember {
+        val touched = host.recentTouch()
+        GlassMorph({ swell.value }, { host.origin }) {
+            val anchor = entry.anchor.takeIf { entry.isMenu }?.let { a ->
+                host.origin?.takeIf { it.isAttached }?.boundsInWindow()?.let { a.translate(-it.left, -it.top) }
+            }
+            touched?.takeIf { anchor == null || anchor.inflate(24f).contains(it) } ?: anchor?.center
+        }
+    }
+    var still by remember { mutableStateOf<ImageBitmap?>(null) }
+    var gone by remember { mutableStateOf(false) }
+    SideEffect { entry.animatesExit = pure }
+    LaunchedEffect(entry.leaving) {
+        if (!entry.leaving) {
+            swell.animateTo(1f, if (pure) spring(0.70f, 260f, 0.001f) else spring(0.62f, 380f, 0.001f))
+        } else {
+            // From here on the content may no longer be composed: what it showed can be deleted by now.
+            still = withTimeoutOrNull(150) { runCatching { ownLayer.graphicsLayer.toImageBitmap() }.getOrNull() }
+            gone = true
+            launch { shown.animateTo(0f, spring(1f, 500f)) }
+            swell.animateTo(0f, spring(1f, 420f, 0.004f))
+            host.entries.remove(entry)
+        }
+    }
     LaunchedEffect(Unit) {
         runCatching { focus.requestFocus() }
         shown.animateTo(1f, fade)
     }
-    PlatformBackHandler(enabled = host.entries.lastOrNull() === entry) { entry.onDismiss() }
+    PlatformBackHandler(enabled = !entry.leaving && host.entries.lastOrNull { !it.leaving } === entry) { entry.onDismiss() }
 
     val scrim = MaterialTheme.colorScheme.scrim.copy(alpha = if (entry.isMenu) 0f else 0.32f)
     Box(
@@ -154,14 +203,20 @@ private fun OverlayLayer(host: OverlayHostState, entry: OverlayEntry, behind: Ba
             .then(if (liquid) Modifier.layerBackdrop(scrimLayer) else Modifier)
             .graphicsLayer { alpha = shown.value }
             .background(scrim)
-            .pointerInput(entry) { detectTapGestures { entry.onDismiss() } }
+            .then(if (entry.leaving) Modifier else Modifier.pointerInput(entry) { detectTapGestures { entry.onDismiss() } })
     )
     CompositionLocalProvider(entry.context) {
-        CompositionLocalProvider(LocalGlassBackdrop provides withScrim, LocalInOverlay provides true, LocalInGlass provides false, LocalGlassGrowth provides growth) {
-            if (entry.isMenu) {
+        CompositionLocalProvider(LocalGlassBackdrop provides withScrim, LocalInOverlay provides true, LocalInGlass provides false, LocalGlassGrowth provides growth, LocalGlassMorph provides morph.takeIf { pure }) {
+            if (gone) {
+                Box(Modifier.fillMaxSize().then(Modifier.layerBackdrop(ownLayer)).graphicsLayer { alpha = (swell.value * 6f).coerceIn(0f, 1f) }) { GlassGhost(morph, still) }
+            } else if (entry.isMenu) {
                 MenuPlacement(host, entry, if (liquid) Modifier.layerBackdrop(ownLayer) else Modifier) {
                     Box(
-                        Modifier.graphicsLayer {
+                        Modifier.leaving(entry.leaving).graphicsLayer {
+                            if (pure) {
+                                alpha = (swell.value * 6f).coerceIn(0f, 1f)
+                                return@graphicsLayer
+                            }
                             transformOrigin = TransformOrigin(0.15f, 0f)
                             scaleX = lerp(0.6f, 1f, swell.value)
                             scaleY = lerp(0.35f, 1f, swell.value)
@@ -179,7 +234,12 @@ private fun OverlayLayer(host: OverlayHostState, entry: OverlayEntry, behind: Ba
                 ) {
                     Box(
                         Modifier
+                            .leaving(entry.leaving)
                             .graphicsLayer {
+                                if (pure) {
+                                    alpha = (swell.value * 6f).coerceIn(0f, 1f)
+                                    return@graphicsLayer
+                                }
                                 // Out of step on purpose, the way a drop settles.
                                 scaleX = lerp(0.86f, 1f, swell.value)
                                 scaleY = lerp(0.74f, 1f, swell.value)
@@ -195,6 +255,11 @@ private fun OverlayLayer(host: OverlayHostState, entry: OverlayEntry, behind: Ba
         }
     }
     return rememberCombinedBackdrop(withScrim, ownLayer)
+}
+
+/** Closed for touch and for screen readers, though still drawn for a moment. */
+private fun Modifier.leaving(leaving: Boolean): Modifier = if (!leaving) this else clearAndSetSemantics { }.pointerInput(Unit) {
+    awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
 }
 
 /** Below the anchor, or above it when there is no room, and always inside the window. */
@@ -238,7 +303,7 @@ private fun RegisterOverlay(
     }
     DisposableEffect(entry) {
         host.entries.add(entry)
-        onDispose { host.entries.remove(entry) }
+        onDispose { if (entry.animatesExit) entry.leaving = true else host.entries.remove(entry) }
     }
 }
 

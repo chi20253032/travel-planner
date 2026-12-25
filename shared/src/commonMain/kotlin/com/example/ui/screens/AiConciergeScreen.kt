@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.uikit.styledItem
 import com.example.core.uikit.insetPanel
 import com.example.core.designsystem.cardGap
 import com.example.core.designsystem.styleShape
@@ -435,7 +436,7 @@ fun AiConciergeScreen(
                     cornerRadius = 24.dp,
                     strong = bubble.isUser,
                     glowAccent = bubble.isUser,
-                    modifier = Modifier.animateItem()
+                    modifier = styledItem()
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),

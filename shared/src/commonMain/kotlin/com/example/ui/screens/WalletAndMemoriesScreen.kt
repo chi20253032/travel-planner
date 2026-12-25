@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.uikit.styledItem
 import com.example.core.designsystem.cardGap
 import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.background
@@ -379,7 +380,7 @@ fun WalletAndMemoriesScreen(
                             }
                         } else if (isWide) {
                             items(state.expenses.chunked(2), key = { pair -> pair.joinToString("_") { "ex_${it.id}" } }) { pair ->
-                                Row(modifier = Modifier.fillMaxWidth().animateItem(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth().then(styledItem()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     pair.forEach { exp ->
                                         ExpenseItemCard(exp = exp, onDelete = { controller.deleteExpense(exp) }, modifier = Modifier.weight(1f))
                                     }
@@ -388,7 +389,7 @@ fun WalletAndMemoriesScreen(
                             }
                         } else {
                             items(state.expenses, key = { "exp_${it.id}" }) { exp ->
-                                ExpenseItemCard(exp = exp, onDelete = { controller.deleteExpense(exp) }, modifier = Modifier.animateItem())
+                                ExpenseItemCard(exp = exp, onDelete = { controller.deleteExpense(exp) }, modifier = styledItem())
                             }
                         }
                             }
@@ -441,7 +442,7 @@ fun WalletAndMemoriesScreen(
                             key = { chunk -> chunk.joinToString("_") { p -> "ph_${p.id}" } }
                         ) { chunk ->
                             Row(
-                                modifier = Modifier.fillMaxWidth().animateItem(),
+                                modifier = Modifier.fillMaxWidth().then(styledItem()),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 chunk.forEach { photo ->
@@ -597,7 +598,7 @@ fun WalletAndMemoriesScreen(
                             LiquidGlassCard(
                                 cornerRadius = 22.dp,
                                 contentPadding = PaddingValues(14.dp),
-                                modifier = Modifier.animateItem()
+                                modifier = styledItem()
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -686,7 +687,7 @@ fun WalletAndMemoriesScreen(
                             }
                         }
                         items(state.prefs.timeCapsules, key = { it.id }) { cap ->
-                            LiquidGlassCard(cornerRadius = 24.dp, modifier = Modifier.animateItem()) {
+                            LiquidGlassCard(cornerRadius = 24.dp, modifier = styledItem()) {
                                 Row(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,

@@ -1,5 +1,11 @@
 package com.example.core.uikit
 
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.shape.CircleShape
 import com.example.core.designsystem.titleWeight
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -182,10 +188,14 @@ fun <T> ExpressiveDirectionalTabContent(
     val spatialFloatSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
 
+    val pure = isPureGlass()
     AnimatedContent(
         targetState = targetState,
         modifier = modifier,
         transitionSpec = {
+            // Glass does not slide sideways: one screen sinks out of focus and the next comes into it.
+            if (pure) return@AnimatedContent (fadeIn(spring(1f, 300f)) + scaleIn(spring(0.8f, 260f), 1.05f) togetherWith
+                fadeOut(spring(1f, 420f)) + scaleOut(spring(1f, 260f), 0.93f)).using(SizeTransform(clip = false))
             val fromIdx = indexOf(initialState)
             val toIdx = indexOf(targetState)
             val direction = if (toIdx >= fromIdx) 1 else -1
@@ -205,7 +215,7 @@ fun <T> ExpressiveDirectionalTabContent(
         },
         label = label
     ) { state ->
-        content(state)
+        if (pure) Box(focusing(), propagateMinConstraints = true) { content(state) } else content(state)
     }
 }
 
@@ -400,7 +410,7 @@ fun LiquidGlassCard(
         label = "card_scale"
     )
     val morphedCorner by animateDpAsState(
-        targetValue = if (pressed && !plain) (restCorner - 10.dp).coerceAtLeast(12.dp) else restCorner,
+        targetValue = if (pressed && !plain && !style.pureLiquid) (restCorner - 10.dp).coerceAtLeast(12.dp) else restCorner,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "card_corner"
     )
@@ -448,7 +458,8 @@ fun LiquidGlassCard(
     val body: @Composable () -> Unit = {
         Column(modifier = Modifier.fillMaxWidth().padding(if (plain && contentPadding != PaddingValues(0.dp)) PaddingValues(16.dp) else contentPadding), content = content)
     }
-    if (onClick != null) {
+    val forming = rememberForming()
+    CompositionLocalProvider(LocalGlassForming provides forming) { if (onClick != null) {
         StyledSurface(
             onClick = onClick,
             modifier = cardModifier,
@@ -472,7 +483,20 @@ fun LiquidGlassCard(
             nestsGlass = true,
             content = body
         )
+    } }
+}
+
+/** The first time a card is seen its glass forms; after scrolling away and back it is simply there. */
+@Composable
+private fun rememberForming(): (() -> Float)? {
+    if (!isPureGlass() || LocalInGlass.current || LocalInOverlay.current) return null
+    var seen by rememberSaveable { mutableStateOf(false) }
+    val growth = remember { Animatable(if (seen) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        seen = true
+        growth.animateTo(1f, spring(0.55f, 90f, 0.001f))
     }
+    return remember(growth) { { growth.value.coerceAtLeast(0f) } }
 }
 
 fun customScallopShape(

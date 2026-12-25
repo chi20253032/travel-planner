@@ -1,5 +1,6 @@
 package com.example.core.designsystem
 
+import androidx.compose.animation.core.spring
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -139,4 +140,15 @@ fun readableOn(color: Color, background: Color): Color {
 fun readableGradient(palette: List<Color>): Pair<List<Color>, Color> {
     val ink = listOf(Color.White, DarkInk).maxBy { c -> palette.minOf { contrastRatio(c, it) } }
     return palette.map { readableOn(it, ink) } to ink
+}
+
+/** Liquid Glass on its own: quick off the mark, a little too far, and then settling like a drop. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+object LiquidMotionScheme : MotionScheme {
+    override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.62f, stiffness = 300f)
+    override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.58f, stiffness = 560f)
+    override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.68f, stiffness = 180f)
+    override fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> = spring(dampingRatio = 1f, stiffness = 420f)
+    override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = spring(dampingRatio = 1f, stiffness = 900f)
+    override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = spring(dampingRatio = 1f, stiffness = 220f)
 }

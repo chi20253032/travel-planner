@@ -39,19 +39,30 @@ import kotlin.time.Clock
 // The motion in this file is adapted from the catalog app of AndroidLiquidGlass
 // (https://github.com/Kyant0/AndroidLiquidGlass), Copyright Kyant, Apache License 2.0.
 
-/** Follows a finger without taking the gesture away from clicks or scrolling. */
+/**
+ * Follows a finger without taking the gesture away from clicks or scrolling, unless it [takes] what is
+ * clearly a sideways pull.
+ */
 private suspend fun PointerInputScope.inspectDrag(
+    takes: Boolean = false,
     onStart: (Offset) -> Unit,
     onEnd: () -> Unit,
     onMove: (position: Offset, amount: Offset) -> Unit
 ) = awaitEachGesture {
     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
     onStart(down.position)
+    var way = Offset.Zero
+    var taken = !takes
     try {
         while (true) {
             val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
             if (change.isConsumed || change.changedToUpIgnoreConsumed() || !change.pressed) break
-            onMove(change.position, change.positionChange())
+            val step = change.positionChange()
+            way += step
+            if (!taken && abs(way.x) > viewConfiguration.touchSlop && abs(way.x) > abs(way.y)) taken = true
+            if (!taken) continue
+            onMove(change.position, step)
+            if (takes) change.consume()
         }
     } finally {
         onEnd()
@@ -130,6 +141,7 @@ internal class GlassDrag(
     initial: Float,
     private val last: Float,
     private val pressedScale: Float,
+    private val takesGesture: Boolean = false,
     private val onMove: GlassDrag.(amount: Offset) -> Unit,
     private val onStop: GlassDrag.() -> Unit
 ) {
@@ -149,6 +161,7 @@ internal class GlassDrag(
 
     val gesture: Modifier = Modifier.pointerInput(this) {
         inspectDrag(
+            takes = takesGesture,
             onStart = { press() },
             onEnd = {
                 onStop()

@@ -417,8 +417,7 @@ fun ThemeSettingsModal(
                             .fillMaxWidth()
                             .padding(vertical = 3.dp)
                             .insetPanel(styleShape(16.dp), if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
-                            .clickable { controller.switchActiveAccount(acc.id) }
+                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f), onClick = { controller.switchActiveAccount(acc.id) })
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -491,8 +490,7 @@ fun ThemeSettingsModal(
                                 modifier = Modifier
                                     .size(48.dp)
                                     .insetPanel(CircleShape, if (picked) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
-                                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
-                                    .clickable { accAvatar = key },
+                                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f), onClick = { accAvatar = key }),
                                 contentAlignment = Alignment.Center
                             ) {
                                 CustomGlyphIcon(glyph = key, size = 24.dp)

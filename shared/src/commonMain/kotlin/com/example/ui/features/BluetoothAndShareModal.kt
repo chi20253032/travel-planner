@@ -160,10 +160,9 @@ fun BluetoothAndShareModal(
                             .fillMaxWidth()
                             .padding(vertical = 3.dp)
                             .insetPanel(styleShape(14.dp), if (checked) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f))
-                            .clickable {
+                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f), onClick = {
                                 if (checked) selectedPlanIds.remove(plan.id) else selectedPlanIds.add(plan.id)
-                            }
+                            })
                             .padding(horizontal = 10.dp, vertical = 10.dp)
                             .testTag("share_plan_checkbox_${plan.id}"),
                         verticalAlignment = Alignment.CenterVertically,

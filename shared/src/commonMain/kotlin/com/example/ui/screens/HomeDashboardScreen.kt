@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.uikit.styledItem
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.layout.Layout
 import com.example.core.platform.platformPlayHaptic
@@ -185,7 +186,7 @@ fun HomeDashboardScreen(
                         cornerRadius = 26.dp,
                         strong = true,
                         glowAccent = true,
-                        modifier = Modifier.animateItem(),
+                        modifier = styledItem(),
                         onClick = { onNavigateTab(MainTab.COLLAB_TOOLS) }
                     ) {
                         Row(
@@ -218,7 +219,7 @@ fun HomeDashboardScreen(
                         strong = true,
                         glowAccent = true,
                         modifier = Modifier
-                            .animateItem()
+                            .then(styledItem())
                             .testTag("home_auto_update_banner")
                     ) {
                         Row(
@@ -273,7 +274,7 @@ fun HomeDashboardScreen(
                 com.example.ui.features.TripModeLiveBanner(
                     controller = controller,
                     onOpenControlCenter = { onNavigateTab(MainTab.COLLAB_TOOLS) },
-                    modifier = Modifier.animateItem()
+                    modifier = styledItem()
                 )
             }
 
@@ -282,7 +283,7 @@ fun HomeDashboardScreen(
                     com.example.ui.features.TripDayCard(
                         controller = controller,
                         status = tripDay,
-                        modifier = Modifier.animateItem()
+                        modifier = styledItem()
                     )
                 }
             }
@@ -297,7 +298,7 @@ fun HomeDashboardScreen(
                     com.example.ui.features.MealGuardCard(
                         controller = controller,
                         showPlanWarnings = false,
-                        modifier = Modifier.animateItem()
+                        modifier = styledItem()
                     )
                 }
             }
@@ -309,7 +310,7 @@ fun HomeDashboardScreen(
                     strong = true,
                     glowAccent = true,
                     contentPadding = PaddingValues(0.dp),
-                    modifier = Modifier.animateItem()
+                    modifier = styledItem()
                 ) {
                     Box(
                         modifier = Modifier
@@ -514,7 +515,7 @@ fun HomeDashboardScreen(
                     placeholder = strings.searchPlaceholder,
                     badgeText = strings.searchBadge,
                     onClick = { onOpenModal(ModalFeature.CommandPalette) },
-                    modifier = Modifier.animateItem()
+                    modifier = styledItem()
                 )
             }
 
@@ -523,7 +524,7 @@ fun HomeDashboardScreen(
                     com.example.ui.features.RoomSummaryCard(
                         rooms = state.roomAllocations,
                         onOpen = { onOpenModal(ModalFeature.RoomManager) },
-                        modifier = Modifier.animateItem()
+                        modifier = styledItem()
                     )
                 }
             }
@@ -541,7 +542,7 @@ fun HomeDashboardScreen(
                             controller.requestAiReadinessOptimization()
                             onNavigateTab(MainTab.AI_CONCIERGE)
                         },
-                        modifier = Modifier.animateItem()
+                        modifier = styledItem()
                     )
                 }
 
@@ -553,7 +554,7 @@ fun HomeDashboardScreen(
                         LiquidGlassCard(
                             cornerRadius = 26.dp,
                             strong = true,
-                            modifier = Modifier.animateItem().testTag("home_now_next_card")
+                            modifier = styledItem().testTag("home_now_next_card")
                         ) {
                             ExpressiveSectionHeader(title = v70.nowNextTitle, emoji = "compass")
                             Spacer(Modifier.height(8.dp))
@@ -577,7 +578,7 @@ fun HomeDashboardScreen(
                             cornerRadius = 30.dp,
                             strong = true,
                             glowAccent = true,
-                            modifier = cardMod.animateItem()
+                            modifier = cardMod.then(styledItem())
                         ) {
                             ExpressiveSectionHeader(
                                 title = strings.extra.homeShioriStudioTitle,
@@ -623,7 +624,7 @@ fun HomeDashboardScreen(
                                 }
                             },
                             onOpenItinerary = { onNavigateTab(MainTab.ITINERARY) },
-                            modifier = cardMod.animateItem()
+                            modifier = cardMod.then(styledItem())
                         )
                     }
                 )
@@ -764,7 +765,7 @@ fun HomeDashboardScreen(
 
             // 4. Quick Bento Grid + Custom Liquid Glass Floating Command Dock
             item(key = "home_tools_card") {
-                LiquidGlassCard(cornerRadius = 30.dp, modifier = Modifier.animateItem()) {
+                LiquidGlassCard(cornerRadius = 30.dp, modifier = styledItem()) {
                     ExpressiveSectionHeader(
                         title = strings.extra.homeIntegratedToolsTitle,
                         subtitle = strings.home.quickActionsSubtitle,
@@ -902,7 +903,7 @@ fun HomeDashboardScreen(
                 val blueprints = remember(strings.language) {
                     CatalogTranslationsB.localizedTripBlueprints(strings.language)
                 }
-                LiquidGlassCard(cornerRadius = 28.dp, modifier = Modifier.animateItem()) {
+                LiquidGlassCard(cornerRadius = 28.dp, modifier = styledItem()) {
                     ExpressiveSectionHeader(
                         title = strings.extra.homeBlueprintsTitle,
                         subtitle = strings.itinerary.blueprintsTitle,
@@ -938,7 +939,7 @@ fun HomeDashboardScreen(
 
             // 6. Live API Sync: Overpass Real POIs + Frankfurter Live Currency
             item(key = "home_live_api_card") {
-                LiquidGlassCard(cornerRadius = 28.dp, modifier = Modifier.animateItem()) {
+                LiquidGlassCard(cornerRadius = 28.dp, modifier = styledItem()) {
                     ExpressiveSectionHeader(
                         title = strings.extra.homeOsmAndFxTitle,
                         subtitle = "OpenStreetMap Overpass / Frankfurter API",
@@ -1010,7 +1011,7 @@ fun HomeDashboardScreen(
 
             // 7. Wish Places
             item(key = "home_wish_header") {
-                LiquidGlassCard(cornerRadius = 28.dp, modifier = Modifier.animateItem()) {
+                LiquidGlassCard(cornerRadius = 28.dp, modifier = styledItem()) {
                     ExpressiveSectionHeader(
                         title = strings.home.wishTitle,
                         subtitle = strings.home.wishSubtitle,
@@ -1095,7 +1096,7 @@ fun HomeDashboardScreen(
             item(key = "home_keep_android_open_banner") {
                 PlatformKeepAndroidOpenBanner(
                     onShowToast = { controller.showToast(it) },
-                    modifier = Modifier.animateItem()
+                    modifier = styledItem()
                 )
             }
         }

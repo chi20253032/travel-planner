@@ -1,5 +1,6 @@
 package com.example.ui.features
 
+import com.example.core.designsystem.LocalUiStyle
 import com.example.core.uikit.insetPanel
 import com.example.core.designsystem.titleWeight
 import com.example.core.designsystem.styleShape
@@ -145,7 +146,9 @@ fun PlanScriptStudioModal(
         StyledSurface(
             modifier = Modifier.fillMaxSize().padding(12.dp),
             shape = styleShape(28.dp),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = if (LocalUiStyle.current.liquid) 1f else 0.96f),
+            floating = true,
+            nestsGlass = true,
             tonalElevation = 6.dp
         ) {
             Column(

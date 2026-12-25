@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.uikit.styledItem
 import com.example.core.uikit.insetPanel
 import com.example.core.designsystem.cardGap
 import com.example.core.designsystem.styleShape
@@ -303,7 +304,7 @@ fun CollabAndToolsScreen(
                                 cornerRadius = 30.dp,
                                 strong = true,
                                 glowAccent = true,
-                                modifier = Modifier.animateItem()
+                                modifier = styledItem()
                             ) {
                                 ExpressiveSectionHeader(
                                     title = strings.collab.famGroupTitle,
@@ -585,7 +586,7 @@ fun CollabAndToolsScreen(
 
                         // Live Family Check-Ins & Activity Notifications Feed
                         item(key = "family_checkin_alerts_card") {
-                            LiquidGlassCard(cornerRadius = 28.dp, strong = true, modifier = Modifier.animateItem()) {
+                            LiquidGlassCard(cornerRadius = 28.dp, strong = true, modifier = styledItem()) {
                                 ExpressiveSectionHeader(
                                     title = v70.checkInSectionTitle,
                                     emoji = "bell"
@@ -720,7 +721,7 @@ fun CollabAndToolsScreen(
 
                         // Room Allocations & Local Invites
                         item(key = "room_invites_card") {
-                            LiquidGlassCard(cornerRadius = 28.dp, modifier = Modifier.animateItem()) {
+                            LiquidGlassCard(cornerRadius = 28.dp, modifier = styledItem()) {
                                 ExpressiveSectionHeader(title = strings.collab.roomInviteTitle, emoji = "travel_hotel")
                                 Spacer(Modifier.height(8.dp))
                                 com.example.ui.features.RoomEditor(controller)
@@ -856,7 +857,7 @@ fun CollabAndToolsScreen(
 
                         // Local Web Shiori Server
                         item(key = "shiori_server_card") {
-                            LiquidGlassCard(cornerRadius = 30.dp, strong = true, glowAccent = true, modifier = Modifier.animateItem()) {
+                            LiquidGlassCard(cornerRadius = 30.dp, strong = true, glowAccent = true, modifier = styledItem()) {
                                 ExpressiveSectionHeader(
                                     title = strings.collab.lanServerTitle,
                                     subtitle = strings.collab.lanServerSub,
@@ -1011,7 +1012,7 @@ fun CollabAndToolsScreen(
                                 verticalArrangement = Arrangement.spacedBy(cardGap(14.dp))
                             ) {
                         item(key = "lab_settings_card") {
-                            LiquidGlassCard(cornerRadius = 28.dp, strong = true, modifier = Modifier.animateItem()) {
+                            LiquidGlassCard(cornerRadius = 28.dp, strong = true, modifier = styledItem()) {
                                 ExpressiveSectionHeader(
                                     title = strings.collab.labCardTitle,
                                     subtitle = strings.collab.labCardSub,
@@ -1075,14 +1076,14 @@ fun CollabAndToolsScreen(
                         item(key = "lab_trip_mode_control_center_card") {
                             com.example.ui.features.TripModeControlCenterCard(
                                 controller = controller,
-                                modifier = Modifier.animateItem()
+                                modifier = styledItem()
                             )
                         }
 
                         item(key = "lab_quick_data_update_card") {
                             com.example.ui.features.UnifiedUpdateCenterCard(
                                 controller = controller,
-                                modifier = Modifier.animateItem()
+                                modifier = styledItem()
                             )
                         }
 
@@ -1090,7 +1091,7 @@ fun CollabAndToolsScreen(
                             item(key = "lab_shizuku_updater_card") {
                                 PlatformShizukuUpdaterSection(
                                     controller = controller,
-                                    modifier = Modifier.animateItem()
+                                    modifier = styledItem()
                                 )
                             }
                         }
@@ -1099,13 +1100,13 @@ fun CollabAndToolsScreen(
                         item(key = "lab_keep_android_open_card") {
                             PlatformKeepAndroidOpenCard(
                                 onShowToast = { controller.showToast(it) },
-                                modifier = Modifier.animateItem()
+                                modifier = styledItem()
                             )
                         }
 
                         // System Foundation & Real-time Diagnostics Card
                         item(key = "lab_system_diagnostics_card") {
-                            LiquidGlassCard(cornerRadius = 28.dp, modifier = Modifier.animateItem()) {
+                            LiquidGlassCard(cornerRadius = 28.dp, modifier = styledItem()) {
                                 ExpressiveSectionHeader(
                                     title = strings.collab.diagnosticsTitle,
                                     subtitle = strings.collab.diagnosticsSub,

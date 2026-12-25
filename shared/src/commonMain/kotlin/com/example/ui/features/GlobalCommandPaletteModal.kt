@@ -165,8 +165,7 @@ fun GlobalCommandPaletteModal(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .insetPanel(hitShape, tokens.glassContainerStrong, border = tokens.glassBorderStart.copy(alpha = 0.45f))
-                            .clickable {
+                            .insetPanel(hitShape, tokens.glassContainerStrong, border = tokens.glassBorderStart.copy(alpha = 0.45f), onClick = {
                                 when (val act = hit.action) {
                                     is GlobalSearchAction.NavigateTab -> {
                                         val tab = MainTab.entries.find { it.route == act.route } ?: MainTab.HOME
@@ -200,7 +199,7 @@ fun GlobalCommandPaletteModal(
                                         onDismiss()
                                     }
                                 }
-                            }
+                            })
                             .testTag("cmd_hit_${hit.id}")
                     ) {
                         Row(

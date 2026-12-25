@@ -1,5 +1,6 @@
 package com.example.core.uikit
 
+import androidx.compose.runtime.SideEffect
 import com.kyant.backdrop.highlight.HighlightStyle
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
@@ -92,6 +93,9 @@ internal val LocalInGlass = staticCompositionLocalOf { false }
 /** How far an opening overlay has turned from clear air into glass, 0 to 1. */
 internal val LocalGlassGrowth = staticCompositionLocalOf<() -> Float> { { 1f } }
 
+/** The same for a card that has just come onto the screen, or null for one that has been there. */
+internal val LocalGlassForming = staticCompositionLocalOf<(() -> Float)?> { null }
+
 /** True for what an overlay draws: it lies over a whole screen of text. */
 internal val LocalInOverlay = staticCompositionLocalOf { false }
 
@@ -115,10 +119,13 @@ internal fun Modifier.liquidGlass(
     val highlight = remember(dark) { val glow = edgeHighlight(dark); { glow } }
     val growth = LocalGlassGrowth.current
     val dialogGlass = remember(growth) { glassEffects(16.dp, 24.dp, 48.dp, true, grown = growth) }
+    // A card that has just appeared turns from clear air into glass: its rim starts to bend the light.
+    val formed = LocalGlassForming.current
+    val formingGlass = remember(formed) { formed?.let { glassEffects(0.dp, 18.dp, 40.dp, false, grown = it) } }
     return drawBackdrop(
         backdrop = backdrop,
         shape = shapeProvider,
-        effects = if (!floating) (if (LocalInGlass.current) NestedGlass else CardGlass) else if (LocalInOverlay.current) dialogGlass else FloatingGlass,
+        effects = if (!floating) (if (LocalInGlass.current) NestedGlass else formingGlass ?: CardGlass) else if (LocalInOverlay.current) dialogGlass else FloatingGlass,
         highlight = highlight,
         shadow = shadow,
         exportedBackdrop = exportTo,
@@ -185,16 +192,32 @@ internal fun solveGlassTint(color: Color, ink: Color, behind: List<Color>, start
  * glass of its own in the same hue.
  */
 @Composable
-fun Modifier.insetPanel(shape: Shape, color: Color, border: Color? = null, borderWidth: Dp = 1.dp): Modifier {
+fun Modifier.insetPanel(
+    shape: Shape,
+    color: Color,
+    border: Color? = null,
+    borderWidth: Dp = 1.dp,
+    onClick: (() -> Unit)? = null
+): Modifier {
+    val touch = if (onClick != null && isPureGlass()) {
+        val scope = rememberCoroutineScope()
+        remember(scope) { GlassTouch(scope) }
+    } else null
+    val press = when {
+        onClick == null -> Modifier
+        touch != null -> Modifier.clickable(interactionSource = null, indication = null, onClick = onClick).then(touch.glow).then(touch.gesture)
+        else -> Modifier.clickable(onClick = onClick)
+    }
     if (shape is CornerBasedShape && isGlassActive()) {
         val scheme = MaterialTheme.colorScheme
         val hue = color.copy(alpha = (color.alpha * 2.2f).coerceAtMost(0.8f)).compositeOver(scheme.surfaceContainerLowest)
-        return liquidGlass(shape, glassTint(hue, scheme.onSurface), shadowRadius = 5.dp)
+        return liquidGlass(shape, glassTint(hue, scheme.onSurface), shadowRadius = 5.dp, layerBlock = touch?.stretch)
             // A thicker line marks what is chosen, and that has to stay.
             .then(if (border != null && borderWidth > 1.dp) Modifier.border(borderWidth, border, shape) else Modifier)
             .clip(shape)
+            .then(press)
     }
-    return clip(shape).background(color).then(if (border != null) Modifier.border(borderWidth, border, shape) else Modifier)
+    return clip(shape).background(color).then(if (border != null) Modifier.border(borderWidth, border, shape) else Modifier).then(press)
 }
 
 /**
@@ -311,9 +334,15 @@ private fun GlassBox(
     content: @Composable () -> Unit
 ) {
     val exported = if (nestsGlass) rememberLayerBackdrop() else null
+    val tint = glassTint(color, contentColor, floating)
+    val morph = LocalGlassMorph.current?.takeIf { floating && !LocalInGlass.current }
+    if (morph != null) SideEffect {
+        morph.shape = shape
+        morph.tint = tint
+    }
     val glass = Modifier.liquidGlass(
         shape = shape,
-        tint = glassTint(color, contentColor, floating),
+        tint = tint,
         tintBrush = brush,
         shadowRadius = if (nestsGlass) 12.dp else 5.dp,
         exportTo = exported,
@@ -322,7 +351,9 @@ private fun GlassBox(
     )
     Box(
         modifier
+            .then(morph?.around ?: Modifier)
             .then(glass)
+            .then(morph?.inside ?: Modifier)
             .then(inside),
         propagateMinConstraints = true
     ) {

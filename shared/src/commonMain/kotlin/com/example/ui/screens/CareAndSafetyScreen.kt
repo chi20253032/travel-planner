@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.uikit.styledItem
 import com.example.core.uikit.insetPanel
 import com.example.core.designsystem.cardGap
 import com.example.core.designsystem.styleShape
@@ -137,7 +138,7 @@ fun CareAndSafetyScreen(
             // 0. Safety Command Bento Strip
             item(key = "care_kpi_strip") {
                 Row(
-                    modifier = Modifier.fillMaxWidth().animateItem(),
+                    modifier = Modifier.fillMaxWidth().then(styledItem()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     ExpressiveStatPill(
@@ -169,7 +170,7 @@ fun CareAndSafetyScreen(
                 AdaptiveBentoPair(
                     isWide = isWide,
                     first = { cardMod ->
-                        LiquidGlassCard(cornerRadius = 30.dp, strong = true, glowAccent = true, modifier = cardMod.animateItem()) {
+                        LiquidGlassCard(cornerRadius = 30.dp, strong = true, glowAccent = true, modifier = cardMod.then(styledItem())) {
                             ExpressiveSectionHeader(
                                 title = strings.care.crowdGuardianBtn,
                                 subtitle = strings.toolsGames.crowdSub,
@@ -186,7 +187,7 @@ fun CareAndSafetyScreen(
                         }
                     },
                     second = { cardMod ->
-                        LiquidGlassCard(cornerRadius = 28.dp, modifier = cardMod.animateItem()) {
+                        LiquidGlassCard(cornerRadius = 28.dp, modifier = cardMod.then(styledItem())) {
                             ExpressiveSectionHeader(
                                 title = strings.care.hydrationCardTitle,
                                 subtitle = strings.extra.careTargetMlFmt.fmt(state.prefs.hydrationTargetMl),
@@ -218,7 +219,7 @@ fun CareAndSafetyScreen(
             }
 
             item(key = "care_meal_guard") {
-                com.example.ui.features.MealGuardCard(controller = controller, modifier = Modifier.animateItem())
+                com.example.ui.features.MealGuardCard(controller = controller, modifier = styledItem())
             }
 
             // 3. Dynamic Onsen Tracker (+1/-1 & Custom Bath Types) & Bath Timer
@@ -491,7 +492,7 @@ fun CareAndSafetyScreen(
                 }
             } else {
                 items(triageGuides, key = { it.id }) { guide ->
-                    TriageGuideCard(guide = guide, strings = strings, tokens = tokens, modifier = Modifier.fillMaxWidth().animateItem())
+                    TriageGuideCard(guide = guide, strings = strings, tokens = tokens, modifier = Modifier.fillMaxWidth().then(styledItem()))
                 }
             }
 

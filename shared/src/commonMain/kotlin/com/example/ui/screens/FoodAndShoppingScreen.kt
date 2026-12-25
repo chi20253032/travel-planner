@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.uikit.styledItem
 import com.example.core.designsystem.cardGap
 import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.horizontalScroll
@@ -291,7 +292,7 @@ fun FoodAndShoppingScreen(
                             }
                         } else if (isWide) {
                             items(state.foodPlans.chunked(2), key = { pair -> pair.joinToString("_") { "fd_${it.id}" } }) { pair ->
-                                Row(modifier = Modifier.fillMaxWidth().animateItem(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth().then(styledItem()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     pair.forEach { food ->
                                         FoodPlanItemCard(
                                             food = food,
@@ -311,7 +312,7 @@ fun FoodAndShoppingScreen(
                                     strings = strings,
                                     onToggle = { controller.toggleFoodReserved(food) },
                                     onDelete = { controller.deleteFoodPlan(food) },
-                                    modifier = Modifier.animateItem()
+                                    modifier = styledItem()
                                 )
                             }
                         }
@@ -355,7 +356,7 @@ fun FoodAndShoppingScreen(
 
                         if (isWide) {
                             items(filtered.chunked(2), key = { pair -> pair.joinToString("_") { it.id } }) { pair ->
-                                Row(modifier = Modifier.fillMaxWidth().animateItem(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth().then(styledItem()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     pair.forEach { item ->
                                         RegionalGourmetCard(
                                             item = item,
@@ -379,7 +380,7 @@ fun FoodAndShoppingScreen(
                                         controller.addFoodPlan(today, "昼食", item.name, "", false, item.stationOrSpot, item.priceYen.toLong())
                                         controller.showToast(strings.services.toastSpotSavedFmt.fmt(item.name))
                                     },
-                                    modifier = Modifier.animateItem()
+                                    modifier = styledItem()
                                 )
                             }
                         }
@@ -481,7 +482,7 @@ fun FoodAndShoppingScreen(
                             }
                         } else if (isWide) {
                             items(displayedChecklist.chunked(2), key = { pair -> pair.joinToString("_") { "c_${it.id}" } }) { pair ->
-                                Row(modifier = Modifier.fillMaxWidth().animateItem(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth().then(styledItem()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     pair.forEach { item ->
                                         ChecklistItemCard(
                                             item = item,
@@ -501,7 +502,7 @@ fun FoodAndShoppingScreen(
                                     strings = strings,
                                     onToggle = { controller.toggleChecklistItem(item) },
                                     onDelete = { controller.deleteChecklistItem(item) },
-                                    modifier = Modifier.animateItem()
+                                    modifier = styledItem()
                                 )
                             }
                         }

@@ -1,5 +1,9 @@
 package com.example.core.designsystem
 
+import com.example.core.uikit.pureLiquid
+import com.example.core.uikit.GlassIndication
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
@@ -786,6 +790,7 @@ fun FamilyTravelExpressiveTheme(
         secondaryGradient = listOf(wallpaper.tertiary, wallpaper.primary)
     )
     val appStrings = AppLocalization.stringsFor(appLanguage)
+    val pureLiquid = uiStyle.pureLiquid
 
     CompositionLocalProvider(
         LocalUiStyle provides uiStyle,
@@ -799,11 +804,13 @@ fun FamilyTravelExpressiveTheme(
     ) {
         MaterialExpressiveTheme(
             colorScheme = finalScheme,
-            motionScheme = if (uiStyle.m3e) MotionScheme.expressive() else OriginalMotionScheme,
+            motionScheme = if (uiStyle.m3e) MotionScheme.expressive() else if (pureLiquid) LiquidMotionScheme else OriginalMotionScheme,
             shapes = if (uiStyle.m3e) Shapes() else ExpressiveAppShapes,
             typography = if (uiStyle.m3e) buildM3Typography(fontScale, RoundedAppFontFamily) else buildExpressiveTypography(fontScale)
         ) {
-            StyleStage(content)
+            // Liquid Glass alone knows no ripples: what is pressed lights up and gives way.
+            if (pureLiquid) CompositionLocalProvider(LocalIndication provides GlassIndication, LocalRippleConfiguration provides null) { StyleStage(content) }
+            else StyleStage(content)
         }
     }
 }
