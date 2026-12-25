@@ -1,5 +1,7 @@
 package com.example.core.uikit
 
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.spring
 import kotlin.math.abs
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.setValue
@@ -94,9 +96,9 @@ internal fun GlassSwitch(
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val dragged by source.collectIsDraggedAsState()
-    val press = animateFloatAsState(if (pressed || dragged) 1f else 0f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "switch_press")
+    val press = animateFloatAsState(if (pressed || dragged) 1f else 0f, knobSpring(), label = "switch_press")
     var pulled by remember { mutableStateOf<Float?>(null) }
-    val position = animateFloatAsState(pulled ?: if (checked) 1f else 0f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "switch_position")
+    val position = animateFloatAsState(pulled ?: if (checked) 1f else 0f, knobSpring(), label = "switch_position")
     // The knob is a lens while it is held, and also all the way across after a quick tap.
     val lensed = {
         val x = position.value.coerceIn(0f, 1f)
@@ -169,7 +171,7 @@ internal fun GlassSlider(
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val dragged by source.collectIsDraggedAsState()
-    val press = animateFloatAsState(if (pressed || dragged) 1f else 0f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "slider_press")
+    val press = animateFloatAsState(if (pressed || dragged) 1f else 0f, knobSpring(), label = "slider_press")
     val trackLayer = rememberLayerBackdrop()
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val inactive = scheme.outline.copy(alpha = 0.4f)
@@ -212,3 +214,7 @@ internal fun GlassSlider(
         }
     )
 }
+
+/** Knobs of pure glass swing; mixed with other styles they keep the motion of those. */
+@Composable
+private fun knobSpring(): FiniteAnimationSpec<Float> = if (isPureGlass()) spring(0.48f, 360f) else MaterialTheme.motionScheme.fastSpatialSpec()

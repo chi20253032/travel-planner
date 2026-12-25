@@ -1,5 +1,6 @@
 package com.example.core.uikit
 
+import androidx.compose.animation.animateColorAsState
 import com.kyant.backdrop.shadow.InnerShadow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.util.lerp
@@ -113,6 +114,9 @@ private fun paneGlow(dark: Boolean) = InnerShadow(
     radius = 14.dp, offset = DpOffset.Zero, color = Color.White.copy(alpha = if (dark) 0.20f else 0.70f)
 )
 
+/** True where a lens of its own comes to what is pressed. */
+internal val LocalQuietPress = staticCompositionLocalOf { false }
+
 /** True inside any glass: plain icons there need no glass of their own. */
 internal val LocalInGlass = staticCompositionLocalOf { false }
 
@@ -135,6 +139,8 @@ internal fun Modifier.liquidGlass(
     exportTo: LayerBackdrop? = null,
     floating: Boolean = false,
     adaptive: (() -> Color)? = null,
+    touch: GlassTouch? = null,
+    dye: GlassDye? = null,
     layerBlock: (GraphicsLayerScope.() -> Unit)? = null
 ): Modifier {
     val backdrop = LocalGlassBackdrop.current ?: return this
@@ -153,18 +159,22 @@ internal fun Modifier.liquidGlass(
     // A card that has just appeared turns from clear air into glass: its rim starts to bend the light.
     val formed = LocalGlassForming.current
     val formingGlass = remember(formed) { formed?.let { glassEffects(0.dp, 26.dp, 72.dp, false, grown = it) } }
+    val rest = if (!floating) (if (LocalInGlass.current) NestedGlass else formingGlass ?: if (frost != null) FrostedGlass else CardGlass) else if (LocalInOverlay.current) dialogGlass else FloatingGlass
     return drawBackdrop(
         backdrop = frost?.blurred ?: backdrop,
         shape = shapeProvider,
-        effects = if (!floating) (if (LocalInGlass.current) NestedGlass else formingGlass ?: if (frost != null) FrostedGlass else CardGlass) else if (LocalInOverlay.current) dialogGlass else FloatingGlass,
+        effects = if (touch == null) rest else remember(rest, touch) { {
+            rest()
+            touch.ripple(this)
+        } },
         highlight = highlight,
         shadow = shadow,
         innerShadow = if (thick) ({ paneGlow(dark) }) else null,
         exportedBackdrop = exportTo,
         layerBlock = layerBlock,
-        onDrawSurface = remember(tint, tintBrush, adaptive, frost != null, dark) {
+        onDrawSurface = remember(tint, tintBrush, adaptive, frost != null, dark, touch, dye) {
             {
-                if (tintBrush != null) drawRect(tintBrush()) else drawRect(adaptive?.invoke() ?: tint)
+                if (tintBrush != null) drawRect(tintBrush()) else (adaptive?.invoke() ?: tint).let { if (dye != null) dye.draw(this, it, touch?.touched) else drawRect(it) }
                 // The pane is lit from above.
                 if (frost != null) drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.08f else 0.22f), Color.Transparent), endY = minOf(size.height, 96.dp.toPx())))
             }
@@ -278,11 +288,11 @@ fun Modifier.insetPanel(
 ): Modifier {
     val touch = if (onClick != null && isPureGlass()) {
         val scope = rememberCoroutineScope()
-        remember(scope) { GlassTouch(scope) }
+        remember(scope) { GlassTouch(scope, waves = true) }
     } else null
     val press = when {
         onClick == null -> Modifier
-        touch != null -> Modifier.clickable(interactionSource = null, indication = null, onClick = onClick).then(touch.glow).then(touch.gesture)
+        touch != null -> Modifier.clickable(interactionSource = null, indication = null, onClick = onClick).then(touch.glow).then(touch.gesture).then(touch.afloat)
         else -> Modifier.clickable(onClick = onClick)
     }
     if (isPureGlass()) {
@@ -358,7 +368,8 @@ fun StyledSurface(
     val floats = floating || LocalFloats.current
     if (color.alpha > 0f && shape is CornerBasedShape && isGlassActive()) {
         val scope = rememberCoroutineScope()
-        val touch = remember(scope) { GlassTouch(scope) }
+        val pure = isPureGlass()
+        val touch = remember(scope, pure) { GlassTouch(scope, waves = pure) }
         GlassBox(
             modifier = modifier.minimumInteractiveComponentSize().then(state),
             inside = Modifier.clickable(
@@ -367,7 +378,8 @@ fun StyledSurface(
                 enabled = enabled,
                 role = role,
                 onClick = onClick
-            ).then(if (enabled) touch.glow.then(touch.gesture) else Modifier),
+            ).then(if (enabled) touch.glow.then(touch.gesture).then(touch.afloat) else Modifier),
+            touch = touch.takeIf { enabled },
             layerBlock = if (enabled) touch.stretch else null,
             shape = shape,
             color = color,
@@ -380,13 +392,15 @@ fun StyledSurface(
     } else if (color.alpha == 0f && shape is CornerBasedShape && isGlassActive()) {
         // No glass of its own, but it lights up and gives way like the glass it lies on.
         val scope = rememberCoroutineScope()
-        val touch = remember(scope) { GlassTouch(scope) }
+        val quiet = LocalQuietPress.current
+        val pure = isPureGlass()
+        val touch = remember(scope, quiet, pure) { GlassTouch(scope, quiet, pure) }
         Box(
             modifier.minimumInteractiveComponentSize().then(state)
                 .graphicsLayer { if (enabled) touch.stretch(this) }
                 .clip(shape)
                 .clickable(interactionSource = source, indication = null, enabled = enabled, role = role, onClick = onClick)
-                .then(if (enabled) touch.glow.then(touch.gesture) else Modifier),
+                .then(if (enabled) touch.glow.then(touch.gesture).then(touch.afloat) else Modifier),
             propagateMinConstraints = true
         ) { CompositionLocalProvider(LocalContentColor provides contentColor, content = content) }
     } else {
@@ -417,11 +431,15 @@ private fun GlassBox(
     brush: (() -> Brush)?,
     nestsGlass: Boolean,
     floating: Boolean,
+    touch: GlassTouch? = null,
     layerBlock: (GraphicsLayerScope.() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     val exported = if (nestsGlass) rememberLayerBackdrop() else null
     val tint = glassTint(color, contentColor, floating)
+    val pure = isPureGlass()
+    val dye = if (pure && brush == null) rememberDye(color) else null
+    val ink = if (pure) animateColorAsState(contentColor, spring(1f, 300f), label = "glass_ink").value else contentColor
     val morph = LocalGlassMorph.current?.takeIf { floating && !LocalInGlass.current }
     if (morph != null) SideEffect {
         morph.shape = shape
@@ -453,6 +471,8 @@ private fun GlassBox(
         exportTo = exported,
         floating = floating,
         adaptive = adaptive?.color,
+        touch = touch.takeIf { pure },
+        dye = dye,
         layerBlock = moving
     )
     Box(
@@ -465,7 +485,7 @@ private fun GlassBox(
         propagateMinConstraints = true
     ) {
         CompositionLocalProvider(
-            LocalContentColor provides contentColor,
+            LocalContentColor provides ink,
             LocalGlassBackdrop provides (morph?.exported ?: exported.takeIf { morph == null } ?: LocalGlassBackdrop.current),
             LocalInGlass provides true,
             LocalFloats provides false,

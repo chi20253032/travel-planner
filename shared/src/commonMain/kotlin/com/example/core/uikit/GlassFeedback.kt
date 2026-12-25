@@ -230,7 +230,7 @@ internal fun GlassSnackbars(state: SnackbarHostState, modifier: Modifier, bar: @
     LaunchedEffect(current) {
         if (shown != null && shown !== current) growth.animateTo(0f, spring(1f, 700f, 0.001f))
         shown = current
-        if (current != null) growth.animateTo(1f, spring(0.62f, 300f, 0.001f))
+        if (current != null) growth.animateTo(1f, spring(0.50f, 260f, 0.001f))
     }
     val progress = remember { { growth.value } }
     val dark = com.example.core.designsystem.LocalLiquidGlassTokens.current.isDark
@@ -239,7 +239,7 @@ internal fun GlassSnackbars(state: SnackbarHostState, modifier: Modifier, bar: @
             key(data) {
                 var home by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
                 val morph = remember {
-                    GlassMorph(progress, { home }) { home?.takeIf { it.isAttached }?.size?.let { Rect(Offset(it.width / 2f, it.height + 60f), 44f) } }
+                    GlassMorph(progress, { home }, haste = { growth.velocity }) { home?.takeIf { it.isAttached }?.size?.let { Rect(Offset(it.width / 2f, it.height + 60f), 44f) } }
                 }
                 CompositionLocalProvider(LocalGlassMorph provides morph) {
                     Box(

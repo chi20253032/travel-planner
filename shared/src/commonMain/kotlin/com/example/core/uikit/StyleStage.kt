@@ -185,6 +185,7 @@ private fun OverlayLayer(host: OverlayHostState, entry: OverlayEntry, behind: Ba
     val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     // Glass does not just fade in: it swells out of its anchor while its lens grows.
     val swell = remember { Animatable(if (liquid) 0f else 1f) }
+    val tall = remember { Animatable(if (liquid) 0f else 1f) }
     val growth = remember(swell) { { swell.value.coerceIn(0f, 1f) } }
     val pure = LocalUiStyle.current.pureLiquid
     // Alone, Liquid Glass opens as a drop where it was touched, and runs back there when it closes.
@@ -192,7 +193,7 @@ private fun OverlayLayer(host: OverlayHostState, entry: OverlayEntry, behind: Ba
         val touched = host.recentTouch()
         // Kept from the start: what was pressed may be gone, or lie elsewhere, when the glass runs back.
         val pressed = PressedGlass.on(host.origin, touched)
-        GlassMorph({ swell.value }, { host.origin }, exported) {
+        GlassMorph({ swell.value }, { host.origin }, exported, { tall.value }, { swell.velocity }) {
             val anchor = entry.anchor.takeIf { entry.isMenu }?.let { a ->
                 host.origin?.takeIf { it.isAttached }?.boundsInWindow()?.let { a.translate(-it.left, -it.top) }
             }
@@ -204,12 +205,14 @@ private fun OverlayLayer(host: OverlayHostState, entry: OverlayEntry, behind: Ba
     SideEffect { entry.animatesExit = pure }
     LaunchedEffect(entry.leaving) {
         if (!entry.leaving) {
-            swell.animateTo(1f, if (pure) spring(0.66f, 210f, 0.001f) else spring(0.62f, 380f, 0.001f))
+            if (pure) launch { tall.animateTo(1f, spring(0.46f, 185f, 0.001f)) }
+            swell.animateTo(1f, if (pure) spring(0.66f, 220f, 0.001f) else spring(0.62f, 380f, 0.001f))
         } else {
             // From here on the content may no longer be composed: what it showed can be deleted by now.
             still = withTimeoutOrNull(150) { runCatching { ownLayer.graphicsLayer.toImageBitmap() }.getOrNull() }
             gone = true
             launch { shown.animateTo(0f, spring(1f, 500f)) }
+            launch { tall.animateTo(0f, spring(1f, 380f, 0.004f)) }
             swell.animateTo(0f, spring(1f, 300f, 0.004f))
             host.entries.remove(entry)
         }

@@ -1257,7 +1257,7 @@ private fun WeatherMiniTile(
 private fun NewTripSplitButton(menuOpen: Boolean, onNewTrip: () -> Unit, onToggleMenu: (Boolean) -> Unit) {
     val strings = LocalAppStrings.current
     // The guideline asks for the standard motion here, not the expressive one.
-    val turn by animateFloatAsState(if (menuOpen) 180f else 0f, MotionScheme.standard().defaultSpatialSpec(), label = "split_turn")
+    val turn by animateFloatAsState(if (menuOpen) 180f else 0f, if (LocalUiStyle.current.pureLiquid) MaterialTheme.motionScheme.defaultSpatialSpec() else MotionScheme.standard().defaultSpatialSpec(), label = "split_turn")
     SplitButtonLayout(
         leadingButton = {
             SplitButtonDefaults.LeadingButton(

@@ -344,4 +344,55 @@ class GlassMotionTest {
             assertEquals(10, paints)
         }
     }
+
+    /** A tap sends rings through the glass, a new color runs through it from the finger, and then all is still. */
+    @Test
+    fun tapMovesTheSurfaceAndDyesIt() {
+        val on = mutableStateOf(false)
+        film("tap", 330, 200, {
+            Column(Modifier.fillMaxSize().padding(16.dp), Arrangement.spacedBy(16.dp)) {
+                ExpressiveBadgeChip("家族で行きたい場所を選ぶ", selected = on.value, onClick = { on.value = !on.value })
+                LiquidGlassCard(onClick = {}) { repeat(3) { Text("姫路城と淀川の花火を見に行く $it") } }
+            }
+        }) {
+            run(90)
+            val rest = scene.render(now).peekPixels()!!.buffer.bytes
+            tap(60f, 40f)
+            run(54, every = 3)
+            assertTrue(on.value)
+            tap(60f, 40f)
+            run(150)
+            assertEquals(false, on.value)
+            assertTrue("nothing may stay bent", rest.contentEquals(scene.render(now).peekPixels()!!.buffer.bytes))
+            tap(120f, 140f)
+            run(54, every = 3)
+        }
+    }
+
+    /** The lens of the bar and the knob of a switch are drawn out on their way and come to rest where they belong. */
+    @Test
+    fun barAndSwitchFlow() {
+        val tab = mutableStateOf(com.example.ui.navigation.MainTab.entries.first())
+        val on = mutableStateOf(false)
+        film("bar", 390, 150, {
+            Column(Modifier.fillMaxSize().padding(8.dp), Arrangement.spacedBy(8.dp)) {
+                com.example.core.uikit.ExpressiveGlassSwitch(on.value, { on.value = it })
+                com.example.core.uikit.AppBottomNavigation(tab.value, { tab.value = it })
+            }
+        }) {
+            run(60, every = 59)
+            tab.value = com.example.ui.navigation.MainTab.entries[3]
+            on.value = true
+            run(60, every = 3)
+            run(60)
+            touch(PointerEventType.Press, 200f, 100f)
+            for (step in 1..12) {
+                run(1, every = if (step % 2 == 0) 1 else 0)
+                touch(PointerEventType.Move, 200f + step * 10f, 100f)
+            }
+            touch(PointerEventType.Release, 320f, 100f)
+            run(30, every = 3)
+            assertEquals(5, tab.value.ordinal)
+        }
+    }
 }

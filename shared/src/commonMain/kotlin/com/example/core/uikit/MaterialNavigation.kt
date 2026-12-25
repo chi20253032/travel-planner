@@ -1,5 +1,8 @@
 package com.example.core.uikit
 
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -109,12 +112,15 @@ private fun GlassTabBar(currentTab: MainTab, onSelect: (MainTab) -> Unit, modifi
 
     BoxWithConstraints(modifier.fillMaxWidth().then(edge), contentAlignment = Alignment.CenterStart) {
         val tabWidth by rememberUpdatedState((constraints.maxWidth - with(LocalDensity.current) { 8.dp.toPx() }) / tabs.size)
-        val drag = remember(scope, ltr) {
+        val pure = isPureGlass()
+        val lensHeight = with(LocalDensity.current) { 56.dp.toPx() }
+        val drag = remember(scope, ltr, pure) {
             GlassDrag(
                 scope = scope,
                 initial = currentTab.ordinal.toFloat(),
                 last = tabs.lastIndex.toFloat(),
                 pressedScale = 78f / 56f,
+                flows = pure,
                 onMove = { amount -> dragTo(target + amount.x / tabWidth * if (ltr) 1f else -1f) },
                 onStop = {
                     val chosen = tabs[target.roundToInt().coerceIn(tabs.indices)]
@@ -191,7 +197,24 @@ private fun GlassTabBar(currentTab: MainTab, onSelect: (MainTab) -> Unit, modifi
             tabs.forEach { GlassTab(it, true, scheme.primary, drag, Modifier) }
         }
 
-        Box(
+        if (pure) {
+            val tabPlace = { at: Float ->
+                val left = if (ltr) at * tabWidth else (tabs.lastIndex - at) * tabWidth
+                Rect(left, 0f, left + tabWidth, lensHeight)
+            }
+            Box(Modifier.align(AbsoluteAlignment.CenterLeft).padding(horizontal = 4.dp).height(56.dp).fillMaxWidth(), contentAlignment = AbsoluteAlignment.TopLeft) {
+                Box(Modifier.gliding { tabPlace(drag.value) }.then(drag.gesture))
+                LiquidLens(
+                    drag = drag,
+                    behind = rememberCombinedBackdrop(behind, tinted),
+                    window = { Rect(0f, 0f, tabs.size * tabWidth, lensHeight) },
+                    place = tabPlace,
+                    swell = DpOffset(20.dp, 22.dp),
+                    rest = (if (dark) Color.White else Color.Black).copy(alpha = 0.1f),
+                    restsClear = false
+                )
+            }
+        } else Box(
             Modifier
                 .padding(horizontal = 4.dp)
                 .graphicsLayer {

@@ -76,6 +76,10 @@ internal class GlassMorph(
     val progress: () -> Float,
     private val stage: () -> LayoutCoordinates?,
     val exported: LayerBackdrop? = null,
+    /** Its height swings on its own, later than its width: a body of water, not a sheet. */
+    private val tall: () -> Float = progress,
+    /** How fast it changes, which ruffles its edge. */
+    val haste: () -> Float = { 0f },
     val from: () -> Rect?
 ) {
     private var asked = Constraints()
@@ -97,7 +101,7 @@ internal class GlassMorph(
         val full = bounds ?: return null
         val start = start(full)
         val t = progress()
-        val h = if (t in 0f..1f) t * (0.62f + 0.38f * t) else t
+        val h = tall().let { if (it in 0f..1f) it * (0.62f + 0.38f * it) else it }
         val width = lerp(minOf(start.width, full.width), full.width, t).coerceAtLeast(1f)
         val height = lerp(minOf(start.height, full.height), full.height, h).coerceAtLeast(1f)
         val x = lerp(start.center.x, full.center.x, t)
@@ -162,8 +166,10 @@ internal class GlassMorph(
         val t = progress()
         alpha = ((t - 0.30f) / 0.45f).coerceIn(0f, 1f)
         val s = lerp(0.82f, 1f, t.coerceIn(0f, 1.1f))
-        scaleX = s
-        scaleY = s
+        // Once it is full, what it holds swings with it.
+        val now = glassNow()
+        scaleX = s * ((now?.width ?: 0f) / this@GlassMorph.size.width.coerceAtLeast(1)).coerceIn(1f, 1.1f)
+        scaleY = s * ((now?.height ?: 0f) / this@GlassMorph.size.height.coerceAtLeast(1)).coerceIn(1f, 1.1f)
         // It comes into focus as the glass around it settles.
         val radius = 10.dp.toPx() * (1f - t).coerceIn(0f, 1f)
         renderEffect = if (radius > 0.5f) BlurEffect(radius, radius) else null

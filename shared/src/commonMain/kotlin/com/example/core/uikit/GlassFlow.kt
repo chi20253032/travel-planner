@@ -1,5 +1,8 @@
 package com.example.core.uikit
 
+import com.example.core.designsystem.LocalLiquidGlassTokens
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -105,6 +108,8 @@ uniform float line;
 uniform float shade;
 uniform float shadeReach;
 uniform float solid;
+uniform float ruffle;
+uniform float phase;
 uniform float4 tint;
 
 float box(float2 p, float4 r, float c) {
@@ -114,7 +119,9 @@ float box(float2 p, float4 r, float c) {
 }
 
 float field(float2 p) {
-    float x = box(p, a, ra);
+    // Waves run along the edge while the glass is in a hurry.
+    float2 w = p + ruffle * float2(sin(p.y * 0.030 + phase), sin(p.x * 0.024 - phase * 1.3));
+    float x = box(w, a, ra);
     if (b.z <= b.x) return x;
     float y = box(p, b, rb);
     float k = max(neck, 0.001);
@@ -185,6 +192,8 @@ internal fun GooGlass(morph: GlassMorph, behind: Backdrop, exportTo: LayerBackdr
                         setFloatUniform("line", 2.2.dp.toPx())
                         setFloatUniform("shade", if (dark) 0.40f else 0.20f)
                         setFloatUniform("shadeReach", 26.dp.toPx())
+                        setFloatUniform("ruffle", 5.dp.toPx() * tanh(morph.haste() / 4f))
+                        setFloatUniform("phase", t * 7f)
                         setFloatUniform("solid", (t * 7f).coerceIn(0f, 1f))
                         // As plain numbers: Android and the desktop disagree on whether a color comes multiplied by its alpha.
                         val tint = morph.tint
@@ -197,6 +206,75 @@ internal fun GooGlass(morph: GlassMorph, behind: Backdrop, exportTo: LayerBackdr
             )
     )
 }
+
+/**
+ * The lens over what is chosen in a row. On its way it is a drop: the front runs ahead, the rear lets go late and
+ * grows small, and a neck holds the two together until they are one again.
+ * It is drawn inside a [window] of constant size, because Android leaves a layer empty for a frame whenever it grows.
+ */
+@Composable
+internal fun LiquidLens(
+    drag: GlassDrag,
+    behind: Backdrop,
+    window: () -> Rect?,
+    place: (Float) -> Rect?,
+    swell: DpOffset,
+    rest: Color = Color.Transparent,
+    restsClear: Boolean = true
+) {
+    val dark = LocalLiquidGlassTokens.current.isDark
+    val light = LocalGlassLight.current
+    val room = 24.dp
+    Box(
+        Modifier
+            .gliding { window()?.inflate(room.toPx()) }
+            .drawBackdrop(
+                backdrop = behind,
+                shape = { RectangleShape },
+                effects = {
+                    val from = window()?.inflate(room.toPx())
+                    val shift = from?.let { Offset(padding - it.left.roundToInt(), padding - it.top.roundToInt()) } ?: Offset.Zero
+                    val p = drag.press
+                    val pull = abs(drag.velocity) / 8f
+                    val front = place(drag.value)?.let {
+                        val up = (drag.scaleX - 1f) / 0.2f * if (restsClear) 1f else 0.5f
+                        it.scaled(
+                            (1f + swell.x.toPx() * up / it.width.coerceAtLeast(1f)) * (1f + pull.coerceAtMost(0.12f)),
+                            (1f + swell.y.toPx() * up / it.height.coerceAtLeast(1f)) * (1f - (pull * 0.4f).coerceAtMost(0.10f))
+                        ).translate(shift)
+                    } ?: Rect.Zero
+                    val apart = abs(drag.value - drag.tail)
+                    val small = 1f - 0.45f * apart.coerceAtMost(1f)
+                    val rear = if (apart < 0.02f) Rect.Zero else place(drag.tail)?.scaled(small, small)?.translate(shift) ?: Rect.Zero
+                    val away = light() * 0.017453292f
+                    runtimeShaderEffect("Goo", GOO, "content") {
+                        setFloatUniform("a", front.left, front.top, front.right, front.bottom)
+                        setFloatUniform("ra", front.minDimension / 2f)
+                        setFloatUniform("b", rear.left, rear.top, rear.right, rear.bottom)
+                        setFloatUniform("rb", rear.minDimension / 2f)
+                        setFloatUniform("neck", 64.dp.toPx() * apart.coerceAtMost(1f))
+                        setFloatUniform("reach", 12.dp.toPx())
+                        setFloatUniform("amount", 17.dp.toPx() * p)
+                        setFloatUniform("light", cos(away), sin(away))
+                        setFloatUniform("shine", (if (dark) 0.60f else 0.95f) * if (restsClear) 1f else p)
+                        setFloatUniform("line", 1.6.dp.toPx())
+                        setFloatUniform("shade", (if (dark) 0.34f else 0.20f) * if (restsClear) 0.4f + 0.6f * p else p)
+                        setFloatUniform("shadeReach", 14.dp.toPx())
+                        setFloatUniform("ruffle", 1.1.dp.toPx() * tanh(drag.velocity / 3f))
+                        setFloatUniform("phase", drag.value * 3f)
+                        setFloatUniform("solid", 1f)
+                        val tint = lerp(rest, Color.White.copy(alpha = 0.10f), p)
+                        setFloatUniform("tint", tint.red, tint.green, tint.blue, tint.alpha)
+                    }
+                },
+                highlight = null,
+                shadow = null
+            )
+    )
+}
+
+private fun Rect.scaled(x: Float, y: Float) =
+    Rect(center.x - width * x / 2f, center.y - height * y / 2f, center.x + width * x / 2f, center.y + height * y / 2f)
 
 /** One side of a circle that spreads from a point: what is inside it, bent along its rim, or what it leaves. */
 private const val REVEAL = """
@@ -215,7 +293,10 @@ half4 main(float2 p) {
     float d = l - radius * (1.0 + 0.022 * sin(angle * 3.0 + radius * 0.004) + 0.014 * sin(angle * 5.0 - radius * 0.006));
     if (inner < 0.5) {
         float keep = clamp(0.5 + d, 0.0, 1.0);
-        return content.eval(p) * half(keep);
+        // The drop pushes a swell in front of it.
+        float x = max(d, 0.0) / reach;
+        float swell = sin(x * 4.2) * exp(-x * 1.1) * amount * 0.10;
+        return content.eval(p - v / max(l, 0.001) * swell) * half(keep);
     }
     if (d > 0.5) return half4(0.0);
     float t = clamp(1.0 + d / reach, 0.0, 1.0);

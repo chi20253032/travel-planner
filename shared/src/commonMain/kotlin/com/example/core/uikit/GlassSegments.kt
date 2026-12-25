@@ -1,5 +1,6 @@
 package com.example.core.uikit
 
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -107,13 +108,15 @@ internal fun GlassSegmentedGroup(
     val cells = remember(options.size) { mutableStateMapOf<Int, Rect>() }
     val current by rememberUpdatedState(selectedIndex)
     val choose by rememberUpdatedState(onSelect)
-    val drag = remember(scope, options.size) {
+    val pure = isPureGlass()
+    val drag = remember(scope, options.size, pure) {
         GlassDrag(
             scope = scope,
             initial = selectedIndex.coerceIn(0, options.lastIndex.coerceAtLeast(0)).toFloat(),
             last = options.lastIndex.coerceAtLeast(0).toFloat(),
             pressedScale = 1.2f,
             takesGesture = true,
+            flows = pure,
             onMove = { amount ->
                 val low = floor(target).toInt().coerceIn(0, (options.lastIndex - 1).coerceAtLeast(0))
                 val from = cells[low]
@@ -176,7 +179,7 @@ internal fun GlassSegmentedGroup(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     options.forEachIndexed { index, label ->
-                        StyledSurface(
+                        CompositionLocalProvider(LocalQuietPress provides true) { StyledSurface(
                             onClick = {
                                 platformPlayHaptic("TICK")
                                 onSelect(index)
@@ -190,7 +193,7 @@ internal fun GlassSegmentedGroup(
                             shape = RoundedCornerShape(24.dp),
                             color = Color.Transparent,
                             contentColor = scheme.onSurfaceVariant
-                        ) { SegmentLabel(label, chosen = false) }
+                        ) { SegmentLabel(label, chosen = false) } }
                     }
                 }
                 // The lens itself stays clear; the accent is in the words it shows.
@@ -215,7 +218,20 @@ internal fun GlassSegmentedGroup(
                     }
                 }
                 if (selectedIndex in options.indices && cells.size == options.size) {
-                    GlassLens(cells, drag, panel, dyed)
+                    if (pure) {
+                        Box(Modifier.gliding { cells.at(drag.value) }.then(drag.gesture))
+                        LiquidLens(
+                            drag = drag,
+                            behind = rememberCombinedBackdrop(panel, dyed),
+                            window = {
+                                // Only as much as can be seen: a long row would be more than one picture may hold.
+                                val last = cells[options.lastIndex]
+                                last?.let { Rect(scroll.value.toFloat(), 0f, scroll.value + if (scrollable) scroll.viewportSize.toFloat() else it.right, it.bottom) }
+                            },
+                            place = { cells.at(it) },
+                            swell = DpOffset(10.dp, 14.dp)
+                        )
+                    } else GlassLens(cells, drag, panel, dyed)
                 }
             }
         }
@@ -263,7 +279,7 @@ private fun BoxScope.GlassLens(
                 layerBlock = {
                     val swell = (drag.scaleX - 1f) / 0.2f
                     val pull = abs(drag.velocity) / 8f
-                    scaleX = (1f + 10.dp.toPx() * swell / size.width) * (1f + pull.coerceAtMost(0.16f))
+                    scaleX = (1f + 10.dp.toPx() * swell / size.width) * (1f + pull.coerceAtMost(0.10f))
                     scaleY = (1f + 14.dp.toPx() * swell / size.height) * (1f - (pull * 0.4f).coerceAtMost(0.10f))
                 },
                 onDrawSurface = { drawRect(Color.White.copy(alpha = 0.10f * drag.press)) }
@@ -279,7 +295,7 @@ private fun Modifier.outset(): Modifier = layout { measurable, constraints ->
 }
 
 /** Lies wherever [place] says, without taking part in the layout around it. */
-private fun Modifier.gliding(place: () -> Rect?): Modifier = layout { measurable, _ ->
+internal fun Modifier.gliding(place: Density.() -> Rect?): Modifier = layout { measurable, _ ->
     val now = place() ?: Rect.Zero
     val placeable = measurable.measure(Constraints.fixed(now.width.roundToInt().coerceAtLeast(0), now.height.roundToInt().coerceAtLeast(0)))
     layout(0, 0) { placeable.place(now.left.roundToInt(), now.top.roundToInt()) }
@@ -302,7 +318,7 @@ internal fun BoxScope.GlassGlider(cells: SnapshotStateMap<Int, Rect>, target: In
                 shadowRadius = 6.dp,
                 layerBlock = remember(drag) {
                     {
-                        scaleX = 1f - (drag.scaleX - 1f) * 0.5f
+                        scaleX = (1f - (drag.scaleX - 1f) * 0.5f)
                         scaleY = drag.scaleY
                     }
                 }

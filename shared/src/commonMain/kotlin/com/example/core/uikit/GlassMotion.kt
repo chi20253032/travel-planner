@@ -1,5 +1,8 @@
 package com.example.core.uikit
 
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.layer.drawLayer
+import com.kyant.backdrop.BackdropEffectScope
 import kotlinx.coroutines.Job
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onPlaced
@@ -114,7 +117,8 @@ internal object PressedGlass {
 }
 
 /** Glass that lights up under the finger, swells, wobbles, and gives way in the direction it is pulled. */
-internal class GlassTouch(private val scope: CoroutineScope) {
+internal class GlassTouch(private val scope: CoroutineScope, private val quiet: Boolean = false, private val waves: Boolean = false) {
+    private val wave = GlassWave()
     private val press = Animatable(0f, 0.001f)
 
     // Out of step, the way a drop swings: wide while it is low, and high while it is narrow.
@@ -127,12 +131,13 @@ internal class GlassTouch(private val scope: CoroutineScope) {
     private val shader = if (isRuntimeShaderSupported()) RuntimeShader(GLOW) else null
 
     val glow: Modifier = Modifier.drawWithContent {
-        val p = press.value.coerceIn(0f, 1f)
+        // Where other glass comes to what is pressed, it needs no light of its own.
+        val p = press.value.coerceIn(0f, 1f) * if (quiet) 0.35f else 1f
         if (p > 0f) {
             if (shader != null) {
                 drawRect(Color.White.copy(alpha = 0.05f * p), blendMode = BlendMode.Plus)
                 shader.setFloatUniform("size", size.width, size.height)
-                shader.setFloatUniform("strength", 0.17f * p)
+                shader.setFloatUniform("strength", (if (waves) 0.10f else 0.17f) * p)
                 // The light runs out from the finger.
                 shader.setFloatUniform("radius", (size.minDimension * 1.6f + 40.dp.toPx()) * (0.25f + 0.75f * p))
                 shader.setFloatUniform("position", at.value.x.coerceIn(0f, size.width), at.value.y.coerceIn(0f, size.height))
@@ -144,11 +149,35 @@ internal class GlassTouch(private val scope: CoroutineScope) {
         drawContent()
     }
 
+    /** What is written on the glass moves with its surface. */
+    val afloat: Modifier = if (!waves) Modifier else Modifier.drawWithCache {
+        val layer = obtainGraphicsLayer()
+        var ready = false
+        onDrawWithContent {
+            val effect = wave.effect(this, size, at.value, press.value.coerceIn(0f, 1f))
+            // Android shows a layer that has just got an effect only one frame later; until then the words are drawn as they are.
+            if (effect == null || !ready) drawContent()
+            if (effect != null) {
+                layer.renderEffect = effect
+                layer.record { this@onDrawWithContent.drawContent() }
+                drawLayer(layer)
+            }
+            ready = effect != null
+        }
+    }
+
+    /** So does what is seen through it. */
+    fun ripple(scope: BackdropEffectScope) = wave.bend(scope, at.value, press.value.coerceIn(0f, 1f))
+
+    /** Where it was touched last, or null before that. */
+    val touched: Offset? get() = start.takeIf { it != Offset.Zero }
+
     val gesture: Modifier = Modifier.onPlaced { place = it }.pointerInput(this) {
         inspectDrag(
             onStart = {
                 start = it
                 PressedGlass.pressed(place)
+                if (waves) scope.launch { wave.start(it) }
                 going?.cancel()
                 going = scope.launch {
                     launch { at.snapTo(it) }
@@ -162,6 +191,8 @@ internal class GlassTouch(private val scope: CoroutineScope) {
                 going = scope.launch {
                     // However short a tap is, the glass swells fully once before it swings back.
                     if (tapped) swellFully { minOf(wide.value, high.value) }
+                    // Let go after a while, the surface falls back and rings once more.
+                    else if (waves) scope.launch { wave.start(at.value) }
                     swelling?.cancel()
                     launch { press.animateTo(0f, spring(1f, 170f, 0.001f)) }
                     launch { at.animateTo(start, spring(0.42f, 260f, Offset.VisibilityThreshold)) }
@@ -197,15 +228,20 @@ internal class GlassDrag(
     private val last: Float,
     private val pressedScale: Float,
     private val takesGesture: Boolean = false,
+    /** Drawn out between where it goes and where it comes from, like a drop, instead of moving in one piece. */
+    private val flows: Boolean = false,
     private val onMove: GlassDrag.(amount: Offset) -> Unit,
     private val onStop: GlassDrag.() -> Unit
 ) {
     private val position = Animatable(initial, 0.001f)
+    private val rear = Animatable(initial, 0.001f)
     private val pressed = Animatable(0f, 0.001f)
     private val stretchX = Animatable(1f, 0.001f)
     private val stretchY = Animatable(1f, 0.001f)
 
     val value: Float get() = position.value
+    /** Where its rear end still is. */
+    val tail: Float get() = if (flows) rear.value else position.value
     val target: Float get() = position.targetValue
     val press: Float get() = pressed.value.coerceIn(0f, 1f)
     val scaleX: Float get() = stretchX.value
@@ -236,7 +272,7 @@ internal class GlassDrag(
         scope.launch {
             withFrameNanos { }
             // Stay a lens until the new place is almost reached.
-            snapshotFlow { position.value }.first { abs(it - position.targetValue) < last * 0.025f + 0.001f }
+            snapshotFlow { maxOf(abs(position.value - position.targetValue), if (flows) abs(rear.value - position.targetValue) else 0f) }.first { it < last * 0.025f + 0.001f }
             launch { pressed.animateTo(0f, spring(1f, 1000f, 0.001f)) }
             launch { stretchX.animateTo(1f, spring(0.34f, 260f, 0.001f)) }
             launch { stretchY.animateTo(1f, spring(0.42f, 220f, 0.001f)) }
@@ -247,11 +283,14 @@ internal class GlassDrag(
         scope.launch {
             position.animateTo(to.coerceIn(0f, last), spring(1f, 1000f, 0.001f))
         }
+        if (flows) scope.launch { rear.animateTo(to.coerceIn(0f, last), spring(0.8f, 230f, 0.001f)) }
     }
 
     fun glideTo(to: Float) {
         press()
-        scope.launch { position.animateTo(to.coerceIn(0f, last), spring(0.66f, 330f, 0.001f)) }
+        scope.launch { position.animateTo(to.coerceIn(0f, last), spring(0.66f, if (flows) 420f else 330f, 0.001f)) }
+        // The rear lets go late and catches up with a swing.
+        if (flows) scope.launch { rear.animateTo(to.coerceIn(0f, last), spring(0.52f, 170f, 0.001f)) }
         release()
     }
 }
