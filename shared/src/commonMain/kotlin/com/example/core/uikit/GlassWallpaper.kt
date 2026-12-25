@@ -59,12 +59,12 @@ private fun tones(tokens: LiquidGlassTokens): List<Tone> {
     // Neighbors of the main accent, and the second accent once, as a counterpoint.
     return listOf(main, main - 28f, main - 62f, hues.getOrElse(1) { main + 60f }).mapIndexed { i, hue ->
         val h = hue.mod(360f)
-        // The counterpoint is a little quieter, or it would shout next to the others.
-        val s = if (i == 3) 0.72f else 1f
+        // The counterpoint is quieter, or it would shout next to the others: nearly pearl by day, plum by night.
+        val s = if (i != 3) 1f else if (tokens.isDark) 0.72f else 0.30f
         when {
             tokens.isOled -> Tone(toLuminance(Color.hsv(h, 0.95f, 0.5f), 0.004f), toLuminance(Color.hsv(h, 0.86f * s, 0.9f), 0.08f * s))
             tokens.isDark -> Tone(toLuminance(Color.hsv(h, 0.95f, 0.5f), 0.010f), toLuminance(Color.hsv(h, 0.84f * s, 0.95f), 0.13f * s))
-            else -> Tone(toLuminance(Color.hsv(h, 0.72f * s, 0.98f), if (i == 3) 0.42f else 0.32f), toLuminance(Color.hsv(h, 0.34f, 1f), 0.74f))
+            else -> Tone(toLuminance(Color.hsv(h, 0.86f * s, 0.96f), if (i == 3) 0.46f else 0.24f), toLuminance(Color.hsv(h, 0.40f * s, 1f), if (i == 3) 0.84f else 0.68f))
         }
     }
 }
@@ -139,12 +139,12 @@ internal fun GlassWallpaper(phase: () -> Float) {
                     clipPath(clip) {
                         rotate(-34f + i * 9f, center) {
                             // Light through a blind: soft bars of different width.
-                            for (bar in 0..3) {
-                                val top = center.y + radius * (-0.72f + bar * 0.42f)
-                                val high = radius * (0.20f + 0.05f * (bar % 2))
+                            for (bar in 0..1) {
+                                val top = center.y + radius * (-0.70f + bar * 0.80f)
+                                val high = radius * (0.62f - 0.20f * bar)
                                 drawRect(
                                     Brush.verticalGradient(
-                                        listOf(Color.Transparent, tone.lit.copy(alpha = if (dark) 0.55f else 0.75f), Color.Transparent),
+                                        listOf(Color.Transparent, tone.lit.copy(alpha = if (dark) 0.40f else 0.45f), Color.Transparent),
                                         startY = top, endY = top + high
                                     ),
                                     Offset(center.x - radius, top), Size(radius * 2f, high)

@@ -99,6 +99,7 @@ internal fun GlassSegmentedGroup(
     scrollable: Boolean
 ) {
     val scheme = MaterialTheme.colorScheme
+    val floats = LocalFloats.current
     val panel = rememberLayerBackdrop()
     val dyed = rememberLayerBackdrop()
     val scope = rememberCoroutineScope()
@@ -155,11 +156,12 @@ internal fun GlassSegmentedGroup(
         Box(
             Modifier.matchParentSize().liquidGlass(
                 RoundedCornerShape(30.dp),
-                glassTint(scheme.surfaceContainerHigh, scheme.onSurface),
-                exportTo = panel
+                glassTint(scheme.surfaceContainerHigh, scheme.onSurface, floating = floats),
+                exportTo = panel,
+                floating = floats
             )
         )
-        CompositionLocalProvider(LocalGlassBackdrop provides panel, LocalInGlass provides true) {
+        CompositionLocalProvider(LocalGlassBackdrop provides panel, LocalInGlass provides true, LocalFloats provides false, LocalPlate provides (if (floats) null else LocalPlate.current)) {
             Box(
                 Modifier
                     .fillMaxWidth()
@@ -191,8 +193,9 @@ internal fun GlassSegmentedGroup(
                         ) { SegmentLabel(label, chosen = false) }
                     }
                 }
-                val accent = glassTint(scheme.primary, scheme.onPrimary)
-                // The same words on the accent color, never seen directly: only the lens shows them.
+                // The lens itself stays clear; the accent is in the words it shows.
+                val accent = scheme.onSurface.copy(alpha = 0.09f)
+                // The same words in the accent color, never seen directly: only the lens shows them.
                 Row(
                     Modifier
                         .matchParentSize()
@@ -205,7 +208,7 @@ internal fun GlassSegmentedGroup(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    CompositionLocalProvider(LocalContentColor provides scheme.onPrimary) {
+                    CompositionLocalProvider(LocalContentColor provides scheme.primary) {
                         options.forEach { label ->
                             Box(cellWidth(scrollable).heightIn(min = 48.dp), contentAlignment = Alignment.Center) { SegmentLabel(label, chosen = true) }
                         }

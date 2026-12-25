@@ -134,6 +134,49 @@ class UiStyleRenderTest {
         }
     }
 
+    /** Bars of glass with the content of each screen half way beneath them. */
+    @Test
+    fun glassFloatsOverMovingContent() {
+        val dir = Files.createTempDirectory("ftp_scroll")
+        val controller = DesktopPlannerController(dir.resolve("s.json"), DesktopFirebaseSyncService(dir.resolve("a.json")))
+        listOf(false, true).forEach { dark ->
+            listOf(MainTab.HOME, MainTab.ITINERARY).forEach { tab ->
+                val scene = ImageComposeScene(822, 1720, Density(2f)) {
+                    Themed(UiStyle.fromCode("LIQUID"), dark) {
+                        MainShellScreen(controller, PlannerWidthClass.COMPACT, desktopSignal = com.example.ui.screens.DesktopCommandSignal(nonce = 1, targetTab = tab))
+                    }
+                }
+                try {
+                    var now = 0L
+                    fun frames(n: Int): Image {
+                        var image: Image? = null
+                        repeat(n) {
+                            now += 16_000_000L
+                            image = scene.render(now)
+                        }
+                        return image!!
+                    }
+                    frames(40)
+                    val still = frames(1).encodeToData(EncodedImageFormat.PNG)!!.bytes
+                    scene.sendPointerEvent(PointerEventType.Press, Offset(20f, 1200f), timeMillis = now / 1_000_000, type = PointerType.Touch)
+                    for (step in 1..15) {
+                        frames(1)
+                        scene.sendPointerEvent(PointerEventType.Move, Offset(20f, 1200f - step * 26f), timeMillis = now / 1_000_000, type = PointerType.Touch)
+                    }
+                    frames(4)
+                    scene.sendPointerEvent(PointerEventType.Release, Offset(20f, 810f), timeMillis = now / 1_000_000, type = PointerType.Touch)
+                    val moved = frames(15).encodeToData(EncodedImageFormat.PNG)!!.bytes
+                    val name = "scroll_${tab.route}_${if (dark) "dark" else "light"}"
+                    File(out, "$name.png").writeBytes(moved)
+                    File(out, "${name}_top.png").writeBytes(still)
+                    assertEquals("$name must have scrolled", false, still.contentEquals(moved))
+                } finally {
+                    scene.close()
+                }
+            }
+        }
+    }
+
     /** The lens of the glass bar is pulled with a finger from the first tab to the fifth. */
     @Test
     fun glassBarLensCanBeDraggedToAnotherTab() {

@@ -79,7 +79,7 @@ private val CardGlass = glassEffects(0.dp, 18.dp, 40.dp, false)
 
 /** Glass on glass: its background has had its colors lifted once already. */
 private val NestedGlass = glassEffects(0.dp, 18.dp, 40.dp, false, vivid = false)
-private val FloatingGlass = glassEffects(6.dp, 24.dp, 36.dp, false)
+private val FloatingGlass = glassEffects(4.dp, 24.dp, 48.dp, false)
 
 /** The hairline of light on two opposite corners that a cut edge shows. */
 internal fun edgeHighlight(dark: Boolean): Highlight = Highlight(
@@ -149,19 +149,20 @@ internal fun glassTint(color: Color, ink: Color, floating: Boolean = false): Col
     val scheme = MaterialTheme.colorScheme
     val inGlass = LocalInGlass.current
     // Inside a card the glass around has already taken the edge off what is behind.
-    val behind = remember(palette, inGlass, scheme.surface) {
-        if (inGlass) palette.map { scheme.surface.copy(alpha = 0.36f).compositeOver(it) } else palette
+    val plate = LocalPlate.current
+    val behind = remember(palette, inGlass, plate, scheme.surface) {
+        if (plate != null) listOf(plate) else if (inGlass) palette.map { scheme.surface.copy(alpha = 0.36f).compositeOver(it) } else palette
     }
     val start = when {
         // Colored glass, for the actions that matter, is deeply dyed.
         contrastRatio(color.copy(alpha = 1f), scheme.surface) >= 3f -> 0.80f
         floating && LocalInOverlay.current -> if (tokens.isDark) 0.50f else 0.60f
-        floating -> 0.42f
+        floating -> 0.38f
         inGlass -> 0.34f
         else -> 0.36f
     }
     // Quieter text in the variant color stands on neutral glass as well, so its main ink needs room to spare.
-    val contrast = if (ink == scheme.onSurface) 9f else MIN_TEXT_CONTRAST
+    val contrast = if (ink == scheme.onSurface) (if (floating) 7f else 9f) else MIN_TEXT_CONTRAST
     return remember(color, ink, behind, start, contrast) { solveGlassTint(color, ink, behind, start, contrast) }
 }
 
@@ -208,6 +209,12 @@ fun Modifier.insetPanel(
         touch != null -> Modifier.clickable(interactionSource = null, indication = null, onClick = onClick).then(touch.glow).then(touch.gesture)
         else -> Modifier.clickable(onClick = onClick)
     }
+    if (isPureGlass()) {
+        // Part of the content: a flat patch on its plate, with a line only where it marks what is chosen.
+        return (if (touch != null) graphicsLayer(touch.stretch) else this).clip(shape).background(color)
+            .then(if (border != null && borderWidth > 1.dp) Modifier.border(borderWidth, border, shape) else Modifier)
+            .then(press)
+    }
     if (shape is CornerBasedShape && isGlassActive()) {
         val scheme = MaterialTheme.colorScheme
         val hue = color.copy(alpha = (color.alpha * 2.2f).coerceAtMost(0.8f)).compositeOver(scheme.surfaceContainerLowest)
@@ -238,8 +245,11 @@ fun StyledSurface(
     floating: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    if (color.alpha > 0f && shape is CornerBasedShape && isGlassActive()) {
-        GlassBox(modifier, Modifier, shape, color, contentColor, brush, nestsGlass, floating, content = content)
+    val floats = floating || LocalFloats.current
+    if (color.alpha > 0f && !floats && isPureGlass()) {
+        Plate(modifier, Modifier, shape, color, contentColor, brush, content = content)
+    } else if (color.alpha > 0f && shape is CornerBasedShape && isGlassActive()) {
+        GlassBox(modifier, Modifier, shape, color, contentColor, brush, nestsGlass, floats, content = content)
     } else {
         Surface(modifier, shape, if (brush != null) Color.Transparent else color, contentColor, tonalElevation, shadowElevation, border) {
             if (brush != null) Box(Modifier.drawBehind { drawRect(brush()) }, propagateMinConstraints = true) { content() } else content()
@@ -269,7 +279,22 @@ fun StyledSurface(
 ) {
     val source = interactionSource ?: remember { MutableInteractionSource() }
     val state = if (selected != null) Modifier.semantics { this.selected = selected } else Modifier
-    if (color.alpha > 0f && shape is CornerBasedShape && isGlassActive()) {
+    val floats = floating || LocalFloats.current
+    if (color.alpha > 0f && nestsGlass && !floats && isPureGlass()) {
+        val scope = rememberCoroutineScope()
+        val touch = remember(scope) { GlassTouch(scope) }
+        Plate(
+            modifier = modifier.minimumInteractiveComponentSize().then(state),
+            inside = Modifier.clickable(interactionSource = source, indication = null, enabled = enabled, role = role, onClick = onClick)
+                .then(if (enabled) touch.glow.then(touch.gesture) else Modifier),
+            shape = shape,
+            color = color,
+            contentColor = contentColor,
+            brush = brush,
+            layerBlock = if (enabled) touch.stretch else null,
+            content = content
+        )
+    } else if (color.alpha > 0f && shape is CornerBasedShape && isGlassActive()) {
         val scope = rememberCoroutineScope()
         val touch = remember(scope) { GlassTouch(scope) }
         GlassBox(
@@ -287,7 +312,7 @@ fun StyledSurface(
             contentColor = contentColor,
             brush = brush,
             nestsGlass = nestsGlass,
-            floating = floating,
+            floating = floats,
             content = content
         )
     } else if (color.alpha == 0f && shape is CornerBasedShape && isGlassActive()) {
@@ -344,7 +369,8 @@ private fun GlassBox(
         shape = shape,
         tint = tint,
         tintBrush = brush,
-        shadowRadius = if (nestsGlass) 12.dp else 5.dp,
+        // Close to a plate the shadow is tight, and a scrolling row does not cut it off.
+        shadowRadius = if (nestsGlass) 12.dp else if (LocalPlate.current != null) 2.dp else 5.dp,
         exportTo = exported,
         floating = floating,
         layerBlock = layerBlock
@@ -361,6 +387,8 @@ private fun GlassBox(
             LocalContentColor provides contentColor,
             LocalGlassBackdrop provides (exported ?: LocalGlassBackdrop.current),
             LocalInGlass provides true,
+            LocalFloats provides false,
+            LocalPlate provides null,
             content = content
         )
     }

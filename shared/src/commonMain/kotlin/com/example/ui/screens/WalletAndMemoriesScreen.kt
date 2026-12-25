@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.core.uikit.HeaderedScreen
+import com.example.core.uikit.contentTop
 import com.example.core.uikit.styledItem
 import com.example.core.designsystem.cardGap
 import com.example.core.designsystem.styleShape
@@ -136,9 +138,7 @@ fun WalletAndMemoriesScreen(
         if (picked.isNotEmpty()) controller.showToast(strings.wallet.toastPhotosAddedFmt.fmt(picked.size))
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
-        Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp)) {
-            LiquidGlassCard(cornerRadius = 28.dp) {
+    HeaderedScreen(modifier, header = {
                 ExpressiveSegmentedGroup(
                     options = listOf(
                         strings.wallet.subTabBudget,
@@ -149,8 +149,7 @@ fun WalletAndMemoriesScreen(
                     selectedIndex = subTab,
                     onSelect = { subTab = it }
                 )
-            }
-        }
+            }) {
 
         BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
             val isWide = maxWidth >= 680.dp
@@ -168,7 +167,7 @@ fun WalletAndMemoriesScreen(
                             LazyColumn(
                                 state = budgetScroll,
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = contentTop(), bottom = bottomPadding),
                                 verticalArrangement = Arrangement.spacedBy(cardGap(14.dp))
                             ) {
                         item {
@@ -406,7 +405,7 @@ fun WalletAndMemoriesScreen(
                             LazyColumn(
                                 state = photoScroll,
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = contentTop(), bottom = bottomPadding),
                                 verticalArrangement = Arrangement.spacedBy(cardGap(14.dp))
                             ) {
                         item {
@@ -487,7 +486,7 @@ fun WalletAndMemoriesScreen(
                             LazyColumn(
                                 state = bingoScroll,
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = contentTop(), bottom = bottomPadding),
                                 verticalArrangement = Arrangement.spacedBy(cardGap(14.dp))
                             ) {
                         item {
@@ -633,7 +632,7 @@ fun WalletAndMemoriesScreen(
                             LazyColumn(
                                 state = capsuleScroll,
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = contentTop(), bottom = bottomPadding),
                                 verticalArrangement = Arrangement.spacedBy(cardGap(14.dp))
                             ) {
                         item {

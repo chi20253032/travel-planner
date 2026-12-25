@@ -193,6 +193,7 @@ fun DynamicLiquidTopIsland(
 
     StyledSurface(
         nestsGlass = true,
+        floating = style.pureLiquid,
         modifier = Modifier
             .fillMaxWidth()
             .then(if (flatBar) Modifier else Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
@@ -758,6 +759,7 @@ fun ExpressiveNavigationRail(
     }
     StyledSurface(
         nestsGlass = true,
+        floating = LocalUiStyle.current.pureLiquid,
         modifier = Modifier
             .width(railWidth)
             .fillMaxHeight()

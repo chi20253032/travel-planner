@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.uikit.contentTop
 import com.example.core.uikit.styledItem
 import com.example.core.uikit.insetPanel
 import com.example.core.designsystem.cardGap
@@ -137,7 +138,7 @@ fun AiConciergeScreen(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = contentTop(), bottom = bottomPadding),
             verticalArrangement = Arrangement.spacedBy(cardGap(12.dp))
         ) {
             item {

@@ -1,5 +1,6 @@
 package com.example.core.uikit
 
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.setValue
@@ -418,6 +419,9 @@ fun LiquidGlassCard(
     val shape = RoundedCornerShape(corner)
 
     val containerColor = when {
+        style.pureLiquid -> (if (tokens.isDark) scheme.surfaceContainer else scheme.surfaceContainerLowest).let {
+            if (glowAccent) scheme.primary.copy(alpha = 0.10f).compositeOver(it) else it
+        }
         style.original -> when {
             glowAccent -> scheme.primaryContainer.copy(alpha = if (tokens.isDark) 0.55f else 0.42f)
             strong -> scheme.surfaceContainerLow

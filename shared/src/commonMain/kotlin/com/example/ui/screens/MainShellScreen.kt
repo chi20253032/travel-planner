@@ -1,5 +1,13 @@
 package com.example.ui.screens
 
+import com.example.core.designsystem.LocalUiStyle
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.CompositionLocalProvider
+import com.example.core.uikit.pureLiquid
+import com.example.core.uikit.fadeAtEdges
+import com.example.core.uikit.LocalContentTop
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
@@ -222,39 +230,13 @@ fun MainShellScreen(
                     )
                 }
 
-                GlassContentScope(
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                    bars = {
-                        if (!useRail) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                            ) {
-                                AppBottomNavigation(
-                                    currentTab = currentTab,
-                                    onSelectTab = {
-                                        HapticUtils.performClick(haptic)
-                                        currentTab = it
-                                    }
-                                )
-                            }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                // Above the bar, however tall the system's own navigation is.
-                                .navigationBarsPadding()
-                                .padding(bottom = if (useRail) 12.dp else 76.dp)
-                        ) {
-                            ExpressiveGlassSnackbarHost(hostState = snackbarHostState)
-                        }
-                    }
-                ) { recorded ->
-                    Column(
-                        modifier = recorded
-                            .fillMaxSize()
-                            .statusBarsPadding()
-                    ) {
+                // Alone, Liquid Glass lets the content run on beneath the bar at the top as well.
+                val glass = LocalUiStyle.current.pureLiquid
+                val density = LocalDensity.current
+                var topHeight by remember { mutableStateOf(76.dp) }
+                val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+                val top: @Composable () -> Unit = {
+                    Column {
                         val weatherGlyphKey = destWeather?.emoji ?: homeWeather?.emoji ?: "pin"
                         val weatherBadgeText = destWeather?.let { "${it.temperatureCelsius.formatDecimal(0)}°C ${strings.weatherForCode(it.weatherCode)}" }
                             ?: homeWeather?.let { "${it.temperatureCelsius.formatDecimal(0)}°C ${strings.weatherForCode(it.weatherCode)}" }
@@ -363,15 +345,62 @@ fun MainShellScreen(
                             }
                         }
 
+                    }
+                }
+
+                GlassContentScope(
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    bars = {
+                        if (glass) Box(
+                            Modifier.align(Alignment.TopCenter).statusBarsPadding().onSizeChanged {
+                                // Unfolded, the bar lies over the content instead of pushing it down.
+                                if (!state.prefs.dynamicIslandExpanded) topHeight = with(density) { it.height.toDp() }
+                            }
+                        ) { top() }
+                        if (!useRail) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                            ) {
+                                AppBottomNavigation(
+                                    currentTab = currentTab,
+                                    onSelectTab = {
+                                        HapticUtils.performClick(haptic)
+                                        currentTab = it
+                                    }
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                // Above the bar, however tall the system's own navigation is.
+                                .navigationBarsPadding()
+                                .padding(bottom = if (useRail) 12.dp else 76.dp)
+                        ) {
+                            ExpressiveGlassSnackbarHost(hostState = snackbarHostState)
+                        }
+                    }
+                ) { recorded ->
+                    Column(
+                        modifier = recorded
+                            .fillMaxSize()
+                            .then(if (glass) Modifier else Modifier.statusBarsPadding())
+                    ) {
+                        if (!glass) top()
+
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
                                 .nestedScroll(scrollWatcher)
-                                .then(if (useRail) Modifier else Modifier.dissolveUnderBar(barTop)),
+                                .then(
+                                    if (glass) Modifier.fadeAtEdges(statusBar + 30.dp, if (useRail) 0.dp else barTop - 34.dp)
+                                    else if (useRail) Modifier else Modifier.dissolveUnderBar(barTop)
+                                ),
                             contentAlignment = Alignment.TopCenter
                         ) {
-                            ExpressiveDirectionalTabContent(
+                            CompositionLocalProvider(LocalContentTop provides if (glass) statusBar + topHeight else 0.dp) { ExpressiveDirectionalTabContent(
                                 targetState = currentTab,
                                 indexOf = { it.ordinal },
                                 label = "main_tab_transition"
@@ -436,7 +465,7 @@ fun MainShellScreen(
                                         onOpenShioriStudio = { activeModal = ModalFeature.ShioriStudio(initialAiMode = true) }
                                     )
                                 }
-                            }
+                            } }
                         }
                     }
                 }

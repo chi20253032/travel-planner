@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.core.uikit.HeaderedScreen
+import com.example.core.uikit.contentTop
 import com.example.core.uikit.styledItem
 import com.example.core.designsystem.cardGap
 import com.example.core.designsystem.styleShape
@@ -108,9 +110,7 @@ fun FoodAndShoppingScreen(
         CatalogTranslationsC.localizedRegionalGourmets(strings.language)
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
-        Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp)) {
-            LiquidGlassCard(cornerRadius = 28.dp) {
+    HeaderedScreen(modifier, header = {
                 ExpressiveSegmentedGroup(
                     options = listOf(
                         strings.extra.foodSubMeals,
@@ -120,8 +120,7 @@ fun FoodAndShoppingScreen(
                     selectedIndex = subTab,
                     onSelect = { subTab = it }
                 )
-            }
-        }
+            }) {
 
         BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
             val isWide = maxWidth >= 680.dp
@@ -139,7 +138,7 @@ fun FoodAndShoppingScreen(
                             LazyColumn(
                                 state = mealsScroll,
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = contentTop(), bottom = bottomPadding),
                                 verticalArrangement = Arrangement.spacedBy(cardGap(14.dp))
                             ) {
                         item(key = "food_meal_guard") {
@@ -330,7 +329,7 @@ fun FoodAndShoppingScreen(
                             LazyColumn(
                                 state = gourmetScroll,
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = contentTop(), bottom = bottomPadding),
                                 verticalArrangement = Arrangement.spacedBy(cardGap(14.dp))
                             ) {
                         item {
@@ -398,7 +397,7 @@ fun FoodAndShoppingScreen(
                             LazyColumn(
                                 state = packScroll,
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = contentTop(), bottom = bottomPadding),
                                 verticalArrangement = Arrangement.spacedBy(cardGap(14.dp))
                             ) {
                         item {

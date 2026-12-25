@@ -207,7 +207,11 @@ fun ExpressiveGlassTextField(
             onValueChange = onValueChange,
             modifier = modifier
                 .fillMaxWidth()
-                .liquidGlass(glassShape, glassTint(scheme.surfaceContainerLowest, scheme.onSurface), shadowRadius = 6.dp)
+                .then(
+                    // Something to read and write in belongs to the content, so it is a hollow and not glass.
+                    if (isPureGlass()) Modifier.clip(glassShape).background(scheme.onSurface.copy(alpha = 0.06f))
+                    else Modifier.liquidGlass(glassShape, glassTint(scheme.surfaceContainerLowest, scheme.onSurface), shadowRadius = 6.dp)
+                )
                 .border(
                     width = if (isFocused) 1.5.dp else 1.dp,
                     color = if (isFocused) scheme.primary.copy(alpha = 0.8f) else scheme.outline.copy(alpha = 0.18f),

@@ -134,8 +134,8 @@ private fun GlassTabBar(currentTab: MainTab, onSelect: (MainTab) -> Unit, modifi
                     shape = { CircleShape },
                     effects = {
                         vibrancy()
-                        blur(6.dp.toPx())
-                        lens(24.dp.toPx(), 36.dp.toPx(), chromaticAberration = true)
+                        blur(5.dp.toPx())
+                        lens(24.dp.toPx(), 48.dp.toPx(), chromaticAberration = true)
                     },
                     highlight = { edgeHighlight(dark) },
                     layerBlock = {
@@ -178,7 +178,7 @@ private fun GlassTabBar(currentTab: MainTab, onSelect: (MainTab) -> Unit, modifi
                     shape = { CircleShape },
                     effects = {
                         vibrancy()
-                        blur(6.dp.toPx())
+                        blur(5.dp.toPx())
                         lens(24.dp.toPx() * drag.press, 24.dp.toPx() * drag.press)
                     },
                     highlight = { edgeHighlight(dark).let { it.copy(alpha = it.alpha * drag.press) } },

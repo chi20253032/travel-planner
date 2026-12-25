@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import com.example.core.uikit.OverPicture
+import com.example.core.uikit.pureLiquid
+import com.example.core.uikit.contentTop
 import com.example.core.uikit.styledItem
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.layout.Layout
@@ -177,7 +180,7 @@ fun HomeDashboardScreen(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = contentTop(), bottom = bottomPadding),
             verticalArrangement = Arrangement.spacedBy(cardGap(16.dp))
         ) {
             activeFamilyGroup?.let { grp ->
@@ -316,7 +319,7 @@ fun HomeDashboardScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(175.dp)
-                    ) {
+                    ) { OverPicture({
                         PlatformHeroBannerImage(
                             contentDescription = strings.appTitle,
                             modifier = Modifier.fillMaxSize()
@@ -333,6 +336,7 @@ fun HomeDashboardScreen(
                                     )
                                 )
                         )
+                    }) {
                         Column(
                             modifier = Modifier
                                 .align(Alignment.BottomStart)
@@ -373,7 +377,7 @@ fun HomeDashboardScreen(
                                 color = Color.White.copy(alpha = 0.88f)
                             )
                         }
-                    }
+                    } }
 
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -426,7 +430,8 @@ fun HomeDashboardScreen(
                                         color = MaterialTheme.colorScheme.primary,
                                         contentColor = MaterialTheme.colorScheme.onPrimary,
                                         tonalElevation = 2.dp,
-                                        shadowElevation = 2.dp
+                                        shadowElevation = 2.dp,
+                                        floating = LocalUiStyle.current.pureLiquid
                                     ) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -1200,7 +1205,8 @@ private fun ToolButton(
         modifier = modifier.heightIn(min = 60.dp).platformClickableCursor(),
         // Concentric with the 30dp card around it.
         shape = RoundedCornerShape(20.dp),
-        color = if (tint == scheme.primary) scheme.surfaceContainerLowest else tint.copy(alpha = 0.14f).compositeOver(scheme.surfaceContainerLowest),
+        nestsGlass = LocalUiStyle.current.pureLiquid,
+        color = if (LocalUiStyle.current.pureLiquid) tint.copy(alpha = 0.10f) else if (tint == scheme.primary) scheme.surfaceContainerLowest else tint.copy(alpha = 0.14f).compositeOver(scheme.surfaceContainerLowest),
         contentColor = scheme.onSurface,
         role = Role.Button
     ) {
