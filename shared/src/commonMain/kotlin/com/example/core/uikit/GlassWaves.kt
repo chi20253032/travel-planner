@@ -85,7 +85,7 @@ half4 main(float2 p) {
     return half4(half3(mix(rgb, was.rgb, written * before)) * c.a, c.a);
 }"""
 
-internal val WAVE_SHADERS = listOf(WAVE, INK)
+internal val WAVE_SHADERS = listOf(WAVE, INK, MELT)
 
 /** The surface of one piece of glass. */
 internal class GlassWave {

@@ -33,7 +33,7 @@ import kotlin.math.ceil
 import kotlin.math.sin
 
 /** Draws what has been blurred together with one clear edge again: signs run into each other like drops. */
-private const val MELT = """
+internal const val MELT = """
 uniform shader content;
 uniform float melted;
 uniform float4 ink;
