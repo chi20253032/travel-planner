@@ -60,14 +60,17 @@ internal fun rememberGlassLight(): () -> Float {
     return remember { { angle.floatValue } }
 }
 
+/** [picture] in ordinary memory: Android keeps pictures of the screen where only its graphics chip can draw them. */
+internal expect fun readable(picture: ImageBitmap): ImageBitmap
+
 /** How light the wallpaper is, place by place. */
 @Stable
-internal class WallpaperLight {
+class WallpaperLight {
     var cells by mutableStateOf<FloatArray?>(null)
     var place: LayoutCoordinates? = null
 
     /** The darkest and the brightest of the wallpaper behind [glass], or null while that is not known. */
-    fun behind(glass: LayoutCoordinates?): ClosedFloatingPointRange<Float>? {
+    internal fun behind(glass: LayoutCoordinates?): ClosedFloatingPointRange<Float>? {
         val map = cells ?: return null
         val stage = place?.takeIf { it.isAttached } ?: return null
         val here = glass?.takeIf { it.isAttached } ?: return null
@@ -97,7 +100,7 @@ internal class WallpaperLight {
 
         /** The luminance of every cell of [picture]. */
         fun measure(picture: ImageBitmap): FloatArray {
-            var from = picture
+            var from = readable(picture)
             // Halving again and again lets every pixel count, which one big step would not.
             while (from.width > COLUMNS * 4 && from.height > ROWS * 4) from = scaled(from, from.width / 2, from.height / 2)
             val small = scaled(from, COLUMNS, ROWS)
@@ -120,7 +123,8 @@ internal val LocalWallpaperLight = staticCompositionLocalOf<WallpaperLight?> { n
 @Composable
 internal fun rememberWallpaperLight(stage: StageLayer, key: Any?, slowToLoad: Boolean): WallpaperLight {
     val light = remember(stage) { WallpaperLight() }
-    LaunchedEffect(stage, key, stage.place?.size) {
+    LaunchedEffect(stage, key, stage.place?.size, stage.drawn) {
+        if (!stage.drawn) return@LaunchedEffect
         val size = stage.place?.size ?: return@LaunchedEffect
         if (size.width < 8 || size.height < 8) return@LaunchedEffect
         light.place = stage.place
@@ -128,7 +132,8 @@ internal fun rememberWallpaperLight(stage: StageLayer, key: Any?, slowToLoad: Bo
             // Counted in frames, because the picture may only be read between two of them.
             repeat(wait) { withFrameNanos { } }
             val picture = runCatching { stage.graphicsLayer.toImageBitmap() }.getOrNull() ?: continue
-            if (picture.width >= 8 && picture.height >= 8) light.cells = WallpaperLight.measure(picture)
+            // Without a measurement glass is only tinted for the worst case; that must never stop the app.
+            if (picture.width >= 8 && picture.height >= 8) runCatching { WallpaperLight.measure(picture) }.onSuccess { light.cells = it }
         }
     }
     return light

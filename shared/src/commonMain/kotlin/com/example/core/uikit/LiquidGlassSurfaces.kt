@@ -373,11 +373,12 @@ private fun BackgroundStage(
     val liquid = LocalUiStyle.current.liquid
     val resting = LocalUiStyle.current.pureLiquid
     val layer = rememberStageLayer(rests = resting)
+    val frost = if (resting) rememberFrost(layer) else null
     val picture = LocalGlassPicture.current
     val light = if (resting) rememberWallpaperLight(layer, Pair(LocalLiquidGlassTokens.current, picture), picture != null) else null
     Box(modifier.fillMaxSize()) {
         Box(Modifier.matchParentSize().then(if (liquid) Modifier.stageLayer(layer) else Modifier)) { background() }
-        CompositionLocalProvider(LocalGlassBackdrop provides if (liquid) layer else LocalGlassBackdrop.current, LocalWallpaperLight provides light) {
+        CompositionLocalProvider(LocalGlassBackdrop provides if (liquid) layer else LocalGlassBackdrop.current, LocalWallpaperLight provides light, LocalFrost provides frost) {
             Box(Modifier.fillMaxSize(), content = content)
         }
     }

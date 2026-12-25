@@ -220,7 +220,7 @@ private fun OverlayLayer(host: OverlayHostState, entry: OverlayEntry, behind: Ba
     }
     PlatformBackHandler(enabled = !entry.leaving && host.entries.lastOrNull { !it.leaving } === entry) { entry.onDismiss() }
 
-    val scrim = MaterialTheme.colorScheme.scrim.copy(alpha = if (entry.isMenu) 0f else 0.32f)
+    val scrim = MaterialTheme.colorScheme.scrim.copy(alpha = if (entry.isMenu) 0f else if (pure) 0.20f else 0.32f)
     Box(
         Modifier
             .fillMaxSize()

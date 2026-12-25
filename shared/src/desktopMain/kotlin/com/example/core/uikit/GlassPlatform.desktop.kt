@@ -1,5 +1,6 @@
 package com.example.core.uikit
 
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.asComposeRenderEffect
@@ -14,3 +15,5 @@ internal actual fun shaderEffect(shader: RuntimeShader, content: String): Render
 internal actual fun PhoneTilt(onTilt: (x: Float, y: Float) -> Unit) = Unit
 
 internal actual val KEEPS_LAYERS: Boolean = false
+
+internal actual fun readable(picture: ImageBitmap): ImageBitmap = picture

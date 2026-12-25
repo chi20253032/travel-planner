@@ -80,14 +80,14 @@ private suspend fun PointerInputScope.inspectDrag(
 
 private const val GLOW = """
 uniform float2 size;
-layout(color) uniform half4 color;
+uniform float strength;
 uniform float radius;
 uniform float2 position;
 
 half4 main(float2 coord) {
     float dist = distance(coord, position);
     float intensity = smoothstep(radius, radius * 0.5, dist);
-    return color * intensity;
+    return half4(half(strength * intensity));
 }"""
 
 /** Waits until a swelling has reached its full size, or for a quarter of a second at most. */
@@ -132,7 +132,7 @@ internal class GlassTouch(private val scope: CoroutineScope) {
             if (shader != null) {
                 drawRect(Color.White.copy(alpha = 0.05f * p), blendMode = BlendMode.Plus)
                 shader.setFloatUniform("size", size.width, size.height)
-                shader.setColorUniform("color", Color.White.copy(alpha = 0.17f * p))
+                shader.setFloatUniform("strength", 0.17f * p)
                 // The light runs out from the finger.
                 shader.setFloatUniform("radius", (size.minDimension * 1.6f + 40.dp.toPx()) * (0.25f + 0.75f * p))
                 shader.setFloatUniform("position", at.value.x.coerceIn(0f, size.width), at.value.y.coerceIn(0f, size.height))

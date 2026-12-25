@@ -1,5 +1,10 @@
 package com.example.core.uikit
 
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -50,6 +55,10 @@ internal expect fun shaderEffect(shader: RuntimeShader, content: String): Render
 @Stable
 internal class StageLayer(val graphicsLayer: GraphicsLayer) : Backdrop {
     override val isCoordinatesDependent: Boolean = true
+    internal var copy: StageLayer? = null
+
+    /** False until there is something to look at: behind a splash screen or outside the window nothing is drawn. */
+    internal var drawn by mutableStateOf(false)
     internal var place by mutableStateOf<LayoutCoordinates?>(null)
     private val scope = ScaleReader()
 
@@ -77,6 +86,28 @@ internal fun rememberStageLayer(rests: Boolean = false): StageLayer {
     return remember(layer) { StageLayer(layer) }
 }
 
+/** [of] as frosted glass shows it: blurred once for everything that lies in front of it. */
+internal class Frost(val of: Backdrop, val blurred: Backdrop)
+
+internal val LocalFrost = staticCompositionLocalOf<Frost?> { null }
+
+/** Keeps a blurred copy of [stage], which is made anew only when that is painted anew. */
+@Composable
+internal fun rememberFrost(stage: StageLayer): Frost {
+    val layer = rememberGraphicsLayer()
+    val radius = with(LocalDensity.current) { FROST.toPx() }
+    SideEffect {
+        layer.renderEffect = BlurEffect(radius, radius, TileMode.Clamp)
+    }
+    return remember(stage, layer) {
+        val copy = StageLayer(layer)
+        stage.copy = copy
+        Frost(stage, copy)
+    }
+}
+
+private val FROST = 18.dp
+
 /** Draws the content into [stage] and from there onto the screen. */
 internal fun Modifier.stageLayer(stage: StageLayer): Modifier = this then StageElement(stage)
 
@@ -94,11 +125,16 @@ private class StageNode(var stage: StageLayer) : Modifier.Node(), DrawModifierNo
     override fun ContentDrawScope.draw() {
         val own = this
         stage.graphicsLayer.record { own.drawContent() }
+        stage.copy?.graphicsLayer?.record { drawLayer(stage.graphicsLayer) }
         drawLayer(stage.graphicsLayer)
+        if (!stage.drawn) stage.drawn = true
     }
 
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
-        if (coordinates.isAttached) stage.place = coordinates
+        if (coordinates.isAttached) {
+            stage.place = coordinates
+            stage.copy?.place = coordinates
+        }
     }
 
     override fun onDetach() {

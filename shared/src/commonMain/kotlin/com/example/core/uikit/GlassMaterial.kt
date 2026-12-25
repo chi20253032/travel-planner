@@ -1,5 +1,7 @@
 package com.example.core.uikit
 
+import com.kyant.backdrop.shadow.InnerShadow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.layout.onGloballyPositioned
 import kotlin.math.pow
@@ -85,6 +87,9 @@ private fun glassEffects(blurRadius: Dp, height: Dp, amount: Dp, deep: Boolean, 
 /** Clear glass: what is behind stays sharp, and only the rim bends it. Blur is kept for glass over text. */
 private val CardGlass = glassEffects(0.dp, 30.dp, 64.dp, false)
 
+/** The same in front of what is frosted already: the body is calm, and all the bending is at the thick rim. */
+private val FrostedGlass = glassEffects(0.dp, 26.dp, 72.dp, false)
+
 /** Glass on glass: its background has had its colors lifted once already. */
 private val NestedGlass = glassEffects(0.dp, 18.dp, 40.dp, false, vivid = false)
 private val FloatingGlass = glassEffects(4.dp, 24.dp, 48.dp, false)
@@ -93,6 +98,19 @@ private val FloatingGlass = glassEffects(4.dp, 24.dp, 48.dp, false)
 internal fun edgeHighlight(dark: Boolean, angle: Float = 45f): Highlight = Highlight(
     alpha = if (dark) 0.75f else 0.90f,
     style = HighlightStyle.Default(angle = angle, falloff = 1.6f)
+)
+
+/** A thicker, brighter edge for a large pane, which light runs along. */
+private fun paneHighlight(dark: Boolean, angle: Float): Highlight = Highlight(
+    width = 1.4.dp,
+    blurRadius = 0.5.dp,
+    alpha = if (dark) 0.85f else 1f,
+    style = HighlightStyle.Default(angle = angle, falloff = 1.2f)
+)
+
+/** Light caught inside the thickness of the glass, all along its rim. */
+private fun paneGlow(dark: Boolean) = InnerShadow(
+    radius = 14.dp, offset = DpOffset.Zero, color = Color.White.copy(alpha = if (dark) 0.20f else 0.70f)
 )
 
 /** True inside any glass: plain icons there need no glass of their own. */
@@ -121,28 +139,34 @@ internal fun Modifier.liquidGlass(
 ): Modifier {
     val backdrop = LocalGlassBackdrop.current ?: return this
     val dark = LocalLiquidGlassTokens.current.isDark
+    val frost = LocalFrost.current?.takeIf { it.of === backdrop && !floating && !LocalInGlass.current }
+    // Panes and bars are thick; small drops inside a pane keep their fine edge.
+    val thick = isPureGlass() && !LocalInGlass.current && (frost != null || floating)
     val shapeProvider = remember(shape) { { shape as Shape } }
     val shadow = remember(shadowRadius, dark) {
         { Shadow(radius = shadowRadius, color = Color.Black.copy(alpha = if (dark) 0.30f else 0.12f)) }
     }
     val light = LocalGlassLight.current
-    val highlight = remember(dark, light) { { edgeHighlight(dark, light()) } }
+    val highlight = remember(dark, light, thick) { { if (thick) paneHighlight(dark, light()) else edgeHighlight(dark, light()) } }
     val growth = LocalGlassGrowth.current
     val dialogGlass = remember(growth) { glassEffects(16.dp, 24.dp, 48.dp, true, grown = growth) }
     // A card that has just appeared turns from clear air into glass: its rim starts to bend the light.
     val formed = LocalGlassForming.current
-    val formingGlass = remember(formed) { formed?.let { glassEffects(0.dp, 30.dp, 64.dp, false, grown = it) } }
+    val formingGlass = remember(formed) { formed?.let { glassEffects(0.dp, 26.dp, 72.dp, false, grown = it) } }
     return drawBackdrop(
-        backdrop = backdrop,
+        backdrop = frost?.blurred ?: backdrop,
         shape = shapeProvider,
-        effects = if (!floating) (if (LocalInGlass.current) NestedGlass else formingGlass ?: CardGlass) else if (LocalInOverlay.current) dialogGlass else FloatingGlass,
+        effects = if (!floating) (if (LocalInGlass.current) NestedGlass else formingGlass ?: if (frost != null) FrostedGlass else CardGlass) else if (LocalInOverlay.current) dialogGlass else FloatingGlass,
         highlight = highlight,
         shadow = shadow,
+        innerShadow = if (thick) ({ paneGlow(dark) }) else null,
         exportedBackdrop = exportTo,
         layerBlock = layerBlock,
-        onDrawSurface = remember(tint, tintBrush, adaptive) {
+        onDrawSurface = remember(tint, tintBrush, adaptive, frost != null, dark) {
             {
                 if (tintBrush != null) drawRect(tintBrush()) else drawRect(adaptive?.invoke() ?: tint)
+                // The pane is lit from above.
+                if (frost != null) drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.08f else 0.22f), Color.Transparent), endY = minOf(size.height, 96.dp.toPx())))
             }
         }
     )
@@ -425,7 +449,7 @@ private fun GlassBox(
         tint = tint,
         tintBrush = brush,
         // Close to a plate the shadow is tight, and a scrolling row does not cut it off.
-        shadowRadius = if (nestsGlass) 12.dp else if (isPureGlass() && LocalInGlass.current) 2.dp else 5.dp,
+        shadowRadius = if (nestsGlass) 20.dp else if (isPureGlass() && LocalInGlass.current) 2.dp else 5.dp,
         exportTo = exported,
         floating = floating,
         adaptive = adaptive?.color,

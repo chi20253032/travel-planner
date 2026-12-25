@@ -1,5 +1,9 @@
 package com.example.core.uikit
 
+import android.graphics.Bitmap
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import android.content.Context
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -37,3 +41,6 @@ internal actual fun PhoneTilt(onTilt: (x: Float, y: Float) -> Unit) {
 }
 
 internal actual val KEEPS_LAYERS: Boolean = true
+
+internal actual fun readable(picture: ImageBitmap): ImageBitmap =
+    picture.asAndroidBitmap().let { if (it.config == Bitmap.Config.HARDWARE) it.copy(Bitmap.Config.ARGB_8888, false) else it }.asImageBitmap()

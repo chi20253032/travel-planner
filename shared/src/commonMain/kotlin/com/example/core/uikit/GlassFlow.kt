@@ -105,7 +105,7 @@ uniform float line;
 uniform float shade;
 uniform float shadeReach;
 uniform float solid;
-layout(color) uniform half4 tint;
+uniform float4 tint;
 
 float box(float2 p, float4 r, float c) {
     float2 h = (r.zw - r.xy) * 0.5;
@@ -136,7 +136,7 @@ half4 main(float2 p) {
     half red = content.eval(p - n * bend * 1.10).r;
     half blue = content.eval(p - n * bend * 0.90).b;
     half3 c = half3(red, mid.g, blue);
-    c = mix(c, tint.rgb / max(tint.a, 0.001), tint.a);
+    c = mix(c, half3(tint.rgb), half(tint.a));
     float edge = clamp(1.0 + d / line, 0.0, 1.0) * pow(abs(dot(n, light)), 1.6);
     c += half3(half(edge * shine));
     float cover = clamp(0.5 - d, 0.0, 1.0) * solid;
@@ -181,12 +181,14 @@ internal fun GooGlass(morph: GlassMorph, behind: Backdrop, exportTo: LayerBackdr
                         setFloatUniform("reach", minOf(24.dp.toPx(), glass.minDimension / 3f).coerceAtLeast(1f))
                         setFloatUniform("amount", minOf(52.dp.toPx(), glass.minDimension / 2f))
                         setFloatUniform("light", cos(away), sin(away))
-                        setFloatUniform("shine", if (dark) 0.42f else 0.62f)
-                        setFloatUniform("line", 1.4.dp.toPx())
+                        setFloatUniform("shine", if (dark) 0.60f else 0.95f)
+                        setFloatUniform("line", 2.2.dp.toPx())
                         setFloatUniform("shade", if (dark) 0.40f else 0.20f)
                         setFloatUniform("shadeReach", 26.dp.toPx())
                         setFloatUniform("solid", (t * 7f).coerceIn(0f, 1f))
-                        setColorUniform("tint", morph.tint)
+                        // As plain numbers: Android and the desktop disagree on whether a color comes multiplied by its alpha.
+                        val tint = morph.tint
+                        setFloatUniform("tint", tint.red, tint.green, tint.blue, tint.alpha)
                     }
                 },
                 highlight = null,
