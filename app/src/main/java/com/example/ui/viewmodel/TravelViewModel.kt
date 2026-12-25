@@ -30,9 +30,7 @@ import com.example.domain.GlobalSearchEngine
 import com.example.domain.GlobalSearchHit
 import com.example.domain.SyncConflictMergeEngine
 import com.example.domain.TripAnalyticsEngine
-import com.example.domain.TripHealthReport
 import com.example.domain.TripSnapshotBundle
-import com.example.data.catalog.ChildHealthPassport
 import com.example.data.catalog.RendezvousSpot
 import com.example.data.catalog.TimeCapsuleEntry
 import com.example.data.catalog.TripBlueprint
@@ -46,7 +44,6 @@ import com.example.data.models.GroupShareInvite
 import com.example.data.models.Member
 import com.example.data.models.OnsenPlan
 import com.example.data.models.RoomAllocation
-import com.example.data.models.SettlementSummary
 import com.example.data.models.StickyNote
 import com.example.data.models.TaxiBooking
 import com.example.data.models.TimelineItem
@@ -102,7 +99,6 @@ import com.example.service.LocationService
 import com.example.service.OfficialTravelApisService
 import com.example.service.OsmPoiResult
 import com.example.core.uikit.UiActivity
-import androidx.room.withTransaction
 import com.example.optimize.AppOptimizer
 import com.example.optimize.OptimizeState
 import com.example.optimize.RestartConditions
@@ -1132,9 +1128,6 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
 
     private fun buildConflictSignature(remoteSyncId: String, version: Int, semanticDigest: String): String =
         "$remoteSyncId:$version:$semanticDigest"
-
-    private fun contentHashOf(payload: FamilySyncTripPayload): Int =
-        semanticDigestOf(payload).hashCode()
 
     private fun canonicalPlanSection(p: TravelPlan): String = buildString {
         append(p.title.trim()).append('|')
@@ -2413,10 +2406,6 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
 
     override fun showToast(msg: String) {
         _toastEvent.value = msg
-    }
-
-    fun triggerHaptic(pattern: HapticPattern = HapticPattern.CLICK) {
-        AppHapticsManager.play(appContext, pattern)
     }
 
     override fun setHapticsEnabled(enabled: Boolean) {
@@ -4147,12 +4136,6 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         }
     }
 
-    fun incrementOnsen(memberCode: String, typeA: Boolean) {
-        val bathTypes = uiState.value.prefs.customBathTypes.ifEmpty { listOf("内湯", "露天") }
-        val targetType = if (typeA) bathTypes.first() else (bathTypes.getOrNull(1) ?: bathTypes.first())
-        adjustOnsenCount(memberCode, targetType, +1)
-    }
-
     override fun adjustOnsenCount(memberCode: String, bathType: String, delta: Int) {
         val travelId = resolveActiveTravelId() ?: return
         val bathTypes = uiState.value.prefs.customBathTypes.ifEmpty { listOf("内湯", "露天") }
@@ -4760,16 +4743,6 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         }
     }
 
-    override fun addChildPassport(passport: ChildHealthPassport) {
-        viewModelScope.launch {
-            val updated = uiState.value.prefs.childPassports + passport
-            settings.saveChildPassports(updated)
-            AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
-            ShioriSyncBridge.notifyAppRevision()
-            scheduleFullCloudAutoBackup()
-        }
-    }
-
     override fun addTimeCapsule(title: String, openYear: Int, author: String, message: String) {
         val s = currentStrings()
         if (title.isBlank() || message.isBlank()) {
@@ -5247,24 +5220,6 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
             scheduleCloudSync(travelId)
             showToast(s.services.toastAiAppliedMultiFmt.format(count))
         }
-    }
-
-    // Export / Import Bundle (Single & Multi-plan)
-    fun buildActivePortableBundle(): ShioriPortableBundle? {
-        val state = uiState.value
-        val plan = state.activePlan ?: return null
-        return ShioriPortableBundle(
-            plan = plan,
-            timeline = state.timeline,
-            checklist = state.checklist,
-            foodPlans = state.foodPlans,
-            wishPlaces = state.wishPlaces,
-            budget = state.budget
-        )
-    }
-
-    fun importPortableBundle(bundle: ShioriPortableBundle) {
-        importPortableBundles(listOf(bundle))
     }
 
     override fun importPortableBundles(bundles: List<ShioriPortableBundle>) {

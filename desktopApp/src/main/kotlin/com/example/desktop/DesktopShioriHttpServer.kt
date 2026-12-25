@@ -3,7 +3,6 @@ package com.example.desktop
 import com.example.core.foundation.AppDiagnosticsLog
 import com.example.core.foundation.DiagnosticCategory
 import com.example.core.i18n.AppLanguage
-import com.example.data.models.SettlementSummary
 import com.example.service.AiPresetsCatalog
 import com.example.service.ShioriHtmlGenerator
 import com.example.service.ShioriPortableBundle

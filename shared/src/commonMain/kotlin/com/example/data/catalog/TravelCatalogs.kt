@@ -495,8 +495,6 @@ object TravelCatalogs {
         BingoCellItem(8, "star", "夜空の星や夜景を観察する", 150, false)
     )
 
-    val defaultBingoItems = cleanBingoItems
-
     val defaultCrowdRendezvousSpots = listOf(
         RendezvousSpot(
             id = "crowd_info_desk",

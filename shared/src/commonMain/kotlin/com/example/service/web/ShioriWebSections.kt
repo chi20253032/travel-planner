@@ -5,7 +5,6 @@ import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.AppLocalization
 import com.example.core.i18n.AppStrings
 import com.example.core.i18n.CatalogTranslationsB
-import com.example.core.i18n.CatalogTranslationsC
 import com.example.core.i18n.localizeReservationStatus
 import com.example.core.i18n.localizeWishCategory
 import com.example.core.platform.fmt

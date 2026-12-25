@@ -2,7 +2,6 @@ package com.example.ui.features
 
 import com.example.core.uikit.insetPanel
 import com.example.core.designsystem.styleShape
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi

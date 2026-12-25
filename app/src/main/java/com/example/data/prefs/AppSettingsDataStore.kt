@@ -112,7 +112,6 @@ class AppSettingsDataStore(private val context: Context) {
         val TRIP_KEEP_SCREEN_ON = booleanPreferencesKey("trip_keep_screen_on")
         val EXP_LOW_POWER_GLASS = booleanPreferencesKey("exp_low_power_glass")
         val EXP_DEPARTURE_BUFFER_RADAR = booleanPreferencesKey("exp_departure_buffer_radar")
-        val EXP_AUTO_REPAIR_ORDER = booleanPreferencesKey("exp_auto_repair_order")
         val TRIP_AUTO_MODE = booleanPreferencesKey("trip_auto_mode")
         val TRIP_AUTO_PRESET = stringPreferencesKey("trip_auto_preset")
         val TRIP_AUTO_ACTIVE_KEY = stringPreferencesKey("trip_auto_active_key")
@@ -227,7 +226,6 @@ class AppSettingsDataStore(private val context: Context) {
                 tripKeepScreenOn = prefs[Keys.TRIP_KEEP_SCREEN_ON] ?: false,
                 expLowPowerGlass = prefs[Keys.EXP_LOW_POWER_GLASS] ?: false,
                 expDepartureBufferRadar = prefs[Keys.EXP_DEPARTURE_BUFFER_RADAR] ?: true,
-                expAutoRepairOrder = prefs[Keys.EXP_AUTO_REPAIR_ORDER] ?: false,
                 tripAutoMode = prefs[Keys.TRIP_AUTO_MODE] ?: true,
                 tripAutoPreset = prefs[Keys.TRIP_AUTO_PRESET] ?: "",
                 tripAutoActiveKey = prefs[Keys.TRIP_AUTO_ACTIVE_KEY] ?: "",
@@ -365,27 +363,11 @@ class AppSettingsDataStore(private val context: Context) {
         if (targetMl != null) it[Keys.HYDRATION_TARGET_ML] = targetMl.coerceAtLeast(500)
     }
 
-    suspend fun setSafetyInterval(minutes: Int) = edit {
-        it[Keys.SAFETY_INTERVAL] = minutes
-    }
-
     suspend fun setAiConfig(model: String, persona: String, temp: Float, killSwitch: Boolean) = edit {
         it[Keys.AI_MODEL] = AiPresetsCatalog.normalizeModelName(model)
         it[Keys.AI_PERSONA] = persona
         it[Keys.AI_TEMP] = temp.coerceIn(0.0f, 1.5f)
         it[Keys.AI_KILL] = killSwitch
-    }
-
-    suspend fun setDataUpdateInfo(
-        revision: String,
-        updatedAtMs: Long,
-        sizeBytes: Long,
-        notice: String
-    ) = edit {
-        it[Keys.DATA_REVISION] = revision.ifBlank { "bundled" }
-        it[Keys.LAST_DATA_UPDATE_AT] = updatedAtMs.coerceAtLeast(0L)
-        it[Keys.LAST_DATA_UPDATE_BYTES] = sizeBytes.coerceAtLeast(0L)
-        it[Keys.DATA_UPDATE_NOTICE] = notice
     }
 
     /** Returns once every change made before this call is on the disk. */
@@ -468,10 +450,6 @@ class AppSettingsDataStore(private val context: Context) {
 
     suspend fun setExpDepartureBufferRadar(enabled: Boolean) = edit {
         it[Keys.EXP_DEPARTURE_BUFFER_RADAR] = enabled
-    }
-
-    suspend fun setExpAutoRepairOrder(enabled: Boolean) = edit {
-        it[Keys.EXP_AUTO_REPAIR_ORDER] = enabled
     }
 
     suspend fun setShioriConfig(templateId: Int, color: String, title: String, stickersCsv: String) {

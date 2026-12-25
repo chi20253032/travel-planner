@@ -71,7 +71,6 @@ import androidx.compose.ui.unit.IntOffset
 import com.example.core.designsystem.LocalUiStyle
 import com.example.core.platform.PlatformBackHandler
 import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCanvasBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop

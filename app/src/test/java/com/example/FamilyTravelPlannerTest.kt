@@ -2,7 +2,6 @@ package com.example
 
 import androidx.compose.ui.test.assertIsSelected
 import android.content.Context
-import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue

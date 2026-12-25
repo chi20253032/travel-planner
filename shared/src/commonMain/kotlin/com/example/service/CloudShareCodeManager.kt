@@ -111,15 +111,6 @@ object CloudShareCodeManager {
         if (bundles.size == 1) exportToJson(bundles.first())
         else prettyJson.encodeToString(ShioriMultiPortableBundle(plans = bundles))
 
-    fun importFromJson(
-        json: String,
-        language: AppLanguage = AppLanguage.JA
-    ): Result<ShioriPortableBundle> = runCatching {
-        val strings = AppLocalization.stringsFor(language)
-        runCatching { compactJson.decodeFromString<ShioriPortableBundle>(json) }
-            .getOrElse { error(strings.extra.shareErrBadJson) }
-    }
-
     fun importAnyFromJson(
         json: String,
         language: AppLanguage = AppLanguage.JA
@@ -168,11 +159,6 @@ object CloudShareCodeManager {
         language: AppLanguage = AppLanguage.JA
     ): String = bundles.joinToString("\n\n---\n\n") { exportToMarkdown(it, language) }
 
-    suspend fun uploadToCloudRelay(
-        bundle: ShioriPortableBundle,
-        language: AppLanguage = AppLanguage.JA
-    ): Result<String> = uploadMultiToCloudRelay(listOf(bundle), language)
-
     suspend fun uploadMultiToCloudRelay(
         bundles: List<ShioriPortableBundle>,
         language: AppLanguage = AppLanguage.JA
@@ -191,12 +177,6 @@ object CloudShareCodeManager {
             url
         }
     }
-
-    suspend fun downloadFromCloudRelay(
-        urlOrCode: String,
-        language: AppLanguage = AppLanguage.JA
-    ): Result<ShioriPortableBundle> =
-        downloadAnyFromCloudRelay(urlOrCode, language).map { it.first() }
 
     suspend fun downloadAnyFromCloudRelay(
         urlOrCode: String,

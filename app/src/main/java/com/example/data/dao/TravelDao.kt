@@ -76,14 +76,8 @@ interface TravelDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertOnsenPlan(plan: OnsenPlan)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertOnsenPlans(plans: List<OnsenPlan>)
-
     @Update
     suspend fun updateOnsenPlan(plan: OnsenPlan)
-
-    @Delete
-    suspend fun deleteOnsenPlan(plan: OnsenPlan)
 
     @Query("DELETE FROM onsen_plans WHERE travelId = :travelId")
     suspend fun deleteOnsenPlansForTravel(travelId: Int)
@@ -122,9 +116,6 @@ interface TravelDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertBudget(budget: TravelBudget)
-
-    @Update
-    suspend fun updateBudget(budget: TravelBudget)
 
     @Query("DELETE FROM travel_budgets WHERE travelId = :travelId")
     suspend fun deleteBudgetForTravel(travelId: Int)
@@ -183,9 +174,6 @@ interface TravelDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertChatMessage(message: GroupChatMessage)
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertChatMessages(messages: List<GroupChatMessage>)
 
     @Query("DELETE FROM group_chat_messages WHERE travelId = :travelId")
     suspend fun deleteChatMessagesForTravel(travelId: Int)
@@ -273,9 +261,6 @@ interface TravelDao {
     @Query("SELECT * FROM wish_places WHERE travelId = :travelId OR travelId = 0 ORDER BY priority DESC, id DESC")
     fun getWishPlacesForTravel(travelId: Int): Flow<List<WishPlace>>
 
-    @Query("SELECT * FROM wish_places ORDER BY priority DESC, id DESC")
-    fun getAllWishPlaces(): Flow<List<WishPlace>>
-
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertWishPlace(place: WishPlace): Long
 
@@ -297,9 +282,6 @@ interface TravelDao {
     // Travel Stamps
     @Query("SELECT * FROM travel_stamps WHERE travelId = :travelId ORDER BY id DESC")
     fun getStampsForTravel(travelId: Int): Flow<List<TravelStamp>>
-
-    @Query("SELECT * FROM travel_stamps ORDER BY id DESC")
-    fun getAllStamps(): Flow<List<TravelStamp>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertStamp(stamp: TravelStamp): Long
@@ -359,9 +341,6 @@ interface TravelDao {
         return targetId
     }
 
-    @Update
-    suspend fun updateExpense(expense: ExpenseRecord)
-
     @Delete
     suspend fun deleteExpense(expense: ExpenseRecord)
 
@@ -390,12 +369,6 @@ interface TravelDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTaxiBooking(booking: TaxiBooking): Long
-
-    @Update
-    suspend fun updateTaxiBooking(booking: TaxiBooking)
-
-    @Delete
-    suspend fun deleteTaxiBooking(booking: TaxiBooking)
 
     @Query("DELETE FROM taxi_bookings WHERE travelId = :travelId")
     suspend fun deleteTaxiBookingsForTravel(travelId: Int)

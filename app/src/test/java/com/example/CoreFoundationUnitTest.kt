@@ -23,7 +23,6 @@ import com.example.domain.TripAnalyticsEngine
 import com.example.domain.TripSnapshotBundle
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.AppLocalization
-import com.example.core.i18n.CatalogTranslations
 import com.example.core.i18n.CatalogTranslationsB
 import com.example.core.i18n.CatalogTranslationsC
 import com.example.core.i18n.V61Translations

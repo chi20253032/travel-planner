@@ -12,18 +12,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/**
- * Type-safe domain operation result replacing untyped exceptions across repositories & services.
- */
-sealed interface AppResult<out T> {
-    data class Success<T>(val data: T, val fromCache: Boolean = false) : AppResult<T>
-    data class Failure(
-        val message: String,
-        val cause: Throwable? = null,
-        val isRetryable: Boolean = false
-    ) : AppResult<Nothing>
-}
-
 enum class DiagnosticCategory(val label: String) {
     SYNC("同期"),
     API("API"),

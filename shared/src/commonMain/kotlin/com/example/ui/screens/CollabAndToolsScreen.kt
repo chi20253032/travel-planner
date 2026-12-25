@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -103,7 +102,6 @@ import com.example.core.platform.rememberPlatformGenericFileImporter
 import com.example.service.CheckInStateCode
 import com.example.service.FamilyChatEntryUi
 import com.example.ui.navigation.ModalFeature
-import com.example.ui.features.QuickDataUpdateCard
 import com.example.ui.state.TravelPlannerController
 import com.example.ui.state.TravelUiState
 

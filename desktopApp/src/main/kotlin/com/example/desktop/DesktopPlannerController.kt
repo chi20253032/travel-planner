@@ -15,7 +15,6 @@ import com.example.core.platform.platformCurrentYear
 import com.example.core.platform.platformOpenExternalUrl
 import com.example.core.platform.platformUrlEncode
 import com.example.core.platform.platformUuid
-import com.example.data.catalog.ChildHealthPassport
 import com.example.data.catalog.RendezvousSpot
 import com.example.data.catalog.TimeCapsuleEntry
 import com.example.data.catalog.TravelCatalogs
@@ -1280,7 +1279,7 @@ class DesktopPlannerController(
     override fun updateChildTemp(memberName: String, newTemp: Float) = mutate { st ->
         st.copy(prefs = st.prefs.copy(childPassports = st.prefs.childPassports.map { if (it.memberName == memberName) it.copy(latestTempC = newTemp) else it }))
     }
-    override fun addChildPassport(passport: ChildHealthPassport) = mutate { it.copy(prefs = it.prefs.copy(childPassports = it.prefs.childPassports + passport)) }
+
     override fun addTimeCapsule(title: String, openYear: Int, author: String, message: String) {
         val entry = TimeCapsuleEntry(id = platformUuid(), title = title.ifBlank { currentStrings().services.defaultMilestoneTitle }, targetOpenYear = openYear, author = author.ifBlank { currentActorName() }, message = message, memorySummary = message.take(60), createdAt = platformCurrentDateIso())
         mutate { it.copy(prefs = it.prefs.copy(timeCapsules = it.prefs.timeCapsules + entry)) }

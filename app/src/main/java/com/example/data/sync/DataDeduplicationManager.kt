@@ -2,11 +2,8 @@ package com.example.data.sync
 
 import com.example.data.dao.TravelDao
 import com.example.data.models.ChecklistItem
-import com.example.data.models.ExpenseRecord
 import com.example.data.models.FoodPlan
-import com.example.data.models.StickyNote
 import com.example.data.models.TimelineItem
-import com.example.data.models.TravelStamp
 import com.example.data.models.WishPlace
 import kotlinx.coroutines.flow.first
 
@@ -58,41 +55,6 @@ object DataDeduplicationManager {
         val duplicate = existing.any { it.name.trim().lowercase() == normName }
         if (duplicate) return false
         dao.insertWishPlace(place)
-        return true
-    }
-
-    suspend fun smartSaveStickyNote(dao: TravelDao, note: StickyNote): Boolean {
-        val existing = dao.getStickyNotesForTravel(note.travelId).first()
-        val duplicate = existing.any {
-            it.author.trim() == note.author.trim() &&
-                it.content.trim() == note.content.trim()
-        }
-        if (duplicate) return false
-        dao.insertStickyNote(note)
-        return true
-    }
-
-    suspend fun smartSaveStamp(dao: TravelDao, stamp: TravelStamp): Boolean {
-        val existing = dao.getStampsForTravel(stamp.travelId).first()
-        val duplicate = existing.any {
-            it.title.trim().lowercase() == stamp.title.trim().lowercase() &&
-                it.stampedByName.trim() == stamp.stampedByName.trim()
-        }
-        if (duplicate) return false
-        dao.insertStamp(stamp)
-        return true
-    }
-
-    suspend fun smartSaveExpense(dao: TravelDao, expense: ExpenseRecord): Boolean {
-        val existing = dao.getExpensesForTravel(expense.travelId).first()
-        val duplicate = existing.any {
-            it.title.trim().lowercase() == expense.title.trim().lowercase() &&
-                it.amount == expense.amount &&
-                it.paidByMember.trim() == expense.paidByMember.trim() &&
-                it.date.trim() == expense.date.trim()
-        }
-        if (duplicate) return false
-        dao.insertExpense(expense)
         return true
     }
 

@@ -165,15 +165,6 @@ fun AppStrings.localizeOsmCategory(raw: String): String {
     }
 }
 
-fun AppStrings.localizedArcadeThemes(): List<String> = listOf(
-    toolsGames.gameTabDice,
-    toolsGames.gameTabQuiz,
-    toolsGames.gameTabBedwars,
-    extra.modalGamesTabSlidePuzzle,
-    extra.modalGamesTabSugoroku,
-    extra.modalGamesTabMaze
-)
-
 object V61Translations {
     private fun pick(
         lang: AppLanguage,

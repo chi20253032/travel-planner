@@ -242,17 +242,6 @@ data class FamilyGroupMemberUi(
 )
 
 @Immutable
-data class FamilyMemberCheckInUi(
-    val uid: String = "",
-    val name: String = "",
-    val avatar: String = "avatar_fox",
-    val state: CheckInStateCode = CheckInStateCode.SAFE,
-    val note: String = "",
-    val areaLabel: String = "",
-    val updatedAtMs: Long = 0L
-)
-
-@Immutable
 data class FamilyGroupUi(
     val id: String = "",
     val inviteCode: String = "",

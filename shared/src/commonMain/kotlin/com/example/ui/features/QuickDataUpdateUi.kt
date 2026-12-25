@@ -599,17 +599,6 @@ private fun SduiMotifCanvas(
     }
 }
 
-/**
- * Backward-compatible alias that delegates to the unified Data + App Update Center.
- */
-@Composable
-fun QuickDataUpdateCard(
-    controller: com.example.ui.state.TravelPlannerController,
-    modifier: Modifier = Modifier
-) {
-    UnifiedUpdateCenterCard(controller = controller, modifier = modifier)
-}
-
 /** What an update has brought, for example 季節スポット +16・お知らせ +1. */
 internal fun dataChangesText(changes: Map<String, Int>, isJa: Boolean): String =
     changes.entries.joinToString(if (isJa) "・" else ", ") { (id, count) ->

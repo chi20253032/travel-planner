@@ -12,7 +12,6 @@ import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.AppLocalization
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.FirebaseApp
@@ -90,46 +89,6 @@ object GoogleAuthAndCredHelper {
         } catch (e: Exception) {
             Log.e(TAG, "Unexpected Firebase Google Sign-In failure", e)
             Result.failure(e)
-        }
-    }
-
-    /**
-     * Separate single-option silent credential check using GetGoogleIdOption.
-     */
-    suspend fun trySilentGoogleSignIn(activityContext: Context): FirebaseUser? {
-        if (!isFirebaseAvailable(activityContext)) return null
-        val auth = FirebaseAuth.getInstance()
-        if (auth.currentUser != null) return auth.currentUser
-        val webClientId = runCatching {
-            activityContext.getString(R.string.default_web_client_id)
-        }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
-
-        return try {
-            val googleIdOption = GetGoogleIdOption.Builder()
-                .setFilterByAuthorizedAccounts(true)
-                .setServerClientId(webClientId)
-                .setAutoSelectEnabled(true)
-                .build()
-            val request = GetCredentialRequest.Builder()
-                .addCredentialOption(googleIdOption)
-                .build()
-            val result = CredentialManager.create(activityContext).getCredential(
-                request = request,
-                context = activityContext
-            )
-            val cred = result.credential
-            if (cred is CustomCredential && cred.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                val googleIdCred = GoogleIdTokenCredential.createFrom(cred.data)
-                val firebaseCred = GoogleAuthProvider.getCredential(googleIdCred.idToken, null)
-                auth.signInWithCredential(firebaseCred).await().user
-            } else {
-                null
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.d(TAG, "Silent Google Sign-In skipped: ${e.message}")
-            null
         }
     }
 

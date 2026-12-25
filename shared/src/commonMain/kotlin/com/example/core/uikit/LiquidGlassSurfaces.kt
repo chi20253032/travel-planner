@@ -12,8 +12,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.shape.CircleShape
 import com.example.core.designsystem.titleWeight
 import androidx.compose.runtime.staticCompositionLocalOf
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
 import com.example.core.designsystem.m3Corner
 import com.example.core.designsystem.LocalUiStyle
 import androidx.compose.material3.toShape
@@ -64,7 +62,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -109,16 +106,9 @@ object HapticUtils {
     fun performClick(haptic: HapticFeedback) {
         runCatching { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
     }
-
-    fun performHeavyImpact(haptic: HapticFeedback) {
-        runCatching { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
-    }
 }
 
 object ClipboardUtils {
-    fun copyText(label: String, text: String) {
-        platformCopyToClipboard(label, text)
-    }
 
     fun copyText(@Suppress("UNUSED_PARAMETER") context: Any?, label: String, text: String) {
         platformCopyToClipboard(label, text)

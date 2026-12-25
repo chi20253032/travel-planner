@@ -54,6 +54,4 @@ object TripReminders {
     /** Notices whose moment has just come. [afterMinute] is the last one already handled. */
     fun due(reminders: List<TripReminder>, nowMinute: Int, afterMinute: Int): List<TripReminder> =
         reminders.filter { it.minute in (nowMinute - MAX_LATE_MINUTES)..nowMinute && it.minute > afterMinute }
-
-    fun nextAfter(reminders: List<TripReminder>, nowMinute: Int): TripReminder? = reminders.firstOrNull { it.minute > nowMinute }
 }

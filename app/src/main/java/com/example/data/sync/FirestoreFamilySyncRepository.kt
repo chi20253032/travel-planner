@@ -380,35 +380,6 @@ class FirestoreFamilySyncRepository private constructor(
         }
     }
 
-    suspend fun fetchUserProfile(): Result<UserProfileDoc?> {
-        val firestore = db ?: return Result.success(null)
-        val uid = auth?.currentUser?.uid ?: return Result.success(null)
-        val docRef = firestore.collection("users").document(uid)
-        return try {
-            val snap = docRef.get().await()
-            if (!snap.exists()) {
-                Result.success(null)
-            } else {
-                Result.success(
-                    UserProfileDoc(
-                        userId = snap.getString("userId") ?: uid,
-                        displayName = snap.getString("displayName") ?: "",
-                        avatarEmoji = snap.getString("avatarEmoji") ?: "avatar_fox",
-                        activeFamilyGroupCode = snap.getString("activeFamilyGroupCode") ?: "",
-                        familyRole = snap.getString("familyRole") ?: "代表",
-                        preferences = snap.getString("preferences") ?: "",
-                        themeColorHex = snap.getString("themeColorHex") ?: "#FF6F91"
-                    )
-                )
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.GET, docRef.path)
-            Result.failure(e)
-        }
-    }
-
     suspend fun saveFullUserBackup(
         schemaVersion: Int,
         payloadJson: String,

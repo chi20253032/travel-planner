@@ -1,7 +1,6 @@
 package com.example.data.repository
 
 import com.example.core.i18n.AppLanguage
-import com.example.core.i18n.AppLocalization
 import com.example.data.catalog.TripBlueprint
 import com.example.data.dao.TravelDao
 import com.example.data.models.AiAgentMemory
@@ -39,7 +38,6 @@ class TravelRepository(val dao: TravelDao) {
     val allInvites: Flow<List<GroupShareInvite>> = dao.getAllGroupShareInvites()
     val allAgentMemories: Flow<List<AiAgentMemory>> = dao.getAllAgentMemories()
 
-    fun getTravelPlan(id: Int): Flow<TravelPlan?> = dao.getTravelPlanById(id)
     fun getTimeline(travelId: Int): Flow<List<TimelineItem>> = dao.getTimelineForTravel(travelId)
     fun getChecklist(travelId: Int): Flow<List<ChecklistItem>> = dao.getChecklistForTravel(travelId)
     fun getBudget(travelId: Int): Flow<TravelBudget?> = dao.getBudgetForTravel(travelId)

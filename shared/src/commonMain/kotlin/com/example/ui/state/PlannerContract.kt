@@ -5,7 +5,6 @@ import androidx.compose.runtime.Immutable
 import com.example.core.foundation.DiagnosticEntry
 import com.example.core.i18n.AppLanguage
 import com.example.core.platform.PlatformAtomicLong
-import com.example.data.catalog.ChildHealthPassport
 import com.example.data.catalog.TripBlueprint
 import com.example.data.models.AiAgentMemory
 import com.example.data.models.ChecklistItem
@@ -305,7 +304,7 @@ interface TravelPlannerController {
     /** Deletes meal log entries older than a day and starts the water count over on a new day. */
     fun pruneMealLog()
     fun updateChildTemp(memberName: String, newTemp: Float)
-    fun addChildPassport(passport: ChildHealthPassport)
+
     fun addTimeCapsule(title: String, openYear: Int, author: String, message: String)
     fun toggleBingoCell(index: Int)
     fun addCustomRendezvousSpot(name: String, lat: Double, lon: Double, note: String)

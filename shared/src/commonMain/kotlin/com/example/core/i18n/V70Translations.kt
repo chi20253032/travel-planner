@@ -5,13 +5,8 @@ import com.example.service.CheckInStateCode
 data class V70StringPack(
     // Live Progress / Now & Next
     val nowNextTitle: String,
-    val nowNextCurrentFmt: String,
     val nowNextUpcomingFmt: String,
-    val nowNextCountdownMinFmt: String,
-    val nowNextShift15Btn: String,
-    val nowNextShift30Btn: String,
     val nowNextShiftDoneFmt: String,
-    val nowNextNoSchedule: String,
     // AI Streaming / Structured / OCR
     val aiStreamingBadge: String,
     val aiStructuredPlanBtn: String,
@@ -86,13 +81,8 @@ object V70Translations {
 
     private val JA = V70StringPack(
         nowNextTitle = "Now & Next ライブ進行",
-        nowNextCurrentFmt = "進行中: %s (%s)",
         nowNextUpcomingFmt = "次の予定: %s (%s)",
-        nowNextCountdownMinFmt = "あと %d 分",
-        nowNextShift15Btn = "以降 +15分",
-        nowNextShift30Btn = "以降 +30分",
         nowNextShiftDoneFmt = "以降の予定 %d 件を +%d 分シフトしました",
-        nowNextNoSchedule = "タイムラインに行程を追加するとリアルタイム進行が表示されます",
         aiStreamingBadge = "ストリーミング応答中...",
         aiStructuredPlanBtn = "JSON工程を一括生成",
         aiReceiptScanBtn = "レシート画像OCR",
@@ -137,13 +127,8 @@ object V70Translations {
 
     private val EN = V70StringPack(
         nowNextTitle = "Now & Next Live Progress",
-        nowNextCurrentFmt = "Now: %s (%s)",
         nowNextUpcomingFmt = "Up Next: %s (%s)",
-        nowNextCountdownMinFmt = "in %d min",
-        nowNextShift15Btn = "Delay +15m",
-        nowNextShift30Btn = "Delay +30m",
         nowNextShiftDoneFmt = "Shifted %d upcoming stop(s) by +%d min",
-        nowNextNoSchedule = "Add timeline stops to unlock live countdown & delay shift",
         aiStreamingBadge = "Streaming live tokens...",
         aiStructuredPlanBtn = "Auto-Build JSON Plan",
         aiReceiptScanBtn = "Receipt OCR",
@@ -188,13 +173,8 @@ object V70Translations {
 
     private val ZH_CN = EN.copy(
         nowNextTitle = "当前与下一站实时进度",
-        nowNextCurrentFmt = "进行中: %s (%s)",
         nowNextUpcomingFmt = "下一站: %s (%s)",
-        nowNextCountdownMinFmt = "还有 %d 分钟",
-        nowNextShift15Btn = "顺延 +15分",
-        nowNextShift30Btn = "顺延 +30分",
         nowNextShiftDoneFmt = "已将 %d 项后续行程顺延 +%d 分钟",
-        nowNextNoSchedule = "添加行程项目后即可显示实时倒计时",
         aiStreamingBadge = "流式生成中...",
         aiStructuredPlanBtn = "结构化生成行程",
         aiReceiptScanBtn = "小票图片识别",
@@ -220,13 +200,8 @@ object V70Translations {
 
     private val ZH_TW = EN.copy(
         nowNextTitle = "目前與下一站即時進度",
-        nowNextCurrentFmt = "進行中: %s (%s)",
         nowNextUpcomingFmt = "下一站: %s (%s)",
-        nowNextCountdownMinFmt = "還有 %d 分鐘",
-        nowNextShift15Btn = "順延 +15分",
-        nowNextShift30Btn = "順延 +30分",
         nowNextShiftDoneFmt = "已將 %d 項後續行程順延 +%d 分鐘",
-        nowNextNoSchedule = "新增行程項目後即可顯示即時倒數",
         aiStreamingBadge = "串流生成中...",
         aiStructuredPlanBtn = "結構化產生行程",
         aiReceiptScanBtn = "收據圖片辨識",
@@ -252,11 +227,7 @@ object V70Translations {
 
     private val KO = EN.copy(
         nowNextTitle = "현재 & 다음 일정 실시간",
-        nowNextCurrentFmt = "진행 중: %s (%s)",
         nowNextUpcomingFmt = "다음 일정: %s (%s)",
-        nowNextCountdownMinFmt = "%d분 남음",
-        nowNextShift15Btn = "이후 +15분",
-        nowNextShift30Btn = "이후 +30분",
         nowNextShiftDoneFmt = "이후 일정 %d건을 +%d분 미뤘습니다",
         aiStreamingBadge = "실시간 응답 스트리밍 중...",
         aiStructuredPlanBtn = "구조화 일정 자동 생성",
@@ -283,8 +254,6 @@ object V70Translations {
 
     private val ES = EN.copy(
         nowNextTitle = "Progreso en vivo Ahora y Siguiente",
-        nowNextShift15Btn = "Retrasar +15m",
-        nowNextShift30Btn = "Retrasar +30m",
         aiStreamingBadge = "Transmitiendo respuesta en vivo...",
         aiStructuredPlanBtn = "Generar plan JSON",
         aiReceiptScanBtn = "OCR de recibo",
@@ -305,8 +274,6 @@ object V70Translations {
 
     private val FR = EN.copy(
         nowNextTitle = "Suivi en direct Maintenant & Suivant",
-        nowNextShift15Btn = "Décaler +15m",
-        nowNextShift30Btn = "Décaler +30m",
         aiStreamingBadge = "Réponse en direct...",
         aiStructuredPlanBtn = "Plan JSON auto",
         aiReceiptScanBtn = "OCR reçu",
@@ -327,8 +294,6 @@ object V70Translations {
 
     private val DE = EN.copy(
         nowNextTitle = "Live-Fortschritt Jetzt & Nächster Halt",
-        nowNextShift15Btn = "Später +15m",
-        nowNextShift30Btn = "Später +30m",
         aiStreamingBadge = "Live-Antwort wird gestreamt...",
         aiStructuredPlanBtn = "JSON-Plan erstellen",
         aiReceiptScanBtn = "Beleg-OCR",
@@ -349,8 +314,6 @@ object V70Translations {
 
     private val PT = EN.copy(
         nowNextTitle = "Progresso ao vivo Agora e Próximo",
-        nowNextShift15Btn = "Atrasar +15m",
-        nowNextShift30Btn = "Atrasar +30m",
         aiStreamingBadge = "Transmitindo resposta ao vivo...",
         aiStructuredPlanBtn = "Gerar plano JSON",
         aiReceiptScanBtn = "OCR de recibo",

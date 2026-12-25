@@ -72,7 +72,6 @@ data class AppPreferencesState(
     val tripKeepScreenOn: Boolean = false,
     val expLowPowerGlass: Boolean = false,
     val expDepartureBufferRadar: Boolean = true,
-    val expAutoRepairOrder: Boolean = false,
     val tripAutoMode: Boolean = true,
     val tripAutoPreset: String = "",
     val tripAutoActiveKey: String = "",

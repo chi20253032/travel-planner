@@ -4,9 +4,6 @@ import android.content.Context
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
 
 enum class HapticPattern {
     CLICK,
@@ -78,20 +75,4 @@ object AppHapticsManager {
             )
         }
     }
-}
-
-class HapticPlayer(private val context: Context) {
-    fun click() = AppHapticsManager.play(context, HapticPattern.CLICK)
-    fun tick() = AppHapticsManager.play(context, HapticPattern.TICK)
-    fun heavy() = AppHapticsManager.play(context, HapticPattern.HEAVY)
-    fun success() = AppHapticsManager.play(context, HapticPattern.SUCCESS)
-    fun warning() = AppHapticsManager.play(context, HapticPattern.WARNING)
-    fun sos() = AppHapticsManager.play(context, HapticPattern.SOS_PULSE)
-    fun celebrate() = AppHapticsManager.play(context, HapticPattern.CELEBRATE)
-}
-
-@Composable
-fun rememberHapticPlayer(): HapticPlayer {
-    val context = LocalContext.current.applicationContext
-    return remember(context) { HapticPlayer(context) }
 }
