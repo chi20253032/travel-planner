@@ -393,7 +393,7 @@ fun StyledSurface(
         GlassBox(modifier, Modifier, shape, color, contentColor, brush, nestsGlass, floats, content = content)
     } else {
         Surface(modifier, shape, if (brush != null) Color.Transparent else color, contentColor, tonalElevation, shadowElevation, border) {
-            if (brush != null) Box(Modifier.drawBehind { drawRect(brush()) }, propagateMinConstraints = true) { content() } else content()
+            if (brush != null) Box(Modifier.movesAlone().drawBehind { drawRect(brush()) }, propagateMinConstraints = true) { content() } else content()
         }
     }
 }
@@ -471,7 +471,7 @@ fun StyledSurface(
             border = border,
             interactionSource = source
         ) {
-            if (brush != null) Box(Modifier.drawBehind { drawRect(brush()) }, propagateMinConstraints = true) { content() } else content()
+            if (brush != null) Box(Modifier.movesAlone().drawBehind { drawRect(brush()) }, propagateMinConstraints = true) { content() } else content()
         }
     }
 }

@@ -219,7 +219,7 @@ fun Modifier.safeGradientRoundedBorder(
     brush: () -> Brush,
     cornerRadius: Dp,
     strokeWidth: Dp = 1.25.dp
-): Modifier = drawWithContent {
+): Modifier = movesAlone().drawWithContent {
     drawContent()
     if (size.minDimension > 2f) {
         val strokePx = strokeWidth.toPx().coerceAtLeast(1f)
@@ -236,7 +236,7 @@ fun Modifier.safeGradientRoundedBorder(
             style = Stroke(width = strokePx)
         )
     }
-}
+}.movesAlone()
 
 /**
  * Animated flowing aurora backdrop powered by [LocalFlowGradientConfig] and `tokens.auroraColors`,
@@ -367,7 +367,7 @@ private fun BackgroundStage(
     val picture = LocalGlassPicture.current
     val light = if (resting) rememberWallpaperLight(layer, Pair(LocalLiquidGlassTokens.current, picture), picture != null) else null
     Box(modifier.fillMaxSize()) {
-        Box(Modifier.matchParentSize().then(if (liquid) Modifier.stageLayer(layer) else Modifier)) { background() }
+        Box(Modifier.matchParentSize().movesAlone().then(if (liquid) Modifier.stageLayer(layer) else Modifier)) { background() }
         CompositionLocalProvider(LocalGlassBackdrop provides if (liquid) layer else LocalGlassBackdrop.current, LocalWallpaperLight provides light, LocalFrost provides frost) {
             Box(Modifier.fillMaxSize(), content = content)
         }

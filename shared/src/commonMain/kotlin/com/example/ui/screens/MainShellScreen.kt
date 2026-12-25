@@ -156,7 +156,9 @@ fun MainShellScreen(
     }
 
     // Material fills the top bar once content has scrolled under it. Kept per tab, as each keeps its place.
-    val scrolledBy = remember { mutableStateMapOf<MainTab, Float>() }
+    // Only whether it has scrolled is told on: how far changes with every frame, and would compose the screen anew.
+    val scrolledBy = remember { HashMap<MainTab, Float>() }
+    val scrolled = remember { mutableStateMapOf<MainTab, Boolean>() }
     val shownTab by rememberUpdatedState(currentTab)
     // The bar draws together while one reads on, and opens as soon as the finger turns back.
     var barSmall by remember { mutableStateOf(false) }
@@ -171,7 +173,9 @@ fun MainShellScreen(
                 if (way * consumed.y < 0f) way = 0f
                 way += consumed.y
                 if (way < -turn) barSmall = true else if (way > turn * 0.5f || available.y > 0f) barSmall = false
-                scrolledBy[shownTab] = if (available.y > 0f) 0f else ((scrolledBy[shownTab] ?: 0f) + consumed.y).coerceAtMost(0f)
+                val by = if (available.y > 0f) 0f else ((scrolledBy[shownTab] ?: 0f) + consumed.y).coerceAtMost(0f)
+                scrolledBy[shownTab] = by
+                if (scrolled[shownTab] != (by < -1f)) scrolled[shownTab] = by < -1f
                 return Offset.Zero
             }
         }
@@ -341,7 +345,7 @@ fun MainShellScreen(
                             onOpenSettings = { activeModal = ModalFeature.ThemeSettings },
                             onOpenFamilyCollab = { currentTab = MainTab.COLLAB_TOOLS },
                             onToggleDark = { controller.setDarkMode(!state.prefs.isDarkMode) },
-                            scrolled = (scrolledBy[currentTab] ?: 0f) < -1f
+                            scrolled = scrolled[currentTab] == true
                         )
 
                         StyledVisibility(visible = pendingConflicts.isNotEmpty()) {

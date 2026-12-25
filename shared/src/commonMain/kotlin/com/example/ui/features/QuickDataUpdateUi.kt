@@ -1,5 +1,6 @@
 package com.example.ui.features
 
+import com.example.core.uikit.movesAlone
 import com.example.core.uikit.glassHero
 import com.example.core.uikit.wellOut
 import com.example.core.uikit.wellIn
@@ -526,7 +527,7 @@ private fun SduiMotifCanvas(
         label = "sdui_drift"
     )
 
-    Canvas(modifier = modifier) {
+    Canvas(modifier = modifier.movesAlone()) {
         val w = size.width
         val h = size.height
         val phase = drift * 2f * PI.toFloat()

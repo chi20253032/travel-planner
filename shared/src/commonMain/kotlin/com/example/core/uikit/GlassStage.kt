@@ -1,5 +1,6 @@
 package com.example.core.uikit
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.TileMode
@@ -107,6 +108,12 @@ internal fun rememberFrost(stage: StageLayer): Frost {
 }
 
 private val FROST = 18.dp
+
+/**
+ * A layer for something that moves on its own. Only it is painted anew then; without one everything it lies
+ * on would be as well, and a pane of glass bends its whole background again each time.
+ */
+internal fun Modifier.movesAlone(): Modifier = graphicsLayer()
 
 /** Draws the content into [stage] and from there onto the screen. */
 internal fun Modifier.stageLayer(stage: StageLayer): Modifier = this then StageElement(stage)

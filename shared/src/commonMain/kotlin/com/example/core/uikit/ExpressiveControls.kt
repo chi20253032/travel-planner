@@ -695,7 +695,8 @@ fun ExpressiveWaveProgressBar(
         progress = { animProgress },
         modifier = modifier
             .fillMaxWidth()
-            .height(height.coerceAtLeast(10.dp)),
+            .height(height.coerceAtLeast(10.dp))
+            .movesAlone(),
         color = activeColor,
         trackColor = trackColor
     )
@@ -725,7 +726,7 @@ fun ExpressiveCircularWavyProgress(
     }
     CircularWavyProgressIndicator(
         progress = { animProgress },
-        modifier = modifier.size(size),
+        modifier = modifier.size(size).movesAlone(),
         color = color,
         trackColor = progressTrack()
     )

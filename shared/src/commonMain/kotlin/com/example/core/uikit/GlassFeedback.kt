@@ -72,7 +72,7 @@ internal fun GlassTube(target: Float, value: () -> Float, modifier: Modifier, he
     val dark = com.example.core.designsystem.LocalLiquidGlassTokens.current.isDark
     val cycle = rememberCycle(2600)
     Box(
-        modifier.progress(target).fillMaxWidth().height(height.coerceAtLeast(10.dp)).drawWithCache {
+        modifier.progress(target).fillMaxWidth().height(height.coerceAtLeast(10.dp)).movesAlone().drawWithCache {
             val high = minOf(size.height, 11.dp.toPx())
             val top = (size.height - high) / 2f
             val round = CornerRadius(high / 2f)
@@ -125,7 +125,7 @@ internal fun GlassRing(target: Float, value: () -> Float, modifier: Modifier, si
     val dark = com.example.core.designsystem.LocalLiquidGlassTokens.current.isDark
     val cycle = rememberCycle(3200)
     Box(
-        modifier.progress(target).size(size).drawBehind {
+        modifier.progress(target).size(size).movesAlone().drawBehind {
             val wide = (this.size.minDimension * 0.12f).coerceIn(3.dp.toPx(), 9.dp.toPx())
             val inset = wide / 2f + 1.dp.toPx()
             val area = Size(this.size.width - inset * 2, this.size.height - inset * 2)
@@ -189,7 +189,7 @@ internal fun GlassDrops(modifier: Modifier, color: Color) {
     val cycle = rememberCycle(2800)
     val shader = remember { if (isRuntimeShaderSupported()) RuntimeShader(DROPS) else null }
     Box(
-        modifier.semantics { progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate }.drawBehind {
+        modifier.semantics { progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate }.movesAlone().drawBehind {
             val turn = cycle()
             if (shader != null) {
                 shader.setFloatUniform("size", size.width, size.height)
