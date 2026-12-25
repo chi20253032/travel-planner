@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.uikit.Bursts
 import com.example.core.uikit.HeaderedScreen
 import com.example.core.uikit.contentTop
 import com.example.core.uikit.styledItem
@@ -767,7 +768,7 @@ fun CollabAndToolsScreen(
                                                 platformCopyToClipboard(strings.collab.famGroupTitle, inv.inviteCode)
                                                 controller.showToast(strings.collab.toastCopiedInviteFmt.fmt(inv.inviteCode))
                                             })
-                                            ExpressiveGlassIconButton(onClick = { controller.deleteInvite(inv) }, tint = tokens.dangerColor, modifier = Modifier.size(48.dp)) {
+                                            ExpressiveGlassIconButton(onClick = { controller.deleteInvite(inv) }, bursts = Bursts.ROW, tint = tokens.dangerColor, modifier = Modifier.size(48.dp)) {
                                                 Icon(Icons.Default.Delete, contentDescription = strings.collab.deleteInviteDesc)
                                             }
                                         }
@@ -1341,7 +1342,7 @@ private fun StickyBoardCard(
                         Text(note.content, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
-                ExpressiveGlassIconButton(onClick = { onDeleteSticky(note) }, tint = tokens.dangerColor, modifier = Modifier.size(48.dp)) {
+                ExpressiveGlassIconButton(onClick = { onDeleteSticky(note) }, bursts = Bursts.ROW, tint = tokens.dangerColor, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Default.Delete, contentDescription = strings.collab.deleteStickyDesc, tint = tokens.dangerColor)
                 }
             }

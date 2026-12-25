@@ -1,5 +1,17 @@
 package com.example.ui.screens
 
+import com.example.core.uikit.LiquidOverscroll
+import com.example.core.uikit.PulledDrop
+import com.example.core.uikit.PullDrop
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.LocalOverscrollFactory
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Animatable
 import com.example.core.designsystem.LocalUiStyle
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.ui.layout.onSizeChanged
@@ -146,10 +158,19 @@ fun MainShellScreen(
     // Material fills the top bar once content has scrolled under it. Kept per tab, as each keeps its place.
     val scrolledBy = remember { mutableStateMapOf<MainTab, Float>() }
     val shownTab by rememberUpdatedState(currentTab)
-    val scrollWatcher = remember {
+    // The bar draws together while one reads on, and opens as soon as the finger turns back.
+    var barSmall by remember { mutableStateOf(false) }
+    LaunchedEffect(currentTab) { barSmall = false }
+    val turn = with(LocalDensity.current) { 36.dp.toPx() }
+    val scrollWatcher = remember(turn) {
         object : NestedScrollConnection {
+            private var way = 0f
+
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 // Left over while pulling down means the top has been reached.
+                if (way * consumed.y < 0f) way = 0f
+                way += consumed.y
+                if (way < -turn) barSmall = true else if (way > turn * 0.5f || available.y > 0f) barSmall = false
                 scrolledBy[shownTab] = if (available.y > 0f) 0f else ((scrolledBy[shownTab] ?: 0f) + consumed.y).coerceAtMost(0f)
                 return Offset.Zero
             }
@@ -189,7 +210,18 @@ fun MainShellScreen(
         }
     }
 
-    PlatformBackHandler(enabled = activeModal != null || state.prefs.dynamicIslandExpanded || currentTab != MainTab.HOME) {
+    // A back swipe draws the whole screen together, until it is let go.
+    val backPull = remember { Animatable(0f, 0.001f) }
+    val backScope = rememberCoroutineScope()
+    val pureGlass = LocalUiStyle.current.pureLiquid
+    val followsBack = pureGlass && activeModal == null && !state.prefs.dynamicIslandExpanded
+    PlatformBackHandler(
+        enabled = activeModal != null || state.prefs.dynamicIslandExpanded || currentTab != MainTab.HOME,
+        onProgress = if (!followsBack) null else { part ->
+            backScope.launch { if (part == null) backPull.animateTo(0f, spring(0.55f, 260f, 0.001f)) else backPull.snapTo(part) }
+        }
+    ) {
+        backScope.launch { backPull.animateTo(0f, spring(0.62f, 220f, 0.001f)) }
         when {
             activeModal != null -> activeModal = null
             state.prefs.dynamicIslandExpanded -> controller.setDynamicIslandExpanded(false)
@@ -359,9 +391,26 @@ fun MainShellScreen(
                     }
                 }
 
+                val refreshing by rememberUpdatedState(suspend {
+                    controller.refreshWeather(strings.language)
+                    if (activeFamilyGroup != null) {
+                        controller.syncNow()
+                        // It starts a moment later, and is done when it is no longer busy.
+                        withTimeoutOrNull(600) { controller.isFamilySyncBusy.first { it } }
+                        controller.isFamilySyncBusy.first { !it }
+                    }
+                    Unit
+                })
+                val dropScope = rememberCoroutineScope()
+                val pullDrop = remember(density) { PullDrop(dropScope, density) { refreshing() } }
+                val overscroll = remember(pullDrop) { LiquidOverscroll(dropScope, pullDrop) }
                 GlassContentScope(
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                     bars = {
+                        if (glass) PulledDrop(
+                            pullDrop, statusBar + topHeight, MaterialTheme.colorScheme.primary,
+                            MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.45f)
+                        )
                         if (glass) Box(
                             Modifier.align(Alignment.TopCenter).statusBarsPadding().onSizeChanged {
                                 // Unfolded, the bar lies over the content instead of pushing it down.
@@ -378,7 +427,9 @@ fun MainShellScreen(
                                     onSelectTab = {
                                         HapticUtils.performClick(haptic)
                                         currentTab = it
-                                    }
+                                    },
+                                    small = barSmall,
+                                    onGrow = { barSmall = false }
                                 )
                             }
                         }
@@ -409,12 +460,22 @@ fun MainShellScreen(
                                 .fillMaxWidth()
                                 .nestedScroll(scrollWatcher)
                                 .then(
+                                    if (!glass) Modifier else Modifier.graphicsLayer {
+                                        val p = backPull.value
+                                        scaleX = 1f - 0.16f * p
+                                        scaleY = 1f - 0.12f * p
+                                        translationY = 10.dp.toPx() * p
+                                        shape = RoundedCornerShape(56.dp * p.coerceIn(0f, 1f))
+                                        clip = p > 0.002f
+                                    }
+                                )
+                                .then(
                                     if (glass) Modifier.fadeAtEdges(statusBar + 30.dp, if (useRail) 0.dp else barTop - 34.dp)
                                     else if (useRail) Modifier else Modifier.dissolveUnderBar(barTop)
                                 ),
                             contentAlignment = Alignment.TopCenter
                         ) {
-                            CompositionLocalProvider(LocalContentTop provides if (glass) statusBar + topHeight else 0.dp) { ExpressiveDirectionalTabContent(
+                            CompositionLocalProvider(LocalContentTop provides if (glass) statusBar + topHeight else 0.dp, LocalOverscrollFactory provides if (glass) overscroll else LocalOverscrollFactory.current) { ExpressiveDirectionalTabContent(
                                 targetState = currentTab,
                                 indexOf = { it.ordinal },
                                 label = "main_tab_transition"

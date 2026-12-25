@@ -447,18 +447,22 @@ fun LiquidGlassCard(
             strokeWidth = 1.25.dp
         )
     } else Modifier
+    val host = LocalOverlayHost.current
+    val burst = remember(host, style.pureLiquid) { if (host != null && style.pureLiquid) CardBurst(host) else null }
+    burst?.tint = containerColor.copy(alpha = 0.34f)
     val cardModifier = modifier
         .graphicsLayer {
             scaleX = scale
             scaleY = scale
         }
         .then(glow)
+        .then(if (burst != null) Modifier.positioned { burst.at = it } else Modifier)
         .platformClickableCursor(enabled = onClick != null)
     val body: @Composable () -> Unit = {
         Column(modifier = Modifier.fillMaxWidth().padding(if (plain && contentPadding != PaddingValues(0.dp)) PaddingValues(16.dp) else contentPadding), content = content)
     }
     val forming = rememberForming()
-    CompositionLocalProvider(LocalGlassForming provides forming) { if (onClick != null) {
+    CompositionLocalProvider(LocalGlassForming provides forming, LocalCardBurst provides burst) { if (onClick != null) {
         StyledSurface(
             onClick = onClick,
             modifier = cardModifier,

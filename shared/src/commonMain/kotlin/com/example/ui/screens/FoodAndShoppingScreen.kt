@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.uikit.Bursts
 import com.example.core.uikit.HeaderedScreen
 import com.example.core.uikit.contentTop
 import com.example.core.uikit.styledItem
@@ -552,7 +553,7 @@ private fun FoodPlanItemCard(
                     Text(food.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            ExpressiveGlassIconButton(onClick = onDelete, tint = tokens.dangerColor, modifier = Modifier.size(48.dp)) {
+            ExpressiveGlassIconButton(onClick = onDelete, bursts = Bursts.CARD, tint = tokens.dangerColor, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Default.Delete, contentDescription = strings.food.deleteMealDesc, tint = tokens.dangerColor)
             }
         }
@@ -631,7 +632,7 @@ private fun ChecklistItemCard(
                     color = if (item.isChecked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
                 )
             }
-            ExpressiveGlassIconButton(onClick = onDelete, tint = tokens.dangerColor, modifier = Modifier.size(48.dp)) {
+            ExpressiveGlassIconButton(onClick = onDelete, bursts = Bursts.CARD, tint = tokens.dangerColor, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Default.Delete, contentDescription = strings.home.deleteDesc, tint = tokens.dangerColor)
             }
         }

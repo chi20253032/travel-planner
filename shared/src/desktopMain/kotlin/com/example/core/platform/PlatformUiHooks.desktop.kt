@@ -90,7 +90,7 @@ object PlatformDesktopUiBridge {
 }
 
 @Composable
-actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) {
+actual fun PlatformBackHandler(enabled: Boolean, onProgress: ((Float?) -> Unit)?, onBack: () -> Unit) {
     // Desktop window navigation relies on top bar/ESC/modals rather than Android system back gesture.
 }
 

@@ -20,8 +20,9 @@ data class PlatformTtsPlayer(
     val stop: () -> Unit
 )
 
+/** [onProgress] follows a back swipe from 0 to 1, and gets null when it is called off. */
 @Composable
-expect fun PlatformBackHandler(enabled: Boolean = true, onBack: () -> Unit)
+expect fun PlatformBackHandler(enabled: Boolean = true, onProgress: ((Float?) -> Unit)? = null, onBack: () -> Unit)
 
 @Composable
 expect fun PlatformSplashEmblem(modifier: Modifier = Modifier)

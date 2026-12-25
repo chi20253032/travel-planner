@@ -1,11 +1,13 @@
 package com.example.ui.screens
 
+import com.example.core.uikit.Bursts
 import com.example.core.uikit.HeaderedScreen
 import com.example.core.uikit.contentTop
 import com.example.core.uikit.styledItem
+import com.example.core.uikit.rememberLiftedItem
+import com.example.core.uikit.LiftedItem
 import com.example.core.designsystem.cardGap
 import com.example.core.designsystem.styleShape
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,7 +58,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -425,6 +426,9 @@ fun ItineraryScreen(
                                                 v70.routeLegFmt.fmt(dist, mins)
                                             } else null
                                         }
+                                        val moveUp = { controller.reorderTimelineItem(item.id, item.day, (idxInDay - 1).coerceAtLeast(0)) }
+                                        val moveDown = { controller.reorderTimelineItem(item.id, item.day, (idxInDay + 1).coerceAtMost(daySize - 1)) }
+                                        val lift = rememberLiftedItem(idxInDay, daySize, moveUp, moveDown)
                                         TimelineItemCard(
                                             item = item,
                                             strings = strings,
@@ -434,9 +438,10 @@ fun ItineraryScreen(
                                             indexInDay = idxInDay,
                                             dayItemCount = daySize,
                                             routeLegLabel = legToNext,
+                                            lift = lift,
                                             modifier = Modifier.weight(1f),
-                                            onMoveUp = { controller.reorderTimelineItem(item.id, item.day, (idxInDay - 1).coerceAtLeast(0)) },
-                                            onMoveDown = { controller.reorderTimelineItem(item.id, item.day, (idxInDay + 1).coerceAtMost(daySize - 1)) },
+                                            onMoveUp = moveUp,
+                                            onMoveDown = moveDown,
                                             onMoveNextDay = { controller.reorderTimelineItem(item.id, (item.day + 1).coerceAtMost(99), 999) },
                                             onEdit = { editingItem = item },
                                             onDelete = { controller.deleteTimelineItem(item) }
@@ -455,8 +460,11 @@ fun ItineraryScreen(
                                     val mins = ((dist / 4.0) * 60.0).roundToInt().coerceAtLeast(1)
                                     v70.routeLegFmt.fmt(dist, mins)
                                 } else null
+                                val moveUp = { controller.reorderTimelineItem(item.id, item.day, (idxInDay - 1).coerceAtLeast(0)) }
+                                val moveDown = { controller.reorderTimelineItem(item.id, item.day, (idxInDay + 1).coerceAtMost(daySize - 1)) }
+                                val lift = rememberLiftedItem(idxInDay, daySize, moveUp, moveDown)
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().then(styledItem()),
+                                    modifier = Modifier.fillMaxWidth().then(lift.above).then(styledItem()),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
@@ -474,9 +482,10 @@ fun ItineraryScreen(
                                         indexInDay = idxInDay,
                                         dayItemCount = daySize,
                                         routeLegLabel = legToNext,
+                                        lift = lift,
                                         modifier = Modifier.weight(1f),
-                                        onMoveUp = { controller.reorderTimelineItem(item.id, item.day, (idxInDay - 1).coerceAtLeast(0)) },
-                                        onMoveDown = { controller.reorderTimelineItem(item.id, item.day, (idxInDay + 1).coerceAtMost(daySize - 1)) },
+                                        onMoveUp = moveUp,
+                                        onMoveDown = moveDown,
                                         onMoveNextDay = { controller.reorderTimelineItem(item.id, (item.day + 1).coerceAtMost(99), 999) },
                                         onEdit = { editingItem = item },
                                         onDelete = { controller.deleteTimelineItem(item) }
@@ -757,6 +766,7 @@ private fun TimelineItemCard(
     indexInDay: Int = 0,
     dayItemCount: Int = 1,
     routeLegLabel: String? = null,
+    lift: LiftedItem,
     modifier: Modifier,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
@@ -764,13 +774,11 @@ private fun TimelineItemCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
-    var dragAccumulatedY by remember(item.id) { mutableFloatStateOf(0f) }
-
     LiquidGlassCard(
         cornerRadius = 24.dp,
         glowAccent = hasConflict,
         contentPadding = PaddingValues(14.dp),
-        modifier = modifier,
+        modifier = modifier.then(lift.item),
         onClick = onEdit
     ) {
         Row(
@@ -782,22 +790,7 @@ private fun TimelineItemCard(
                 modifier = Modifier
                     .size(48.dp)
                     .platformClickableCursor()
-                    .pointerInput(item.id, indexInDay, dayItemCount) {
-                        detectDragGesturesAfterLongPress(
-                            onDragStart = { dragAccumulatedY = 0f },
-                            onDrag = { change, dragAmount ->
-                                change.consume()
-                                dragAccumulatedY += dragAmount.y
-                                if (dragAccumulatedY < -54f && indexInDay > 0) {
-                                    dragAccumulatedY = 0f
-                                    onMoveUp()
-                                } else if (dragAccumulatedY > 54f && indexInDay < dayItemCount - 1) {
-                                    dragAccumulatedY = 0f
-                                    onMoveDown()
-                                }
-                            }
-                        )
-                    },
+                    .then(lift.handle),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -862,6 +855,7 @@ private fun TimelineItemCard(
                     }
                     ExpressiveGlassIconButton(
                         onClick = onDelete,
+                        bursts = Bursts.CARD,
                         tint = dangerColor,
                         modifier = Modifier.size(48.dp).testTag("timeline_delete_${item.id}")
                     ) {

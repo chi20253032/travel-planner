@@ -1,7 +1,12 @@
 package com.example.core.uikit
 
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.example.core.platform.platformPlayHaptic
 import com.kyant.backdrop.BackdropEffectScope
 import kotlinx.coroutines.Job
 import androidx.compose.ui.geometry.Rect
@@ -98,8 +103,13 @@ internal suspend fun swellFully(size: () -> Float) {
 internal object PressedGlass {
     private var place: LayoutCoordinates? = null
 
-    fun pressed(at: LayoutCoordinates?) {
+    /** The glass itself, if it was glass. */
+    var owner: GlassTouch? = null
+        private set
+
+    fun pressed(at: LayoutCoordinates?, by: GlassTouch? = null) {
         place = at
+        owner = by
     }
 
     /** Where that lies on [stage], if the finger was on it at [touch]. */
@@ -155,6 +165,7 @@ internal class GlassTouch(private val scope: CoroutineScope, private val quiet: 
             if (effect != null) {
                 layer.renderEffect = effect
                 layer.record { this@onDrawWithContent.drawContent() }
+                words = layer
                 drawLayer(layer)
             }
             ready = effect != null
@@ -164,6 +175,20 @@ internal class GlassTouch(private val scope: CoroutineScope, private val quiet: 
     /** So does what is seen through it. */
     fun ripple(scope: BackdropEffectScope) = wave.bend(scope, at.value, press.value.coerceIn(0f, 1f))
 
+    /** What is written on it, as it was when it was last pressed. */
+    var words: GraphicsLayer? = null
+        private set
+
+    val pressed: Float get() = press.value
+
+    /** True while the finger is down. */
+    var held by mutableStateOf(false)
+        private set
+    var onPress: (() -> Unit)? = null
+
+    /** Set while a dialog is made of this very glass: how far it has grown. */
+    var lent: (() -> Float)? by mutableStateOf(null)
+
     /** Where it was touched last, or null before that. */
     val touched: Offset? get() = start.takeIf { it != Offset.Zero }
 
@@ -171,7 +196,9 @@ internal class GlassTouch(private val scope: CoroutineScope, private val quiet: 
         inspectDrag(
             onStart = {
                 start = it
-                PressedGlass.pressed(place)
+                PressedGlass.pressed(place, this@GlassTouch)
+                held = true
+                onPress?.invoke()
                 if (waves) scope.launch { wave.start(it) }
                 going?.cancel()
                 going = scope.launch {
@@ -183,6 +210,8 @@ internal class GlassTouch(private val scope: CoroutineScope, private val quiet: 
             },
             onEnd = { tapped ->
                 val swelling = going
+                held = false
+                if (!tapped && waves) platformPlayHaptic("DROP")
                 going = scope.launch {
                     // However short a tap is, the glass swells fully once before it swings back.
                     if (tapped) swellFully { minOf(wide.value, high.value) }
@@ -212,6 +241,7 @@ internal class GlassTouch(private val scope: CoroutineScope, private val quiet: 
             // Drawn out one way, it gets thinner the other.
             scaleX = (1f + (by * 1.3f * wide.value + pullX - pullY * 0.45f) / size.width).coerceIn(0.8f, 1.3f)
             scaleY = (1f + (by * high.value + pullY - pullX * 0.45f) / size.height).coerceIn(0.8f, 1.3f)
+            alpha = 1f - ((lent?.invoke() ?: 0f) * 40f).coerceIn(0f, 1f)
         }
     }
 }

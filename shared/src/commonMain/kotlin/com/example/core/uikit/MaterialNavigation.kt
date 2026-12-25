@@ -1,5 +1,16 @@
 package com.example.core.uikit
 
+import kotlin.math.tanh
+import kotlin.math.abs
+import com.example.core.platform.platformPlayHaptic
+import androidx.compose.ui.util.lerp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.geometry.Rect
@@ -75,11 +86,14 @@ import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 import kotlin.math.roundToInt
 
-/** Bottom navigation in the current style. All seven destinations are always there, at the user's request. */
+/**
+ * Bottom navigation in the current style. All seven destinations are always there, at the user's request; only
+ * while the content is scrolled does Liquid Glass draw together into a [small] drop, which a touch opens again.
+ */
 @Composable
-fun AppBottomNavigation(currentTab: MainTab, onSelectTab: (MainTab) -> Unit, modifier: Modifier = Modifier) {
+fun AppBottomNavigation(currentTab: MainTab, onSelectTab: (MainTab) -> Unit, modifier: Modifier = Modifier, small: Boolean = false, onGrow: () -> Unit = {}) {
     val floating = modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp).widthIn(max = 640.dp)
-    if (isGlassActive()) GlassTabBar(currentTab, onSelectTab, floating) else ExpressiveBottomDock(currentTab, onSelectTab, floating)
+    if (isGlassActive()) GlassTabBar(currentTab, onSelectTab, small && isPureGlass(), onGrow, floating) else ExpressiveBottomDock(currentTab, onSelectTab, floating)
 }
 
 private fun tabIcon(tab: MainTab, selected: Boolean): ImageVector = if (selected) tab.icon else tab.outlinedIcon
@@ -89,7 +103,7 @@ private fun tabIcon(tab: MainTab, selected: Boolean): ImageVector = if (selected
  * icons under it. Adapted from LiquidBottomTabs in the AndroidLiquidGlass catalog, Copyright Kyant, Apache License 2.0.
  */
 @Composable
-private fun GlassTabBar(currentTab: MainTab, onSelect: (MainTab) -> Unit, modifier: Modifier) {
+private fun GlassTabBar(currentTab: MainTab, onSelect: (MainTab) -> Unit, small: Boolean, onGrow: () -> Unit, modifier: Modifier) {
     val behind = LocalGlassBackdrop.current ?: return
     val scheme = MaterialTheme.colorScheme
     val style = LocalUiStyle.current
@@ -133,8 +147,58 @@ private fun GlassTabBar(currentTab: MainTab, onSelect: (MainTab) -> Unit, modifi
             if (drag.target != currentTab.ordinal.toFloat()) drag.glideTo(currentTab.ordinal.toFloat())
         }
 
+        val light = LocalGlassLight.current
+        val shrink = remember { Animatable(0f, 0.001f) }
+        LaunchedEffect(small) { shrink.animateTo(if (small) 1f else 0f, spring(0.68f, if (small) 210f else 260f, 0.001f)) }
+        val wide = constraints.maxWidth.toFloat()
+        val high = with(LocalDensity.current) { 64.dp.toPx() }
+        val margin = with(LocalDensity.current) { 4.dp.toPx() }
+        // Where the middle of a tab lies, and what the bar draws together around.
+        val middle = remember(tabWidth, ltr, margin) { { index: Float -> margin + (if (ltr) index + 0.5f else tabs.lastIndex - index + 0.5f) * tabWidth } }
+        val center = { middle(drag.value).coerceIn(high / 2f, wide - high / 2f) }
+        val shape = {
+            val s = shrink.value
+            // Its near end runs ahead of the far one.
+            Rect(lerp(0f, center() - high / 2f, s), 0f, lerp(wide, center() + high / 2f, s).coerceAtLeast(high * 0.5f), high)
+        }
+        val gathered = { index: Int ->
+            Modifier.graphicsLayer {
+                val s = shrink.value
+                translationX = (center() - middle(index.toFloat())) * s
+                alpha = if (index == currentTab.ordinal) 1f else (1f - s * 1.8f).coerceIn(0f, 1f)
+            }
+        }
+        if (pure) Box(Modifier.matchParentSize(), contentAlignment = AbsoluteAlignment.TopLeft) {
+            val room = 30.dp
+            Box(
+                Modifier.gliding { Rect(0f, 0f, wide, high).inflate(room.toPx()) }.drawBackdrop(
+                    backdrop = behind,
+                    shape = { RectangleShape },
+                    effects = {
+                        vibrancy()
+                        blur(5.dp.toPx())
+                        val p = drag.press * (1f - shrink.value).coerceIn(0f, 1f)
+                        // A drop is higher than the pane that it was, and swings when it has formed.
+                        val hurry = shrink.velocity / 9f
+                        val now = shape()
+                        val glass = Rect(now.left - 8.dp.toPx() * p, now.top - abs(hurry) * 2.dp.toPx(), now.right + 8.dp.toPx() * p, now.bottom + abs(hurry) * 2.dp.toPx())
+                            .translate(padding + room.toPx(), padding + room.toPx())
+                        goo(
+                            a = glass, ra = glass.minDimension / 2f, b = Rect.Zero, rb = 0f, neck = 0f,
+                            reach = 24.dp.toPx(), amount = 48.dp.toPx(), light = light(),
+                            shine = if (dark) 0.60f else 0.95f, line = 1.6.dp.toPx(),
+                            shade = if (dark) 0.34f else 0.16f, shadeReach = 24.dp.toPx(),
+                            ruffle = 2.5.dp.toPx() * tanh(hurry), phase = shrink.value * 5f, tint = tint
+                        )
+                    },
+                    highlight = null,
+                    shadow = null
+                )
+            )
+        }
+
         Row(
-            Modifier
+            (if (pure) Modifier else Modifier
                 .drawBackdrop(
                     backdrop = behind,
                     shape = { CircleShape },
@@ -152,7 +216,7 @@ private fun GlassTabBar(currentTab: MainTab, onSelect: (MainTab) -> Unit, modifi
                     onDrawSurface = {
                         drawRect(tint)
                     }
-                )
+                ))
                 .height(64.dp)
                 .fillMaxWidth()
                 .padding(4.dp)
@@ -164,7 +228,7 @@ private fun GlassTabBar(currentTab: MainTab, onSelect: (MainTab) -> Unit, modifi
                     selected = selected,
                     color = scheme.onSurface,
                     drag = drag,
-                    modifier = Modifier
+                    modifier = (if (pure) gathered(tab.ordinal) else Modifier)
                         .clip(CircleShape)
                         .selectable(selected, interactionSource = null, indication = null, role = Role.Tab) { select(tab) }
                         .platformClickableCursor()
@@ -194,7 +258,7 @@ private fun GlassTabBar(currentTab: MainTab, onSelect: (MainTab) -> Unit, modifi
                 .fillMaxWidth()
                 .padding(horizontal = 4.dp)
         ) {
-            tabs.forEach { GlassTab(it, true, scheme.primary, drag, Modifier) }
+            tabs.forEach { GlassTab(it, true, scheme.primary, drag, if (pure) gathered(it.ordinal) else Modifier) }
         }
 
         if (pure) {
@@ -202,16 +266,35 @@ private fun GlassTabBar(currentTab: MainTab, onSelect: (MainTab) -> Unit, modifi
                 val left = if (ltr) at * tabWidth else (tabs.lastIndex - at) * tabWidth
                 Rect(left, 0f, left + tabWidth, lensHeight)
             }
+            // In the drop the lens is as round as that, and has no edge of its own.
+            val lensPlace = { at: Float ->
+                val drop = Rect(Offset(center() - margin, lensHeight / 2f), lensHeight / 2f)
+                val s = shrink.value.coerceIn(0f, 1f)
+                tabPlace(at).let { Rect(lerp(it.left, drop.left, s), it.top, lerp(it.right, drop.right, s), it.bottom) }
+            }
             Box(Modifier.align(AbsoluteAlignment.CenterLeft).padding(horizontal = 4.dp).height(56.dp).fillMaxWidth(), contentAlignment = AbsoluteAlignment.TopLeft) {
                 Box(Modifier.gliding { tabPlace(drag.value) }.then(drag.gesture))
                 LiquidLens(
                     drag = drag,
                     behind = rememberCombinedBackdrop(behind, tinted),
                     window = { Rect(0f, 0f, tabs.size * tabWidth, lensHeight) },
-                    place = tabPlace,
+                    place = lensPlace,
+                    strength = { (1f - shrink.value).coerceIn(0f, 1f) },
                     swell = DpOffset(20.dp, 22.dp),
                     rest = (if (dark) Color.White else Color.Black).copy(alpha = 0.1f),
                     restsClear = false
+                )
+            }
+            if (small) Box(Modifier.matchParentSize(), contentAlignment = AbsoluteAlignment.TopLeft) {
+                val label = currentTab.localizedLabel(LocalAppStrings.current)
+                Box(
+                    Modifier.gliding { shape() }.clip(CircleShape)
+                        .clickable(interactionSource = null, indication = null, onClickLabel = LocalAppStrings.current.menuExpandDesc, role = Role.Button) {
+                            platformPlayHaptic("DROP")
+                            onGrow()
+                        }
+                        .semantics { contentDescription = label }
+                        .testTag("nav_grow")
                 )
             }
         } else Box(

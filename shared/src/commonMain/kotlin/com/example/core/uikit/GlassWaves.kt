@@ -7,7 +7,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -51,6 +54,27 @@ half4 main(float2 p) {
     float lit = max(-ring * n.y - ring * n.x, 0.0) * min(amount * 0.05, 0.20);
     return c + half4(half3(half(lit) * c.a), 0.0);
 }"""
+
+/** Words that change their color where the new color of the glass has reached them, and not before. */
+private const val INK = """
+uniform shader content;
+uniform float2 at;
+uniform float edge;
+uniform float soft;
+uniform float4 now;
+uniform float4 was;
+
+half4 main(float2 p) {
+    half4 c = content.eval(p);
+    if (c.a < 0.003) return c;
+    float3 rgb = float3(c.rgb) / float(c.a);
+    // Only what is written in the ink: pictures and colored signs keep their colors.
+    float written = 1.0 - smoothstep(0.10, 0.34, distance(rgb, now.rgb));
+    float before = smoothstep(edge - soft, edge, length(p - at));
+    return half4(half3(mix(rgb, was.rgb, written * before)) * c.a, c.a);
+}"""
+
+internal val WAVE_SHADERS = listOf(WAVE, INK)
 
 /** The surface of one piece of glass. */
 internal class GlassWave {
@@ -112,13 +136,49 @@ internal class GlassDye {
     private var before: Color? = null
     private var waiting = false
     private var shown = Color.Transparent
+    private var ink = Color.Unspecified
+    private var inkBefore = Color.Unspecified
+    private val shader = if (isRuntimeShaderSupported()) RuntimeShader(INK) else null
 
-    fun changedTo(to: Color) {
+    fun changedTo(to: Color, words: Color) {
         if (color != null && color != to) {
             before = shown
+            inkBefore = ink
             waiting = true
         }
         color = to
+        ink = words
+    }
+
+    private fun Density.edge(size: Size, at: Offset, t: Float): Float {
+        val far = maxOf(hypot(at.x, at.y), hypot(size.width - at.x, at.y), hypot(at.x, size.height - at.y), hypot(size.width - at.x, size.height - at.y))
+        return ((far + SOFT.toPx() * 2f) * t).coerceAtLeast(1f)
+    }
+
+    /** What is written on the glass changes its color together with the glass below it. */
+    fun words(touch: GlassTouch?): Modifier = if (shader == null) Modifier else Modifier.drawWithCache {
+        val layer = obtainGraphicsLayer()
+        var ready = false
+        onDrawWithContent {
+            val t = if (waiting) 0f else spread.value
+            val changing = before != null && t < 1f && inkBefore != ink && inkBefore != Color.Unspecified
+            // Android shows a layer that has just got an effect only one frame later, so it is made ready by the press.
+            val wanted = changing || (touch?.pressed ?: 0f) > 0.004f
+            if (wanted) {
+                val at = touch?.touched ?: center
+                val old = if (changing) inkBefore else ink
+                shader.setFloatUniform("at", at.x, at.y)
+                shader.setFloatUniform("edge", if (changing) edge(size, at, t) else 1f)
+                shader.setFloatUniform("soft", SOFT.toPx())
+                shader.setFloatUniform("now", ink.red, ink.green, ink.blue, 1f)
+                shader.setFloatUniform("was", old.red, old.green, old.blue, 1f)
+                layer.renderEffect = shaderEffect(shader, "content")
+                layer.record { this@onDrawWithContent.drawContent() }
+            }
+            if (!wanted || !ready) drawContent()
+            if (wanted) drawLayer(layer)
+            ready = wanted
+        }
     }
 
     suspend fun run() {
@@ -138,18 +198,20 @@ internal class GlassDye {
             return@with
         }
         val at = from ?: center
-        val soft = 26.dp.toPx()
-        val far = maxOf(hypot(at.x, at.y), hypot(size.width - at.x, at.y), hypot(at.x, size.height - at.y), hypot(size.width - at.x, size.height - at.y))
-        val whole = far + soft * 2f
-        val edge = (whole * t).coerceAtLeast(1f)
+        val soft = SOFT.toPx()
+        val edge = edge(size, at, t)
         drawRect(Brush.radialGradient(0f to now, ((edge - soft) / edge).coerceIn(0f, 1f) to now, 1f to old, center = at, radius = edge))
+    }
+
+    private companion object {
+        val SOFT = 26.dp
     }
 }
 
 @Composable
-internal fun rememberDye(color: Color): GlassDye {
+internal fun rememberDye(color: Color, ink: Color): GlassDye {
     val dye = remember { GlassDye() }
-    dye.changedTo(color)
+    dye.changedTo(color, ink)
     LaunchedEffect(color) { dye.run() }
     return dye
 }

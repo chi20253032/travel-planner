@@ -8,6 +8,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.node.requireLayoutCoordinates
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Job
@@ -90,6 +93,9 @@ internal class GlassMorph(
     var tint: Color by mutableStateOf(Color.Transparent)
     private var room by mutableStateOf(0f)
 
+    /** The pressed glass itself is what grows: it must be there from the first moment. */
+    var replaces by mutableStateOf(false)
+
     private fun start(full: Rect): Rect {
         val own = from() ?: return Rect(full.center, room * 0.4f)
         // Something as large as a card gives way to the glass where that will lie.
@@ -115,6 +121,8 @@ internal class GlassMorph(
         val left = 1f - progress() / 0.72f
         if (left <= 0.02f) return null
         val own = from() ?: return null
+        // Something large becomes the glass itself and leaves nothing behind.
+        if (own.width > full.width * 0.6f) return null
         val size = left.coerceAtMost(1f)
         val w = minOf(own.width, full.width) * size
         val h = minOf(own.height, full.height) * size
@@ -181,6 +189,29 @@ internal class GlassMorph(
 }
 
 internal val LocalGlassMorph = staticCompositionLocalOf<GlassMorph?> { null }
+
+/** What was written on [source] goes along while its glass grows into something else, and comes back with it. */
+@Composable
+internal fun GlassWords(morph: GlassMorph, source: GlassTouch) {
+    val path = remember { Path() }
+    val paint = remember { Paint() }
+    Box(
+        Modifier.fillMaxSize().drawBehind {
+            val words = source.words?.takeIf { !it.isReleased } ?: return@drawBehind
+            val now = morph.glassNow() ?: return@drawBehind
+            val alpha = 1f - morph.progress() / 0.42f
+            if (alpha <= 0f) return@drawBehind
+            path.rewind()
+            path.addRoundRect(RoundRect(now, CornerRadius(morph.cornerNow(now, this))))
+            paint.alpha = alpha.coerceAtMost(1f)
+            clipPath(path) {
+                drawContext.canvas.saveLayer(now, paint)
+                translate(now.center.x - words.size.width / 2f, now.center.y - words.size.height / 2f) { drawLayer(words) }
+                drawContext.canvas.restore()
+            }
+        }
+    )
+}
 
 /** The way back: a [still] of what the glass held, whose data may be gone by now. */
 @Composable

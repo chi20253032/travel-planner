@@ -12,7 +12,13 @@ enum class HapticPattern {
     SUCCESS,
     WARNING,
     SOS_PULSE,
-    CELEBRATE
+    CELEBRATE,
+
+    /** Glass that runs together, softly. */
+    DROP,
+
+    /** Glass that tears apart. */
+    TEAR
 }
 
 /**
@@ -32,7 +38,7 @@ object AppHapticsManager {
         runCatching {
             val vibrator = resolveVibrator(context) ?: return
             if (!vibrator.hasVibrator()) return
-            val effect = createEffect(pattern)
+            val effect = createEffect(vibrator, pattern)
             vibrator.vibrate(effect)
         }
     }
@@ -48,10 +54,16 @@ object AppHapticsManager {
         return manager?.defaultVibrator
     }
 
-    private fun createEffect(pattern: HapticPattern): VibrationEffect {
+    private fun createEffect(vibrator: Vibrator, pattern: HapticPattern): VibrationEffect {
         return when (pattern) {
             HapticPattern.CLICK -> VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK)
             HapticPattern.TICK -> VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK)
+            HapticPattern.DROP -> glass(vibrator, VibrationEffect.Composition.PRIMITIVE_LOW_TICK to 0.55f)
+            HapticPattern.TEAR -> glass(
+                vibrator,
+                VibrationEffect.Composition.PRIMITIVE_LOW_TICK to 0.40f,
+                VibrationEffect.Composition.PRIMITIVE_TICK to 0.70f
+            )
             HapticPattern.HEAVY -> VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK)
             HapticPattern.SUCCESS -> VibrationEffect.createWaveform(
                 longArrayOf(0L, 28L, 45L, 42L),
@@ -74,5 +86,12 @@ object AppHapticsManager {
                 -1
             )
         }
+    }
+
+    /** Fine strokes where the phone can make them, otherwise its lightest click. */
+    private fun glass(vibrator: Vibrator, vararg strokes: Pair<Int, Float>): VibrationEffect {
+        val fine = vibrator.areAllPrimitivesSupported(*strokes.map { it.first }.toIntArray())
+        if (!fine) return VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK)
+        return VibrationEffect.startComposition().apply { strokes.forEach { (stroke, strength) -> addPrimitive(stroke, strength, 0) } }.compose()
     }
 }

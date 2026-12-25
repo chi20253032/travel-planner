@@ -1,6 +1,10 @@
 package com.example.core.uikit
 
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalDensity
+import kotlin.math.cos
+import kotlin.math.sin
 import com.kyant.backdrop.shadow.InnerShadow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.util.lerp
@@ -71,15 +75,17 @@ internal val LocalGlassBackdrop = compositionLocalOf<Backdrop?> { null }
 @Composable
 internal fun isGlassActive(): Boolean = LocalUiStyle.current.liquid && LocalGlassBackdrop.current != null
 
-private fun glassEffects(blurRadius: Dp, height: Dp, amount: Dp, deep: Boolean, vivid: Boolean = true, grown: () -> Float = { 1f }): BackdropEffectScope.() -> Unit = {
+private fun glassEffects(blurRadius: Dp, height: Dp, amount: Dp, deep: Boolean, vivid: Boolean = true, bySize: Boolean = false, press: () -> Float = { 0f }, grown: () -> Float = { 1f }): BackdropEffectScope.() -> Unit = {
     val g = grown()
+    // A large piece is thicker than a small one, and where it is pressed it bulges.
+    val thick = if (!bySize) 1f else lerp(0.8f, 1.3f, ((size.minDimension - 48.dp.toPx()) / 170.dp.toPx()).coerceIn(0f, 1f)) * (1f + 0.35f * press().coerceIn(0f, 1f))
     // On something small the lens leaves the middle clear, where the text is.
     val reach = size.minDimension / 2f
     if (vivid) vibrancy()
     if (blurRadius > 0.dp) blur(blurRadius.toPx() * g)
     lens(
-        refractionHeight = minOf(height.toPx(), reach / 2f) * g,
-        refractionAmount = minOf(amount.toPx(), reach) * g,
+        refractionHeight = minOf(height.toPx() * thick, reach / 2f) * g,
+        refractionAmount = minOf(amount.toPx() * thick, reach) * g,
         depthEffect = deep,
         chromaticAberration = true
     )
@@ -114,6 +120,12 @@ private fun paneGlow(dark: Boolean) = InnerShadow(
     radius = 14.dp, offset = DpOffset.Zero, color = Color.White.copy(alpha = if (dark) 0.20f else 0.70f)
 )
 
+/** The light that gathers inside colored glass, along the rim that is turned away from the light. */
+private fun gathered(angle: Float): InnerShadow {
+    val away = angle * 0.017453292f
+    return InnerShadow(radius = 5.dp, offset = DpOffset(-2.dp * cos(away), -2.5.dp * sin(away)), color = Color.White.copy(alpha = 0.42f))
+}
+
 /** True where a lens of its own comes to what is pressed. */
 internal val LocalQuietPress = staticCompositionLocalOf { false }
 
@@ -141,6 +153,8 @@ internal fun Modifier.liquidGlass(
     adaptive: (() -> Color)? = null,
     touch: GlassTouch? = null,
     dye: GlassDye? = null,
+    member: GlassGroup.Member? = null,
+    ink: Color = Color.Unspecified,
     layerBlock: (GraphicsLayerScope.() -> Unit)? = null
 ): Modifier {
     val backdrop = LocalGlassBackdrop.current ?: return this
@@ -149,17 +163,40 @@ internal fun Modifier.liquidGlass(
     // Panes and bars are thick; small drops inside a pane keep their fine edge.
     val thick = isPureGlass() && !LocalInGlass.current && (frost != null || floating)
     val shapeProvider = remember(shape) { { shape as Shape } }
-    val shadow = remember(shadowRadius, dark) {
-        { Shadow(radius = shadowRadius, color = Color.Black.copy(alpha = if (dark) 0.30f else 0.12f)) }
-    }
     val light = LocalGlassLight.current
+    val pure = isPureGlass()
+    val shadow = remember(shadowRadius, dark, pure, touch, member, light) {
+        {
+            val p = if (pure) touch?.pressed?.coerceIn(0f, 1f) ?: 0f else 0f
+            val color = member?.dyed
+            // Light that has passed through colored glass gathers below it, on the side away from where it comes from.
+            if (color != null) {
+                val away = light() * 0.017453292f
+                Shadow(
+                    radius = 9.dp + 7.dp * p, offset = DpOffset(3.dp * cos(away), 4.dp * sin(away)),
+                    color = color.copy(alpha = (if (dark) 0.42f else 0.34f) + 0.14f * p)
+                )
+            } else Shadow(radius = shadowRadius * (1f + 0.6f * p), color = Color.Black.copy(alpha = (if (dark) 0.30f else 0.12f) + 0.06f * p))
+        }
+    }
     val highlight = remember(dark, light, thick) { { if (thick) paneHighlight(dark, light()) else edgeHighlight(dark, light()) } }
     val growth = LocalGlassGrowth.current
     val dialogGlass = remember(growth) { glassEffects(16.dp, 24.dp, 48.dp, true, grown = growth) }
     // A card that has just appeared turns from clear air into glass: its rim starts to bend the light.
     val formed = LocalGlassForming.current
     val formingGlass = remember(formed) { formed?.let { glassEffects(0.dp, 26.dp, 72.dp, false, grown = it) } }
-    val rest = if (!floating) (if (LocalInGlass.current) NestedGlass else formingGlass ?: if (frost != null) FrostedGlass else CardGlass) else if (LocalInOverlay.current) dialogGlass else FloatingGlass
+    val inGlass = LocalInGlass.current
+    val frosted = frost != null
+    val pureGlass = remember(touch, formed, inGlass, frosted, floating) {
+        val press = { touch?.pressed ?: 0f }
+        when {
+            floating -> glassEffects(4.dp, 24.dp, 48.dp, false, bySize = true, press = press)
+            inGlass -> glassEffects(0.dp, 18.dp, 40.dp, false, vivid = false, bySize = true, press = press)
+            frosted || formed != null -> glassEffects(0.dp, 26.dp, 72.dp, false, bySize = true, press = press, grown = formed ?: { 1f })
+            else -> glassEffects(0.dp, 30.dp, 64.dp, false, bySize = true, press = press)
+        }
+    }
+    val rest = if (pure && !(floating && LocalInOverlay.current)) pureGlass else if (!floating) (if (LocalInGlass.current) NestedGlass else formingGlass ?: if (frost != null) FrostedGlass else CardGlass) else if (LocalInOverlay.current) dialogGlass else FloatingGlass
     return drawBackdrop(
         backdrop = frost?.blurred ?: backdrop,
         shape = shapeProvider,
@@ -169,12 +206,13 @@ internal fun Modifier.liquidGlass(
         } },
         highlight = highlight,
         shadow = shadow,
-        innerShadow = if (thick) ({ paneGlow(dark) }) else null,
+        innerShadow = if (thick) ({ paneGlow(dark) }) else if (member != null) ({ member.dyed?.let { gathered(light()) } }) else null,
         exportedBackdrop = exportTo,
         layerBlock = layerBlock,
-        onDrawSurface = remember(tint, tintBrush, adaptive, frost != null, dark, touch, dye) {
+        onDrawSurface = remember(tint, tintBrush, adaptive, frost != null, dark, touch, dye, member, ink) {
             {
                 if (tintBrush != null) drawRect(tintBrush()) else (adaptive?.invoke() ?: tint).let { if (dye != null) dye.draw(this, it, touch?.touched) else drawRect(it) }
+                if (member != null) member.group.bleed(this, member, ink)
                 // The pane is lit from above.
                 if (frost != null) drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.08f else 0.22f), Color.Transparent), endY = minOf(size.height, 96.dp.toPx())))
             }
@@ -438,8 +476,26 @@ private fun GlassBox(
     val exported = if (nestsGlass) rememberLayerBackdrop() else null
     val tint = glassTint(color, contentColor, floating)
     val pure = isPureGlass()
-    val dye = if (pure && brush == null) rememberDye(color) else null
-    val ink = if (pure) animateColorAsState(contentColor, spring(1f, 300f), label = "glass_ink").value else contentColor
+    val dye = if (pure && brush == null) rememberDye(color, contentColor) else null
+    val around = LocalGlassGroup.current.takeIf { pure && LocalInGlass.current && touch != null && brush == null }
+    val member = remember(around, touch) { if (around != null && touch != null) GlassGroup.Member(touch, around) else null }
+    val scheme = MaterialTheme.colorScheme
+    val density = LocalDensity.current
+    if (member != null && around != null) {
+        SideEffect {
+            member.tint = tint
+            member.dyed = color.takeIf { it.alpha > 0.6f && contrastRatio(it.copy(alpha = 1f), scheme.surface) >= 3f }
+        }
+        DisposableEffect(around, member) {
+            around.add(member)
+            member.touch.onPress = { around.pressed(member, with(density) { 18.dp.toPx() }) }
+            onDispose {
+                member.touch.onPress = null
+                around.remove(member)
+            }
+        }
+    }
+    val group = remember(pure, nestsGlass, floating) { if (pure && (nestsGlass || floating)) GlassGroup() else null }
     val morph = LocalGlassMorph.current?.takeIf { floating && !LocalInGlass.current }
     if (morph != null) SideEffect {
         morph.shape = shape
@@ -473,20 +529,32 @@ private fun GlassBox(
         adaptive = adaptive?.color,
         touch = touch.takeIf { pure },
         dye = dye,
+        member = member,
+        ink = contentColor,
         layerBlock = moving
     )
     Box(
         modifier
             .then(adaptive?.place ?: Modifier)
+            .then(
+                if (member != null && around != null) Modifier.onGloballyPositioned {
+                    member.corner = shape.topStart.toPx(Size(it.size.width.toFloat(), it.size.height.toFloat()), density)
+                    around.placed(member, it)
+                } else Modifier
+            )
             // The glass of an overlay is drawn below it by [GooGlass].
             .then(if (morph != null) morph.around.clip(shape) else glass)
             .then(morph?.inside ?: Modifier)
-            .then(inside),
+            .then(inside)
+            .then(dye?.words(touch) ?: Modifier),
         propagateMinConstraints = true
     ) {
+        val under = morph?.exported ?: exported.takeIf { morph == null } ?: LocalGlassBackdrop.current
+        if (group != null) GlassNecks(group, under)
         CompositionLocalProvider(
-            LocalContentColor provides ink,
-            LocalGlassBackdrop provides (morph?.exported ?: exported.takeIf { morph == null } ?: LocalGlassBackdrop.current),
+            LocalContentColor provides contentColor,
+            LocalGlassBackdrop provides under,
+            LocalGlassGroup provides (group ?: LocalGlassGroup.current),
             LocalInGlass provides true,
             LocalFloats provides false,
             content = content

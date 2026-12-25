@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.uikit.Bursts
 import com.example.core.uikit.contentTop
 import com.example.core.uikit.styledItem
 import com.example.core.uikit.insetPanel
@@ -547,7 +548,7 @@ fun CareAndSafetyScreen(
                                 CustomGlyphIcon(glyph = m.avatar, size = 20.dp)
                                 Text("${m.name} (${strings.localizeRole(m.role)})", style = MaterialTheme.typography.bodyLarge)
                             }
-                            ExpressiveGlassIconButton(onClick = { controller.deleteMember(m) }, tint = tokens.dangerColor, modifier = Modifier.size(48.dp)) {
+                            ExpressiveGlassIconButton(onClick = { controller.deleteMember(m) }, bursts = Bursts.ROW, tint = tokens.dangerColor, modifier = Modifier.size(48.dp)) {
                                 Icon(Icons.Default.Delete, contentDescription = strings.care.deleteMemberDesc, tint = tokens.dangerColor)
                             }
                         }

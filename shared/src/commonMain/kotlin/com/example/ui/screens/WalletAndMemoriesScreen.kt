@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.uikit.Bursts
 import com.example.core.uikit.HeaderedScreen
 import com.example.core.uikit.contentTop
 import com.example.core.uikit.styledItem
@@ -455,7 +456,7 @@ fun WalletAndMemoriesScreen(
                                                 modifier = Modifier.fillMaxSize()
                                             )
                                             ExpressiveGlassIconButton(
-                                                onClick = { controller.deletePhoto(photo) },
+                                                onClick = { controller.deletePhoto(photo) }, bursts = Bursts.CARD,
                                                 tint = Color.White,
                                                 containerColor = Color.Black.copy(alpha = 0.42f),
                                                 modifier = Modifier.align(Alignment.TopEnd).size(48.dp)
@@ -610,7 +611,7 @@ fun WalletAndMemoriesScreen(
                                             Text(strings.wallet.stampedByFmt.fmt(st.stampedByName), style = MaterialTheme.typography.bodySmall)
                                         }
                                     }
-                                    ExpressiveGlassIconButton(onClick = { controller.deleteStamp(st) }, tint = tokens.dangerColor, modifier = Modifier.size(48.dp)) {
+                                    ExpressiveGlassIconButton(onClick = { controller.deleteStamp(st) }, bursts = Bursts.CARD, tint = tokens.dangerColor, modifier = Modifier.size(48.dp)) {
                                         Icon(Icons.Default.Delete, contentDescription = strings.wallet.deleteStampDesc)
                                     }
                                 }
@@ -740,7 +741,7 @@ private fun ExpenseItemCard(
                 Text("${exp.title} (${strings.localizeExpenseCategory(exp.category)})", style = MaterialTheme.typography.titleSmall)
                 Text(strings.wallet.paidByFmt.fmt(exp.paidByMember, exp.amount), style = MaterialTheme.typography.bodySmall)
             }
-            ExpressiveGlassIconButton(onClick = onDelete, tint = tokens.dangerColor, modifier = Modifier.size(48.dp)) {
+            ExpressiveGlassIconButton(onClick = onDelete, bursts = Bursts.CARD, tint = tokens.dangerColor, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Default.Delete, contentDescription = strings.wallet.deleteExpenseDesc, tint = tokens.dangerColor)
             }
         }

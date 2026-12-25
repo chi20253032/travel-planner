@@ -58,7 +58,7 @@ import kotlin.math.roundToInt
  * Coil/Lottie, PrintManager, Shizuku UI, and Bluetooth SPP without coupling `:shared` to `:app`.
  */
 object PlatformAndroidUiBridge {
-    var backHandlerProvider: (@Composable (enabled: Boolean, onBack: () -> Unit) -> Unit)? = null
+    var backHandlerProvider: (@Composable (enabled: Boolean, onProgress: ((Float?) -> Unit)?, onBack: () -> Unit) -> Unit)? = null
     var splashEmblemProvider: (@Composable (Modifier) -> Unit)? = null
     var heroBannerProvider: (@Composable (String, Modifier) -> Unit)? = null
     var imagePickerProvider: (@Composable (Int, Boolean, (List<PickedMediaResult>) -> Unit) -> () -> Unit)? = null
@@ -79,8 +79,8 @@ object PlatformAndroidUiBridge {
 }
 
 @Composable
-actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) {
-    PlatformAndroidUiBridge.backHandlerProvider?.invoke(enabled, onBack)
+actual fun PlatformBackHandler(enabled: Boolean, onProgress: ((Float?) -> Unit)?, onBack: () -> Unit) {
+    PlatformAndroidUiBridge.backHandlerProvider?.invoke(enabled, onProgress, onBack)
 }
 
 @Composable

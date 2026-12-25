@@ -229,6 +229,24 @@ fun DynamicLiquidTopIsland(
     ) {
         BoxWithConstraints {
           val roomForAll = maxWidth >= 600.dp
+          // On a phone "undo" and "redo" take the places of two buttons, which go in the menu meanwhile.
+          val mapInMenu = !roomForAll && (canUndo || canRedo)
+          val searchInMenu = !roomForAll && canRedo
+          val badge: @Composable () -> Unit = {
+              if (daysBadge != null && !flatBar) {
+                  Text(
+                      text = daysBadge,
+                      style = MaterialTheme.typography.labelSmall,
+                      color = MaterialTheme.colorScheme.onPrimary,
+                      maxLines = 1,
+                      softWrap = false,
+                      modifier = Modifier
+                          .clip(RoundedCornerShape(10.dp))
+                          .background(MaterialTheme.colorScheme.primary)
+                          .padding(horizontal = 7.dp, vertical = 2.dp)
+                  )
+              }
+          }
           Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
@@ -279,19 +297,11 @@ fun DynamicLiquidTopIsland(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false)
                                 )
-                                if (daysBadge != null && !flatBar) {
-                                    Text(
-                                        text = daysBadge,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onPrimary,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(MaterialTheme.colorScheme.primary)
-                                            .padding(horizontal = 7.dp, vertical = 2.dp)
-                                    )
-                                }
+                                if (roomForAll) badge()
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                // Beside the buttons of a phone the name of the trip needs the first line for itself.
+                                if (!roomForAll) badge()
                                 CustomGlyphIcon(glyph = weatherGlyph, size = 14.dp)
                                 Text(
                                     text = if (flatBar && daysBadge != null) "$daysBadge・$weatherBadge" else weatherBadge,
@@ -334,7 +344,7 @@ fun DynamicLiquidTopIsland(
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = strings.undoDesc)
                             }
-                            ExpressiveGlassIconButton(
+                            if (roomForAll || canRedo) ExpressiveGlassIconButton(
                                 onClick = onRedo,
                                 enabled = canRedo,
                                 modifier = Modifier.size(48.dp).testTag("top_redo_button")
@@ -353,14 +363,14 @@ fun DynamicLiquidTopIsland(
                             modifier = Modifier.testTag("top_family_alert_badge")
                         )
                     }
-                    ExpressiveGlassIconButton(
+                    if (!searchInMenu) ExpressiveGlassIconButton(
                         onClick = onOpenCommandPalette,
                         tint = if (flatBar) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(48.dp).testTag("top_command_palette_button")
                     ) {
                         Icon(Icons.Default.Search, contentDescription = strings.searchBadge)
                     }
-                    ExpressiveGlassIconButton(
+                    if (!mapInMenu) ExpressiveGlassIconButton(
                         onClick = onOpenMap,
                         tint = if (flatBar) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(48.dp).testTag("top_map_button")
@@ -405,6 +415,14 @@ fun DynamicLiquidTopIsland(
                                 Icon(Icons.Default.MoreVert, contentDescription = strings.menuExpandDesc)
                             }
                             ExpressiveGlassDropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
+                                if (searchInMenu) TopMenuItem(strings.searchBadge, Icons.Default.Search, "top_command_palette_button") {
+                                    moreOpen = false
+                                    onOpenCommandPalette()
+                                }
+                                if (mapInMenu) TopMenuItem(strings.toolsGames.mapTitle, Icons.Default.Map, "top_map_button") {
+                                    moreOpen = false
+                                    onOpenMap()
+                                }
                                 TopMenuItem(strings.printShioriPdf, Icons.Default.Print, "top_shiori_studio_button") {
                                     moreOpen = false
                                     onOpenShioriStudio(false)

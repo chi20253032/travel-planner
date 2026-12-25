@@ -45,6 +45,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -79,6 +80,7 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 @Stable
 class OverlayHostState internal constructor() {
     internal val entries = mutableStateListOf<OverlayEntry>()
+    internal val bursts = mutableStateListOf<GlassBurst>()
     internal var origin by mutableStateOf<LayoutCoordinates?>(null)
     private var touch = Offset.Zero
     private var touchedAt: TimeMark? = null
@@ -165,6 +167,7 @@ internal fun StyleStage(content: @Composable () -> Unit) {
             host.entries.forEach { entry ->
                 key(entry) { behind = OverlayLayer(host, entry, behind, liquid) }
             }
+            if (pure) host.bursts.forEach { key(it) { BurstingGlass(host, it, behind) } }
             if (pure) Loupe(behind, { held }, dark)
         }
     }
@@ -174,6 +177,8 @@ internal fun StyleStage(content: @Composable () -> Unit) {
 @Composable
 private fun OverlayLayer(host: OverlayHostState, entry: OverlayEntry, behind: Backdrop, liquid: Boolean): Backdrop {
     val scrimLayer = rememberStageLayer()
+    val rubberScope = rememberCoroutineScope()
+    val rubber = remember(rubberScope) { LiquidOverscroll(rubberScope) }
     val ownLayer = rememberStageLayer()
     val glassLayer = rememberStageLayer()
     val exported = rememberLayerBackdrop()
@@ -188,16 +193,31 @@ private fun OverlayLayer(host: OverlayHostState, entry: OverlayEntry, behind: Ba
     val growth = remember(swell) { { swell.value.coerceIn(0f, 1f) } }
     val pure = LocalUiStyle.current.pureLiquid
     // Alone, Liquid Glass opens as a drop where it was touched, and runs back there when it closes.
+    var source by remember { mutableStateOf<GlassTouch?>(null) }
     val morph = remember {
         val touched = host.recentTouch()
         // Kept from the start: what was pressed may be gone, or lie elsewhere, when the glass runs back.
         val pressed = PressedGlass.on(host.origin, touched)
+        // A dialog is the pressed glass itself, grown; a menu only hangs on what stays where it is.
+        if (pure && !entry.isMenu && pressed != null) source = PressedGlass.owner
         GlassMorph({ swell.value }, { host.origin }, exported, { tall.value }, { swell.velocity }) {
             val anchor = entry.anchor.takeIf { entry.isMenu }?.let { a ->
                 host.origin?.takeIf { it.isAttached }?.boundsInWindow()?.let { a.translate(-it.left, -it.top) }
             }
             pressed?.takeIf { anchor == null || anchor.inflate(24f).overlaps(it) } ?: anchor?.takeIf { it.width > 1f } ?: touched?.let { Rect(it, 60f) }
         }
+    }
+    DisposableEffect(source) {
+        val lent = source
+        lent?.lent = { swell.value }
+        morph.replaces = lent != null
+        onDispose { lent?.lent = null }
+    }
+    val scope = rememberCoroutineScope()
+    val rebound = {
+        scope.launch { tall.animateTo(1f, spring(0.46f, 185f, 0.001f)) }
+        scope.launch { swell.animateTo(1f, spring(0.60f, 240f, 0.001f)) }
+        Unit
     }
     var still by remember { mutableStateOf<ImageBitmap?>(null) }
     var gone by remember { mutableStateOf(false) }
@@ -220,7 +240,23 @@ private fun OverlayLayer(host: OverlayHostState, entry: OverlayEntry, behind: Ba
         runCatching { focus.requestFocus() }
         shown.animateTo(1f, fade)
     }
-    PlatformBackHandler(enabled = !entry.leaving && host.entries.lastOrNull { !it.leaving } === entry) { entry.onDismiss() }
+    PlatformBackHandler(
+        enabled = !entry.leaving && host.entries.lastOrNull { !it.leaving } === entry,
+        // Swiping back draws the glass together under the finger; let go too early, it springs open again.
+        onProgress = if (!pure) null else { part ->
+            if (part == null) rebound() else scope.launch {
+                swell.snapTo(1f - 0.40f * part)
+                tall.snapTo(1f - 0.46f * part)
+            }
+        }
+    ) {
+        entry.onDismiss()
+        if (pure) scope.launch {
+            // Something may have kept it open.
+            repeat(4) { withFrameNanos { } }
+            if (!entry.leaving) rebound()
+        }
+    }
 
     val scrim = MaterialTheme.colorScheme.scrim.copy(alpha = if (entry.isMenu) 0f else if (pure) 0.20f else 0.32f)
     Box(
@@ -232,8 +268,9 @@ private fun OverlayLayer(host: OverlayHostState, entry: OverlayEntry, behind: Ba
             .then(if (entry.leaving) Modifier else Modifier.pointerInput(entry) { detectTapGestures { entry.onDismiss() } })
     )
     CompositionLocalProvider(entry.context) {
-        CompositionLocalProvider(LocalGlassBackdrop provides withScrim, LocalInOverlay provides true, LocalInGlass provides false, LocalGlassGrowth provides growth, LocalGlassMorph provides morph.takeIf { pure }) {
+        CompositionLocalProvider(LocalGlassBackdrop provides withScrim, LocalInOverlay provides true, LocalInGlass provides false, LocalGlassGrowth provides growth, LocalGlassMorph provides morph.takeIf { pure }, LocalGlassGroup provides null, LocalCardBurst provides null, LocalOverscrollFactory provides if (pure) rubber else LocalOverscrollFactory.current) {
             if (pure) Box(Modifier.fillMaxSize().stageLayer(glassLayer)) { GooGlass(morph, withScrim, exported, dark) }
+            source?.let { GlassWords(morph, it) }
             if (gone) {
                 Box(Modifier.fillMaxSize().stageLayer(ownLayer)) { GlassGhost(morph, still) }
             } else if (entry.isMenu) {

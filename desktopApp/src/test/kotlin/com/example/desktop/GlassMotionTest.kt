@@ -91,7 +91,7 @@ class GlassMotionTest {
         }
         try {
             val film = Film(scene, width, height)
-            film.play()
+            runCatching { film.play() }.also {
             if (film.shots.isNotEmpty()) {
                 val columns = minOf(film.shots.size, 6)
                 val rows = (film.shots.size + columns - 1) / columns
@@ -99,6 +99,7 @@ class GlassMotionTest {
                 film.shots.forEachIndexed { i, shot -> sheet.canvas.drawImage(shot, (i % columns * width).toFloat(), (i / columns * height).toFloat()) }
                 File(out, "motion_$name.png").writeBytes(sheet.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)!!.bytes)
             }
+            }.getOrThrow()
         } finally {
             scene.close()
         }
@@ -393,6 +394,181 @@ class GlassMotionTest {
             touch(PointerEventType.Release, 320f, 100f)
             run(30, every = 3)
             assertEquals(5, tab.value.ordinal)
+        }
+    }
+
+    /** While one reads on, the bar is one drop around the chosen tab; a touch opens it again. */
+    @Test
+    fun barDrawsTogetherIntoADropAndOpens() {
+        val tabs = com.example.ui.navigation.MainTab.entries
+        val tab = mutableStateOf(tabs[2])
+        val small = mutableStateOf(false)
+        film("bar_drop", 390, 110, {
+            Box(Modifier.fillMaxSize().padding(8.dp)) {
+                com.example.core.uikit.AppBottomNavigation(tab.value, { tab.value = it }, small = small.value, onGrow = { small.value = false })
+            }
+        }) {
+            run(40, every = 39)
+            small.value = true
+            run(40, every = 3)
+            run(40)
+            // Where another tab was, there is nothing to hit any more.
+            tap(350f, 50f)
+            run(5)
+            assertEquals(tabs[2], tab.value)
+            assertTrue(small.value)
+            tap(150f, 50f)
+            run(40, every = 3)
+            assertFalse(small.value)
+            run(20)
+            tap(350f, 50f)
+            run(2)
+            assertEquals(tabs[6], tab.value)
+        }
+    }
+
+    /** Two buttons side by side run together under the finger and are apart again afterwards. */
+    @Test
+    fun neighborsRunTogetherAndTear() {
+        film("neighbors", 330, 120, {
+            Box(Modifier.fillMaxSize().padding(12.dp)) {
+                LiquidGlassCard {
+                    androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ExpressiveGradientButton("保存する", { })
+                        ExpressiveTonalButton("やめる", { })
+                    }
+                }
+            }
+        }) {
+            run(60, every = 59)
+            touch(PointerEventType.Press, 80f, 60f)
+            run(30, every = 3)
+            touch(PointerEventType.Release, 80f, 60f)
+            run(40, every = 3)
+        }
+    }
+
+    /** A pressed card becomes the dialog itself; what is deleted breaks into drops. */
+    @Test
+    fun cardBecomesItsDialogAndBursts() {
+        val open = mutableStateOf(false)
+        val there = mutableStateOf(true)
+        var host: OverlayHostState? = null
+        film("card_dialog", 330, 420, {
+            host = LocalOverlayHost.current
+            Column(Modifier.fillMaxSize().padding(16.dp), Arrangement.spacedBy(12.dp)) {
+                LiquidGlassCard(onClick = { open.value = true }) { Text("姫路城へ行く"); Text("10:30 入城口に集合") }
+                if (there.value) LiquidGlassCard {
+                    androidx.compose.foundation.layout.Row {
+                        Text("たこ焼き 1,200円", Modifier.weight(1f))
+                        com.example.core.uikit.ExpressiveGlassIconButton({ there.value = false }, bursts = com.example.core.uikit.Bursts.CARD) { Text("消") }
+                    }
+                }
+            }
+            if (open.value) ExpressiveConfirmDialog(
+                onDismissRequest = { open.value = false },
+                title = { Text("姫路城へ行く") },
+                text = { Text("くわしい予定") },
+                confirmButton = { ExpressiveGradientButton("閉じる", { open.value = false }) }
+            )
+        }) {
+            run(60)
+            tap(80f, 50f)
+            run(40, every = 3)
+            assertTrue(open.value)
+            run(30, every = 29)
+            assertTrue(host!!.dismissTop())
+            run(40, every = 4)
+            assertFalse(open.value)
+            tap(272f, 153f)
+            run(48, every = 3)
+            assertFalse(there.value)
+        }
+    }
+
+    /** A card is carried under the finger and changes places on its way. */
+    @Test
+    fun cardIsCarriedToAnotherPlace() {
+        val order = mutableStateOf(listOf("一", "二", "三", "四"))
+        film("carry", 300, 330, {
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(order.value.size, key = { order.value[it] }) { index ->
+                    val name = order.value[index]
+                    fun move(by: Int) { order.value = order.value.toMutableList().apply { removeAt(index); add(index + by, name) } }
+                    val lift = com.example.core.uikit.rememberLiftedItem(index, order.value.size, { move(-1) }, { move(1) })
+                    LiquidGlassCard(modifier = lift.above.then(lift.item)) {
+                        Box(lift.handle.padding(6.dp)) { Text(name + "番目の予定") }
+                    }
+                }
+            }
+        }) {
+            run(60, every = 59)
+            touch(PointerEventType.Press, 60f, 45f)
+            runBlocking { delay(700) }
+            run(5)
+            for (step in 1..36) {
+                touch(PointerEventType.Move, 60f, 45f + step * 5f)
+                run(1, every = if (step % 3 == 0) 1 else 0)
+            }
+            assertEquals("一", order.value[2])
+            touch(PointerEventType.Release, 60f, 225f)
+            run(30, every = 5)
+        }
+    }
+
+    /** Pulled past its top, the screen lets a drop out of the bar, which tears off and turns while it refreshes. */
+    @Test
+    fun shellIsPulledToRefreshAndItsBarShrinks() {
+        val dir = java.nio.file.Files.createTempDirectory("shell")
+        val controller = DesktopPlannerController(dir.resolve("s.json"), DesktopFirebaseSyncService(dir.resolve("a.json")))
+        film("shell", 411, 860, { com.example.ui.screens.MainShellScreen(controller, com.example.ui.state.PlannerWidthClass.COMPACT) }) {
+            run(90, every = 89)
+            touch(PointerEventType.Press, 200f, 300f)
+            for (step in 1..30) {
+                touch(PointerEventType.Move, 200f, 300f + step * 14f)
+                run(1, every = if (step % 6 == 0) 1 else 0)
+            }
+            touch(PointerEventType.Release, 200f, 720f)
+            run(30, every = 6)
+            run(60)
+            touch(PointerEventType.Press, 200f, 700f)
+            for (step in 1..30) {
+                touch(PointerEventType.Move, 200f, 700f - step * 14f)
+                run(1, every = if (step % 10 == 0) 1 else 0)
+            }
+            touch(PointerEventType.Release, 200f, 280f)
+            run(60, every = 12)
+        }
+    }
+
+    /** On a phone "undo" and "redo" once squeezed the name of the trip out of the bar at the top. */
+    @Test
+    fun phoneHeaderKeepsTheNameOfTheTrip() {
+        val dir = java.nio.file.Files.createTempDirectory("header")
+        val controller = DesktopPlannerController(dir.resolve("s.json"), DesktopFirebaseSyncService(dir.resolve("a.json")))
+        controller.setAppLanguage(AppLanguage.JA, false)
+        controller.createTravelPlan("瀬戸内 家族旅行", "淡路島", "2泊3日", "", "", "", java.time.LocalDate.now().plusDays(12).toString(), "", "")
+        listOf("09:00", "10:00").forEach { controller.addTimelineItem(1, it, "予定", "") }
+        controller.undoTimeline()
+        assertTrue(controller.canUndoTimeline.value && controller.canRedoTimeline.value)
+        for (style in listOf("LIQUID", "ORIGINAL", "M3E")) {
+            val scene = ImageComposeScene(411, 860, Density(1f)) {
+                FamilyTravelExpressiveTheme(ExpressiveThemeId.SAKURA_INDIGO, false, false, 1f, uiStyle = UiStyle.fromCode(style), appLanguage = AppLanguage.JA) {
+                    com.example.ui.screens.MainShellScreen(controller, com.example.ui.state.PlannerWidthClass.COMPACT)
+                }
+            }
+            try {
+                for (frame in 0..60) scene.render(frame * 16_000_000L)
+                fun all(node: androidx.compose.ui.semantics.SemanticsNode): List<androidx.compose.ui.semantics.SemanticsNode> = listOf(node) + node.children.flatMap(::all)
+                val top = scene.semanticsOwners.flatMap { all(it.unmergedRootSemanticsNode) }.filter { it.boundsInRoot.height > 0f && it.boundsInRoot.bottom < 80f }
+                fun text(part: String) = top.first { node ->
+                    node.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }.orEmpty().any { it.text.contains(part) }
+                }.boundsInRoot
+                assertTrue("$style: the name has room: ${text("瀬戸内")}", text("瀬戸内").width > 60f)
+                assertTrue("$style: the days stay on one line: ${text("12")}", text("12").height < 26f)
+            } finally {
+                scene.close()
+            }
         }
     }
 }

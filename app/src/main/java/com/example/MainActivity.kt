@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.util.Base64
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -255,8 +256,17 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun bindPlatformUiBridge() {
-        PlatformAndroidUiBridge.backHandlerProvider = { enabled, onBack ->
-            BackHandler(enabled = enabled, onBack = onBack)
+        PlatformAndroidUiBridge.backHandlerProvider = { enabled, onProgress, onBack ->
+            if (onProgress == null) BackHandler(enabled = enabled, onBack = onBack)
+            else PredictiveBackHandler(enabled = enabled) { swipe ->
+                try {
+                    swipe.collect { onProgress(it.progress) }
+                } catch (called: kotlinx.coroutines.CancellationException) {
+                    onProgress(null)
+                    throw called
+                }
+                onBack()
+            }
         }
         PlatformAndroidUiBridge.splashEmblemProvider = { modifier ->
             val composition by rememberLottieComposition(LottieCompositionSpec.RawRes(R.raw.splash_animation))

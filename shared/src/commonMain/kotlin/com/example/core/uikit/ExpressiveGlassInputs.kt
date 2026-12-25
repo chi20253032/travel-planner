@@ -1,5 +1,7 @@
 package com.example.core.uikit
 
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.LayoutCoordinates
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -289,6 +291,8 @@ fun ExpressiveGlassIconButton(
     enabled: Boolean = true,
     tint: Color? = null,
     containerColor: Color? = null,
+    /** For what deletes something: Liquid Glass lets that break into drops. */
+    bursts: Bursts? = null,
     content: @Composable () -> Unit
 ) {
     if (LocalUiStyle.current.plainM3e) {
@@ -334,12 +338,15 @@ fun ExpressiveGlassIconButton(
         .platformClickableCursor(enabled = enabled)
 
     if (isGlassActive()) {
+        val burst = LocalCardBurst.current.takeIf { bursts != null }
+        var at by remember { mutableStateOf<LayoutCoordinates?>(null) }
         StyledSurface(
             onClick = {
                 platformPlayHaptic("TICK")
+                burst?.go(if (bursts == Bursts.ROW) at?.takeIf { it.isAttached }?.parentLayoutCoordinates else null)
                 onClick()
             },
-            modifier = btnMod,
+            modifier = if (burst != null) btnMod.onGloballyPositioned { at = it } else btnMod,
             enabled = enabled,
             shape = resolvedShape,
             // On glass an uncolored icon stands alone; glass rings on glass only add outlines.

@@ -373,6 +373,7 @@ fun ExpressiveGlassIconButton(
     enabled: Boolean = true,
     tint: Color? = null,
     containerColor: Color? = null,
+    bursts: com.example.core.uikit.Bursts? = null,
     content: @Composable () -> Unit
 ) = UiKitExpressiveGlassIconButton(
     onClick = onClick,
@@ -380,6 +381,7 @@ fun ExpressiveGlassIconButton(
     enabled = enabled,
     tint = tint,
     containerColor = containerColor,
+    bursts = bursts,
     content = content
 )
 

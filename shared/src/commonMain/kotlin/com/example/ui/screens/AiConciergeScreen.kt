@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.uikit.Bursts
 import com.example.core.uikit.contentTop
 import com.example.core.uikit.styledItem
 import com.example.core.uikit.insetPanel
@@ -268,7 +269,7 @@ fun AiConciergeScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text("• ${mem.memoryKey}: ${mem.memoryValue}", style = MaterialTheme.typography.bodySmall)
-                                ExpressiveGlassIconButton(onClick = { controller.deleteAgentMemory(mem) }, tint = tokens.dangerColor, modifier = Modifier.size(48.dp)) {
+                                ExpressiveGlassIconButton(onClick = { controller.deleteAgentMemory(mem) }, bursts = Bursts.ROW, tint = tokens.dangerColor, modifier = Modifier.size(48.dp)) {
                                     Icon(Icons.Default.Delete, contentDescription = strings.close, tint = tokens.dangerColor)
                                 }
                             }

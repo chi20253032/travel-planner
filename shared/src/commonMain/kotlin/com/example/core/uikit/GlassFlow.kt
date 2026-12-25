@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.BackdropEffectScope
 import com.kyant.backdrop.RuntimeShader
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.drawBackdrop
@@ -108,6 +109,7 @@ uniform float solid;
 uniform float ruffle;
 uniform float phase;
 uniform float4 tint;
+uniform float4 other;
 
 float box(float2 p, float4 r, float c) {
     float2 h = (r.zw - r.xy) * 0.5;
@@ -140,12 +142,42 @@ half4 main(float2 p) {
     half red = content.eval(p - n * bend * 1.10).r;
     half blue = content.eval(p - n * bend * 0.90).b;
     half3 c = half3(red, mid.g, blue);
-    c = mix(c, half3(tint.rgb), half(tint.a));
+    // Where two colors meet they run into each other.
+    float4 hue = tint;
+    if (b.z > b.x) hue = mix(tint, other, clamp(0.5 + (box(p, a, ra) - box(p, b, rb)) / max(neck, 1.0), 0.0, 1.0));
+    c = mix(c, half3(hue.rgb), half(hue.a));
     float edge = clamp(1.0 + d / line, 0.0, 1.0) * pow(abs(dot(n, light)), 1.6);
     c += half3(half(edge * shine));
     float cover = clamp(0.5 - d, 0.0, 1.0) * solid;
     return half4(min(c, half3(1.0)) * half(cover), half(cover + dusk * (1.0 - cover)));
 }"""
+
+/** Draws [GOO]. Lengths are in pixels, [light] is in degrees. */
+internal fun BackdropEffectScope.goo(
+    a: Rect, ra: Float, b: Rect, rb: Float, neck: Float, reach: Float, amount: Float, light: Float,
+    shine: Float, line: Float, shade: Float, shadeReach: Float, ruffle: Float = 0f, phase: Float = 0f, solid: Float = 1f,
+    tint: Color, other: Color = tint
+) = runtimeShaderEffect("Goo", GOO, "content") {
+    val away = light * 0.017453292f
+    setFloatUniform("a", a.left, a.top, a.right, a.bottom)
+    setFloatUniform("ra", ra)
+    setFloatUniform("b", b.left, b.top, b.right, b.bottom)
+    setFloatUniform("rb", rb)
+    setFloatUniform("neck", neck)
+    setFloatUniform("reach", reach)
+    setFloatUniform("amount", amount)
+    setFloatUniform("light", cos(away), sin(away))
+    setFloatUniform("shine", shine)
+    setFloatUniform("line", line)
+    setFloatUniform("shade", shade)
+    setFloatUniform("shadeReach", shadeReach)
+    setFloatUniform("ruffle", ruffle)
+    setFloatUniform("phase", phase)
+    setFloatUniform("solid", solid)
+    // As plain numbers: Android and the desktop disagree on whether a color comes multiplied by its alpha.
+    setFloatUniform("tint", tint.red, tint.green, tint.blue, tint.alpha)
+    setFloatUniform("other", other.red, other.green, other.blue, other.alpha)
+}
 
 /**
  * The glass of an overlay together with the thing it comes from: while it opens it hangs on that by a neck,
@@ -175,27 +207,17 @@ internal fun GooGlass(morph: GlassMorph, behind: Backdrop, exportTo: LayerBackdr
                     val glass = now.translate(shift)
                     val drop = morph.dropNow()?.translate(shift)
                     val corner = morph.cornerNow(now, this)
-                    val away = light() * 0.017453292f
-                    runtimeShaderEffect("Goo", GOO, "content") {
-                        setFloatUniform("a", glass.left, glass.top, glass.right, glass.bottom)
-                        setFloatUniform("ra", corner)
-                        if (drop != null) setFloatUniform("b", drop.left, drop.top, drop.right, drop.bottom) else setFloatUniform("b", 0f, 0f, 0f, 0f)
-                        setFloatUniform("rb", drop?.let { minOf(it.minDimension / 2f, 28.dp.toPx()) } ?: 0f)
-                        setFloatUniform("neck", 110.dp.toPx() * (1f - g) * (g * 5f).coerceAtMost(1f))
-                        setFloatUniform("reach", minOf(24.dp.toPx(), glass.minDimension / 3f).coerceAtLeast(1f))
-                        setFloatUniform("amount", minOf(52.dp.toPx(), glass.minDimension / 2f))
-                        setFloatUniform("light", cos(away), sin(away))
-                        setFloatUniform("shine", if (dark) 0.60f else 0.95f)
-                        setFloatUniform("line", 2.2.dp.toPx())
-                        setFloatUniform("shade", if (dark) 0.40f else 0.20f)
-                        setFloatUniform("shadeReach", 26.dp.toPx())
-                        setFloatUniform("ruffle", 5.dp.toPx() * tanh(morph.haste() / 4f))
-                        setFloatUniform("phase", t * 7f)
-                        setFloatUniform("solid", (t * 7f).coerceIn(0f, 1f))
-                        // As plain numbers: Android and the desktop disagree on whether a color comes multiplied by its alpha.
-                        val tint = morph.tint
-                        setFloatUniform("tint", tint.red, tint.green, tint.blue, tint.alpha)
-                    }
+                    goo(
+                        a = glass, ra = corner,
+                        b = drop ?: Rect.Zero, rb = drop?.let { minOf(it.minDimension / 2f, 28.dp.toPx()) } ?: 0f,
+                        neck = 110.dp.toPx() * (1f - g) * (g * 5f).coerceAtMost(1f),
+                        reach = minOf(24.dp.toPx(), glass.minDimension / 3f).coerceAtLeast(1f),
+                        amount = minOf(52.dp.toPx(), glass.minDimension / 2f),
+                        light = light(), shine = if (dark) 0.60f else 0.95f, line = 2.2.dp.toPx(),
+                        shade = if (dark) 0.40f else 0.20f, shadeReach = 26.dp.toPx(),
+                        ruffle = 5.dp.toPx() * tanh(morph.haste() / 4f), phase = t * 7f,
+                        solid = (t * if (morph.replaces) 40f else 7f).coerceIn(0f, 1f), tint = morph.tint
+                    )
                 },
                 highlight = null,
                 shadow = null,
@@ -217,7 +239,9 @@ internal fun LiquidLens(
     place: (Float) -> Rect?,
     swell: DpOffset,
     rest: Color = Color.Transparent,
-    restsClear: Boolean = true
+    restsClear: Boolean = true,
+    /** Zero where the lens has become one with the glass that it lies on. */
+    strength: () -> Float = { 1f }
 ) {
     val dark = LocalLiquidGlassTokens.current.isDark
     val light = LocalGlassLight.current
@@ -243,26 +267,16 @@ internal fun LiquidLens(
                     val apart = abs(drag.value - drag.tail)
                     val small = 1f - 0.45f * apart.coerceAtMost(1f)
                     val rear = if (apart < 0.02f) Rect.Zero else place(drag.tail)?.scaled(small, small)?.translate(shift) ?: Rect.Zero
-                    val away = light() * 0.017453292f
-                    runtimeShaderEffect("Goo", GOO, "content") {
-                        setFloatUniform("a", front.left, front.top, front.right, front.bottom)
-                        setFloatUniform("ra", front.minDimension / 2f)
-                        setFloatUniform("b", rear.left, rear.top, rear.right, rear.bottom)
-                        setFloatUniform("rb", rear.minDimension / 2f)
-                        setFloatUniform("neck", 64.dp.toPx() * apart.coerceAtMost(1f))
-                        setFloatUniform("reach", 12.dp.toPx())
-                        setFloatUniform("amount", 17.dp.toPx() * p)
-                        setFloatUniform("light", cos(away), sin(away))
-                        setFloatUniform("shine", (if (dark) 0.60f else 0.95f) * if (restsClear) 1f else p)
-                        setFloatUniform("line", 1.6.dp.toPx())
-                        setFloatUniform("shade", (if (dark) 0.34f else 0.20f) * if (restsClear) 0.4f + 0.6f * p else p)
-                        setFloatUniform("shadeReach", 14.dp.toPx())
-                        setFloatUniform("ruffle", 1.1.dp.toPx() * tanh(drag.velocity / 3f))
-                        setFloatUniform("phase", drag.value * 3f)
-                        setFloatUniform("solid", 1f)
-                        val tint = lerp(rest, Color.White.copy(alpha = 0.10f), p)
-                        setFloatUniform("tint", tint.red, tint.green, tint.blue, tint.alpha)
-                    }
+                    goo(
+                        a = front, ra = front.minDimension / 2f,
+                        b = rear, rb = rear.minDimension / 2f,
+                        neck = 64.dp.toPx() * apart.coerceAtMost(1f),
+                        reach = 12.dp.toPx(), amount = 17.dp.toPx() * p, light = light(),
+                        shine = (if (dark) 0.60f else 0.95f) * (if (restsClear) 1f else p) * strength(), line = 1.6.dp.toPx(),
+                        shade = (if (dark) 0.34f else 0.20f) * (if (restsClear) 0.4f + 0.6f * p else p) * strength(), shadeReach = 14.dp.toPx(),
+                        ruffle = 1.1.dp.toPx() * tanh(drag.velocity / 3f), phase = drag.value * 3f,
+                        tint = lerp(rest, Color.White.copy(alpha = 0.10f), p).let { it.copy(alpha = it.alpha * strength()) }
+                    )
                 },
                 highlight = null,
                 shadow = null
@@ -382,10 +396,10 @@ internal fun rememberScrollPull(): ScrollPull {
 internal fun Modifier.pulledBy(pull: ScrollPull): Modifier = nestedScroll(pull)
 
 /** Ends of lists give way like rubber and swing back, faster the harder they are hit. */
-internal data class LiquidOverscroll(private val scope: CoroutineScope) : OverscrollFactory {
-    override fun createOverscrollEffect(): OverscrollEffect = Effect(scope)
+internal data class LiquidOverscroll(private val scope: CoroutineScope, private val drop: PullDrop? = null) : OverscrollFactory {
+    override fun createOverscrollEffect(): OverscrollEffect = Effect(scope, drop)
 
-    private class Effect(private val scope: CoroutineScope) : OverscrollEffect {
+    private class Effect(private val scope: CoroutineScope, private val drop: PullDrop?) : OverscrollEffect {
         private val over = Animatable(Offset.Zero, Offset.VectorConverter, Offset(0.5f, 0.5f))
         private var pulled = Offset.Zero
 
@@ -401,6 +415,7 @@ internal data class LiquidOverscroll(private val scope: CoroutineScope) : Oversc
             val left = rest - used
             val next = pulled + back + Offset(rubber(pulled.x, left.x), rubber(pulled.y, left.y))
             if (next != pulled || over.value != next) {
+                if (next.y != pulled.y) drop?.pulled(next.y)
                 pulled = next
                 scope.launch { over.snapTo(next) }
             }
@@ -408,6 +423,7 @@ internal data class LiquidOverscroll(private val scope: CoroutineScope) : Oversc
         }
 
         override suspend fun applyToFling(velocity: Velocity, performFling: suspend (Velocity) -> Velocity) {
+            drop?.released()
             val left = velocity - performFling(velocity)
             over.animateTo(Offset.Zero, spring(0.62f, 210f, Offset(0.5f, 0.5f)), Offset(left.x, left.y) * 0.35f + over.velocity * 0.2f)
         }
@@ -495,6 +511,7 @@ internal fun Modifier.loupeOnHold(enabled: Boolean, show: (Offset?) -> Unit): Mo
             return@awaitEachGesture
         } catch (_: PointerEventTimeoutCancellationException) {
         }
+        if (Carrying.now) return@awaitEachGesture
         try {
             show(down.position + way)
             while (true) {
@@ -511,7 +528,7 @@ internal fun Modifier.loupeOnHold(enabled: Boolean, show: (Offset?) -> Unit): Mo
 
 /** Compiles the shaders of glass that opens and spreads, so that the first time is as smooth as every other. */
 internal fun prepareGlass() {
-    if (isRuntimeShaderSupported()) listOf(GOO, REVEAL).forEach { runCatching { RuntimeShader(it) } }
+    if (isRuntimeShaderSupported()) (listOf(GOO, REVEAL, BURST) + WAVE_SHADERS).forEach { runCatching { RuntimeShader(it) } }
 }
 
 /** [AnimatedVisibility] in the motion of the style: glass wells up out of its upper edge and is drawn in again. */

@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.uikit.Bursts
 import com.example.core.uikit.OverPicture
 import com.example.core.uikit.pureLiquid
 import com.example.core.uikit.contentTop
@@ -1147,7 +1148,7 @@ private fun WishPlaceCard(
                     }
                 }
             }
-            ExpressiveGlassIconButton(onClick = onDelete, tint = dangerColor, modifier = Modifier.size(48.dp)) {
+            ExpressiveGlassIconButton(onClick = onDelete, bursts = Bursts.CARD, tint = dangerColor, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Default.Delete, contentDescription = strings.home.deleteDesc, tint = dangerColor)
             }
         }

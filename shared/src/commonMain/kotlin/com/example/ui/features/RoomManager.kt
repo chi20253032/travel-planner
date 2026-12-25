@@ -1,5 +1,6 @@
 package com.example.ui.features
 
+import com.example.core.uikit.Bursts
 import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -194,6 +195,7 @@ fun RoomEditor(controller: TravelPlannerController, modifier: Modifier = Modifie
                     Icon(Icons.Default.Edit, contentDescription = "${strings.extra.homeEditBtn} ${room.roomNumber}")
                 }
                 ExpressiveGlassIconButton(
+                    bursts = Bursts.ROW,
                     onClick = {
                         if (editing?.id == room.id) load(null)
                         controller.deleteRoomAllocation(room)
