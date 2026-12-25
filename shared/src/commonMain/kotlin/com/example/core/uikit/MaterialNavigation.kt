@@ -134,11 +134,10 @@ private fun GlassTabBar(currentTab: MainTab, onSelect: (MainTab) -> Unit, modifi
                     shape = { CircleShape },
                     effects = {
                         vibrancy()
-                        blur(18.dp.toPx())
-                        lens(24.dp.toPx(), 40.dp.toPx())
+                        blur(6.dp.toPx())
+                        lens(24.dp.toPx(), 36.dp.toPx(), chromaticAberration = true)
                     },
-                    highlight = { softHighlight(dark) },
-                    innerShadow = { rimShade(dark) },
+                    highlight = { edgeHighlight(dark) },
                     layerBlock = {
                         val scale = 1f + 16.dp.toPx() / size.width * drag.press
                         scaleX = scale
@@ -146,7 +145,6 @@ private fun GlassTabBar(currentTab: MainTab, onSelect: (MainTab) -> Unit, modifi
                     },
                     onDrawSurface = {
                         drawRect(tint)
-                        glassSheen(dark)
                     }
                 )
                 .height(64.dp)
@@ -180,10 +178,10 @@ private fun GlassTabBar(currentTab: MainTab, onSelect: (MainTab) -> Unit, modifi
                     shape = { CircleShape },
                     effects = {
                         vibrancy()
-                        blur(18.dp.toPx())
+                        blur(6.dp.toPx())
                         lens(24.dp.toPx() * drag.press, 24.dp.toPx() * drag.press)
                     },
-                    highlight = { softHighlight(dark).let { it.copy(alpha = it.alpha * drag.press) } },
+                    highlight = { edgeHighlight(dark).let { it.copy(alpha = it.alpha * drag.press) } },
                     onDrawSurface = { drawRect(tint) }
                 )
                 .height(56.dp)
@@ -204,7 +202,7 @@ private fun GlassTabBar(currentTab: MainTab, onSelect: (MainTab) -> Unit, modifi
                     backdrop = rememberCombinedBackdrop(behind, tinted),
                     shape = { CircleShape },
                     effects = { lens(10.dp.toPx() * drag.press, 14.dp.toPx() * drag.press, chromaticAberration = true) },
-                    highlight = { softHighlight(dark).let { it.copy(alpha = it.alpha * drag.press) } },
+                    highlight = { edgeHighlight(dark).let { it.copy(alpha = it.alpha * drag.press) } },
                     shadow = { Shadow(alpha = drag.press) },
                     innerShadow = { InnerShadow(radius = 8.dp * drag.press, alpha = drag.press) },
                     layerBlock = {

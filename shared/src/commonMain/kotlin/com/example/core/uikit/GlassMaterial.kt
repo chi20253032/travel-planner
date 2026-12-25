@@ -1,8 +1,6 @@
 package com.example.core.uikit
 
 import com.kyant.backdrop.highlight.HighlightStyle
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import com.example.core.designsystem.contrastRatio
@@ -52,7 +50,6 @@ import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
-import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 
 /** What glass at this point of the tree is held in front of. */
@@ -62,50 +59,32 @@ internal val LocalGlassBackdrop = compositionLocalOf<Backdrop?> { null }
 @Composable
 internal fun isGlassActive(): Boolean = LocalUiStyle.current.liquid && LocalGlassBackdrop.current != null
 
-private fun glassEffects(blurRadius: Dp, height: Dp, amount: Dp, deep: Boolean, grown: () -> Float = { 1f }): BackdropEffectScope.() -> Unit = {
+private fun glassEffects(blurRadius: Dp, height: Dp, amount: Dp, deep: Boolean, vivid: Boolean = true, grown: () -> Float = { 1f }): BackdropEffectScope.() -> Unit = {
     val g = grown()
-    // The lens cannot be deeper than half of the shape it is cut into.
+    // On something small the lens leaves the middle clear, where the text is.
     val reach = size.minDimension / 2f
-    vibrancy()
-    blur(blurRadius.toPx() * g)
+    if (vivid) vibrancy()
+    if (blurRadius > 0.dp) blur(blurRadius.toPx() * g)
     lens(
-        refractionHeight = minOf(height.toPx(), reach) * g,
-        refractionAmount = minOf(amount.toPx(), size.minDimension) * g,
+        refractionHeight = minOf(height.toPx(), reach / 2f) * g,
+        refractionAmount = minOf(amount.toPx(), reach) * g,
         depthEffect = deep,
         chromaticAberration = true
     )
 }
 
-/** Milky enough to melt the wallpaper's edges in the middle, while the wide lens still bends them at the rim. */
-private val CardGlass = glassEffects(7.dp, 20.dp, 44.dp, false)
-private val FloatingGlass = glassEffects(18.dp, 24.dp, 48.dp, false)
+/** Clear glass: what is behind stays sharp, and only the rim bends it. Blur is kept for glass over text. */
+private val CardGlass = glassEffects(0.dp, 18.dp, 40.dp, false)
 
-/** A glow that catches the light in two corners and fades between them, instead of a line all the way round. */
-internal fun softHighlight(dark: Boolean): Highlight = Highlight(
-    width = 1.dp,
-    blurRadius = 2.dp,
-    alpha = if (dark) 0.32f else 0.34f,
-    style = HighlightStyle.Default(falloff = 2.2f)
+/** Glass on glass: its background has had its colors lifted once already. */
+private val NestedGlass = glassEffects(0.dp, 18.dp, 40.dp, false, vivid = false)
+private val FloatingGlass = glassEffects(6.dp, 24.dp, 36.dp, false)
+
+/** The hairline of light on two opposite corners that a cut edge shows. */
+internal fun edgeHighlight(dark: Boolean): Highlight = Highlight(
+    alpha = if (dark) 0.75f else 0.90f,
+    style = HighlightStyle.Default(falloff = 1.6f)
 )
-
-/** The rim gets darker towards the edge, the way thick glass does, so that no outline is needed. */
-internal fun rimShade(dark: Boolean, radius: Dp = 14.dp): InnerShadow = InnerShadow(
-    radius = radius,
-    offset = DpOffset(0.dp, 1.dp),
-    color = Color.Black.copy(alpha = if (dark) 0.34f else 0.13f)
-)
-
-/** Light from above on the body of the glass. It ends above the middle, where text begins. */
-internal fun DrawScope.glassSheen(dark: Boolean) {
-    drawRect(
-        Brush.verticalGradient(
-            0f to Color.White.copy(alpha = if (dark) 0.06f else 0.16f),
-            0.42f to Color.Transparent,
-            1f to Color.Transparent,
-            endY = minOf(size.height, 120.dp.toPx())
-        )
-    )
-}
 
 /** True inside any glass: plain icons there need no glass of their own. */
 internal val LocalInGlass = staticCompositionLocalOf { false }
@@ -133,23 +112,20 @@ internal fun Modifier.liquidGlass(
     val shadow = remember(shadowRadius, dark) {
         { Shadow(radius = shadowRadius, color = Color.Black.copy(alpha = if (dark) 0.30f else 0.12f)) }
     }
-    val inner = remember(dark) { val shade = rimShade(dark); { shade } }
-    val highlight = remember(dark) { val glow = softHighlight(dark); { glow } }
+    val highlight = remember(dark) { val glow = edgeHighlight(dark); { glow } }
     val growth = LocalGlassGrowth.current
-    val dialogGlass = remember(growth) { glassEffects(16.dp, 24.dp, 48.dp, true, growth) }
+    val dialogGlass = remember(growth) { glassEffects(16.dp, 24.dp, 48.dp, true, grown = growth) }
     return drawBackdrop(
         backdrop = backdrop,
         shape = shapeProvider,
-        effects = if (!floating) CardGlass else if (LocalInOverlay.current) dialogGlass else FloatingGlass,
+        effects = if (!floating) (if (LocalInGlass.current) NestedGlass else CardGlass) else if (LocalInOverlay.current) dialogGlass else FloatingGlass,
         highlight = highlight,
         shadow = shadow,
-        innerShadow = inner,
         exportedBackdrop = exportTo,
         layerBlock = layerBlock,
-        onDrawSurface = remember(tint, tintBrush, dark) {
+        onDrawSurface = remember(tint, tintBrush) {
             {
                 if (tintBrush != null) drawRect(tintBrush()) else drawRect(tint)
-                glassSheen(dark)
             }
         }
     )
@@ -162,13 +138,24 @@ internal fun Modifier.liquidGlass(
 @Composable
 internal fun glassTint(color: Color, ink: Color, floating: Boolean = false): Color {
     val tokens = LocalLiquidGlassTokens.current
-    val behind = rememberGlassPalette()
-    val start = when {
-        !floating -> if (tokens.isDark) 0.48f else 0.46f
-        LocalInOverlay.current -> if (tokens.isDark) 0.50f else 0.60f
-        else -> 0.60f
+    val palette = rememberGlassPalette()
+    val scheme = MaterialTheme.colorScheme
+    val inGlass = LocalInGlass.current
+    // Inside a card the glass around has already taken the edge off what is behind.
+    val behind = remember(palette, inGlass, scheme.surface) {
+        if (inGlass) palette.map { scheme.surface.copy(alpha = 0.36f).compositeOver(it) } else palette
     }
-    return remember(color, ink, behind, start) { solveGlassTint(color, ink, behind, start) }
+    val start = when {
+        // Colored glass, for the actions that matter, is deeply dyed.
+        contrastRatio(color.copy(alpha = 1f), scheme.surface) >= 3f -> 0.80f
+        floating && LocalInOverlay.current -> if (tokens.isDark) 0.50f else 0.60f
+        floating -> 0.42f
+        inGlass -> 0.34f
+        else -> 0.36f
+    }
+    // Quieter text in the variant color stands on neutral glass as well, so its main ink needs room to spare.
+    val contrast = if (ink == scheme.onSurface) 9f else MIN_TEXT_CONTRAST
+    return remember(color, ink, behind, start, contrast) { solveGlassTint(color, ink, behind, start, contrast) }
 }
 
 @Composable
@@ -178,11 +165,11 @@ internal fun rememberGlassPalette(): List<Color> {
 }
 
 /** The thinnest tint, from [start] on, that [ink] can be read on in front of every color of [behind]. */
-internal fun solveGlassTint(color: Color, ink: Color, behind: List<Color>, start: Float): Color {
+internal fun solveGlassTint(color: Color, ink: Color, behind: List<Color>, start: Float, contrast: Float = MIN_TEXT_CONTRAST): Color {
     if (color.alpha < 1f) return color.copy(alpha = color.alpha * start)
-    fun reads(tint: Color) = behind.all { contrastRatio(ink, tint.compositeOver(it)) >= MIN_TEXT_CONTRAST }
+    fun reads(tint: Color) = behind.all { contrastRatio(ink, tint.compositeOver(it)) >= contrast }
     var alpha = start
-    while (alpha < 0.80f && !reads(color.copy(alpha = alpha))) alpha += 0.04f
+    while (alpha < 0.84f && !reads(color.copy(alpha = alpha))) alpha += 0.04f
     val away = if (ink.luminance() > 0.5f) Color.Black else Color.White
     var tint = color
     var step = 0

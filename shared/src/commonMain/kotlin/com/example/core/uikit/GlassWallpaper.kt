@@ -1,5 +1,9 @@
 package com.example.core.uikit
 
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
@@ -16,7 +20,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import com.example.core.designsystem.LiquidGlassTokens
 import com.example.core.designsystem.LocalLiquidGlassTokens
-import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
@@ -33,68 +37,128 @@ private fun hueOf(c: Color): Float {
     return (h * 60f).mod(360f)
 }
 
-/**
- * The colors behind the glass, from the theme's own accents. Glass only shows as glass in front of
- * something with color and edges; the brightness is bounded so text on thin glass stays readable.
- */
-internal fun glassPalette(tokens: LiquidGlassTokens): List<Color> {
+/** Mixes [c] with black or white until its luminance is [target]. */
+private fun toLuminance(c: Color, target: Float): Color {
+    val toward = if (c.luminance() > target) Color.Black else Color.White
+    var low = 0f
+    var high = 1f
+    repeat(12) {
+        val mid = (low + high) / 2f
+        val l = lerp(c, toward, mid).luminance()
+        if (if (toward == Color.White) l < target else l > target) low = mid else high = mid
+    }
+    return lerp(c, toward, high)
+}
+
+/** One color of the wallpaper on its shaded and on its lit side. */
+private class Tone(val deep: Color, val lit: Color)
+
+private fun tones(tokens: LiquidGlassTokens): List<Tone> {
     val hues = tokens.accentGradient.ifEmpty { listOf(Color(0xFF4F46E5)) }.map(::hueOf)
-    val all = listOf(hues[0], hues.getOrElse(1) { hues[0] + 45f }, hues.getOrElse(2) { hues[0] + 90f }, hues[0] - 20f)
-    return all.map { hue ->
+    val main = hues[0]
+    // Neighbors of the main accent, and the second accent once, as a counterpoint.
+    return listOf(main, main - 28f, main - 62f, hues.getOrElse(1) { main + 60f }).mapIndexed { i, hue ->
         val h = hue.mod(360f)
-        var c = if (tokens.isDark) Color.hsv(h, 0.74f, 0.62f) else Color.hsv(h, 0.46f, 1f)
-        val limit = if (tokens.isOled) 0.025f else 0.06f
-        while (if (tokens.isDark) c.luminance() > limit else c.luminance() < 0.6f) {
-            c = lerp(c, if (tokens.isDark) Color.Black else Color.White, 0.06f)
+        // The counterpoint is a little quieter, or it would shout next to the others.
+        val s = if (i == 3) 0.72f else 1f
+        when {
+            tokens.isOled -> Tone(toLuminance(Color.hsv(h, 0.95f, 0.5f), 0.004f), toLuminance(Color.hsv(h, 0.86f * s, 0.9f), 0.08f * s))
+            tokens.isDark -> Tone(toLuminance(Color.hsv(h, 0.95f, 0.5f), 0.010f), toLuminance(Color.hsv(h, 0.84f * s, 0.95f), 0.13f * s))
+            else -> Tone(toLuminance(Color.hsv(h, 0.72f * s, 0.98f), if (i == 3) 0.42f else 0.32f), toLuminance(Color.hsv(h, 0.34f, 1f), 0.74f))
         }
-        c
     }
 }
 
-/** Broad ribbons with clear edges: what the lenses bend. [phase] runs from 0 to 2π, or stands still. */
+/**
+ * The colors text on glass has to be readable in front of: the darkest of a light wallpaper and the
+ * brightest of a dark one. Glass only shows as glass in front of depth and edges, so the range is wide.
+ */
+internal fun glassPalette(tokens: LiquidGlassTokens): List<Color> =
+    tones(tokens).map { if (tokens.isDark) it.lit else it.deep }
+
+/** Center and radius in parts of the window's width and height, the tone, and where the light falls from. */
+private class Disc(val x: Float, val y: Float, val r: Float, val tone: Int, val light: Float)
+
+private val DISCS = listOf(
+    Disc(1.02f, 0.10f, 0.74f, 1, 0.9f),
+    Disc(-0.12f, 0.36f, 0.72f, 2, -0.6f),
+    Disc(0.98f, 0.60f, 0.62f, 0, 2.5f),
+    Disc(0.10f, 0.86f, 0.66f, 3, -0.9f),
+    Disc(1.06f, 1.04f, 0.58f, 2, -2.2f)
+)
+
+/**
+ * Large overlapping discs, lit from one side, with streaks of light and a fine bright rim: calm enough to
+ * put an app on, with depth and long clear edges for the lenses to bend. [phase] runs from 0 to 2π, or stands still.
+ */
 @Composable
 internal fun GlassWallpaper(phase: () -> Float) {
     val tokens = LocalLiquidGlassTokens.current
-    val colors = remember(tokens) { glassPalette(tokens) }
+    val tones = remember(tokens) { tones(tokens) }
     val dark = tokens.isDark
-    val far = if (tokens.isOled) Color.Black else lerp(colors[0], if (dark) Color.Black else Color.White, 0.45f)
     Box(
         Modifier.fillMaxSize().drawWithCache {
-            val ground = Brush.linearGradient(listOf(far, colors[1], colors[2]), Offset.Zero, Offset(size.width, size.height))
-            val base = if (tokens.isOled) Brush.linearGradient(listOf(Color.Black, Color.Black)) else ground
-            val ribbon = Path()
-            val edge = Path()
-            val rim = Color.White.copy(alpha = if (dark) 0.10f else 0.35f)
-            val thin = Stroke(1.5.dp.toPx())
+            val ground = if (tokens.isOled) Brush.linearGradient(listOf(Color.Black, tones[0].deep, Color.Black))
+            else Brush.linearGradient(
+                listOf(tones[0].lit, if (dark) tones[1].deep else tones[1].lit, tones[0].deep, tones[1].deep),
+                Offset.Zero, Offset(size.width, size.height)
+            )
+            val clip = Path()
+            val rim = 1.2.dp.toPx()
             onDrawBehind {
-                drawRect(base)
+                drawRect(ground)
                 if (size.width < 2f || size.height < 2f) return@onDrawBehind
                 val turn = phase()
-                val steps = 48
-                repeat(6) { i ->
-                    val y0 = size.height * (0.02f + i * 0.17f)
-                    val swing = size.height * (0.045f + 0.012f * (i % 3))
-                    val thick = size.height * (0.075f + 0.02f * (i % 2))
-                    fun top(x: Float) = y0 + swing * sin(2f * PI.toFloat() * x * (0.75f + 0.12f * i) + i * 1.7f + turn) + size.height * 0.10f * x
-                    ribbon.rewind()
-                    edge.rewind()
-                    for (s in 0..steps) {
-                        val x = s / steps.toFloat()
-                        if (s == 0) {
-                            ribbon.moveTo(0f, top(0f))
-                            edge.moveTo(0f, top(0f))
-                        } else {
-                            ribbon.lineTo(x * size.width, top(x))
-                            edge.lineTo(x * size.width, top(x))
+                // Round on a phone, and still spread over a wide window.
+                val unit = minOf(size.width, size.height * 0.62f)
+                DISCS.forEachIndexed { i, disc ->
+                    val tone = tones[disc.tone]
+                    val radius = disc.r * unit
+                    val center = Offset(
+                        size.width * disc.x + unit * 0.05f * sin(turn + i * 1.3f),
+                        size.height * disc.y + unit * 0.04f * cos(turn + i * 2.1f)
+                    )
+                    val toLight = Offset(cos(disc.light), sin(disc.light))
+                    // What lies below falls into shadow along the rim.
+                    drawCircle(
+                        Brush.radialGradient(
+                            0.90f to Color.Black.copy(alpha = if (dark) 0.42f else 0.16f), 1f to Color.Transparent,
+                            center = center, radius = radius * 1.10f
+                        ),
+                        radius * 1.10f, center
+                    )
+                    drawCircle(
+                        Brush.linearGradient(
+                            0f to tone.lit, 0.45f to lerp(tone.lit, tone.deep, 0.45f), 1f to tone.deep,
+                            start = center + toLight * radius, end = center - toLight * radius
+                        ),
+                        radius, center
+                    )
+                    clip.rewind()
+                    clip.addOval(Rect(center, radius))
+                    clipPath(clip) {
+                        rotate(-34f + i * 9f, center) {
+                            // Light through a blind: soft bars of different width.
+                            for (bar in 0..3) {
+                                val top = center.y + radius * (-0.72f + bar * 0.42f)
+                                val high = radius * (0.20f + 0.05f * (bar % 2))
+                                drawRect(
+                                    Brush.verticalGradient(
+                                        listOf(Color.Transparent, tone.lit.copy(alpha = if (dark) 0.55f else 0.75f), Color.Transparent),
+                                        startY = top, endY = top + high
+                                    ),
+                                    Offset(center.x - radius, top), Size(radius * 2f, high)
+                                )
+                            }
                         }
                     }
-                    for (s in steps downTo 0) {
-                        val x = s / steps.toFloat()
-                        ribbon.lineTo(x * size.width, top(x) + thick * (0.7f + 0.5f * x))
-                    }
-                    ribbon.close()
-                    drawPath(ribbon, Brush.horizontalGradient(listOf(colors[(i + 3) % 4], colors[i % 4], colors[(i + 1) % 4])), alpha = 0.92f)
-                    drawPath(edge, rim, style = thin)
+                    drawCircle(
+                        Brush.linearGradient(
+                            0f to Color.White.copy(alpha = if (dark) 0.34f else 0.85f), 0.5f to Color.White.copy(alpha = 0.10f), 1f to Color.White.copy(alpha = if (dark) 0.14f else 0.40f),
+                            start = center + toLight * radius, end = center - toLight * radius
+                        ),
+                        radius - rim / 2f, center, style = Stroke(rim)
+                    )
                 }
             }
         }

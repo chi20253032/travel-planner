@@ -52,8 +52,8 @@ class UiStyleRenderTest {
 
     private val out = File("build/ui-styles").apply { mkdirs() }
 
-    private fun render(name: String, width: Int, height: Int, content: @Composable () -> Unit): ByteArray {
-        val scene = ImageComposeScene(width, height, Density(1f), content = content)
+    private fun render(name: String, width: Int, height: Int, density: Float = 1f, content: @Composable () -> Unit): ByteArray {
+        val scene = ImageComposeScene((width * density).toInt(), (height * density).toInt(), Density(density), content = content)
         try {
             var image: Image? = null
             // A few seconds in few frames: long enough for the entry animations to finish.
@@ -106,7 +106,7 @@ class UiStyleRenderTest {
         val controller = DesktopPlannerController(dir.resolve("s.json"), DesktopFirebaseSyncService(dir.resolve("a.json")))
         UiStyle.ALL.filter { it.liquid }.forEach { style ->
             listOf(false, true).forEach { dark ->
-                render("home_${style.code.replace('+', '-')}_${if (dark) "dark" else "light"}", 411, 2700) {
+                render("home_${style.code.replace('+', '-')}_${if (dark) "dark" else "light"}", 411, 1720, 2f) {
                     Themed(style, dark) { MainShellScreen(controller, PlannerWidthClass.COMPACT) }
                 }
             }

@@ -152,7 +152,7 @@ fun ExpressiveGradientButton(
     val (palette, ink) = remember(source, glass, behind) {
         val (colors, ink) = readableGradient(source)
         // Clear enough to refract, dark or light enough to read.
-        (if (glass) colors.map { solveGlassTint(it, ink, behind, 0.60f) } else colors) to ink
+        (if (glass) colors.map { solveGlassTint(it, ink, behind, 0.80f) } else colors) to ink
     }
     val brush = if (enabled && style.original) {
         rememberFlowingGradient(colors = palette, spanPx = 560f, verticalRatio = 0.35f)
