@@ -164,6 +164,9 @@ internal class GlassDye {
     private var color: Color? = null
     private var before: Color? = null
     private var waiting = false
+
+    /** Reads [spread] also while waiting: otherwise nothing draws this anew once it starts. */
+    private fun progress(): Float = spread.value.let { if (waiting) 0f else it }
     private var shown = Color.Transparent
     private var ink = Color.Unspecified
     private var inkBefore = Color.Unspecified
@@ -189,7 +192,7 @@ internal class GlassDye {
         val layer = obtainGraphicsLayer()
         var ready = false
         onDrawWithContent {
-            val t = if (waiting) 0f else spread.value
+            val t = progress()
             val changing = before != null && t < 1f && inkBefore != ink && inkBefore != Color.Unspecified
             // Android shows a layer that has just got an effect only one frame later, so it is made ready by the press.
             val wanted = changing || (touch?.pressed ?: 0f) > 0.004f
@@ -220,7 +223,7 @@ internal class GlassDye {
 
     fun draw(scope: DrawScope, now: Color, from: Offset?): Unit = with(scope) {
         val old = before
-        val t = if (waiting) 0f else spread.value
+        val t = progress()
         if (old == null || t >= 1f) {
             shown = now
             drawRect(now)
