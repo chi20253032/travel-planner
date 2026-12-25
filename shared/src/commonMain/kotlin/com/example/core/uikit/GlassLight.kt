@@ -37,6 +37,12 @@ internal expect fun PhoneTilt(onTilt: (x: Float, y: Float) -> Unit)
 /** Where the light falls from in degrees. Read while drawing, so that a tilt only draws the rims anew. */
 internal val LocalGlassLight = staticCompositionLocalOf<() -> Float> { { REST_ANGLE } }
 
+/**
+ * The same for glass that floats over what is scrolled: there the glint has weight, runs along with a scroll,
+ * too far, and back. Cards are on the move themselves, so nobody would see it on them.
+ */
+internal val LocalFloatingLight = staticCompositionLocalOf<() -> Float> { { REST_ANGLE } }
+
 private const val REST_ANGLE = 45f
 
 /** How far the light has wandered for gravity ([x], [y]); lying flat, a phone has no up and the light rests. */

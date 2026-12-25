@@ -170,7 +170,7 @@ internal fun Modifier.liquidGlass(
     // Panes and bars are thick; small drops inside a pane keep their fine edge.
     val thick = isPureGlass() && !LocalInGlass.current && (frost != null || floating)
     val shapeProvider = remember(shape) { { shape as Shape } }
-    val light = LocalGlassLight.current
+    val light = if (floating && !LocalInOverlay.current) LocalFloatingLight.current else LocalGlassLight.current
     val pure = isPureGlass()
     val shadow = remember(shadowRadius, dark, pure, touch, member, light) {
         {

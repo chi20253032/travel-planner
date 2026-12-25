@@ -135,9 +135,8 @@ internal fun StyleStage(content: @Composable () -> Unit) {
     val pull = rememberScrollPull()
     val scope = rememberCoroutineScope()
     val rubber = remember(scope) { LiquidOverscroll(scope) }
-    val tilt = if (pure) rememberGlassLight() else LocalGlassLight.current
-    // The glint on the rims has weight: it runs along with a scroll, too far, and back.
-    val light = remember(tilt, pull, pure) { if (pure) ({ tilt() + 34f * pull.value() }) else tilt }
+    val light = if (pure) rememberGlassLight() else LocalGlassLight.current
+    val swinging = remember(light, pull, pure) { if (pure) ({ light() + 34f * pull.value() }) else light }
     if (pure) LaunchedEffect(Unit) { prepareGlass() }
     val open = host.entries.any { !it.leaving }
     SideEffect { UiActivity.openOverlays = host.entries.size }
@@ -152,6 +151,7 @@ internal fun StyleStage(content: @Composable () -> Unit) {
             LocalOverlayHost provides host,
             LocalGlassBackdrop provides plain,
             LocalGlassLight provides light,
+            LocalFloatingLight provides swinging,
             LocalScrollPull provides if (pure) pull.value else LocalScrollPull.current,
             LocalOverscrollFactory provides if (pure) rubber else LocalOverscrollFactory.current
         ) {

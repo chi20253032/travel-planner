@@ -147,7 +147,7 @@ private fun GlassTabBar(currentTab: MainTab, onSelect: (MainTab) -> Unit, small:
             if (drag.target != currentTab.ordinal.toFloat()) drag.glideTo(currentTab.ordinal.toFloat())
         }
 
-        val light = LocalGlassLight.current
+        val light = LocalFloatingLight.current
         val shrink = remember { Animatable(0f, 0.001f) }
         LaunchedEffect(small) { shrink.animateTo(if (small) 1f else 0f, spring(0.68f, if (small) 210f else 260f, 0.001f)) }
         val wide = constraints.maxWidth.toFloat()
