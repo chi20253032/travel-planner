@@ -130,7 +130,7 @@ internal class GlassGroup {
                 other.place.center.x.coerceIn(here.left, here.right) - here.left,
                 other.place.center.y.coerceIn(here.top, here.bottom) - here.top
             )
-            drawRect(Brush.radialGradient(listOf(color.copy(alpha = part), color.copy(alpha = 0f)), from, reach * 1.6f))
+            drawRect(Brush.radialGradient(*fading(color.copy(alpha = part)), center = from, radius = reach * 2f))
         }
     }
 

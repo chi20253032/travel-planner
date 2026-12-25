@@ -101,8 +101,8 @@ internal fun GlassTube(target: Float, value: () -> Float, modifier: Modifier, he
                         val glint = -size.width * 0.2f + (end + size.width * 0.4f) * t
                         drawRect(
                             Brush.horizontalGradient(
-                                listOf(Color.Transparent, Color.White.copy(alpha = 0.42f), Color.Transparent),
-                                glint - size.width * 0.12f, glint + size.width * 0.12f
+                                *streak(Color.White.copy(alpha = 0.46f)),
+                                startX = glint - size.width * 0.16f, endX = glint + size.width * 0.16f
                             ),
                             Offset(0f, top), Size(size.width, high)
                         )
@@ -118,6 +118,8 @@ internal fun GlassTube(target: Float, value: () -> Float, modifier: Modifier, he
         }
     )
 }
+
+private const val GLINTS = 12
 
 /** [GlassTube] bent into a ring. */
 @Composable
@@ -140,10 +142,13 @@ internal fun GlassRing(target: Float, value: () -> Float, modifier: Modifier, si
                 ring(-90f, sweep, color, wide * 0.80f, Offset(0f, -wide * 0.06f))
                 ring(-90f, sweep, lerp(color, Color.White, 0.42f), wide * 0.26f, Offset(0f, -wide * 0.16f))
                 val glint = (sweep + 60f) * cycle() - 30f
-                val long = 26f
-                val start = (glint - long / 2).coerceIn(0f, sweep)
-                val end = (glint + long / 2).coerceIn(0f, sweep)
-                if (end > start) ring(-90f + start, end - start, Color.White.copy(alpha = 0.45f), wide * 0.5f)
+                // Shorter and shorter pieces on top of each other: bright in the middle and gone at both ends.
+                for (piece in 1..GLINTS) {
+                    val long = 54f * piece / GLINTS
+                    val start = (glint - long / 2).coerceIn(0f, sweep)
+                    val end = (glint + long / 2).coerceIn(0f, sweep)
+                    if (end > start) ring(-90f + start, end - start, Color.White.copy(alpha = 0.56f / GLINTS), wide * 0.5f)
+                }
             }
         }
     )

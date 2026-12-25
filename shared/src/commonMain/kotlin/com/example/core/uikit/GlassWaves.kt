@@ -38,6 +38,7 @@ uniform float width;
 uniform float amount;
 uniform float rise;
 uniform float riseReach;
+uniform float split;
 
 half4 main(float2 p) {
     float2 v = p - at;
@@ -51,8 +52,18 @@ half4 main(float2 p) {
     // Never past the point itself, so that nothing is seen twice and words stay words.
     float shift = clamp(ring * amount + up, -0.4 * l, 0.4 * l);
     half4 c = content.eval(p - n * shift * free);
-    float lit = max(-ring * n.y - ring * n.x, 0.0) * min(amount * 0.05, 0.20);
-    return c + half4(half3(half(lit) * c.a), 0.0);
+    float side = max(-ring * n.y - ring * n.x, 0.0);
+    float lit = side * side / (side + 0.22) * min(amount * 0.055, 0.24);
+    half3 light = half3(half(lit));
+    if (split > 0.0) {
+        // Only what is seen through the glass parts into its colors, and so does the light on the ring.
+        float apart = shift * free * 0.30 * split;
+        c.r = content.eval(p - n * (shift * free + apart)).r;
+        c.b = content.eval(p - n * (shift * free - apart)).b;
+        float3 rainbow = 0.5 + 0.5 * cos(6.2831853 * (x * 0.30 + float3(0.0, 0.33, 0.67)));
+        light = half3(lit * mix(float3(1.0), rainbow * 1.7, 0.55 * split));
+    }
+    return c + half4(light * c.a, 0.0);
 }"""
 
 /** Words that change their color where the new color of the glass has reached them, and not before. */
@@ -87,7 +98,7 @@ internal class GlassWave {
         run.animateTo(1f, tween(820, easing = LinearOutSlowInEasing))
     }
 
-    private fun Density.uniforms(size: Size, shift: Offset, finger: Offset, press: Float, set: (String, FloatArray) -> Unit) {
+    private fun Density.uniforms(size: Size, shift: Offset, finger: Offset, press: Float, split: Float, set: (String, FloatArray) -> Unit) {
         val t = run.value
         val going = t < 1f
         val at = if (going) from else finger
@@ -102,6 +113,7 @@ internal class GlassWave {
         set("amount", floatArrayOf(if (going) deep * (t * 7f).coerceAtMost(1f) * (1f - t).pow(1.2f) else 0f))
         set("rise", floatArrayOf(0.22f * press))
         set("riseReach", floatArrayOf(34.dp.toPx()))
+        set("split", floatArrayOf(split))
     }
 
     private fun still(press: Float) = run.value >= 1f && press < 0.004f
@@ -110,7 +122,7 @@ internal class GlassWave {
     fun bend(scope: BackdropEffectScope, finger: Offset, press: Float) {
         if (still(press)) return
         scope.runtimeShaderEffect("Wave", WAVE, "content") {
-            scope.uniforms(scope.size, Offset(scope.padding, scope.padding), finger, press) { name, v -> put(this, name, v) }
+            scope.uniforms(scope.size, Offset(scope.padding, scope.padding), finger, press, 1f) { name, v -> put(this, name, v) }
         }
     }
 
@@ -118,7 +130,7 @@ internal class GlassWave {
 
     /** Bends what is written on the glass, in step with that. */
     fun effect(density: Density, size: Size, finger: Offset, press: Float) = shader?.takeIf { !still(press) && size.minDimension > 0f }?.let {
-        density.uniforms(size, Offset.Zero, finger, press) { name, v -> put(it, name, v) }
+        density.uniforms(size, Offset.Zero, finger, press, 0f) { name, v -> put(it, name, v) }
         shaderEffect(it, "content")
     }
 
@@ -200,11 +212,11 @@ internal class GlassDye {
         val at = from ?: center
         val soft = SOFT.toPx()
         val edge = edge(size, at, t)
-        drawRect(Brush.radialGradient(0f to now, ((edge - soft) / edge).coerceIn(0f, 1f) to now, 1f to old, center = at, radius = edge))
+        drawRect(Brush.radialGradient(*blending(now, old, (edge - soft) / edge), center = at, radius = edge))
     }
 
     private companion object {
-        val SOFT = 26.dp
+        val SOFT = 34.dp
     }
 }
 

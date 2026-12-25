@@ -221,12 +221,12 @@ internal fun Modifier.liquidGlass(
         exportedBackdrop = exportTo,
         layerBlock = layerBlock,
         onDrawSurface = remember(tint, tintBrush, adaptive, frost != null, dark, touch, dye, member, ink) {
-            val fromAbove = Latest<Float, Brush> { Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.08f else 0.22f), Color.Transparent), endY = it) };
+            val fromAbove = Latest<Float, Brush> { Brush.verticalGradient(*fading(Color.White.copy(alpha = if (dark) 0.08f else 0.22f)), endY = it) };
             {
                 if (tintBrush != null) drawRect(tintBrush()) else (adaptive?.invoke() ?: tint).let { if (dye != null) dye.draw(this, it, touch?.touched) else drawRect(it) }
                 if (member != null) member.group.bleed(this, member, ink)
                 // The pane is lit from above.
-                if (frost != null) drawRect(fromAbove[minOf(size.height, 96.dp.toPx())])
+                if (frost != null) drawRect(fromAbove[minOf(size.height, 130.dp.toPx())])
             }
         }
     )

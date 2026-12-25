@@ -124,10 +124,10 @@ internal fun GlassWallpaper(phase: () -> Float) {
                     // What lies below falls into shadow along the rim.
                     drawCircle(
                         Brush.radialGradient(
-                            0.90f to Color.Black.copy(alpha = if (dark) 0.42f else 0.16f), 1f to Color.Transparent,
-                            center = center, radius = radius * 1.10f
+                            *blending(Color.Black.copy(alpha = if (dark) 0.42f else 0.16f), Color.Black.copy(alpha = 0f), 0.86f),
+                            center = center, radius = radius * 1.14f
                         ),
-                        radius * 1.10f, center
+                        radius * 1.14f, center
                     )
                     drawCircle(
                         Brush.linearGradient(
@@ -146,7 +146,7 @@ internal fun GlassWallpaper(phase: () -> Float) {
                                 val high = radius * (0.62f - 0.20f * bar)
                                 drawRect(
                                     Brush.verticalGradient(
-                                        listOf(Color.Transparent, tone.lit.copy(alpha = if (dark) 0.40f else 0.45f), Color.Transparent),
+                                        *streak(tone.lit.copy(alpha = if (dark) 0.40f else 0.45f)),
                                         startY = top, endY = top + high
                                     ),
                                     Offset(center.x - radius, top), Size(radius * 2f, high)

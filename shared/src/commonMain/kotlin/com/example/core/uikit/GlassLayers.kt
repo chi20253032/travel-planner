@@ -1,5 +1,8 @@
 package com.example.core.uikit
 
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.BlurEffect
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.addOutline
@@ -67,15 +70,17 @@ internal fun Modifier.hollow(shape: Shape, color: Color, dark: Boolean, brush: (
         val inner = Brush.verticalGradient(
             listOf(Color.Black.copy(alpha = if (dark) 0.16f else 0.05f), Color.Transparent), 0f, minOf(9.dp.toPx(), size.height * 0.4f).coerceAtLeast(1f)
         )
+        val bloom = obtainGraphicsLayer().apply { renderEffect = BlurEffect(line * 7f, line * 7f, TileMode.Decal) }
         onDrawWithContent {
             if (brush != null) drawPath(path, brush()) else drawPath(path, color)
             drawPath(path, inner)
             val shine = glow()
             if (shine.alpha > 0.004f) {
                 // Light gathers along the rim while something is written here.
-                drawPath(path, shine.copy(alpha = shine.alpha * 0.10f))
-                for (ring in 1..4) drawPath(path, shine.copy(alpha = shine.alpha * 0.17f), style = Stroke(line * ring * 3f))
-                drawPath(path, shine, style = Stroke(line * 3f))
+                drawPath(path, shine.copy(alpha = shine.alpha * 0.08f))
+                bloom.record { drawPath(path, shine.copy(alpha = shine.alpha * 0.85f), style = Stroke(line * 9f)) }
+                drawLayer(bloom)
+                drawPath(path, shine, style = Stroke(line * 2.4f))
             }
             drawContent()
             drawPath(path, shade, style = Stroke(line * 2f))

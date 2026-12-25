@@ -1,5 +1,8 @@
 package com.example.core.uikit
 
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -81,18 +84,6 @@ private suspend fun PointerInputScope.inspectDrag(
     }
 }
 
-private const val GLOW = """
-uniform float2 size;
-uniform float strength;
-uniform float radius;
-uniform float2 position;
-
-half4 main(float2 coord) {
-    float dist = distance(coord, position);
-    float intensity = smoothstep(radius, radius * 0.5, dist);
-    return half4(half(strength * intensity));
-}"""
-
 /** Waits until a swelling has reached its full size, or for a quarter of a second at most. */
 internal suspend fun swellFully(size: () -> Float) {
     val from = withFrameNanos { it }
@@ -121,10 +112,16 @@ internal object PressedGlass {
     }
 }
 
+/** Fast at first, then slower and slower, like a ring on water. */
+internal val SPREADS = CubicBezierEasing(0.12f, 0.72f, 0.20f, 1f)
+
 /** Glass that lights up under the finger, swells, wobbles, and gives way in the direction it is pulled. */
 internal class GlassTouch(private val scope: CoroutineScope, private val quiet: Boolean = false, private val waves: Boolean = false) {
     private val wave = GlassWave()
     private val press = Animatable(0f, 0.001f)
+
+    /** How far its light has run out from the finger. */
+    private val spread = Animatable(0f, 0.001f)
 
     // Out of step, the way a drop swings: wide while it is low, and high while it is narrow.
     private val wide = Animatable(0f, 0.001f)
@@ -140,15 +137,18 @@ internal class GlassTouch(private val scope: CoroutineScope, private val quiet: 
         val p = press.value.coerceIn(0f, 1f) * if (quiet) 0.35f else 1f
         if (p > 0f) {
             if (shader != null) {
-                drawRect(Color.White.copy(alpha = 0.05f * p), blendMode = BlendMode.Plus)
-                shader.setFloatUniform("size", size.width, size.height)
-                shader.setFloatUniform("strength", (if (waves) 0.10f else 0.17f) * p)
-                // The light runs out from the finger.
-                shader.setFloatUniform("radius", (size.minDimension * 1.6f + 40.dp.toPx()) * (0.25f + 0.75f * p))
+                drawRect(Color.White.copy(alpha = 0.05f * p), blendMode = BlendMode.Screen)
+                shader.setFloatUniform("strength", (if (waves) 0.16f else 0.24f) * p)
+                // The light runs out from the finger, quickly at first, and goes on doing so while it dies away.
+                shader.setFloatUniform("radius", lerp(26.dp.toPx(), minOf(size.minDimension * 2.4f, size.maxDimension) + 70.dp.toPx(), spread.value))
+                shader.setFloatUniform("water", if (waves && !quiet) 0.24f * p else 0f)
+                shader.setFloatUniform("cell", 15.dp.toPx())
+                shader.setFloatUniform("flow", spread.value)
                 shader.setFloatUniform("position", at.value.x.coerceIn(0f, size.width), at.value.y.coerceIn(0f, size.height))
-                drawRect(ShaderBrush(shader.asComposeShader()), blendMode = BlendMode.Plus)
+                // Screen, because glass that is bright already must not burn out to a white patch with a hard edge.
+                drawRect(ShaderBrush(shader.asComposeShader()), blendMode = BlendMode.Screen)
             } else {
-                drawRect(Color.White.copy(alpha = 0.25f * p), blendMode = BlendMode.Plus)
+                drawRect(Brush.radialGradient(*fading(Color.White.copy(alpha = 0.3f * p)), center = at.value, radius = size.maxDimension * (0.3f + 0.9f * spread.value)), blendMode = BlendMode.Plus)
             }
         }
         drawContent()
@@ -200,6 +200,11 @@ internal class GlassTouch(private val scope: CoroutineScope, private val quiet: 
                 held = true
                 onPress?.invoke()
                 if (waves) scope.launch { wave.start(it) }
+                scope.launch {
+                    // Light that is still there must not jump back to a point.
+                    spread.snapTo(if (press.value < 0.05f) 0f else minOf(spread.value, 0.4f))
+                    spread.animateTo(1f, tween(1100, easing = SPREADS))
+                }
                 going?.cancel()
                 going = scope.launch {
                     launch { at.snapTo(it) }

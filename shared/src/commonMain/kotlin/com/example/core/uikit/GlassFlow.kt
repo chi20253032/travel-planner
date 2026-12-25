@@ -312,11 +312,14 @@ half4 main(float2 p) {
         // The drop pushes a swell in front of it.
         float x = max(d, 0.0) / reach;
         float swell = sin(x * 4.2) * exp(-x * 1.1) * amount * 0.10;
-        return content.eval(p - v / max(l, 0.001) * swell) * half(keep);
+        // And its light runs ahead of it.
+        float ahead = exp(-max(d, 0.0) / (reach * 0.55)) * 0.20 * clamp(radius / (reach * 2.0), 0.0, 1.0);
+        half4 old = content.eval(p - v / max(l, 0.001) * swell);
+        return min(old + half4(half(ahead)) * (1.0 - old.a * 0.55), half4(1.0)) * half(keep);
     }
     if (d > 0.5) return half4(0.0);
     // Behind the flat middle nothing is bent.
-    if (d < -max(reach, 5.0)) return min(content.eval(p), half4(1.0));
+    if (d < -max(reach * 2.4, 5.0)) return min(content.eval(p), half4(1.0));
     float t = clamp(1.0 + d / reach, 0.0, 1.0);
     float2 n = v / max(l, 0.001);
     float bend = (1.0 - sqrt(max(1.0 - t * t, 0.0))) * amount;
@@ -328,7 +331,12 @@ half4 main(float2 p) {
     half4 c = half4(mix(mid.rgb, half3(far.r, mid.g, near.b), full * full * full), mid.a);
     float rim = clamp(1.0 + d / 5.0, 0.0, 1.0);
     float lit = rim * (0.25 + 0.55 * pow(abs(dot(n, float2(0.7071, 0.7071))), 1.6));
-    c = c + half4(half(lit)) * (1.0 - c.a * 0.4);
+    // Behind the front the light thins out slowly, and parts into its colors on the way.
+    float back = clamp(1.0 + d / (reach * 2.4), 0.0, 1.0);
+    float3 rainbow = 0.5 + 0.5 * cos(6.2831853 * (back * 1.15 + float3(0.0, 0.33, 0.67)));
+    float3 glow = back * back * back * 0.20 * mix(float3(1.0), rainbow * 1.6, 0.35);
+    half3 light = half3(float3(lit) + glow) * (1.0 - c.a * 0.4);
+    c = c + half4(light, max(light.r, max(light.g, light.b)));
     return min(c, half4(1.0)) * half(clamp(0.5 - d, 0.0, 1.0));
 }"""
 

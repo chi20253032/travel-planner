@@ -1,5 +1,6 @@
 package com.example.core.uikit
 
+import androidx.compose.animation.core.tween
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import androidx.compose.ui.unit.Density
 import androidx.compose.runtime.setValue
@@ -238,6 +239,7 @@ internal object GlassIndication : IndicationNodeFactory {
 
     private class Node(private val source: InteractionSource) : Modifier.Node(), DrawModifierNode {
         private val press = Animatable(0f, 0.001f)
+        private val spread = Animatable(0f, 0.001f)
         private var at = Offset.Zero
         private var going: Job? = null
 
@@ -249,6 +251,10 @@ internal object GlassIndication : IndicationNodeFactory {
                             at = it.pressPosition
                             PressedGlass.pressed(runCatching { requireLayoutCoordinates() }.getOrNull())
                             going?.cancel()
+                            launch {
+                                spread.snapTo(0f)
+                                spread.animateTo(1f, tween(900, easing = SPREADS))
+                            }
                             going = launch { press.animateTo(1f, spring(0.5f, 520f, 0.001f)) }
                         }
                         is PressInteraction.Release -> {
@@ -278,11 +284,11 @@ internal object GlassIndication : IndicationNodeFactory {
             val light = p.coerceIn(0f, 1f)
             drawRect(
                 Brush.radialGradient(
-                    listOf(Color.White.copy(alpha = 0.26f * light), Color.White.copy(alpha = 0.08f * light)),
+                    *fading(Color.White.copy(alpha = 0.34f * light)),
                     center = at,
-                    radius = size.minDimension * 1.5f
+                    radius = lerp(size.minDimension * 0.4f, size.maxDimension + size.minDimension, spread.value)
                 ),
-                blendMode = BlendMode.Plus
+                blendMode = BlendMode.Screen
             )
             scale(1f + (6.dp.toPx() / size.height).coerceAtMost(0.16f) * p, at) { this@draw.drawContent() }
         }
