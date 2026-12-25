@@ -62,6 +62,7 @@ import com.example.core.i18n.AppLanguage
 import com.example.core.platform.PickedMediaResult
 import com.example.core.platform.PlatformAndroidBridge
 import com.example.core.platform.PlatformAndroidUiBridge
+import com.example.core.uikit.BehindSplash
 import com.example.core.uikit.BluetoothSyncSectionUi
 import com.example.domain.withTripAppUi
 import com.example.service.AppUpdateManager
@@ -206,49 +207,50 @@ class MainActivity : ComponentActivity() {
                 gradientFlowSpeed = state.prefs.gradientFlowSpeed,
                 appLanguage = appLanguage
             ) {
-                when {
-                    showSplash -> AnimatedIntroSplash(onFinished = { showSplash = false })
-                    !state.prefs.onboardingCompleted -> UnifiedOnboardingScreen(
-                        currentThemeId = state.prefs.themeId,
-                        isDarkMode = state.prefs.isDarkMode,
-                        isOledBlack = state.prefs.oledBlack,
-                        autoCheckUpdates = state.prefs.shizukuAutoCheckUpdates,
-                        obtainiumInstalled = obtainiumStatus.isInstalled,
-                        selectedLanguageCode = state.prefs.appLanguageCode,
-                        onSelectLanguage = { viewModel.setAppLanguage(it) },
-                        onSelectTheme = { viewModel.setTheme(it) },
-                        onToggleDarkMode = { viewModel.setDarkMode(it) },
-                        onToggleOledBlack = { viewModel.setOledBlack(it) },
-                        onToggleAutoCheckUpdates = { viewModel.setShizukuAutoCheckUpdates(it) },
-                        onComplete = { name, role, avatar, prefs, tripTitle, tripDest, importCode ->
-                            viewModel.completeOnboarding(
-                                name = name,
-                                familyRole = role,
-                                avatar = avatar,
-                                preferences = prefs,
-                                firstTripTitle = tripTitle,
-                                firstTripDest = tripDest,
-                                importShareCode = importCode
+                BehindSplash(showSplash, known = state.prefs.onboardingCompleted, splash = { AnimatedIntroSplash(onFinished = { showSplash = false }) }) {
+                    when {
+                        !state.prefs.onboardingCompleted -> UnifiedOnboardingScreen(
+                            currentThemeId = state.prefs.themeId,
+                            isDarkMode = state.prefs.isDarkMode,
+                            isOledBlack = state.prefs.oledBlack,
+                            autoCheckUpdates = state.prefs.shizukuAutoCheckUpdates,
+                            obtainiumInstalled = obtainiumStatus.isInstalled,
+                            selectedLanguageCode = state.prefs.appLanguageCode,
+                            onSelectLanguage = { viewModel.setAppLanguage(it) },
+                            onSelectTheme = { viewModel.setTheme(it) },
+                            onToggleDarkMode = { viewModel.setDarkMode(it) },
+                            onToggleOledBlack = { viewModel.setOledBlack(it) },
+                            onToggleAutoCheckUpdates = { viewModel.setShizukuAutoCheckUpdates(it) },
+                            onComplete = { name, role, avatar, prefs, tripTitle, tripDest, importCode ->
+                                viewModel.completeOnboarding(
+                                    name = name,
+                                    familyRole = role,
+                                    avatar = avatar,
+                                    preferences = prefs,
+                                    firstTripTitle = tripTitle,
+                                    firstTripDest = tripDest,
+                                    importShareCode = importCode
+                                )
+                            }
+                        )
+                        else -> {
+                            MainShellScreen(
+                                controller = viewModel,
+                                widthClass = plannerWidthClass,
+                                isBookPosture = posture == DevicePosture.BOOK,
+                                startTab = MainTab.entries.firstOrNull { it.route == returnTo } ?: MainTab.HOME,
+                                notice = restartNotice
+                            )
+                            QuickDataUpdateStartupOverlay(
+                                phase = quickDataUpdatePhase,
+                                currentRevision = state.prefs.dataRevision,
+                                onDismiss = { viewModel.dismissQuickDataUpdate() },
+                                sduiTheme = androidx.compose.runtime.remember(state.prefs.dataUpdateSduiJson) {
+                                    com.example.service.DataUpdateCodec.decodeTheme(state.prefs.dataUpdateSduiJson)
+                                },
+                                useDefaultTheme = state.prefs.useDefaultUpdateScreen
                             )
                         }
-                    )
-                    else -> {
-                        MainShellScreen(
-                            controller = viewModel,
-                            widthClass = plannerWidthClass,
-                            isBookPosture = posture == DevicePosture.BOOK,
-                            startTab = MainTab.entries.firstOrNull { it.route == returnTo } ?: MainTab.HOME,
-                            notice = restartNotice
-                        )
-                        QuickDataUpdateStartupOverlay(
-                            phase = quickDataUpdatePhase,
-                            currentRevision = state.prefs.dataRevision,
-                            onDismiss = { viewModel.dismissQuickDataUpdate() },
-                            sduiTheme = androidx.compose.runtime.remember(state.prefs.dataUpdateSduiJson) {
-                                com.example.service.DataUpdateCodec.decodeTheme(state.prefs.dataUpdateSduiJson)
-                            },
-                            useDefaultTheme = state.prefs.useDefaultUpdateScreen
-                        )
                     }
                 }
             }

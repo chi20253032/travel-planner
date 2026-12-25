@@ -84,6 +84,9 @@ import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import kotlin.math.roundToInt
 
 /**
@@ -147,6 +150,9 @@ private fun GlassTabBar(currentTab: MainTab, onSelect: (MainTab) -> Unit, small:
             if (drag.target != currentTab.ordinal.toFloat()) drag.glideTo(currentTab.ordinal.toFloat())
         }
 
+        // Where the drop lands on a tab, the water of the bar takes the push.
+        val wave = remember { GlassWave() }
+        val landed = remember { intArrayOf(currentTab.ordinal) }
         val light = LocalFloatingLight.current
         val shrink = remember { Animatable(0f, 0.001f) }
         LaunchedEffect(small) { shrink.animateTo(if (small) 1f else 0f, spring(0.68f, if (small) 210f else 260f, 0.001f)) }
@@ -155,6 +161,13 @@ private fun GlassTabBar(currentTab: MainTab, onSelect: (MainTab) -> Unit, small:
         val margin = with(LocalDensity.current) { 4.dp.toPx() }
         // Where the middle of a tab lies, and what the bar draws together around.
         val middle = remember(tabWidth, ltr, margin) { { index: Float -> margin + (if (ltr) index + 0.5f else tabs.lastIndex - index + 0.5f) * tabWidth } }
+        if (pure) LaunchedEffect(drag, currentTab) {
+            if (landed[0] == currentTab.ordinal) return@LaunchedEffect
+            landed[0] = currentTab.ordinal
+            withFrameNanos { }
+            snapshotFlow { abs(drag.value - currentTab.ordinal) }.first { it < 0.08f }
+            wave.start(Offset(middle(currentTab.ordinal.toFloat()), high / 2f))
+        }
         val center = { middle(drag.value).coerceIn(high / 2f, wide - high / 2f) }
         val shape = {
             val s = shrink.value
@@ -177,6 +190,7 @@ private fun GlassTabBar(currentTab: MainTab, onSelect: (MainTab) -> Unit, small:
                     effects = {
                         vibrancy()
                         blur(5.dp.toPx())
+                        wave.bend(this, Offset.Zero, 0f, Offset(room.toPx(), room.toPx()))
                         val p = drag.press * (1f - shrink.value).coerceIn(0f, 1f)
                         // A drop is higher than the pane that it was, and swings when it has formed.
                         val hurry = shrink.velocity / 9f
@@ -198,7 +212,7 @@ private fun GlassTabBar(currentTab: MainTab, onSelect: (MainTab) -> Unit, small:
         }
 
         Row(
-            (if (pure) Modifier else Modifier
+            (if (pure) Modifier.rocking(wave) else Modifier
                 .drawBackdrop(
                     backdrop = behind,
                     shape = { CircleShape },
@@ -232,7 +246,7 @@ private fun GlassTabBar(currentTab: MainTab, onSelect: (MainTab) -> Unit, small:
                         .clip(CircleShape)
                         .selectable(selected, interactionSource = null, indication = null, role = Role.Tab) { select(tab) }
                         .platformClickableCursor()
-                        .testTag("nav_tab_${tab.route}")
+                        .readies(tab).testTag("nav_tab_${tab.route}")
                 )
             }
         }
@@ -410,7 +424,7 @@ internal fun MaterialRail(
                         icon = { Icon(tabIcon(tab, tab == currentTab), contentDescription = null) },
                         label = { Text(tab.localizedShortLabel(strings), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         railExpanded = expanded,
-                        modifier = Modifier.testTag("rail_tab_${tab.route}").platformClickableCursor()
+                        modifier = Modifier.readies(tab).testTag("rail_tab_${tab.route}").platformClickableCursor()
                     )
                 }
             }

@@ -719,7 +719,7 @@ fun ExpressiveBottomDock(
                         .then(if (selected) Modifier else Modifier.weight(1f))
                         .heightIn(min = 48.dp)
                         .platformClickableCursor()
-                        .testTag("nav_tab_${tab.route}"),
+                        .readies(tab).testTag("nav_tab_${tab.route}"),
                     shape = RoundedCornerShape(cornerRadius.coerceAtLeast(8.dp)),
                     color = pillBg,
                     contentColor = pillFg,
@@ -891,7 +891,7 @@ fun ExpressiveNavigationRail(
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
                             .platformClickableCursor()
-                            .testTag("rail_tab_${tab.route}"),
+                            .readies(tab).testTag("rail_tab_${tab.route}"),
                         shape = RoundedCornerShape(24.dp),
                         color = itemBg,
                         contentColor = itemFg

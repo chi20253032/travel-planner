@@ -91,6 +91,9 @@ class OverlayHostState internal constructor() {
         UiActivity.touched()
     }
 
+    /** Where the finger is, or was last. */
+    internal val finger: Offset get() = touch
+
     /** Where the finger was that has opened something just now, or null if it was a key or the app itself. */
     internal fun recentTouch(): Offset? = touch.takeIf { (touchedAt ?: return null).elapsedNow().inWholeMilliseconds < 1200 }
 
@@ -135,7 +138,8 @@ internal fun StyleStage(content: @Composable () -> Unit) {
     val pull = rememberScrollPull()
     val scope = rememberCoroutineScope()
     val rubber = remember(scope) { LiquidOverscroll(scope) }
-    val light = if (pure) rememberGlassLight() else LocalGlassLight.current
+    val tilted = if (pure) rememberGlassLight() else null
+    val light = tilted?.first ?: LocalGlassLight.current
     val swinging = remember(light, pull, pure) { if (pure) ({ light() + 34f * pull.value() }) else light }
     if (pure) LaunchedEffect(Unit) { prepareGlass() }
     val open = host.entries.any { !it.leaving }
@@ -152,6 +156,7 @@ internal fun StyleStage(content: @Composable () -> Unit) {
             LocalGlassBackdrop provides plain,
             LocalGlassLight provides light,
             LocalFloatingLight provides swinging,
+            LocalFlowingLight provides (tilted?.second ?: LocalFlowingLight.current),
             LocalScrollPull provides if (pure) pull.value else LocalScrollPull.current,
             LocalOverscrollFactory provides if (pure) rubber else LocalOverscrollFactory.current
         ) {

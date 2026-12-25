@@ -18,8 +18,8 @@ android {
     applicationId = "com.aistudio.familytravelplanner.pvmkyb"
     minSdk = 33
     targetSdk = 37
-    versionCode = 33
-    versionName = "19.1.0"
+    versionCode = 34
+    versionName = "20.0.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

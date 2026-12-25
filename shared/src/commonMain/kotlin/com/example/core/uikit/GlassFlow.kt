@@ -4,6 +4,7 @@ import com.example.core.designsystem.LocalLiquidGlassTokens
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.core.Transition
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -84,6 +85,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sign
 import kotlin.math.tanh
+import androidx.compose.ui.MotionDurationScale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -275,7 +277,8 @@ internal fun LiquidLens(
                     goo(
                         a = front, ra = front.minDimension / 2f,
                         b = rear, rb = rear.minDimension / 2f,
-                        neck = 64.dp.toPx() * apart.coerceAtMost(1f),
+                        // Drawn out over more than a tab, the neck gets thinner and tears.
+                        neck = 72.dp.toPx() * apart.coerceAtMost(1f) * (1f - ((apart - 1.1f) / 0.9f).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }),
                         reach = 12.dp.toPx(), amount = 17.dp.toPx() * p, light = light(),
                         shine = (if (dark) 0.60f else 0.95f) * (if (restsClear) 1f else p) * strength(), line = 1.6.dp.toPx(),
                         shade = (if (dark) 0.34f else 0.20f) * (if (restsClear) 0.4f + 0.6f * p else p) * strength(), shadeReach = 14.dp.toPx(),
@@ -342,7 +345,7 @@ half4 main(float2 p) {
 
 /** Screens of glass change like a drop that lands where the finger was and spreads over the old one. */
 @Composable
-internal fun AnimatedVisibilityScope.spreading(): Modifier {
+internal fun spreading(transition: Transition<EnterExitState>): Modifier {
     if (!isPureGlass() || !isRuntimeShaderSupported()) return Modifier
     val host = LocalOverlayHost.current
     val shown by transition.animateFloat(
@@ -387,13 +390,16 @@ private class SpreadRole(var inner: Boolean) {
 /** How strongly what is on the screen is being scrolled, from -1 to 1. Read only while drawing. */
 internal val LocalScrollPull = staticCompositionLocalOf<() -> Float> { { 0f } }
 
+/** False where the phone is set to show no animations: then nothing may sway or flow, either. */
+internal fun CoroutineScope.moves(): Boolean = coroutineContext[MotionDurationScale]?.scaleFactor != 0f
+
 /** Watches everything that scrolls inside and turns its speed into a pull that swings back. */
 internal class ScrollPull(private val scope: CoroutineScope) : NestedScrollConnection {
     private val pull = Animatable(0f, 0.002f)
     val value: () -> Float = { pull.value }
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-        if (abs(consumed.y) > 0.5f) scope.launch {
+        if (abs(consumed.y) > 0.5f && scope.moves()) scope.launch {
             // A frame's way: 40 pixels are a brisk scroll already.
             pull.animateTo(tanh(consumed.y / 90f), spring(1f, 260f, 0.002f), pull.velocity)
             pull.animateTo(0f, spring(0.42f, 190f, 0.002f), pull.velocity)

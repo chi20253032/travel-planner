@@ -1,11 +1,18 @@
 package com.example.core.uikit
 
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalDensity
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.tanh
+import androidx.compose.ui.graphics.drawscope.translate
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.shadow.InnerShadow
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -61,7 +68,7 @@ import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.BackdropEffectScope
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.drawPlainBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
@@ -78,14 +85,18 @@ internal fun isGlassActive(): Boolean = LocalUiStyle.current.liquid && LocalGlas
 private fun glassEffects(blurRadius: Dp, height: Dp, amount: Dp, deep: Boolean, vivid: Boolean = true, bySize: Boolean = false, press: () -> Float = { 0f }, grown: () -> Float = { 1f }): BackdropEffectScope.() -> Unit = {
     val g = grown()
     // A large piece is thicker than a small one, and where it is pressed it bulges.
-    val thick = if (!bySize) 1f else lerp(0.8f, 1.3f, ((size.minDimension - 48.dp.toPx()) / 170.dp.toPx()).coerceIn(0f, 1f)) * (1f + 0.35f * press().coerceIn(0f, 1f))
+    val large = ((size.minDimension - 40.dp.toPx()) / 200.dp.toPx()).coerceIn(0f, 1f)
+    val swollen = 1f + 0.35f * press().coerceIn(0f, 1f)
+    // The rim of a pane reaches deep; a drop is all curve, and bends strongly on a short way.
+    val thick = if (!bySize) 1f else lerp(0.85f, 1.7f, large) * swollen
+    val curved = if (!bySize) 1f else lerp(1.15f, 1.75f, large) * swollen
     // On something small the lens leaves the middle clear, where the text is.
     val reach = size.minDimension / 2f
     if (vivid) vibrancy()
     if (blurRadius > 0.dp) blur(blurRadius.toPx() * g)
     lens(
         refractionHeight = minOf(height.toPx() * thick, reach / 2f) * g,
-        refractionAmount = minOf(amount.toPx() * thick, reach) * g,
+        refractionAmount = minOf(amount.toPx() * curved, reach) * g,
         depthEffect = deep,
         chromaticAberration = true
     )
@@ -111,8 +122,9 @@ internal fun edgeHighlight(dark: Boolean, angle: Float = 45f): Highlight = Highl
 private fun paneHighlight(dark: Boolean, angle: Float): Highlight = Highlight(
     width = 1.4.dp,
     blurRadius = 0.5.dp,
-    alpha = if (dark) 0.85f else 1f,
-    style = HighlightStyle.Default(angle = angle, falloff = 1.2f)
+    // At night only the rim is lit, quietly and in a narrower arc.
+    alpha = if (dark) 0.92f else 1f,
+    style = HighlightStyle.Default(angle = angle, falloff = if (dark) 1.8f else 1.2f)
 )
 
 /** Keeps what was last made, for as long as it is asked for the same. */
@@ -124,7 +136,7 @@ private class Latest<K : Any, V : Any>(private val make: (K) -> V) {
 
 /** Light caught inside the thickness of the glass, all along its rim. */
 private fun paneGlow(dark: Boolean) = InnerShadow(
-    radius = 14.dp, offset = DpOffset.Zero, color = Color.White.copy(alpha = if (dark) 0.20f else 0.70f)
+    radius = 14.dp, offset = DpOffset.Zero, color = Color.White.copy(alpha = if (dark) 0.13f else 0.70f)
 )
 
 /** The light that gathers inside colored glass, along the rim that is turned away from the light. */
@@ -148,6 +160,37 @@ internal val LocalGlassForming = staticCompositionLocalOf<(() -> Float)?> { null
 /** True for what an overlay draws: it lies over a whole screen of text. */
 internal val LocalInOverlay = staticCompositionLocalOf { false }
 
+/** Where a card lies, read only while something moves. */
+private class GlassPlace {
+    private var at: LayoutCoordinates? = null
+    val watch: Modifier = Modifier.onGloballyPositioned { at = it }
+    fun middle(stage: LayoutCoordinates?): Float {
+        val here = at?.takeIf { it.isAttached } ?: return 0f
+        val root = stage?.takeIf { it.isAttached } ?: return 0f
+        return root.localPositionOf(here, Offset(0f, here.size.height / 2f)).y
+    }
+}
+
+/** A pool of light inside a pane. It runs to the lower side when the phone is tilted, and sloshes when the pane is scrolled. */
+private class GlassWater(dark: Boolean) {
+    private val pool = Latest<Float, Brush> { Brush.radialGradient(*fading(Color.White.copy(alpha = if (dark) 0.05f else 0.24f)), center = Offset.Zero, radius = it) }
+
+    fun DrawScope.draw(angle: Float, pull: Float) {
+        val a = angle * 0.017453292f
+        val high = minOf(size.height, 260.dp.toPx())
+        val x = size.width * (0.5f - 0.46f * cos(a))
+        val y = high * (0.62f - 0.34f * sin(a) + 0.55f * pull)
+        translate(x, y) { drawRect(pool[size.width * 0.62f], Offset(-x, -y), size) }
+    }
+}
+
+/** [of] behind glass that [layerBlock] stretches as a whole, edges and all: what is seen through it stays as it is. */
+private class Unstretched(private val of: Backdrop, private val layerBlock: GraphicsLayerScope.() -> Unit) : Backdrop {
+    override val isCoordinatesDependent get() = of.isCoordinatesDependent
+    override fun DrawScope.drawBackdrop(density: Density, coordinates: LayoutCoordinates?, layerBlock: (GraphicsLayerScope.() -> Unit)?) =
+        with(of) { drawBackdrop(density, coordinates, this@Unstretched.layerBlock) }
+}
+
 /** Refracting glass in [shape], tinted with [tint] so text on it stays readable. */
 @Composable
 internal fun Modifier.liquidGlass(
@@ -162,6 +205,7 @@ internal fun Modifier.liquidGlass(
     dye: GlassDye? = null,
     member: GlassGroup.Member? = null,
     ink: Color = Color.Unspecified,
+    rim: GlassRim? = null,
     layerBlock: (GraphicsLayerScope.() -> Unit)? = null
 ): Modifier {
     val backdrop = LocalGlassBackdrop.current ?: return this
@@ -191,6 +235,8 @@ internal fun Modifier.liquidGlass(
         { shine[light()] }
     }
     val glow = remember(dark, thick) { if (thick) paneGlow(dark) else null }
+    val flow = LocalFlowingLight.current
+    val pulled = LocalScrollPull.current
     val growth = LocalGlassGrowth.current
     val dialogGlass = remember(growth) { glassEffects(16.dp, 24.dp, 48.dp, true, grown = growth) }
     // A card that has just appeared turns from clear air into glass: its rim starts to bend the light.
@@ -208,25 +254,36 @@ internal fun Modifier.liquidGlass(
         }
     }
     val rest = if (pure && !(floating && LocalInOverlay.current)) pureGlass else if (!floating) (if (LocalInGlass.current) NestedGlass else formingGlass ?: if (frost != null) FrostedGlass else CardGlass) else if (LocalInOverlay.current) dialogGlass else FloatingGlass
-    return drawBackdrop(
-        backdrop = frost?.blurred ?: backdrop,
+    // Light that went through a pane falls into the middle of its shadow, and brings the color of the wallpaper along.
+    val through = if (pure && frost != null) rememberGlassPalette().first().let { lerp(it, Color.White, if (dark) 0.10f else 0.62f) } else Color.Unspecified
+    val passing = remember(through, dark, light) {
+        if (through == Color.Unspecified) null else {
+            val shine = Latest<Float, PassedLight> { angle ->
+                val away = angle * 0.017453292f
+                PassedLight(through.copy(alpha = if (dark) 0.30f else 0.75f), DpOffset(2.5.dp * cos(away), 7.dp * sin(away)), 4.dp)
+            };
+            { shine[light()] }
+        }
+    }
+    val gathers = remember(glow, member, light) { if (glow != null) ({ glow }) else if (member != null) ({ member.dyed?.let { gathered(light()) } }) else null }
+    val seen = (frost?.blurred ?: backdrop).let { remember(it, layerBlock) { if (layerBlock == null) it else Unstretched(it, layerBlock) } }
+    return (if (layerBlock != null) graphicsLayer(layerBlock) else this).glassEdges(shapeProvider, shadow, highlight, gathers, passing, rim).drawPlainBackdrop(
+        backdrop = seen,
         shape = shapeProvider,
         effects = if (touch == null) rest else remember(rest, touch) { {
             rest()
             touch.ripple(this)
         } },
-        highlight = highlight,
-        shadow = shadow,
-        innerShadow = if (glow != null) ({ glow }) else if (member != null) ({ member.dyed?.let { gathered(light()) } }) else null,
         exportedBackdrop = exportTo,
-        layerBlock = layerBlock,
-        onDrawSurface = remember(tint, tintBrush, adaptive, frost != null, dark, touch, dye, member, ink) {
-            val fromAbove = Latest<Float, Brush> { Brush.verticalGradient(*fading(Color.White.copy(alpha = if (dark) 0.08f else 0.22f)), endY = it) };
+        onDrawSurface = remember(tint, tintBrush, adaptive, frost != null, dark, touch, dye, member, ink, flow, pulled) {
+            val water = GlassWater(dark)
+            val fromAbove = Latest<Float, Brush> { Brush.verticalGradient(*fading(Color.White.copy(alpha = if (dark) 0.045f else 0.20f)), endY = it) };
             {
                 if (tintBrush != null) drawRect(tintBrush()) else (adaptive?.invoke() ?: tint).let { if (dye != null) dye.draw(this, it, touch?.touched) else drawRect(it) }
                 if (member != null) member.group.bleed(this, member, ink)
                 // The pane is lit from above.
                 if (frost != null) drawRect(fromAbove[minOf(size.height, 130.dp.toPx())])
+                if (pure && frost != null) with(water) { draw(flow(), pulled()) }
             }
         }
     )
@@ -521,13 +578,18 @@ private fun GlassBox(
     val adaptive = if (isPureGlass() && !LocalInGlass.current && morph == null && brush == null) rememberAdaptiveTint(color, contentColor, floating, tint) else null
     val pull = LocalScrollPull.current
     val formed = LocalGlassForming.current.takeIf { nestsGlass && !floating }
-    val moving: (GraphicsLayerScope.() -> Unit)? = if (!isPureGlass() || LocalInGlass.current || floating) layerBlock else remember(layerBlock, pull, formed) {
+    val host = LocalOverlayHost.current
+    val card = pure && nestsGlass && !LocalInGlass.current && !floating && !LocalInOverlay.current
+    val lies = remember { GlassPlace() }
+    val moving: (GraphicsLayerScope.() -> Unit)? = if (!isPureGlass() || LocalInGlass.current || floating) layerBlock else remember(layerBlock, pull, formed, host, card) {
         {
             layerBlock?.invoke(this)
             // Cards are drawn out a little by a quick scroll, and swell up when they first appear.
             val by = pull()
             scaleY *= 1f + 0.022f * abs(by)
             scaleX *= 1f - 0.012f * abs(by)
+            // They hang together like drops on a thread: the further from the finger, the later they follow.
+            if (card && by != 0f && host != null) translationY -= 16.dp.toPx() * by * tanh(abs(lies.middle(host.origin) - host.finger.y) / 420.dp.toPx())
             if (formed != null) {
                 val born = lerp(0.86f, 1f, formed().coerceIn(0f, 1.2f))
                 scaleX *= born
@@ -535,6 +597,7 @@ private fun GlassBox(
             }
         }
     }
+    val rim = remember(exported, pure) { if (exported != null && pure) GlassRim() else null }
     val glass = Modifier.liquidGlass(
         shape = shape,
         tint = tint,
@@ -548,11 +611,13 @@ private fun GlassBox(
         dye = dye,
         member = member,
         ink = contentColor,
+        rim = rim,
         layerBlock = moving
     )
     Box(
         modifier
             .then(adaptive?.place ?: Modifier)
+            .then(if (card) lies.watch else Modifier)
             .then(
                 if (member != null && around != null) Modifier.onGloballyPositioned {
                     member.corner = shape.topStart.toPx(Size(it.size.width.toFloat(), it.size.height.toFloat()), density)
@@ -566,7 +631,9 @@ private fun GlassBox(
             .then(dye?.words(touch) ?: Modifier),
         propagateMinConstraints = true
     ) {
-        val under = morph?.exported ?: exported.takeIf { morph == null } ?: LocalGlassBackdrop.current
+        // Glass on this glass bends its lit rim as well.
+        val rimmed = if (rim != null && exported != null) rememberCombinedBackdrop(exported, rim) else exported
+        val under = morph?.exported ?: rimmed.takeIf { morph == null } ?: LocalGlassBackdrop.current
         if (group != null) GlassNecks(group, under)
         CompositionLocalProvider(
             LocalContentColor provides contentColor,

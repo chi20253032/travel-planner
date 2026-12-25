@@ -66,6 +66,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -98,6 +99,7 @@ import com.example.core.i18n.V61Translations
 import com.example.core.platform.fmt
 import com.example.core.platform.platformClickableCursor
 import com.example.core.platform.platformCopyToClipboard
+import kotlinx.coroutines.flow.first
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -207,7 +209,7 @@ fun <T> ExpressiveDirectionalTabContent(
         },
         label = label
     ) { state ->
-        if (pure) Box(spreading(), propagateMinConstraints = true) { content(state) } else content(state)
+        if (pure) Box(spreading(transition), propagateMinConstraints = true) { content(state) } else content(state)
     }
 }
 
@@ -495,7 +497,9 @@ private fun rememberForming(): (() -> Float)? {
     if (!isPureGlass() || LocalInGlass.current || LocalInOverlay.current) return null
     var seen by rememberSaveable { mutableStateOf(false) }
     val growth = remember { Animatable(if (seen) 1f else 0f) }
+    val shown = LocalShown.current
     LaunchedEffect(Unit) {
+        if (!shown()) snapshotFlow { shown() }.first { it }
         seen = true
         growth.animateTo(1f, spring(0.52f, 130f, 0.001f))
     }

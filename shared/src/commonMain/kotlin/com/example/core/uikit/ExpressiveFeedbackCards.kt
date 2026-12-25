@@ -189,6 +189,11 @@ fun AnimatedCounterText(
     color: Color = Color.Unspecified,
     fontWeight: FontWeight? = FontWeight.Bold
 ) {
+    if (isPureGlass()) {
+        // Glass does not count up: the signs flow over into the new number.
+        LiquidText("$prefix${if (formatThousands) targetValue.formatGrouped() else targetValue}$suffix", modifier, color, style, fontWeight)
+        return
+    }
     val animated by animateIntAsState(
         targetValue = targetValue,
         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),

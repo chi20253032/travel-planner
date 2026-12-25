@@ -74,10 +74,12 @@ import com.example.core.platform.formatDecimal
 import com.example.core.platform.platformCopyToClipboard
 import com.example.core.platform.platformDaysBetweenIsoDate
 import com.example.core.uikit.AuroraFlowBackground
+import com.example.core.uikit.LocalTabTouched
+import com.example.core.uikit.rememberReadyTab
 import com.example.core.uikit.DynamicLiquidTopIsland
 import com.example.core.uikit.ExpressiveActionChip
 import com.example.core.uikit.ExpressiveConfirmDialog
-import com.example.core.uikit.ExpressiveDirectionalTabContent
+import com.example.core.uikit.TabScreens
 import com.example.core.uikit.ExpressiveGlassSnackbarHost
 import com.example.core.uikit.ExpressiveGradientButton
 import com.example.core.uikit.ExpressiveNavigationRail
@@ -163,6 +165,7 @@ fun MainShellScreen(
     // The bar draws together while one reads on, and opens as soon as the finger turns back.
     var barSmall by remember { mutableStateOf(false) }
     LaunchedEffect(currentTab) { barSmall = false }
+    val ready = rememberReadyTab(currentTab)
     val turn = with(LocalDensity.current) { 36.dp.toPx() }
     val scrollWatcher = remember(turn) {
         object : NestedScrollConnection {
@@ -259,7 +262,7 @@ fun MainShellScreen(
     // The bar is 64dp high and floats 10dp above the system's own navigation.
     val barTop = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 74.dp
     // The newest photo of this trip lies behind the glass.
-    CompositionLocalProvider(LocalGlassPicture provides state.photos.lastOrNull { it.travelId == state.activePlan?.id }?.photoUri) { AuroraFlowBackground {
+    CompositionLocalProvider(LocalGlassPicture provides state.photos.lastOrNull { it.travelId == state.activePlan?.id }?.photoUri, LocalTabTouched provides ready.touched) { AuroraFlowBackground {
         Box(modifier = Modifier.fillMaxSize()) {
             Row(modifier = Modifier.fillMaxSize()) {
                 if (useRail) {
@@ -479,11 +482,7 @@ fun MainShellScreen(
                                 ),
                             contentAlignment = Alignment.TopCenter
                         ) {
-                            CompositionLocalProvider(LocalContentTop provides if (glass) statusBar + topHeight else 0.dp, LocalOverscrollFactory provides if (glass) overscroll else LocalOverscrollFactory.current) { ExpressiveDirectionalTabContent(
-                                targetState = currentTab,
-                                indexOf = { it.ordinal },
-                                label = "main_tab_transition"
-                            ) { tab ->
+                            CompositionLocalProvider(LocalContentTop provides if (glass) statusBar + topHeight else 0.dp, LocalOverscrollFactory provides if (glass) overscroll else LocalOverscrollFactory.current) { TabScreens(currentTab, ready.tab) { tab ->
                                 val bottomClearance = if (useRail) 24.dp else (barTop + 18.dp).coerceAtLeast(108.dp)
                                 val contentModifier = Modifier
                                     .widthIn(max = if (useRail) 1180.dp else 960.dp)

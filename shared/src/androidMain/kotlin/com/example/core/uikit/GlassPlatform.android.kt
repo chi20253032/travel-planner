@@ -1,6 +1,9 @@
 package com.example.core.uikit
 
 import android.graphics.Bitmap
+import android.graphics.BlurMaskFilter
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.nativePaint
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -44,3 +47,11 @@ internal actual val KEEPS_LAYERS: Boolean = true
 
 internal actual fun readable(picture: ImageBitmap): ImageBitmap =
     picture.asAndroidBitmap().let { if (it.config == Bitmap.Config.HARDWARE) it.copy(Bitmap.Config.ARGB_8888, false) else it }.asImageBitmap()
+
+internal actual fun Paint.softens(radius: Float) {
+    nativePaint.maskFilter = if (radius > 0f) BlurMaskFilter(radius, BlurMaskFilter.Blur.NORMAL) else null
+}
+
+internal actual fun Paint.shadesWith(shader: RuntimeShader?) {
+    nativePaint.shader = shader?.asAndroidRuntimeShader()
+}

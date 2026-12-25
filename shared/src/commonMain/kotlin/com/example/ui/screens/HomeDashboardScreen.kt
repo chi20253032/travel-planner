@@ -132,7 +132,56 @@ import com.example.service.AppUpdateUiState
 import com.example.service.ShizukuConnectionState
 import com.example.ui.navigation.MainTab
 import com.example.ui.navigation.ModalFeature
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
+import com.example.data.prefs.AppPreferencesState
+import com.example.ui.state.TravelUiState
 import com.example.ui.state.TravelPlannerController
+
+/** What decides whether the card about meals is there. */
+private data class MealFacts(val tripMode: Boolean, val startedAtMs: Long, val log: String) {
+    constructor(prefs: AppPreferencesState) : this(prefs.tripModeEnabled, prefs.mealStartedAtMs, prefs.mealLogJson)
+}
+
+/** What this screen shows of the whole state, each part on its own: a change of one leaves what shows the others alone. */
+@Stable
+private class HomeFacts(whole: TravelUiState) {
+    var prefs by mutableStateOf(whole.prefs)
+        private set
+    var plans by mutableStateOf(whole.plans)
+        private set
+    var activePlan by mutableStateOf(whole.activePlan)
+        private set
+    var activeAccount by mutableStateOf(whole.activeAccount)
+        private set
+    var timeline by mutableStateOf(whole.timeline)
+        private set
+    var checklist by mutableStateOf(whole.checklist)
+        private set
+    var roomAllocations by mutableStateOf(whole.roomAllocations)
+        private set
+    var wishPlaces by mutableStateOf(whole.wishPlaces)
+        private set
+    var healthReport by mutableStateOf(whole.healthReport)
+        private set
+
+    var meals by mutableStateOf(MealFacts(whole.prefs))
+        private set
+
+    fun update(whole: TravelUiState) {
+        meals = MealFacts(whole.prefs)
+        prefs = whole.prefs
+        plans = whole.plans
+        activePlan = whole.activePlan
+        activeAccount = whole.activeAccount
+        timeline = whole.timeline
+        checklist = whole.checklist
+        roomAllocations = whole.roomAllocations
+        wishPlaces = whole.wishPlaces
+        healthReport = whole.healthReport
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -143,7 +192,8 @@ fun HomeDashboardScreen(
     onNavigateTab: (MainTab) -> Unit,
     onOpenModal: (ModalFeature) -> Unit
 ) {
-    val state by controller.uiState.collectAsState()
+    val state = remember(controller) { HomeFacts(controller.uiState.value) }
+    LaunchedEffect(controller) { controller.uiState.collect(state::update) }
     val homeWeather by controller.homeWeather.collectAsState()
     val destWeather by controller.destWeather.collectAsState()
     val currencyRates by controller.currencyRates.collectAsState()
@@ -170,9 +220,15 @@ fun HomeDashboardScreen(
         platformDaysBetweenIsoDate(activePlan?.startDateString.orEmpty())
     }
 
-    val checklistTotal = state.checklist.size.coerceAtLeast(1)
-    val checklistDone = state.checklist.count { it.isChecked }
-    val checklistProgress = checklistDone.toFloat() / checklistTotal.toFloat()
+    // Asked anew each minute, because two of these depend on the time.
+    val mealsMatter = remember(state.meals, state.plans, clock) {
+        state.meals.tripMode ||
+        com.example.domain.MealGuard.isEating(state.meals.startedAtMs, com.example.core.platform.platformCurrentTimeMillis()) ||
+        com.example.domain.TripAutoMode.ongoingTrip(state.plans) != null ||
+        com.example.domain.MealGuard.decode(state.meals.log).isNotEmpty()
+    }
+    val checklistDone by remember(state) { derivedStateOf { state.checklist.count { it.isChecked } } }
+    val checklistProgress by remember(state) { derivedStateOf { checklistDone.toFloat() / state.checklist.size.coerceAtLeast(1).toFloat() } }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val isWide = maxWidth >= 680.dp
@@ -292,12 +348,7 @@ fun HomeDashboardScreen(
                 }
             }
 
-            if (
-                state.prefs.tripModeEnabled ||
-                com.example.domain.MealGuard.isEating(state.prefs.mealStartedAtMs, com.example.core.platform.platformCurrentTimeMillis()) ||
-                com.example.domain.TripAutoMode.ongoingTrip(state.plans) != null ||
-                com.example.domain.MealGuard.decode(state.prefs.mealLogJson).isNotEmpty()
-            ) {
+            if (mealsMatter) {
                 item(key = "home_meal_guard") {
                     com.example.ui.features.MealGuardCard(
                         controller = controller,

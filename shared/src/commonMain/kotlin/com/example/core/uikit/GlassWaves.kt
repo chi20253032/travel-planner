@@ -119,10 +119,10 @@ internal class GlassWave {
     private fun still(press: Float) = run.value >= 1f && press < 0.004f
 
     /** Bends what is seen through the glass. */
-    fun bend(scope: BackdropEffectScope, finger: Offset, press: Float) {
+    fun bend(scope: BackdropEffectScope, finger: Offset, press: Float, shift: Offset = Offset.Zero) {
         if (still(press)) return
         scope.runtimeShaderEffect("Wave", WAVE, "content") {
-            scope.uniforms(scope.size, Offset(scope.padding, scope.padding), finger, press, 1f) { name, v -> put(this, name, v) }
+            scope.uniforms(scope.size, Offset(scope.padding, scope.padding) + shift, finger, press, 1f) { name, v -> put(this, name, v) }
         }
     }
 
@@ -138,6 +138,23 @@ internal class GlassWave {
         1 -> shader.setFloatUniform(name, v[0])
         2 -> shader.setFloatUniform(name, v[0], v[1])
         else -> shader.setFloatUniform(name, v[0], v[1], v[2], v[3])
+    }
+}
+
+/** What floats on a surface that [wave] runs through. */
+internal fun Modifier.rocking(wave: GlassWave): Modifier = drawWithCache {
+    val layer = obtainGraphicsLayer()
+    var ready = false
+    onDrawWithContent {
+        val effect = wave.effect(this, size, Offset.Zero, 0f)
+        // Android shows a layer that has just got an effect only one frame later.
+        if (effect == null || !ready) drawContent()
+        if (effect != null) {
+            layer.renderEffect = effect
+            layer.record { this@onDrawWithContent.drawContent() }
+            drawLayer(layer)
+        }
+        ready = effect != null
     }
 }
 

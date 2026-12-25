@@ -32,6 +32,7 @@ import com.example.core.i18n.V70Translations
 import com.example.core.platform.PlatformDesktopUiBridge
 import com.example.core.platform.fmt
 import com.example.core.uikit.AuroraFlowBackground
+import com.example.core.uikit.BehindSplash
 import com.example.service.CloudShareCodeManager
 import com.example.service.ShioriHtmlGenerator
 import com.example.service.web.ShinkansenSeatCodec
@@ -415,52 +416,53 @@ fun main(args: Array<String>) {
                         maxWidth < 840.dp -> PlannerWidthClass.MEDIUM
                         else -> PlannerWidthClass.EXPANDED
                     }
-                    when {
-                        showSplash -> AnimatedIntroSplash(onFinished = { showSplash = false })
-                        !state.prefs.onboardingCompleted -> UnifiedOnboardingScreen(
-                            currentThemeId = state.prefs.themeId,
-                            isDarkMode = state.prefs.isDarkMode,
-                            isOledBlack = state.prefs.oledBlack,
-                            autoCheckUpdates = state.prefs.shizukuAutoCheckUpdates,
-                            obtainiumInstalled = false,
-                            selectedLanguageCode = state.prefs.appLanguageCode,
-                            onSelectLanguage = { controller.setAppLanguage(it) },
-                            onSelectTheme = { controller.setTheme(it) },
-                            onToggleDarkMode = { controller.setDarkMode(it) },
-                            onToggleOledBlack = { controller.setOledBlack(it) },
-                            onToggleAutoCheckUpdates = { controller.setShizukuAutoCheckUpdates(it) },
-                            onComplete = { name, role, avatar, prefs, tripTitle, tripDest, importCode ->
-                                controller.completeOnboarding(
-                                    name = name,
-                                    familyRole = role,
-                                    avatar = avatar,
-                                    preferences = prefs,
-                                    firstTripTitle = tripTitle,
-                                    firstTripDest = tripDest,
-                                    importShareCode = importCode
+                    BehindSplash(showSplash, known = state.prefs.onboardingCompleted, splash = { AnimatedIntroSplash(onFinished = { showSplash = false }) }) {
+                        when {
+                            !state.prefs.onboardingCompleted -> UnifiedOnboardingScreen(
+                                currentThemeId = state.prefs.themeId,
+                                isDarkMode = state.prefs.isDarkMode,
+                                isOledBlack = state.prefs.oledBlack,
+                                autoCheckUpdates = state.prefs.shizukuAutoCheckUpdates,
+                                obtainiumInstalled = false,
+                                selectedLanguageCode = state.prefs.appLanguageCode,
+                                onSelectLanguage = { controller.setAppLanguage(it) },
+                                onSelectTheme = { controller.setTheme(it) },
+                                onToggleDarkMode = { controller.setDarkMode(it) },
+                                onToggleOledBlack = { controller.setOledBlack(it) },
+                                onToggleAutoCheckUpdates = { controller.setShizukuAutoCheckUpdates(it) },
+                                onComplete = { name, role, avatar, prefs, tripTitle, tripDest, importCode ->
+                                    controller.completeOnboarding(
+                                        name = name,
+                                        familyRole = role,
+                                        avatar = avatar,
+                                        preferences = prefs,
+                                        firstTripTitle = tripTitle,
+                                        firstTripDest = tripDest,
+                                        importShareCode = importCode
+                                    )
+                                }
+                            )
+                            else -> {
+                                val quickPhase by controller.quickDataUpdatePhase.collectAsState()
+                                LaunchedEffect(showSplash) {
+                                    if (!showSplash) controller.runQuickDataUpdate(manual = false)
+                                }
+                                MainShellScreen(
+                                    controller = controller,
+                                    widthClass = widthClass,
+                                    isBookPosture = false,
+                                    desktopSignal = commandSignal
+                                )
+                                QuickDataUpdateStartupOverlay(
+                                    phase = quickPhase,
+                                    currentRevision = state.prefs.dataRevision,
+                                    onDismiss = { controller.dismissQuickDataUpdate() },
+                                    sduiTheme = remember(state.prefs.dataUpdateSduiJson) {
+                                        com.example.service.DataUpdateCodec.decodeTheme(state.prefs.dataUpdateSduiJson)
+                                    },
+                                    useDefaultTheme = state.prefs.useDefaultUpdateScreen
                                 )
                             }
-                        )
-                        else -> {
-                            val quickPhase by controller.quickDataUpdatePhase.collectAsState()
-                            LaunchedEffect(Unit) {
-                                controller.runQuickDataUpdate(manual = false)
-                            }
-                            MainShellScreen(
-                                controller = controller,
-                                widthClass = widthClass,
-                                isBookPosture = false,
-                                desktopSignal = commandSignal
-                            )
-                            QuickDataUpdateStartupOverlay(
-                                phase = quickPhase,
-                                currentRevision = state.prefs.dataRevision,
-                                onDismiss = { controller.dismissQuickDataUpdate() },
-                                sduiTheme = remember(state.prefs.dataUpdateSduiJson) {
-                                    com.example.service.DataUpdateCodec.decodeTheme(state.prefs.dataUpdateSduiJson)
-                                },
-                                useDefaultTheme = state.prefs.useDefaultUpdateScreen
-                            )
                         }
                     }
 

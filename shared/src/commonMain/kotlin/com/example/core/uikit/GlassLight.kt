@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Rect
@@ -22,6 +23,8 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.hypot
@@ -43,6 +46,9 @@ internal val LocalGlassLight = staticCompositionLocalOf<() -> Float> { { REST_AN
  */
 internal val LocalFloatingLight = staticCompositionLocalOf<() -> Float> { { REST_ANGLE } }
 
+/** [LocalGlassLight] as slow as water follows it. */
+internal val LocalFlowingLight = staticCompositionLocalOf<() -> Float> { { REST_ANGLE } }
+
 private const val REST_ANGLE = 45f
 
 /** How far the light has wandered for gravity ([x], [y]); lying flat, a phone has no up and the light rests. */
@@ -55,15 +61,20 @@ fun lightAngle(x: Float, y: Float): Float {
 }
 
 @Composable
-internal fun rememberGlassLight(): () -> Float {
+internal fun rememberGlassLight(): Pair<() -> Float, () -> Float> {
+    val slow = remember { mutableFloatStateOf(REST_ANGLE) }
+    val water = remember { floatArrayOf(REST_ANGLE) }
+    val scope = rememberCoroutineScope()
     val angle = remember { mutableFloatStateOf(REST_ANGLE) }
     val smooth = remember { floatArrayOf(REST_ANGLE) }
     PhoneTilt { x, y ->
         smooth[0] += (lightAngle(x, y) - smooth[0]) * 0.18f
         // Steps too small to see are not worth a new picture.
         if (abs(smooth[0] - angle.floatValue) >= 0.75f) angle.floatValue = smooth[0]
+        if (scope.moves()) water[0] += (smooth[0] - water[0]) * 0.07f
+        if (abs(water[0] - slow.floatValue) >= 0.75f) slow.floatValue = water[0]
     }
-    return remember { { angle.floatValue } }
+    return remember { Pair({ angle.floatValue }, { slow.floatValue }) }
 }
 
 /** [picture] in ordinary memory: Android keeps pictures of the screen where only its graphics chip can draw them. */
@@ -137,6 +148,8 @@ class WallpaperLight {
 
 internal val LocalWallpaperLight = staticCompositionLocalOf<WallpaperLight?> { null }
 
+private var measured: Pair<Any, FloatArray>? = null
+
 /** Measures [stage] when it is first drawn and whenever [key] changes; a photo may take a moment to load. */
 @Composable
 internal fun rememberWallpaperLight(stage: StageLayer, key: Any?, slowToLoad: Boolean): WallpaperLight {
@@ -146,12 +159,24 @@ internal fun rememberWallpaperLight(stage: StageLayer, key: Any?, slowToLoad: Bo
         val size = stage.place?.size ?: return@LaunchedEffect
         if (size.width < 8 || size.height < 8) return@LaunchedEffect
         light.place = stage.place
+        // The drawn wallpaper is the same on the next screen that lies on it, so it is measured only once.
+        val wallpaper = Triple(key, size.width, size.height)
+        measured?.takeIf { !slowToLoad && it.first == wallpaper }?.let {
+            light.cells = it.second
+            return@LaunchedEffect
+        }
         for (wait in if (slowToLoad) listOf(3, 30, 90, 240) else listOf(3)) {
             // Counted in frames, because the picture may only be read between two of them.
             repeat(wait) { withFrameNanos { } }
             val picture = stage.graphicsLayer.pictureOrNull() ?: continue
             // Without a measurement glass is only tinted for the worst case; that must never stop the app.
-            if (picture.width >= 8 && picture.height >= 8) runCatching { WallpaperLight.measure(picture) }.onSuccess { light.cells = it }
+            if (picture.width >= 8 && picture.height >= 8) runCatching {
+                // Every pixel counts, which is too much to do between two frames.
+                withContext(Dispatchers.Default) { WallpaperLight.measure(picture) }
+            }.onSuccess {
+                light.cells = it
+                if (!slowToLoad) measured = wallpaper to it
+            }
         }
     }
     return light

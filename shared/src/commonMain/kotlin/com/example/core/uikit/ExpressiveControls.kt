@@ -509,7 +509,7 @@ fun ExpressiveBadgeChip(
                     tintOverride = if (selected) fg else null
                 )
             }
-            Text(
+            LiquidText(
                 text = text,
                 color = fg,
                 style = MaterialTheme.typography.labelMedium,
