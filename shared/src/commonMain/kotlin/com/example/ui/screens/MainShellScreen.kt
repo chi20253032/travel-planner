@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.state.TravelUiState
+import androidx.compose.runtime.Stable
 import com.example.core.uikit.LiquidOverscroll
 import com.example.core.uikit.PulledDrop
 import com.example.core.uikit.PullDrop
@@ -121,6 +123,55 @@ data class DesktopCommandSignal(
     val dismissTopOverlay: Boolean = false
 )
 
+/** What the frame around all screens shows of the whole state, each part on its own: most changes leave all of it alone. */
+@Stable
+private class ShellFacts(whole: TravelUiState) {
+    var activePlan by mutableStateOf(whole.activePlan)
+        private set
+    var plans by mutableStateOf(whole.plans)
+        private set
+    var timeline by mutableStateOf(whole.timeline)
+        private set
+    var picture by mutableStateOf(newest(whole))
+        private set
+    var readinessScore by mutableStateOf(whole.healthReport.readinessScore)
+        private set
+    var alertCount by mutableStateOf(whole.healthReport.alerts.size)
+        private set
+    var dynamicIslandExpanded by mutableStateOf(whole.prefs.dynamicIslandExpanded)
+        private set
+    var activeFamilyGroupCode by mutableStateOf(whole.prefs.activeFamilyGroupCode)
+        private set
+    var hydrationMl by mutableStateOf(whole.prefs.hydrationMl)
+        private set
+    var hydrationTargetMl by mutableStateOf(whole.prefs.hydrationTargetMl)
+        private set
+    var isDarkMode by mutableStateOf(whole.prefs.isDarkMode)
+        private set
+    var disableInAppBrowser by mutableStateOf(whole.prefs.disableInAppBrowser)
+        private set
+    var useDefaultExternalBrowser by mutableStateOf(whole.prefs.useDefaultExternalBrowser)
+        private set
+
+    fun update(whole: TravelUiState) {
+        activePlan = whole.activePlan
+        plans = whole.plans
+        timeline = whole.timeline
+        picture = newest(whole)
+        readinessScore = whole.healthReport.readinessScore
+        alertCount = whole.healthReport.alerts.size
+        dynamicIslandExpanded = whole.prefs.dynamicIslandExpanded
+        activeFamilyGroupCode = whole.prefs.activeFamilyGroupCode
+        hydrationMl = whole.prefs.hydrationMl
+        hydrationTargetMl = whole.prefs.hydrationTargetMl
+        isDarkMode = whole.prefs.isDarkMode
+        disableInAppBrowser = whole.prefs.disableInAppBrowser
+        useDefaultExternalBrowser = whole.prefs.useDefaultExternalBrowser
+    }
+
+    private fun newest(whole: TravelUiState) = whole.photos.lastOrNull { it.travelId == whole.activePlan?.id }?.photoUri
+}
+
 @Composable
 fun MainShellScreen(
     controller: TravelPlannerController,
@@ -131,7 +182,8 @@ fun MainShellScreen(
     /** Something to say above the bar at the bottom, or null. */
     notice: (@Composable () -> Unit)? = null
 ) {
-    val state by controller.uiState.collectAsState()
+    val facts = remember(controller) { ShellFacts(controller.uiState.value) }
+    LaunchedEffect(controller, facts) { controller.uiState.collect { facts.update(it) } }
     val homeWeather by controller.homeWeather.collectAsState()
     val destWeather by controller.destWeather.collectAsState()
     val userLocation by controller.userLocation.collectAsState()
@@ -203,7 +255,7 @@ fun MainShellScreen(
                         overlayHost?.dismissTop() == true -> Unit
                         activeConflictForDialog != null -> activeConflictForDialog = null
                         activeModal != null -> activeModal = null
-                        state.prefs.dynamicIslandExpanded -> controller.setDynamicIslandExpanded(false)
+                        facts.dynamicIslandExpanded -> controller.setDynamicIslandExpanded(false)
                     }
                 }
                 desktopSignal.targetTab != null -> {
@@ -221,9 +273,9 @@ fun MainShellScreen(
     val backPull = remember { Animatable(0f, 0.001f) }
     val backScope = rememberCoroutineScope()
     val pureGlass = LocalUiStyle.current.pureLiquid
-    val followsBack = pureGlass && activeModal == null && !state.prefs.dynamicIslandExpanded
+    val followsBack = pureGlass && activeModal == null && !facts.dynamicIslandExpanded
     PlatformBackHandler(
-        enabled = activeModal != null || state.prefs.dynamicIslandExpanded || currentTab != MainTab.HOME,
+        enabled = activeModal != null || facts.dynamicIslandExpanded || currentTab != MainTab.HOME,
         onProgress = if (!followsBack) null else { part ->
             backScope.launch { if (part == null) backPull.animateTo(0f, spring(0.55f, 260f, 0.001f)) else backPull.snapTo(part) }
         }
@@ -231,7 +283,7 @@ fun MainShellScreen(
         backScope.launch { backPull.animateTo(0f, spring(0.62f, 220f, 0.001f)) }
         when {
             activeModal != null -> activeModal = null
-            state.prefs.dynamicIslandExpanded -> controller.setDynamicIslandExpanded(false)
+            facts.dynamicIslandExpanded -> controller.setDynamicIslandExpanded(false)
             currentTab != MainTab.HOME -> currentTab = MainTab.HOME
         }
     }
@@ -244,31 +296,16 @@ fun MainShellScreen(
         }
     }
 
-    val clock = rememberTripClock()
-    val daysBadge = remember(state.activePlan, state.timeline, clock.dateIso, strings.language) {
-        val s = state.activePlan?.startDateString.orEmpty()
-        val days = platformDaysBetweenIsoDate(s)
-        if (days != null) {
-            when {
-                days > 0 -> strings.daysLeftTemplate.fmt(days.toInt())
-                days == 0L -> strings.departingToday
-                else -> TripDay.current(state.activePlan, state.timeline)?.let { TripDay.dayLabel(it, strings) } ?: strings.memoriesBadge
-            }
-        } else {
-            null
-        }
-    }
-
     // The bar is 64dp high and floats 10dp above the system's own navigation.
     val barTop = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 74.dp
     // The newest photo of this trip lies behind the glass.
-    CompositionLocalProvider(LocalGlassPicture provides state.photos.lastOrNull { it.travelId == state.activePlan?.id }?.photoUri, LocalTabTouched provides ready.touched) { AuroraFlowBackground {
+    CompositionLocalProvider(LocalGlassPicture provides facts.picture, LocalTabTouched provides ready.touched) { AuroraFlowBackground {
         Box(modifier = Modifier.fillMaxSize()) {
             Row(modifier = Modifier.fillMaxSize()) {
                 if (useRail) {
                     ExpressiveNavigationRail(
                         currentTab = currentTab,
-                        readinessScore = state.healthReport.readinessScore,
+                        readinessScore = facts.readinessScore,
                         onOpenCommandPalette = {
                             HapticUtils.performClick(haptic)
                             activeModal = ModalFeature.CommandPalette
@@ -287,31 +324,45 @@ fun MainShellScreen(
                 val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                 val top: @Composable () -> Unit = {
                     Column {
+                        val clock = rememberTripClock()
+                        val daysBadge = remember(facts.activePlan, facts.timeline, clock.dateIso, strings.language) {
+                            val s = facts.activePlan?.startDateString.orEmpty()
+                            val days = platformDaysBetweenIsoDate(s)
+                            if (days != null) {
+                                when {
+                                    days > 0 -> strings.daysLeftTemplate.fmt(days.toInt())
+                                    days == 0L -> strings.departingToday
+                                    else -> TripDay.current(facts.activePlan, facts.timeline)?.let { TripDay.dayLabel(it, strings) } ?: strings.memoriesBadge
+                                }
+                            } else {
+                                null
+                            }
+                        }
                         val weatherGlyphKey = destWeather?.emoji ?: homeWeather?.emoji ?: "pin"
                         val weatherBadgeText = destWeather?.let { "${it.temperatureCelsius.formatDecimal(0)}°C ${strings.weatherForCode(it.weatherCode)}" }
                             ?: homeWeather?.let { "${it.temperatureCelsius.formatDecimal(0)}°C ${strings.weatherForCode(it.weatherCode)}" }
                             ?: userLocation.addressName.take(10)
 
                         DynamicLiquidTopIsland(
-                            tripTitle = state.activePlan?.title ?: strings.tripNotCreated,
+                            tripTitle = facts.activePlan?.title ?: strings.tripNotCreated,
                             weatherGlyph = weatherGlyphKey,
                             weatherBadge = weatherBadgeText,
                             daysBadge = daysBadge,
-                            famCode = activeFamilyGroup?.inviteCode ?: state.prefs.activeFamilyGroupCode,
+                            famCode = activeFamilyGroup?.inviteCode ?: facts.activeFamilyGroupCode,
                             syncStatusLabel = syncStatusLabel,
                             serverRunning = serverRunning,
                             serverUrl = serverUrl,
-                            hydrationMl = state.prefs.hydrationMl,
-                            hydrationTargetMl = state.prefs.hydrationTargetMl,
-                            plans = state.plans,
-                            activePlanId = state.activePlan?.id ?: -1,
-                            expanded = state.prefs.dynamicIslandExpanded,
+                            hydrationMl = { facts.hydrationMl },
+                            hydrationTargetMl = facts.hydrationTargetMl,
+                            plans = facts.plans,
+                            activePlanId = facts.activePlan?.id ?: -1,
+                            expanded = facts.dynamicIslandExpanded,
                             canUndo = canUndo,
                             canRedo = canRedo,
-                            isDark = state.prefs.isDarkMode,
+                            isDark = facts.isDarkMode,
                             conflictCount = pendingConflicts.size,
-                            readinessScore = state.healthReport.readinessScore,
-                            alertCount = state.healthReport.alerts.size,
+                            readinessScore = facts.readinessScore,
+                            alertCount = facts.alertCount,
                             unreadFamilyAlertCount = unreadFamilyAlertCount,
                             onOpenConflictDialog = { activeConflictForDialog = pendingConflicts.firstOrNull() },
                             onOpenCommandPalette = {
@@ -320,7 +371,7 @@ fun MainShellScreen(
                             },
                             onToggleExpand = {
                                 HapticUtils.performClick(haptic)
-                                controller.setDynamicIslandExpanded(!state.prefs.dynamicIslandExpanded)
+                                controller.setDynamicIslandExpanded(!facts.dynamicIslandExpanded)
                             },
                             onUndo = {
                                 HapticUtils.performClick(haptic)
@@ -347,7 +398,7 @@ fun MainShellScreen(
                             onOpenCatalog = { activeModal = ModalFeature.FeatureCatalog },
                             onOpenSettings = { activeModal = ModalFeature.ThemeSettings },
                             onOpenFamilyCollab = { currentTab = MainTab.COLLAB_TOOLS },
-                            onToggleDark = { controller.setDarkMode(!state.prefs.isDarkMode) },
+                            onToggleDark = { controller.setDarkMode(!facts.isDarkMode) },
                             scrolled = scrolled[currentTab] == true
                         )
 
@@ -421,7 +472,7 @@ fun MainShellScreen(
                         if (glass) Box(
                             Modifier.align(Alignment.TopCenter).statusBarsPadding().onSizeChanged {
                                 // Unfolded, the bar lies over the content instead of pushing it down.
-                                if (!state.prefs.dynamicIslandExpanded) topHeight = with(density) { it.height.toDp() }
+                                if (!facts.dynamicIslandExpanded) topHeight = with(density) { it.height.toDp() }
                             }
                         ) { top() }
                         if (!useRail) {
@@ -628,7 +679,7 @@ fun MainShellScreen(
                         onDismiss = { activeModal = null }
                     )
                     is ModalFeature.InAppBrowser -> {
-                        if (state.prefs.disableInAppBrowser || state.prefs.useDefaultExternalBrowser) {
+                        if (facts.disableInAppBrowser || facts.useDefaultExternalBrowser) {
                             LaunchedEffect(modal.url) {
                                 openUrlRespectingPrefs(modal.title, modal.url)
                                 activeModal = null

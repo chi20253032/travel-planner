@@ -58,11 +58,11 @@ internal expect fun Paint.softens(radius: Float)
 internal expect fun Paint.shadesWith(shader: RuntimeShader?)
 
 /** Shadow below what follows, and [highlight] and [glow] above it. */
-internal fun Modifier.glassEdges(shape: () -> Shape, shadow: () -> Shadow?, highlight: () -> Highlight?, glow: (() -> InnerShadow?)?, passed: (() -> PassedLight)? = null, rim: GlassRim? = null): Modifier =
-    this then EdgesElement(shape, shadow, highlight, glow, passed, rim)
+internal fun Modifier.glassEdges(shape: () -> Shape, shadow: () -> Shadow?, highlight: () -> Highlight?, glow: (() -> InnerShadow?)?, passed: (() -> PassedLight)? = null, rim: GlassRim? = null, prism: Boolean = false): Modifier =
+    this then EdgesElement(shape, shadow, highlight, glow, passed, rim, prism)
 
 /** Light that falls through glass into its own shadow, [offset] from the glass. */
-internal data class PassedLight(val color: Color, val offset: DpOffset, val blur: Dp)
+internal data class PassedLight(val color: Color, val offset: DpOffset, val blur: Dp, val flow: Float = 0f)
 
 /** The lit rim of a pane, for glass that lies on it. */
 internal class GlassRim : Backdrop {
@@ -78,9 +78,9 @@ internal class GlassRim : Backdrop {
     }
 }
 
-private data class EdgesElement(val shape: () -> Shape, val shadow: () -> Shadow?, val highlight: () -> Highlight?, val glow: (() -> InnerShadow?)?, val passed: (() -> PassedLight)?, val rim: GlassRim?) :
+private data class EdgesElement(val shape: () -> Shape, val shadow: () -> Shadow?, val highlight: () -> Highlight?, val glow: (() -> InnerShadow?)?, val passed: (() -> PassedLight)?, val rim: GlassRim?, val prism: Boolean) :
     ModifierNodeElement<EdgesNode>() {
-    override fun create() = EdgesNode(shape, shadow, highlight, glow, passed, rim)
+    override fun create() = EdgesNode(shape, shadow, highlight, glow, passed, rim, prism)
     override fun update(node: EdgesNode) {
         node.shape = shape
         node.shadow = shadow
@@ -88,10 +88,11 @@ private data class EdgesElement(val shape: () -> Shape, val shadow: () -> Shadow
         node.glow = glow
         node.passed = passed
         node.rim = rim
+        node.prism = prism
     }
 }
 
-private class EdgesNode(var shape: () -> Shape, var shadow: () -> Shadow?, var highlight: () -> Highlight?, var glow: (() -> InnerShadow?)?, var passed: (() -> PassedLight)?, var rim: GlassRim?) :
+private class EdgesNode(var shape: () -> Shape, var shadow: () -> Shadow?, var highlight: () -> Highlight?, var glow: (() -> InnerShadow?)?, var passed: (() -> PassedLight)?, var rim: GlassRim?, var prism: Boolean) :
     Modifier.Node(), DrawModifierNode, GlobalPositionAwareModifierNode {
     private var shadowLayer: GraphicsLayer? = null
     private var highlightLayer: GraphicsLayer? = null
@@ -117,6 +118,7 @@ private class EdgesNode(var shape: () -> Shape, var shadow: () -> Shadow?, var h
     private val paint = Paint()
     private val line = Paint().apply { style = PaintingStyle.Stroke }
     private var glint: RuntimeShader? = null
+    private var net: RuntimeShader? = null
 
     override fun onDetach() {
         val graphics = requireGraphicsContext()
@@ -177,6 +179,7 @@ private class EdgesNode(var shape: () -> Shape, var shadow: () -> Shadow?, var h
             val x = shadow.offset.x.toPx()
             val y = shadow.offset.y.toPx()
             // Lengths have to be known before: while a layer is recorded, this scope cannot convert them.
+            val cell = 21.dp.toPx()
             val blur = light?.blur?.toPx() ?: 0f
             val dx = (light?.offset?.x?.toPx() ?: 0f) - x
             val dy = (light?.offset?.y?.toPx() ?: 0f) - y
@@ -194,11 +197,17 @@ private class EdgesNode(var shape: () -> Shape, var shadow: () -> Shadow?, var h
                     if (light != null) {
                         paint.color = light.color
                         paint.softens(blur)
+                        if (isRuntimeShaderSupported()) paint.shadesWith((net ?: RuntimeShader(CAUSTIC).also { net = it }).apply {
+                            setFloatUniform("hue", light.color.red, light.color.green, light.color.blue)
+                            setFloatUniform("cell", cell)
+                            setFloatUniform("flow", light.flow)
+                        })
                         canvas.save()
                         canvas.translate(dx + wide * (1f - slim) / 2f, dy)
                         canvas.scale(slim, 1f)
                         canvas.drawOutline(outline, paint)
                         canvas.restore()
+                        paint.shadesWith(null)
                     }
                     // Nothing of it shows through the glass itself.
                     canvas.translate(-x, -y)
@@ -225,6 +234,7 @@ private class EdgesNode(var shape: () -> Shape, var shadow: () -> Shadow?, var h
                 shader.setColorUniform("color", style.color.copy(alpha = 1f))
                 shader.setFloatUniform("angle", style.angle * (PI / 180f).toFloat())
                 shader.setFloatUniform("falloff", style.falloff)
+                shader.setFloatUniform("prism", if (prism) 0.38f else 0f)
                 line.shadesWith(shader)
             }
             layer.alpha = highlight.alpha
@@ -278,12 +288,32 @@ private class EdgesNode(var shape: () -> Shape, var shadow: () -> Shadow?, var h
 
 private val CUT = Paint().apply { blendMode = BlendMode.Clear }
 
-private const val GLINT = """
+/** The net of bright lines that light draws after it went through moving water. */
+internal const val CAUSTIC = """
+uniform float3 hue;
+uniform float cell;
+uniform float flow;
+
+float lines(float2 q, float t) {
+    float2 u = q + 0.9 * float2(sin(q.y * 1.3 + t), sin(q.x * 1.1 - t * 1.2));
+    float a = sin(u.x * 1.7 + t * 0.7) + sin(u.y * 1.9 - t * 0.6) + sin((u.x + u.y) * 1.2 + t);
+    return 1.0 / (1.0 + 2.2 * a * a);
+}
+
+half4 main(float2 p) {
+    float2 q = p / float2(cell, cell * 1.5);
+    float net = lines(q, flow) * 0.6 + lines(q * 1.37 + float2(3.7, 1.9), 4.0 - flow * 0.8) * 0.6;
+    float k = clamp(0.40 + net * 0.75, 0.0, 1.0);
+    return half4(half3(mix(hue, float3(1.0), min(net * 0.5, 0.6)) * k), half(k));
+}"""
+
+internal const val GLINT = """
 uniform float2 size;
 uniform float radius;
 layout(color) uniform half4 color;
 uniform float angle;
 uniform float falloff;
+uniform float prism;
 
 float2 gradSdRoundedRect(float2 coord, float2 halfSize, float radius) {
     float2 cornerCoord = abs(coord) - (halfSize - float2(radius));
@@ -303,5 +333,9 @@ half4 main(float2 coord) {
     float2 normal = float2(cos(angle), sin(angle));
     float d = dot(grad, normal);
     float intensity = pow(abs(d), falloff);
-    return color * intensity;
+    half4 lit = color * intensity;
+    // Glass parts white light: along the rim it runs through all colors, faintly.
+    float3 rainbow = 0.5 + 0.5 * cos(6.2831853 * (dot(grad, float2(-normal.y, normal.x)) * 0.8 + (coord.x - coord.y) / 420.0 + float3(0.0, 0.33, 0.67)));
+    lit.rgb *= half3(mix(float3(1.0), min(rainbow * 1.5, float3(1.0)), prism));
+    return lit;
 }"""

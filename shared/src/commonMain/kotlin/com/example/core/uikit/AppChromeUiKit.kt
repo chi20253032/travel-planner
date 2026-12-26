@@ -130,7 +130,7 @@ fun DynamicLiquidTopIsland(
     syncStatusLabel: String,
     serverRunning: Boolean,
     serverUrl: String,
-    hydrationMl: Int,
+    hydrationMl: () -> Int,
     hydrationTargetMl: Int,
     plans: List<TravelPlan>,
     activePlanId: Int,
@@ -234,12 +234,12 @@ fun DynamicLiquidTopIsland(
           val searchInMenu = !roomForAll && canRedo
           val badge: @Composable () -> Unit = {
               if (daysBadge != null && !flatBar) {
-                  Text(
+                  LiquidText(
                       text = daysBadge,
                       style = MaterialTheme.typography.labelSmall,
                       color = MaterialTheme.colorScheme.onPrimary,
                       maxLines = 1,
-                      softWrap = false,
+                      overflow = TextOverflow.Clip,
                       modifier = Modifier
                           .clip(RoundedCornerShape(10.dp))
                           .background(MaterialTheme.colorScheme.primary)
@@ -289,7 +289,7 @@ fun DynamicLiquidTopIsland(
                         Spacer(Modifier.width(8.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
+                                LiquidText(
                                     text = tripTitle,
                                     style = if (flatBar) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleSmall,
                                     fontWeight = if (flatBar) null else FontWeight.Bold,
@@ -303,7 +303,7 @@ fun DynamicLiquidTopIsland(
                                 // Beside the buttons of a phone the name of the trip needs the first line for itself.
                                 if (!roomForAll) badge()
                                 CustomGlyphIcon(glyph = weatherGlyph, size = 14.dp)
-                                Text(
+                                LiquidText(
                                     text = if (flatBar && daysBadge != null) "$daysBadge・$weatherBadge" else weatherBadge,
                                     style = if (flatBar) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodySmall,
                                     color = if (flatBar) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
@@ -520,13 +520,13 @@ fun DynamicLiquidTopIsland(
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 CustomGlyphIcon(glyph = "water", size = 15.dp)
                                 Text(
-                                    text = strings.hydrationLabelTemplate.fmt(hydrationMl, hydrationTargetMl),
+                                    text = strings.hydrationLabelTemplate.fmt(hydrationMl(), hydrationTargetMl),
                                     style = MaterialTheme.typography.labelMedium
                                 )
                             }
                             Spacer(Modifier.height(4.dp))
                             ExpressiveWaveProgressBar(
-                                progress = (hydrationMl.toFloat() / hydrationTargetMl.coerceAtLeast(1)).coerceIn(0f, 1f),
+                                progress = (hydrationMl().toFloat() / hydrationTargetMl.coerceAtLeast(1)).coerceIn(0f, 1f),
                                 height = 10.dp
                             )
                         }

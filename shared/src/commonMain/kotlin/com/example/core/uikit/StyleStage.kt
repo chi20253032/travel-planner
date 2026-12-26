@@ -91,6 +91,9 @@ class OverlayHostState internal constructor() {
         UiActivity.touched()
     }
 
+    /** Pictures that the rims of the cards next to them show again. */
+    internal val mirrored = mutableStateListOf<StageLayer>()
+
     /** Where the finger is, or was last. */
     internal val finger: Offset get() = touch
 
@@ -252,8 +255,8 @@ private fun OverlayLayer(host: OverlayHostState, entry: OverlayEntry, behind: Ba
         // Swiping back draws the glass together under the finger; let go too early, it springs open again.
         onProgress = if (!pure) null else { part ->
             if (part == null) rebound() else scope.launch {
-                swell.snapTo(1f - 0.40f * part)
-                tall.snapTo(1f - 0.46f * part)
+                swell.snapTo(1f - 0.56f * part)
+                tall.snapTo(1f - 0.62f * part)
             }
         }
     ) {

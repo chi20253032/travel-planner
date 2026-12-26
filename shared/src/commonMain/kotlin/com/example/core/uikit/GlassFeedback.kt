@@ -1,5 +1,6 @@
 package com.example.core.uikit
 
+import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -66,93 +67,121 @@ private fun rememberCycle(millis: Int): () -> Float {
     return remember(turn) { { turn.value } }
 }
 
-/** A tube of clear glass that a shining liquid rises in; a glint runs through it and its front swings. */
+/** A tube of clear glass that a shining liquid rises in: the light gathers behind the liquid, and its front creeps up the wall. */
 @Composable
-internal fun GlassTube(target: Float, value: () -> Float, modifier: Modifier, height: Dp, color: Color) {
-    val dark = com.example.core.designsystem.LocalLiquidGlassTokens.current.isDark
-    val cycle = rememberCycle(2600)
-    Box(
-        modifier.progress(target).fillMaxWidth().height(height.coerceAtLeast(10.dp)).movesAlone().drawWithCache {
-            val high = minOf(size.height, 11.dp.toPx())
-            val top = (size.height - high) / 2f
-            val round = CornerRadius(high / 2f)
-            val tube = Path().apply { addRoundRect(RoundRect(Rect(0f, top, size.width, top + high), round)) }
-            val hollow = Brush.verticalGradient(
-                listOf(Color.Black.copy(alpha = if (dark) 0.42f else 0.16f), Color.White.copy(alpha = if (dark) 0.10f else 0.34f)), top, top + high
-            )
-            val liquid = Brush.verticalGradient(listOf(lerp(color, Color.White, 0.34f), color, lerp(color, Color.Black, 0.18f)), top, top + high)
-            val rim = Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.30f else 0.75f), Color.White.copy(alpha = 0.12f)), top, top + high)
-            val front = Path()
-            onDrawBehind {
-                drawPath(tube, hollow)
-                val filled = value().coerceIn(0f, 1f)
-                if (filled > 0f) clipPath(tube) {
-                    val t = cycle()
-                    val swing = high * 0.42f * sin(t * 2 * PI).toFloat() * (1f - filled).coerceAtMost(0.15f) / 0.15f
-                    val end = (size.width * filled).coerceAtLeast(high)
-                    front.rewind()
-                    front.moveTo(0f, top)
-                    front.lineTo(end - high / 2f + swing, top)
-                    front.quadraticTo(end + high * 0.35f, top + high / 2f, end - high / 2f - swing, top + high)
-                    front.lineTo(0f, top + high)
-                    front.close()
-                    drawPath(front, liquid)
-                    clipPath(front) {
-                        val glint = -size.width * 0.2f + (end + size.width * 0.4f) * t
-                        drawRect(
-                            Brush.horizontalGradient(
-                                *streak(Color.White.copy(alpha = 0.46f)),
-                                startX = glint - size.width * 0.16f, endX = glint + size.width * 0.16f
-                            ),
-                            Offset(0f, top), Size(size.width, high)
-                        )
-                    }
-                }
-                // Light along the upper side of the tube.
-                drawRoundRect(
-                    Color.White.copy(alpha = if (dark) 0.26f else 0.50f), Offset(high * 0.55f, top + high * 0.17f),
-                    Size((size.width - high * 1.1f).coerceAtLeast(0f), high * 0.15f), CornerRadius(high)
-                )
-                drawPath(tube, rim, style = Stroke(0.75.dp.toPx()))
-            }
-        }
-    )
-}
-
-private const val GLINTS = 12
+internal fun GlassTube(target: Float, value: () -> Float, modifier: Modifier, height: Dp, color: Color) =
+    Vessel(value, modifier.progress(target).fillMaxWidth().height(height.coerceAtLeast(10.dp)), color, ring = false) { minOf(size.height, 12.dp.toPx()) }
 
 /** [GlassTube] bent into a ring. */
 @Composable
-internal fun GlassRing(target: Float, value: () -> Float, modifier: Modifier, size: Dp, color: Color) {
+internal fun GlassRing(target: Float, value: () -> Float, modifier: Modifier, size: Dp, color: Color) =
+    Vessel(value, modifier.progress(target).size(size), color, ring = true) { (this.size.minDimension * 0.14f).coerceIn(4.dp.toPx(), 11.dp.toPx()) }
+
+@Composable
+private fun Vessel(value: () -> Float, modifier: Modifier, color: Color, ring: Boolean, wide: CacheDrawScope.() -> Float) {
     val dark = com.example.core.designsystem.LocalLiquidGlassTokens.current.isDark
-    val cycle = rememberCycle(3200)
+    val cycle = rememberCycle(if (ring) 3200 else 2600)
+    val light = LocalGlassLight.current
     Box(
-        modifier.progress(target).size(size).movesAlone().drawBehind {
-            val wide = (this.size.minDimension * 0.12f).coerceIn(3.dp.toPx(), 9.dp.toPx())
-            val inset = wide / 2f + 1.dp.toPx()
-            val area = Size(this.size.width - inset * 2, this.size.height - inset * 2)
-            val at = Offset(inset, inset)
-            fun ring(from: Float, sweep: Float, c: Color, w: Float, o: Offset = Offset.Zero) =
-                drawArc(c, from, sweep, false, at + o, area, style = Stroke(w, cap = StrokeCap.Round))
-            ring(0f, 360f, Color.White.copy(alpha = if (dark) 0.16f else 0.60f), wide + 1.5.dp.toPx())
-            ring(0f, 360f, Color.Black.copy(alpha = if (dark) 0.34f else 0.13f), wide)
-            val sweep = 360f * value().coerceIn(0f, 1f)
-            if (sweep > 0f) {
-                ring(-90f, sweep, lerp(color, Color.Black, 0.14f), wide)
-                ring(-90f, sweep, color, wide * 0.80f, Offset(0f, -wide * 0.06f))
-                ring(-90f, sweep, lerp(color, Color.White, 0.42f), wide * 0.26f, Offset(0f, -wide * 0.16f))
-                val glint = (sweep + 60f) * cycle() - 30f
-                // Shorter and shorter pieces on top of each other: bright in the middle and gone at both ends.
-                for (piece in 1..GLINTS) {
-                    val long = 54f * piece / GLINTS
-                    val start = (glint - long / 2).coerceIn(0f, sweep)
-                    val end = (glint + long / 2).coerceIn(0f, sweep)
-                    if (end > start) ring(-90f + start, end - start, Color.White.copy(alpha = 0.56f / GLINTS), wide * 0.5f)
-                }
+        modifier.movesAlone().drawWithCache {
+            val across = wide()
+            val shader = RuntimeShader(VESSEL)
+            shader.setFloatUniform("size", size.width, size.height)
+            shader.setFloatUniform("wide", across)
+            shader.setFloatUniform("ring", if (ring) 1f else 0f)
+            shader.setFloatUniform("dark", if (dark) 1f else 0f)
+            shader.setFloatUniform("hue", color.red, color.green, color.blue)
+            onDrawBehind {
+                val away = light() * 0.017453292f
+                val filled = value().coerceIn(0f, 1f)
+                shader.setFloatUniform("filled", filled)
+                // Where there is no water nothing moves, and nothing is painted anew.
+                shader.setFloatUniform("turn", if (filled > 0f) cycle() * 6.2831855f else 0f)
+                shader.setFloatUniform("light", cos(away), sin(away))
+                drawRect(ShaderBrush(shader.asComposeShader()))
             }
         }
     )
 }
+
+internal const val VESSEL = """
+uniform float2 size;
+uniform float wide;
+uniform float ring;
+uniform float dark;
+uniform float3 hue;
+uniform float filled;
+uniform float turn;
+uniform float2 light;
+
+half4 main(float2 p) {
+    float half_ = wide * 0.5;
+    float2 m = size * 0.5;
+    float along;
+    float whole;
+    float2 q;
+    if (ring > 0.5) {
+        float2 v = p - m;
+        float l = max(length(v), 0.001);
+        float mid = min(m.x, m.y) - half_ - 1.0;
+        float angle = atan(v.x, -v.y);
+        if (angle < 0.0) angle += 6.2831853;
+        along = angle * mid;
+        whole = 6.2831853 * mid;
+        q = v / l * (l - mid) / half_;
+    } else {
+        along = p.x;
+        whole = size.x;
+        q = float2(p.x - clamp(p.x, half_, size.x - half_), p.y - m.y) / half_;
+    }
+    // How far from the middle of the tube, and to which side.
+    float r = length(q);
+    float cover = clamp((1.0 - r) * half_ + 0.5, 0.0, 1.0);
+    if (cover <= 0.0) return half4(0.0);
+    float side = dot(q, float2(cos(1.15), sin(1.15)));
+    float wall = smoothstep(0.66, 1.0, r);
+
+    // Empty glass: in shadow above, and the light that went through it gathers below.
+    float dusk = mix(0.15, 0.40, dark) * (0.55 + 0.45 * wall) * clamp(0.75 - side * 0.7, 0.0, 1.0);
+    float glow = mix(0.55, 0.20, dark) * clamp(side, 0.0, 1.0) * (0.4 + 0.6 * wall);
+    float3 c = float3(glow);
+    float a = dusk + glow * (1.0 - dusk);
+
+    if (filled > 0.0) {
+        // Water is clear: a dark color is let shine.
+        float3 water = hue * max(1.0, 0.70 / max(max(hue.r, max(hue.g, hue.b)), 0.05));
+        float inner = clamp((0.86 - r) * half_ + 0.5, 0.0, 1.0);
+        float end = max(filled * whole, wide);
+        // The front creeps up the wall, and swings.
+        float across = clamp(ring > 0.5 ? (length(p - m) - min(m.x, m.y) + half_ + 1.0) / half_ : q.y, -1.0, 1.0);
+        float front = end - half_ * 0.55 + half_ * (0.70 * across * across + 0.34 * across * sin(turn));
+        float back = half_ * (1.0 - sqrt(max(1.0 - across * across, 0.0)));
+        float full = step(0.999, filled);
+        float in_ = inner * max(clamp(front - along + 0.5, 0.0, 1.0) * mix(clamp(along - back + 0.5, 0.0, 1.0), 1.0, 1.0 - ring), full);
+        // A round tube of water is a lens: dark where the light comes from, and bright on the other side.
+        float focus = smoothstep(-0.55, 0.75, side);
+        float3 deep = mix(water * 0.70, mix(water, float3(1.0), 0.30), focus);
+        float s = along / wide;
+        float net = 0.5 + 0.5 * sin(s * 1.9 + side * 2.2 + 1.4 * sin(s * 0.8 - turn) + turn);
+        deep += float3(net * net * net * 0.26 * smoothstep(-0.2, 0.6, side) * (1.0 - wall));
+        float skin = (1.0 - full) * clamp(1.0 - abs(front - along - 0.8) / max(wide * 0.12, 1.0), 0.0, 1.0);
+        deep = mix(deep, float3(1.0), skin * 0.45);
+        c = mix(c, min(deep, float3(1.0)), in_);
+        a = mix(a, 1.0, in_);
+        c = mix(c, c + water * 0.30 * wall * (1.0 - in_) * step(along, front), 1.0 - full);
+    }
+    // Light on the outside of the glass: a clear streak towards it, and a faint one opposite.
+    float lit = -dot(q, float2(0.5, 0.86));
+    float above = (lit - 0.52) / 0.15;
+    float below = (lit + 0.78) / 0.13;
+    float streak = exp(-above * above) * mix(0.72, 0.55, dark) + exp(-below * below) * 0.30;
+    float rim = smoothstep(0.80, 1.0, r) * (0.14 + 0.50 * pow(abs(dot(q / max(r, 0.001), light)), 1.6)) * mix(1.0, 0.7, dark);
+    float shine = clamp(streak * (1.0 - wall * 0.5) + rim, 0.0, 1.0);
+    c = c * (1.0 - shine) + float3(shine);
+    a = a + shine * (1.0 - a);
+    c = min(c, float3(a));
+    return half4(half3(c), half(a)) * half(cover);
+}"""
 
 private const val DROPS = """
 uniform float2 size;

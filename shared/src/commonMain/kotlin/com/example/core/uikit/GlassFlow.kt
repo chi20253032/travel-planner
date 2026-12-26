@@ -110,6 +110,7 @@ uniform float shadeReach;
 uniform float solid;
 uniform float ruffle;
 uniform float phase;
+uniform float gentle;
 uniform float4 tint;
 uniform float4 other;
 
@@ -147,23 +148,28 @@ half4 main(float2 p) {
     float2 g = float2(field(p + float2(1.0, 0.0)) - field(p - float2(1.0, 0.0)), field(p + float2(0.0, 1.0)) - field(p - float2(0.0, 1.0)));
     float2 n = g / max(length(g), 0.001);
     float t = clamp(1.0 + d / reach, 0.0, 1.0);
-    float bend = (1.0 - sqrt(max(1.0 - t * t, 0.0))) * amount;
+    // A steep rim shows what lies behind it twice, the second time mirrored. Over words the rim is flatter: they
+    // are only drawn out, and stay in one piece.
+    float bend = mix(1.0 - sqrt(max(1.0 - t * t, 0.0)), t * t, gentle) * amount;
     half4 mid = content.eval(p - n * bend);
     half red = content.eval(p - n * bend * 1.10).r;
     half blue = content.eval(p - n * bend * 0.90).b;
     half3 c = half3(red, mid.g, blue);
     c = mix(c, half3(hue.rgb), half(hue.a));
     float edge = clamp(1.0 + d / line, 0.0, 1.0) * pow(abs(dot(n, light)), 1.6);
-    c += half3(half(edge * shine));
+    // Where light is bent most it parts into its colors.
+    float3 rainbow = 0.5 + 0.5 * cos(6.2831853 * (dot(n, float2(-light.y, light.x)) * 0.55 + t * 0.4 + float3(0.0, 0.33, 0.67)));
+    c += half3(edge * shine * mix(float3(1.0), rainbow * 1.35, 0.30));
+    c += half3((rainbow - 0.5) * t * t * t * 0.10 * shine);
     float cover = clamp(0.5 - d, 0.0, 1.0) * solid;
-    return half4(min(c, half3(1.0)) * half(cover), half(cover + dusk * (1.0 - cover)));
+    return half4(clamp(c, half3(0.0), half3(1.0)) * half(cover), half(cover + dusk * (1.0 - cover)));
 }"""
 
 /** Draws [GOO]. Lengths are in pixels, [light] is in degrees. */
 internal fun BackdropEffectScope.goo(
     a: Rect, ra: Float, b: Rect, rb: Float, neck: Float, reach: Float, amount: Float, light: Float,
     shine: Float, line: Float, shade: Float, shadeReach: Float, ruffle: Float = 0f, phase: Float = 0f, solid: Float = 1f,
-    tint: Color, other: Color = tint
+    gentle: Float = 0f, tint: Color, other: Color = tint
 ) = runtimeShaderEffect("Goo", GOO, "content") {
     val away = light * 0.017453292f
     setFloatUniform("a", a.left, a.top, a.right, a.bottom)
@@ -181,6 +187,7 @@ internal fun BackdropEffectScope.goo(
     setFloatUniform("ruffle", ruffle)
     setFloatUniform("phase", phase)
     setFloatUniform("solid", solid)
+    setFloatUniform("gentle", gentle)
     // As plain numbers: Android and the desktop disagree on whether a color comes multiplied by its alpha.
     setFloatUniform("tint", tint.red, tint.green, tint.blue, tint.alpha)
     setFloatUniform("other", other.red, other.green, other.blue, other.alpha)
@@ -279,7 +286,7 @@ internal fun LiquidLens(
                         b = rear, rb = rear.minDimension / 2f,
                         // Drawn out over more than a tab, the neck gets thinner and tears.
                         neck = 72.dp.toPx() * apart.coerceAtMost(1f) * (1f - ((apart - 1.1f) / 0.9f).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }),
-                        reach = 12.dp.toPx(), amount = 17.dp.toPx() * p, light = light(),
+                        gentle = 1f, reach = 28.dp.toPx(), amount = 7.5.dp.toPx() * p, light = light(),
                         shine = (if (dark) 0.60f else 0.95f) * (if (restsClear) 1f else p) * strength(), line = 1.6.dp.toPx(),
                         shade = (if (dark) 0.34f else 0.20f) * (if (restsClear) 0.4f + 0.6f * p else p) * strength(), shadeReach = 14.dp.toPx(),
                         ruffle = 1.1.dp.toPx() * tanh(drag.velocity / 3f), phase = drag.value * 3f,

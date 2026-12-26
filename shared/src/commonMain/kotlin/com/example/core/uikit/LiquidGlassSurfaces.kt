@@ -595,17 +595,21 @@ fun ExpressiveSectionHeader(
                 Spacer(Modifier.width(12.dp))
             }
             Column {
-                Text(
+                LiquidText(
                     text = title,
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = titleWeight(),
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = Int.MAX_VALUE,
+                    overflow = TextOverflow.Clip
                 )
                 if (!subtitle.isNullOrBlank()) {
-                    Text(
+                    LiquidText(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = Int.MAX_VALUE,
+                        overflow = TextOverflow.Clip
                     )
                 }
             }

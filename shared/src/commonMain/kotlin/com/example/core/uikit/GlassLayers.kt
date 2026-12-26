@@ -1,5 +1,6 @@
 package com.example.core.uikit
 
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.BlurEffect
@@ -105,6 +106,11 @@ fun BoxScope.OverPicture(picture: @Composable BoxScope.() -> Unit, content: @Com
         return
     }
     val layer = rememberStageLayer()
+    val host = LocalOverlayHost.current
+    DisposableEffect(host, layer) {
+        host?.mirrored?.add(layer)
+        onDispose { host?.mirrored?.remove(layer) }
+    }
     Box(Modifier.matchParentSize().stageLayer(layer), content = picture)
     val scope = this
     CompositionLocalProvider(LocalGlassBackdrop provides layer, LocalWallpaperLight provides null, LocalOnPicture provides true, LocalFloats provides true, LocalInGlass provides false) {

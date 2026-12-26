@@ -1,5 +1,6 @@
 package com.example.core.uikit
 
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.TextButton
@@ -480,7 +481,10 @@ fun ExpressiveBadgeChip(
     val style = LocalUiStyle.current
     val shape = RoundedCornerShape(corner.coerceAtLeast(6.dp))
     val usePrimaryDefault = color == MaterialTheme.colorScheme.primary
+    // On a picture the glass is smoky and the writing light, so that the picture is seen through it.
+    val smoky = style.pureLiquid && LocalOnPicture.current && !selected
     val bg = when {
+        smoky -> Color(0xFF0B1220)
         // White on a slightly deeper mid-tone reads better than black on it.
         selected && !usePrimaryDefault && contrastRatio(Color.White, color) >= 3f -> readableOn(color, Color.White)
         selected -> color
@@ -488,6 +492,7 @@ fun ExpressiveBadgeChip(
         else -> color.copy(alpha = 0.14f).compositeOver(MaterialTheme.colorScheme.surfaceContainerLow)
     }
     val fg = when {
+        smoky -> lerp(if (usePrimaryDefault) MaterialTheme.colorScheme.primaryContainer else color, Color.White, 0.66f)
         selected && usePrimaryDefault -> MaterialTheme.colorScheme.onPrimary
         selected -> inkOn(bg)
         usePrimaryDefault -> MaterialTheme.colorScheme.onSecondaryContainer

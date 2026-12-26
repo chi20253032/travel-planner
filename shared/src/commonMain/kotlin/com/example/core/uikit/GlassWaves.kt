@@ -85,15 +85,21 @@ half4 main(float2 p) {
     return half4(half3(mix(rgb, was.rgb, written * before)) * c.a, c.a);
 }"""
 
-internal val WAVE_SHADERS = listOf(WAVE, INK, MELT)
+internal val WAVE_SHADERS = listOf(WAVE, INK, MELT, CAUSTIC, GLINT, VESSEL)
 
 /** The surface of one piece of glass. */
 internal class GlassWave {
     private val run = Animatable(1f, 0.001f)
     private var from = Offset.Zero
+    private var power = 1f
 
-    suspend fun start(at: Offset) {
+    /** False while a ring is still on its way over most of the glass. */
+    val ready: Boolean get() = run.value > 0.5f
+
+    /** [strength] is 1 for a touch, and more for a finger that is quick. */
+    suspend fun start(at: Offset, strength: Float = 1f) {
         from = at
+        power = strength
         run.snapTo(0f)
         run.animateTo(1f, tween(820, easing = LinearOutSlowInEasing))
     }
@@ -110,7 +116,7 @@ internal class GlassWave {
         set("at", floatArrayOf(at.x + shift.x, at.y + shift.y))
         set("front", floatArrayOf((far + width * 2f) * t))
         set("width", floatArrayOf(width))
-        set("amount", floatArrayOf(if (going) deep * (t * 7f).coerceAtMost(1f) * (1f - t).pow(1.2f) else 0f))
+        set("amount", floatArrayOf(if (going) power * deep * (t * 7f).coerceAtMost(1f) * (1f - t).pow(1.2f) else 0f))
         set("rise", floatArrayOf(0.22f * press))
         set("riseReach", floatArrayOf(34.dp.toPx()))
         set("split", floatArrayOf(split))

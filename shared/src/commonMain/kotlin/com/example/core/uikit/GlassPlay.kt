@@ -1,5 +1,17 @@
 package com.example.core.uikit
 
+import androidx.compose.ui.graphics.BlendMode
+import kotlin.math.abs
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.runtime.key
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.ui.graphics.graphicsLayer
@@ -85,8 +97,8 @@ internal class GlassGroup {
     private var count by mutableIntStateOf(0)
     var stage: LayoutCoordinates? = null
 
-    /** The pressed one and the one that it reaches out to. */
-    var joined by mutableStateOf<Pair<Member, Member>?>(null)
+    /** The pressed one, each time with one of those that it reaches out to. */
+    var joined by mutableStateOf<List<Pair<Member, Member>>>(emptyList())
 
     fun add(member: Member) {
         members += member
@@ -96,22 +108,24 @@ internal class GlassGroup {
     fun remove(member: Member) {
         members -= member
         count++
-        if (joined?.let { it.first === member || it.second === member } == true) joined = null
+        if (joined.any { it.first === member || it.second === member }) joined = emptyList()
     }
 
     fun placed(member: Member, at: LayoutCoordinates) {
         member.at = at
         val root = stage?.takeIf { it.isAttached } ?: return
         val now = runCatching { root.localBoundingBoxOf(at, clipBounds = false) }.getOrNull() ?: return
-        // Swelling must not count as moving.
-        if (member.touch.pressed < 0.01f && now != member.place) member.place = now
+        // Swelling must not count as moving, but what the layout pushes away takes its neck along.
+        val old = member.place
+        if (member.touch.pressed < 0.01f) { if (now != old) member.place = now }
+        else (now.center - old.center).let { if (it.getDistance() > 10f) member.place = old.translate(it) }
     }
 
     fun pressed(member: Member, within: Float) {
         joined = members.filter { it !== member && it.place.width > 1f }
             .map { it to gap(member.place, it.place) }
             .filter { it.second in 0.5f..within }
-            .minByOrNull { it.second }?.let { member to it.first }
+            .sortedBy { it.second }.take(3).map { member to it.first }
     }
 
     /** The colors of dyed neighbors shine into [me], as far as [ink] on it can still be read. */
@@ -134,6 +148,11 @@ internal class GlassGroup {
         }
     }
 
+    /** Every deeply dyed one with its place on the card. */
+    fun colors(with: (Rect, Color) -> Unit) {
+        if (count > 0) for (member in members) member.dyed?.let { with(member.place, it) }
+    }
+
     companion object {
         /** How far two boxes that lie side by side are apart, or -1 where they do not. */
         fun gap(a: Rect, b: Rect): Float {
@@ -150,12 +169,12 @@ internal val LocalGlassGroup = staticCompositionLocalOf<GlassGroup?> { null }
 @Composable
 internal fun BoxScope.GlassNecks(group: GlassGroup, behind: Backdrop?) {
     Box(Modifier.matchParentSize().onPlaced { group.stage = it }, contentAlignment = AbsoluteAlignment.TopLeft) {
-        val pair = group.joined ?: return@Box
-        if (behind == null) return@Box
-        val (from, to) = pair
+        val pairs = group.joined
+        if (behind == null || pairs.isEmpty()) return@Box
+        val from = pairs.first().first
         val dark = LocalLiquidGlassTokens.current.isDark
         val light = LocalGlassLight.current
-        LaunchedEffect(pair) {
+        LaunchedEffect(pairs) {
             // Only what is held is felt; a short tap has its click already.
             val held = withTimeoutOrNull(170) { snapshotFlow { from.touch.pressed }.first { it > 0.5f }; snapshotFlow { from.touch.held }.first { !it } } == null
             if (held && from.touch.held) platformPlayHaptic("DROP")
@@ -163,37 +182,45 @@ internal fun BoxScope.GlassNecks(group: GlassGroup, behind: Backdrop?) {
             snapshotFlow { from.touch.pressed }.first { it < 0.35f }
             if (held) platformPlayHaptic("TEAR")
             snapshotFlow { from.touch.pressed }.first { it < 0.02f }
-            if (group.joined === pair) group.joined = null
+            if (group.joined === pairs) group.joined = emptyList()
         }
-        val a = from.place
-        val b = to.place
-        val area = Rect(minOf(a.left, b.left), minOf(a.top, b.top), maxOf(a.right, b.right), maxOf(a.bottom, b.bottom))
-        val room = 14.dp
-        Box(
-            Modifier.gliding { area.inflate(room.toPx()) }.drawBackdrop(
-                backdrop = behind,
-                shape = { RectangleShape },
-                effects = {
-                    val corner = area.inflate(room.toPx())
-                    val shift = Offset(padding - corner.left.roundToInt(), padding - corner.top.roundToInt())
-                    val p = from.touch.pressed.coerceIn(0f, 1f)
-                    val apart = GlassGroup.gap(a, b).coerceAtLeast(1f)
-                    goo(
-                        a = a.inflate(-1.5.dp.toPx()).translate(shift), ra = from.corner,
-                        b = b.inflate(-1.dp.toPx()).translate(shift), rb = to.corner,
-                        // Below three times the gap the two do not touch: there the neck tears.
-                        neck = (apart + 2.5.dp.toPx()) * 7.5f * p,
-                        reach = 9.dp.toPx(), amount = 16.dp.toPx(), light = light(),
-                        shine = if (dark) 0.5f else 0.8f, line = 1.2.dp.toPx(), shade = 0f, shadeReach = 6.dp.toPx(),
-                        solid = (p * 6f).coerceAtMost(1f), tint = from.tint, other = to.tint
-                    )
-                },
-                highlight = null,
-                shadow = null
-            )
-        )
+        pairs.forEach { (_, to) -> key(to) { GlassNeck(from, to, behind, dark, light) } }
     }
 }
+
+@Composable
+private fun GlassNeck(from: GlassGroup.Member, to: GlassGroup.Member, behind: Backdrop, dark: Boolean, light: () -> Float) {
+    val a = from.place
+    val b = to.place
+    val area = Rect(minOf(a.left, b.left), minOf(a.top, b.top), maxOf(a.right, b.right), maxOf(a.bottom, b.bottom))
+    val room = 14.dp
+    Box(
+        Modifier.gliding { area.inflate(room.toPx()) }.drawBackdrop(
+            backdrop = behind,
+            shape = { RectangleShape },
+            effects = {
+                val corner = area.inflate(room.toPx())
+                val shift = Offset(padding - corner.left.roundToInt(), padding - corner.top.roundToInt())
+                val p = from.touch.pressed.coerceIn(0f, 1f)
+                val apart = GlassGroup.gap(a, b).coerceAtLeast(1f)
+                goo(
+                    a = a.inflate(-1.5.dp.toPx()).translate(shift), ra = from.corner,
+                    b = b.inflate(-1.dp.toPx()).translate(shift), rb = to.corner,
+                    // Below three times the gap the two do not touch: there the neck tears.
+                    neck = (apart + 2.5.dp.toPx()) * 7.5f * p,
+                    reach = 9.dp.toPx(), amount = 16.dp.toPx(), light = light(),
+                    shine = if (dark) 0.5f else 0.8f, line = 1.2.dp.toPx(), shade = 0f, shadeReach = 6.dp.toPx(),
+                    solid = (p * 6f).coerceAtMost(1f), tint = from.tint, other = to.tint
+                )
+            },
+            highlight = null,
+            shadow = null
+        )
+    )
+}
+
+/** The part of its time in which what is deleted draws together. */
+private const val GATHERS = 0.16f
 
 /** What has been deleted, breaking into drops that fall and are gone. */
 internal class GlassBurst(val at: Rect, val tint: Color) {
@@ -276,7 +303,7 @@ half4 main(float2 p) {
 @Composable
 internal fun BurstingGlass(host: OverlayHostState, burst: GlassBurst, behind: Backdrop) {
     LaunchedEffect(burst) {
-        burst.time.animateTo(1f, tween(720, easing = LinearEasing))
+        burst.time.animateTo(1f, tween(860, easing = LinearEasing))
         host.bursts -= burst
     }
     val room = 90.dp
@@ -286,8 +313,11 @@ internal fun BurstingGlass(host: OverlayHostState, burst: GlassBurst, behind: Ba
             shape = { RectangleShape },
             effects = {
                 val corner = burst.at.inflate(room.toPx())
-                val place = burst.at.translate(padding - corner.left.roundToInt(), padding - corner.top.roundToInt())
-                val t = burst.time.value
+                val whole = burst.at.translate(padding - corner.left.roundToInt(), padding - corner.top.roundToInt())
+                // First it draws together like a drop, and only then it breaks.
+                val drawn = (burst.time.value / GATHERS).coerceAtMost(1f)
+                val t = ((burst.time.value - GATHERS) / (1f - GATHERS)).coerceAtLeast(0f)
+                val place = whole.inflate(-minOf(16.dp.toPx(), whole.minDimension * 0.22f) * drawn * drawn * (3f - 2f * drawn))
                 vibrancy()
                 runtimeShaderEffect("Burst", BURST, "content") {
                     setFloatUniform("area", place.left, place.top, place.right, place.bottom)
@@ -423,6 +453,7 @@ class LiftedItem internal constructor(internal val scope: CoroutineScope, privat
     internal var down: () -> Unit = {}
     private val raised = Animatable(0f, 0.001f)
     private val left = Animatable(0f, 0.5f)
+    private val speed = Animatable(0f, 0.002f)
     private var top by mutableFloatStateOf(0f)
     private var height = 0f
 
@@ -442,9 +473,11 @@ class LiftedItem internal constructor(internal val scope: CoroutineScope, privat
         }
         .graphicsLayer {
             translationY = if (carried) wanted - top else left.value
-            val s = 1f + 0.035f * raised.value
-            scaleX = s
-            scaleY = s
+            val s = 1f + 0.045f * raised.value
+            // Drawn out along its way, and round again when it rests.
+            val out = tanh(speed.value)
+            scaleX = s * (1f - 0.030f * abs(out))
+            scaleY = s * (1f + 0.060f * abs(out))
         }
 
     val handle: Modifier = Modifier.pointerInput(this) {
@@ -466,6 +499,10 @@ class LiftedItem internal constructor(internal val scope: CoroutineScope, privat
             onDragCancel = { dropped() },
             onDrag = { change, amount ->
                 change.consume()
+                if (glass) scope.launch {
+                    speed.animateTo(amount.y / 22.dp.toPx(), spring(1f, 700f, 0.002f), speed.velocity)
+                    speed.animateTo(0f, spring(0.34f, 260f, 0.002f))
+                }
                 since += amount.y
                 wanted += amount.y
                 val far = if (glass) wanted - top else since
@@ -509,4 +546,57 @@ fun rememberLiftedItem(index: Int, count: Int, onUp: () -> Unit, onDown: () -> U
         lifted.down = onDown
     }
     return lifted
+}
+
+/** What lies close to a card is seen again in its rim: colored glass on it, and pictures next to it. */
+internal fun Modifier.mirrors(shape: Shape, group: GlassGroup, lies: GlassPlace, host: OverlayHostState?): Modifier = drawWithCache {
+    val outline = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
+    val near = 34.dp.toPx()
+    val gap = 48.dp.toPx()
+    // Most cards have nothing to mirror.
+    val rings by lazy(LazyThreadSafetyMode.NONE) { List(6) { 9.dp.toPx() * (it + 1) / 6f }.map { deep ->
+        // The rim up to this depth.
+        Path().apply {
+            val inner = Path().apply { addOutline(shape.createOutline(Size((size.width - deep * 2f).coerceAtLeast(1f), (size.height - deep * 2f).coerceAtLeast(1f)), layoutDirection, this@drawWithCache)); translate(Offset(deep, deep)) }
+            op(outline, inner, PathOperation.Difference)
+        }
+    } }
+    val sheet = Paint()
+    val deep = 15.dp.toPx()
+    val clear = List(9) { i -> (i / 8f) to Color.Black.copy(alpha = 0.55f * (1f - i / 8f) * (1f - i / 8f)) }.toTypedArray()
+    val atTop = Brush.verticalGradient(*clear, startY = 0f, endY = deep)
+    val atBottom = Brush.verticalGradient(*clear, startY = size.height, endY = size.height - deep)
+    onDrawWithContent {
+        drawContent()
+        group.colors { place, color ->
+            val from = Offset(place.center.x, place.center.y)
+            val far = minOf(place.left, place.top, size.width - place.right, size.height - place.bottom)
+            if (far < near && place.width > 1f) {
+                val brush = Brush.radialGradient(*fading(color.copy(alpha = 0.40f * (1f - far.coerceAtLeast(0f) / near))), center = from, radius = maxOf(place.width, place.height) / 2f + near)
+                rings.forEach { drawPath(it, brush, alpha = 0.28f) }
+            }
+        }
+        val here = lies.here
+        if (here != null) host?.mirrored?.forEach { picture ->
+            val there = picture.place?.takeIf { it.isAttached && !picture.graphicsLayer.isReleased && picture.drawn } ?: return@forEach
+            val at = runCatching { here.localPositionOf(there, Offset.Zero) }.getOrNull() ?: return@forEach
+            val high = there.size.height.toFloat()
+            val above = at.y + high <= 0f && at.y + high > -gap
+            val below = at.y >= size.height && at.y < size.height + gap
+            if (above || below) {
+                // As in a mirror: what is nearest to the rim is seen nearest to it.
+                val mirror = if (above) -(at.y + high) else 2f * size.height - at.y
+                clipPath(outline) {
+                    val band = Rect(0f, if (above) 0f else size.height - deep, size.width, if (above) deep else size.height)
+                    drawContext.canvas.saveLayer(band, sheet)
+                    withTransform({
+                        translate(at.x, if (above) mirror + high else mirror)
+                        scale(1f, -1f, Offset.Zero)
+                    }) { drawLayer(picture.graphicsLayer) }
+                    drawRect(if (above) atTop else atBottom, band.topLeft, band.size, blendMode = BlendMode.DstIn)
+                    drawContext.canvas.restore()
+                }
+            }
+        }
+    }
 }

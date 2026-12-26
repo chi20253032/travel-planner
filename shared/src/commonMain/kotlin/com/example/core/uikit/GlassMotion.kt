@@ -181,6 +181,9 @@ internal class GlassTouch(private val scope: CoroutineScope, private val quiet: 
 
     val pressed: Float get() = press.value
 
+    /** How thick it is: pressed it spreads and gets thin, let go it draws together and is thicker than before for a moment. */
+    val thickness: Float get() = (1f - 0.34f * wide.value).coerceIn(0.6f, 1.45f)
+
     /** True while the finger is down. */
     var held by mutableStateOf(false)
         private set
@@ -229,7 +232,12 @@ internal class GlassTouch(private val scope: CoroutineScope, private val quiet: 
                     high.animateTo(0f, spring(0.30f, 210f, 0.001f))
                 }
             },
-            onMove = { position, _ -> scope.launch { at.snapTo(position) } }
+            onMove = { position, step ->
+                scope.launch { at.snapTo(position) }
+                // A finger that is drawn through the water throws waves, the quicker the higher.
+                val quick = step.getDistance() / 14.dp.toPx()
+                if (waves && quick > 0.25f && wave.ready) scope.launch { wave.start(position, 0.30f + 0.85f * tanh(quick * 0.7f)) }
+            }
         )
     }
 
