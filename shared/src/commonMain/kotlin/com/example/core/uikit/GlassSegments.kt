@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
@@ -288,8 +289,8 @@ private fun BoxScope.GlassLens(
 }
 
 /** Reaches out on every side, so that the lens never looks past the edge of what it shows. */
-private fun Modifier.outset(): Modifier = layout { measurable, constraints ->
-    val by = (Rise * 2).roundToPx()
+internal fun Modifier.outset(room: Dp = Rise * 2): Modifier = layout { measurable, constraints ->
+    val by = room.roundToPx()
     val placeable = measurable.measure(Constraints.fixed(constraints.maxWidth + by * 2, constraints.maxHeight + by * 2))
     layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(-by, -by) }
 }

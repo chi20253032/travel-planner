@@ -330,15 +330,25 @@ half4 main(float2 p) {
     if (d > 0.5) return half4(0.0);
     // Behind the flat middle nothing is bent.
     if (d < -max(reach * 2.4, 5.0)) return min(content.eval(p), half4(1.0));
-    float t = clamp(1.0 + d / reach, 0.0, 1.0);
     float2 n = v / max(l, 0.001);
-    float bend = (1.0 - sqrt(max(1.0 - t * t, 0.0))) * amount;
-    half4 mid = content.eval(p - n * bend);
-    half4 far = content.eval(p - n * bend * 1.12);
-    half4 near = content.eval(p - n * bend * 0.88);
+    // Near the front the bend grows so fast that one look per dot tears letters into teeth. Seven looks across the
+    // dot, each with its own share of the spectrum, give a soft picture and an even rainbow instead.
+    half4 sum = half4(0.0);
+    half3 parted = half3(0.0);
+    half full = 1.0;
+    for (int i = 0; i < 7; i++) {
+        float s = (float(i) - 3.0) / 3.0;
+        float t = clamp(1.0 + (d + s * 0.5) / reach, 0.0, 0.992);
+        float bend = (1.0 - sqrt(1.0 - t * t)) * amount;
+        half4 seen = content.eval(p - n * (bend + min(bend * 0.12, reach * 0.035) * s));
+        sum += seen;
+        parted += seen.rgb * half3(half(max(s, 0.0)), half(1.0 - abs(s)), half(max(-s, 0.0)));
+        full = min(full, seen.a);
+    }
+    half4 mid = sum / 7.0;
+    parted *= half3(0.5, 0.33333, 0.5);
     // Colors part only within what is there: between words and empty glass there is nothing to split.
-    half full = min(mid.a, min(far.a, near.a));
-    half4 c = half4(mix(mid.rgb, half3(far.r, mid.g, near.b), full * full * full), mid.a);
+    half4 c = half4(mix(mid.rgb, parted, full * full * full * 0.6 * half(1.0 - smoothstep(0.30, 0.75, 1.0 + d / reach))), mid.a);
     float rim = clamp(1.0 + d / 5.0, 0.0, 1.0);
     float lit = rim * (0.25 + 0.55 * pow(abs(dot(n, float2(0.7071, 0.7071))), 1.6));
     // Behind the front the light thins out slowly, and parts into its colors on the way.

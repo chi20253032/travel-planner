@@ -12,6 +12,7 @@ import com.example.domain.PhotoPlaces
 import com.example.domain.Settlement
 import com.example.domain.SyncConflictMergeEngine
 import com.example.domain.TripSnapshotBundle
+import com.example.domain.TripStream
 import com.example.domain.SpokenPlan
 import com.example.domain.SpokenStop
 import com.example.domain.TodayGuide
@@ -281,5 +282,17 @@ class TravelHelpersTest {
             assertEquals(fares(both), fares(again))
             assertEquals(both.checklist.size, again.checklist.size)
         }
+    }
+
+    @Test
+    fun theWaterStandsWhereTheDayIs() {
+        val stops = listOf(stop(1, 1, "09:00", "a"), stop(2, 1, "11:00", "b"), stop(3, 2, "10:00", "c"))
+        fun levels(day: Int?, at: Int) = TripStream.levels(stops, day, at).map { it.level }
+        assertEquals(listOf(0f, 0f, 0f), levels(0, 600))
+        assertEquals(listOf(0f, 0f, 0f), levels(null, 600))
+        assertEquals(listOf(0.5f, 0f, 0f), levels(1, 540))
+        assertEquals(listOf(1f, 0.25f, 0f), levels(1, 630))
+        assertEquals(listOf(1f, 1f, 1f), levels(3, 0))
+        assertEquals(1, TripStream.levels(stops, 1, 630).count { it.flows })
     }
 }

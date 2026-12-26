@@ -294,17 +294,23 @@ uniform float3 hue;
 uniform float cell;
 uniform float flow;
 
-float lines(float2 q, float t) {
-    float2 u = q + 0.9 * float2(sin(q.y * 1.3 + t), sin(q.x * 1.1 - t * 1.2));
-    float a = sin(u.x * 1.7 + t * 0.7) + sin(u.y * 1.9 - t * 0.6) + sin((u.x + u.y) * 1.2 + t);
-    return 1.0 / (1.0 + 2.2 * a * a);
-}
-
 half4 main(float2 p) {
-    float2 q = p / float2(cell, cell * 1.5);
-    float net = lines(q, flow) * 0.6 + lines(q * 1.37 + float2(3.7, 1.9), 4.0 - flow * 0.8) * 0.6;
+    // Water bends light more the steeper it is, and where many rays meet a bright thread appears. Folding the plane
+    // over itself a few times finds those places: threads that branch, run together and are never alike.
+    float2 q = p / cell;
+    float2 u = q;
+    float t = flow * 0.8 + 23.0;
+    float sum = 1.0;
+    for (int n = 0; n < 5; n++) {
+        float k = t * (1.0 - 3.5 / (float(n) + 1.0));
+        u = q + float2(cos(k - u.x) + sin(k + u.y), sin(k - u.y) + cos(k + u.x));
+        float2 way = float2(sin(u.x + k), cos(u.y + k));
+        way = max(abs(way), float2(0.001));
+        sum += 0.8 / length(1.0 / way);
+    }
+    float net = pow(clamp(abs(1.17 - pow(sum / 5.0, 1.4)), 0.0, 1.0), 8.0);
     float k = clamp(0.40 + net * 0.75, 0.0, 1.0);
-    return half4(half3(mix(hue, float3(1.0), min(net * 0.5, 0.6)) * k), half(k));
+    return half4(half3(mix(hue, float3(1.0), min(net * 0.55, 0.65)) * k), half(k));
 }"""
 
 internal const val GLINT = """

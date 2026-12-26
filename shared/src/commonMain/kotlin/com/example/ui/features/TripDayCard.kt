@@ -34,6 +34,7 @@ import com.example.core.designsystem.ExpressiveBadgeChip
 import com.example.core.designsystem.ExpressiveSectionHeader
 import com.example.core.designsystem.ExpressiveTonalButton
 import com.example.core.designsystem.LiquidGlassCard
+import com.example.core.uikit.LiquidText
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.platform.platformCurrentDateIso
 import com.example.data.models.TimelineItem
@@ -115,8 +116,9 @@ fun TripDayCard(controller: TravelPlannerController, status: TripDayStatus, modi
             modifier = Modifier.testTag("trip_day_next")
         )
         remember(status) { com.example.domain.TodayGuide.departure(status) }?.let { hint ->
-            Text(
-                departureText(hint),
+            LiquidText(
+                com.example.core.i18n.said(departureText(hint)),
+                maxLines = 2,
                 style = MaterialTheme.typography.titleSmall,
                 color = if (hint.minutesLeft <= 10) tokens.warningColor else Color.Unspecified,
                 modifier = Modifier.testTag("trip_day_leave")

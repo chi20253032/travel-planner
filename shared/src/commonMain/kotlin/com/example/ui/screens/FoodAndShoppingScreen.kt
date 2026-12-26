@@ -65,6 +65,7 @@ import com.example.core.designsystem.ExpressiveSegmentedGroup
 import com.example.core.designsystem.ExpressiveTonalButton
 import com.example.core.designsystem.ExpressiveWaveProgressBar
 import com.example.core.designsystem.LiquidGlassCard
+import com.example.core.uikit.OverflowWhenDone
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.i18n.AppStrings
 import com.example.core.i18n.CatalogTranslationsC
@@ -405,7 +406,7 @@ fun FoodAndShoppingScreen(
                             val done = state.checklist.count { it.isChecked }
                             val total = state.checklist.size.coerceAtLeast(1)
                             val pct = if (state.checklist.isNotEmpty()) (done * 100 / state.checklist.size) else 0
-                            LiquidGlassCard(cornerRadius = 28.dp, strong = true) {
+                            OverflowWhenDone(state.checklist.isNotEmpty() && done == state.checklist.size, tokens.successColor, 28.dp) { LiquidGlassCard(cornerRadius = 28.dp, strong = true) {
                                 ExpressiveSectionHeader(
                                     title = strings.itinerary.packingTitle,
                                     subtitle = strings.itinerary.packingCompletedFmt.fmt(done, state.checklist.size),
@@ -461,7 +462,7 @@ fun FoodAndShoppingScreen(
                                         )
                                     }
                                 }
-                            }
+                            } }
                         }
 
                         val displayedChecklist = state.checklist.filter {

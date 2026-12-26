@@ -207,21 +207,34 @@ fun ExpressiveGlassTextField(
         val pure = isPureGlass()
         val glow = animateFloatAsState(if (isFocused) 1f else 0f, spring(0.6f, 240f), label = "field_glow")
         val glassShape = resolvedShape as? CornerBasedShape ?: RoundedCornerShape(cornerDp.coerceAtLeast(10.dp))
+        val colors = TextFieldDefaults.colors(
+            focusedContainerColor = Color.Transparent,
+            unfocusedContainerColor = Color.Transparent,
+            disabledContainerColor = Color.Transparent,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            disabledIndicatorColor = Color.Transparent
+        )
+        // Something to read and write in belongs to the content, so it is a hollow and not glass.
+        val basin = if (pure) modifier.fillMaxWidth().hollow(glassShape, scheme.onSurface.copy(alpha = 0.05f), LocalLiquidGlassTokens.current.isDark, glow = { scheme.primary.copy(alpha = 0.85f * glow.value.coerceIn(0f, 1f)) }) else modifier
+        if (pure && waterFieldWorks()) {
+            WaterField(
+                value, onValueChange, basin, enabled, readOnly, textStyle, label, placeholder, leadingIcon, trailingIcon, singleLine, minLines, maxLines,
+                visualTransformation, keyboardOptions, keyboardActions, interactionSource, glassShape, colors, LocalLiquidGlassTokens.current.isDark
+            )
+            return
+        }
         TextField(
             value = value,
             onValueChange = onValueChange,
-            modifier = modifier
+            modifier = if (pure) basin else modifier
                 .fillMaxWidth()
-                .then(
-                    // Something to read and write in belongs to the content, so it is a hollow and not glass.
-                    if (pure) Modifier.hollow(glassShape, scheme.onSurface.copy(alpha = 0.05f), LocalLiquidGlassTokens.current.isDark, glow = { scheme.primary.copy(alpha = 0.85f * glow.value.coerceIn(0f, 1f)) })
-                    else Modifier.liquidGlass(glassShape, glassTint(scheme.surfaceContainerLowest, scheme.onSurface), shadowRadius = 6.dp)
-                )
-                .then(if (pure) Modifier else Modifier.border(
+                .liquidGlass(glassShape, glassTint(scheme.surfaceContainerLowest, scheme.onSurface), shadowRadius = 6.dp)
+                .border(
                     width = if (isFocused) 1.5.dp else 1.dp,
                     color = if (isFocused) scheme.primary.copy(alpha = 0.8f) else scheme.outline.copy(alpha = 0.18f),
                     shape = glassShape
-                )),
+                ),
             enabled = enabled,
             readOnly = readOnly,
             textStyle = textStyle,
@@ -237,14 +250,7 @@ fun ExpressiveGlassTextField(
             keyboardActions = keyboardActions,
             interactionSource = interactionSource,
             shape = glassShape,
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = Color.Transparent,
-                unfocusedContainerColor = Color.Transparent,
-                disabledContainerColor = Color.Transparent,
-                focusedIndicatorColor = Color.Transparent,
-                unfocusedIndicatorColor = Color.Transparent,
-                disabledIndicatorColor = Color.Transparent
-            )
+            colors = colors
         )
         return
     }

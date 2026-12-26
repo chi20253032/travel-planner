@@ -64,7 +64,9 @@ import com.example.core.designsystem.ExpressiveSectionHeader
 import com.example.core.designsystem.ExpressiveStatPill
 import com.example.core.designsystem.ExpressiveTonalButton
 import com.example.core.designsystem.ExpressiveWaveProgressBar
+import com.example.core.uikit.LiquidClock
 import com.example.core.designsystem.LiquidGlassCard
+import com.example.core.uikit.OverflowWhenDone
 import com.example.core.designsystem.LiquidGlassTokens
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.i18n.AppStrings
@@ -188,7 +190,7 @@ fun CareAndSafetyScreen(
                         }
                     },
                     second = { cardMod ->
-                        LiquidGlassCard(cornerRadius = 28.dp, modifier = cardMod.then(styledItem())) {
+                        OverflowWhenDone(hydrationProgress >= 1f, MaterialTheme.colorScheme.tertiary, 28.dp, cardMod.then(styledItem())) { LiquidGlassCard(cornerRadius = 28.dp) {
                             ExpressiveSectionHeader(
                                 title = strings.care.hydrationCardTitle,
                                 subtitle = strings.extra.careTargetMlFmt.fmt(state.prefs.hydrationTargetMl),
@@ -214,7 +216,7 @@ fun CareAndSafetyScreen(
                                 ExpressiveTonalButton(text = "+350ml", icon = Icons.Default.WaterDrop, onClick = { controller.addHydration(350) })
                                 ExpressiveTonalButton(text = strings.extra.careResetBtn, tint = tokens.warningColor, onClick = { controller.resetHydration() })
                             }
-                        }
+                        } }
                     }
                 )
             }
@@ -247,7 +249,7 @@ fun CareAndSafetyScreen(
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Spacer(Modifier.width(10.dp))
-                            Text(
+                            LiquidClock(
                                 text = strings.extra.careTimerRemainFmt.fmt(timeText),
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = MaterialTheme.colorScheme.primary

@@ -3,6 +3,7 @@ package com.example.core.uikit
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.spring
 import kotlin.math.abs
+import kotlin.math.tanh
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,6 +19,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -30,21 +32,29 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.platform.platformClickableCursor
 import com.example.core.platform.platformPlayHaptic
 import com.kyant.backdrop.Backdrop
@@ -55,6 +65,7 @@ import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.isRuntimeShaderSupported
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 
@@ -85,6 +96,61 @@ private fun Modifier.glassKnob(track: Backdrop, press: () -> Float, speed: () ->
     )
 }
 
+/**
+ * The knob of pure glass: a drop. On its way the front runs ahead and the rest hangs on by a neck, and where it
+ * stops the two run together again. [front] and [tail] are the left edges of the knob, from the left of the box.
+ */
+@Composable
+private fun BoxScope.KnobDrop(track: Backdrop, width: Dp, height: Dp, room: Dp, press: () -> Float, front: Density.() -> Float, tail: Density.() -> Float) {
+    val behind = LocalGlassBackdrop.current ?: return
+    val dark = LocalLiquidGlassTokens.current.isDark
+    val light = LocalGlassLight.current
+    val above = 14.dp
+    Box(Modifier.matchParentSize(), contentAlignment = AbsoluteAlignment.TopLeft) {
+        Box(
+            Modifier
+                .gliding { Rect(-room.toPx(), -above.toPx(), (width + room).toPx(), (height + above).toPx()) }
+                .drawBackdrop(
+                    backdrop = rememberCombinedBackdrop(behind, track),
+                    shape = { RectangleShape },
+                    effects = {
+                        val p = press().coerceIn(0f, 1f)
+                        val at = front()
+                        // However quick it is, it stays one drop.
+                        val apart = 26.dp.toPx().let { long -> long * tanh((tail() - at) / long) }
+                        val far = abs(apart)
+                        val wide = KNOB_WIDTH.toPx()
+                        val high = KNOB_HEIGHT.toPx()
+                        val scale = lerp(1f, 1.35f, p)
+                        // The water that hangs behind is missing in front.
+                        val less = 1f - 0.16f * (far / wide).coerceAtMost(1f)
+                        val middle = Offset(at + wide / 2f, height.toPx() / 2f)
+                        val shift = Offset(padding + room.toPx(), padding + above.toPx())
+                        val drop = Rect(middle.x - wide * scale / 2f, middle.y - high * scale * less / 2f, middle.x + wide * scale / 2f, middle.y + high * scale * less / 2f).translate(shift)
+                        val r = high * 0.36f * scale * (1f - 0.35f * (far / wide).coerceAtMost(1f))
+                        val rear = if (far < 0.5f) Rect.Zero
+                        else Rect(middle + shift + Offset(apart + if (apart > 0f) wide * scale / 2f - r else r - wide * scale / 2f, 0f), r)
+                        goo(
+                            a = drop, ra = drop.minDimension / 2f, b = rear, rb = r,
+                            neck = 30.dp.toPx() * (far / 12.dp.toPx()).coerceAtMost(1f),
+                            reach = (8.dp.toPx() * p).coerceAtLeast(1f), amount = 14.dp.toPx() * p, light = light(),
+                            shine = 0.9f * p, line = 1.4.dp.toPx(), shade = if (dark) 0.30f else 0.20f, shadeReach = 8.dp.toPx(),
+                            tint = Color.White.copy(alpha = 1f - 0.92f * p)
+                        )
+                    },
+                    highlight = null,
+                    shadow = null
+                )
+        )
+    }
+}
+
+private val KNOB_WIDTH = 40.dp
+private val KNOB_HEIGHT = 24.dp
+
+/** What hangs behind a knob comes after it slowly. */
+private val TAIL = spring<Float>(1f, 190f)
+
 @Composable
 internal fun GlassSwitch(
     checked: Boolean,
@@ -99,6 +165,9 @@ internal fun GlassSwitch(
     val press = animateFloatAsState(if (pressed || dragged) 1f else 0f, knobSpring(), label = "switch_press")
     var pulled by remember { mutableStateOf<Float?>(null) }
     val position = animateFloatAsState(pulled ?: if (checked) 1f else 0f, knobSpring(), label = "switch_position")
+    val drop = isPureGlass() && isRuntimeShaderSupported()
+    val tail = animateFloatAsState(pulled ?: if (checked) 1f else 0f, TAIL, label = "switch_tail")
+    val ltr = LocalLayoutDirection.current == LayoutDirection.Ltr
     // The knob is a lens while it is held, and also all the way across after a quick tap.
     val lensed = {
         val x = position.value.coerceIn(0f, 1f)
@@ -147,7 +216,11 @@ internal fun GlassSwitch(
         contentAlignment = Alignment.CenterStart
     ) {
         Box(Modifier.layerBackdrop(trackLayer).clip(CircleShape).background(track).size(64.dp, 28.dp))
-        Box(
+        if (drop) KnobDrop(
+            trackLayer, 64.dp, 28.dp, 14.dp, lensed,
+            front = { lerp(2.dp.toPx(), 22.dp.toPx(), if (ltr) position.value else 1f - position.value) },
+            tail = { lerp(2.dp.toPx(), 22.dp.toPx(), if (ltr) tail.value else 1f - tail.value) }
+        ) else Box(
             Modifier
                 .glassKnob(trackLayer, lensed, speed) {
                     translationX = lerp(2.dp.toPx(), 22.dp.toPx(), position.value) * direction
@@ -180,6 +253,10 @@ internal fun GlassSlider(
     SideEffect { sliderState.value = current }
     val width = (valueRange.endInclusive - valueRange.start).takeIf { it > 0f } ?: 1f
     val speed = rememberSpeed(remember(sliderState) { { sliderState.value / width } })
+    val drop = isPureGlass() && isRuntimeShaderSupported()
+    val share = remember(sliderState, width) { { (sliderState.value - valueRange.start) / width } }
+    val tail = animateFloatAsState((current - valueRange.start) / width, TAIL, label = "slider_tail")
+    val long = remember { FloatArray(1) }
     Slider(
         state = sliderState,
         onValueChange = onValueChange,
@@ -194,13 +271,21 @@ internal fun GlassSlider(
             .alpha(if (enabled) 1f else 0.38f)
             .platformClickableCursor(enabled = enabled),
         thumb = {
-            Box(Modifier.glassKnob(trackLayer, { press.value.coerceIn(0f, 1f) }, speed).size(40.dp, 24.dp))
+            if (drop) Box(Modifier.size(KNOB_WIDTH, KNOB_HEIGHT)) {
+                KnobDrop(
+                    trackLayer, KNOB_WIDTH, KNOB_HEIGHT, 64.dp, { press.value },
+                    front = { 0f },
+                    tail = { (tail.value - share()) * (long[0] - KNOB_WIDTH.toPx()).coerceAtLeast(0f) * if (rtl) -1f else 1f }
+                )
+            }
+            else Box(Modifier.glassKnob(trackLayer, { press.value.coerceIn(0f, 1f) }, speed).size(40.dp, 24.dp))
         },
         track = { state ->
             val span = (valueRange.endInclusive - valueRange.start).takeIf { it > 0f } ?: 1f
             Box(
                 Modifier
                     .layerBackdrop(trackLayer)
+                    .onSizeChanged { long[0] = it.width.toFloat() }
                     .fillMaxWidth()
                     .height(8.dp)
                     .graphicsLayer { scaleX = if (rtl) -1f else 1f }

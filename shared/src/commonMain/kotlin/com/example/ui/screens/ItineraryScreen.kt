@@ -89,6 +89,11 @@ import com.example.data.models.TimelineItem
 import com.example.domain.SpokenPlan
 import com.example.domain.SpokenStop
 import com.example.domain.TripDay
+import com.example.domain.TripAutoMode
+import com.example.domain.TripStream
+import com.example.domain.StreamLevel
+import com.example.core.uikit.stream
+import com.example.core.uikit.streamShown
 import com.example.core.i18n.SaidText
 import com.example.core.platform.rememberPlatformVoiceInput
 import androidx.compose.material.icons.filled.Mic
@@ -121,7 +126,10 @@ fun ItineraryScreen(
     var inputNote by remember { mutableStateOf("") }
 
     // During the trip the screen opens on today, and new stops go to today.
-    val today = remember(state.activePlan, state.timeline, rememberTripClock().dateIso) {
+    val tripClock = rememberTripClock()
+    val streamed = streamShown()
+    val dayNumber = remember(state.activePlan, tripClock.dateIso) { state.activePlan?.let { TripAutoMode.dayNumber(it) } }
+    val today = remember(state.activePlan, state.timeline, tripClock.dateIso) {
         TripDay.current(state.activePlan, state.timeline)
     }
     LaunchedEffect(state.activePlan?.id, today) {
@@ -177,6 +185,8 @@ fun ItineraryScreen(
                     item.note.contains(searchQuery, ignoreCase = true))
         }
     }
+    // How far the day has come, for the water in the tube beside the stops.
+    val streams = if (streamed) remember(filteredTimeline, dayNumber, tripClock.minutes) { TripStream.levels(filteredTimeline, dayNumber, tripClock.minutes) } else emptyList()
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val isWide = maxWidth >= 680.dp
@@ -495,11 +505,15 @@ fun ItineraryScreen(
                                 val moveDown = { controller.reorderTimelineItem(item.id, item.day, (idxInDay + 1).coerceAtMost(daySize - 1)) }
                                 val lift = rememberLiftedItem(idxInDay, daySize, moveUp, moveDown)
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().then(lift.above).then(styledItem()),
+                                    modifier = Modifier.fillMaxWidth().then(lift.above).then(styledItem())
+                                        .stream(
+                                            streams.getOrNull(idx) ?: StreamLevel(0f, false), idx == 0, idx == filteredTimeline.lastIndex, 22.dp, cardGap(14.dp),
+                                            if (conflictIds.contains(item.id)) tokens.dangerColor else MaterialTheme.colorScheme.primary
+                                        ),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    TimelineSpineNode(
+                                    if (streamed) Spacer(Modifier.width(22.dp)) else TimelineSpineNode(
                                         isFirst = idx == 0,
                                         isLast = idx == filteredTimeline.lastIndex,
                                         hasConflict = conflictIds.contains(item.id)

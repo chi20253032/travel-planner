@@ -77,6 +77,7 @@ import com.example.core.platform.platformCopyToClipboard
 import com.example.core.platform.platformDaysBetweenIsoDate
 import com.example.core.uikit.AuroraFlowBackground
 import com.example.core.uikit.LocalTabTouched
+import com.example.core.uikit.isPureGlass
 import com.example.core.uikit.rememberReadyTab
 import com.example.core.uikit.DynamicLiquidTopIsland
 import com.example.core.uikit.ExpressiveActionChip
@@ -449,6 +450,7 @@ fun MainShellScreen(
                     }
                 }
 
+                val fromTop = glass && isPureGlass()
                 val refreshing by rememberUpdatedState(suspend {
                     controller.refreshWeather(strings.language)
                     if (activeFamilyGroup != null) {
@@ -500,8 +502,12 @@ fun MainShellScreen(
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 notice?.invoke()
-                                ExpressiveGlassSnackbarHost(hostState = snackbarHostState)
+                                if (!fromTop) ExpressiveGlassSnackbarHost(hostState = snackbarHostState)
                             }
+                        }
+                        // In pure glass a message lets go of the bar above, and is drawn into it again.
+                        if (fromTop) Box(Modifier.align(Alignment.TopCenter).padding(top = statusBar + topHeight)) {
+                            ExpressiveGlassSnackbarHost(hostState = snackbarHostState)
                         }
                     }
                 ) { recorded ->

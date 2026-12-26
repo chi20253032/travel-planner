@@ -28,7 +28,9 @@ import com.example.core.designsystem.ExpressiveBadgeChip
 import com.example.core.designsystem.ExpressiveDialogShell
 import com.example.core.designsystem.ExpressiveGradientButton
 import com.example.core.designsystem.ExpressiveTonalButton
+import com.example.core.uikit.LiquidClock
 import com.example.core.designsystem.LiquidGlassCard
+import com.example.core.uikit.LiquidText
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.i18n.SaidText as Text
 import com.example.data.models.TimelineItem
@@ -74,15 +76,15 @@ fun TodayModeModal(controller: TravelPlannerController, status: TripDayStatus, o
                         Text("このあとの予定はありません", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
                     } else {
                         Text(if (next.day == status.day) "つぎ" else "${next.day}日目", style = MaterialTheme.typography.titleMedium)
-                        Text(next.time, style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold)
+                        LiquidClock(next.time, style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold)
                         Text(next.activity, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                         if (next.note.isNotBlank()) Text(next.note, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
                     }
                 }
             }
             leave?.let {
-                Text(
-                    departureText(it), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
+                LiquidText(
+                    com.example.core.i18n.said(departureText(it)), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 3,
                     color = if (it.minutesLeft <= 10) tokens.warningColor else MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.testTag("today_leave")
                 )

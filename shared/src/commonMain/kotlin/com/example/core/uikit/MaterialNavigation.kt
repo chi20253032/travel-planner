@@ -101,6 +101,9 @@ fun AppBottomNavigation(currentTab: MainTab, onSelectTab: (MainTab) -> Unit, mod
 
 private fun tabIcon(tab: MainTab, selected: Boolean): ImageVector = if (selected) tab.icon else tab.outlinedIcon
 
+/** As far as the drop swells over the bar and looks past its own rim. */
+private val AROUND = 22.dp
+
 /**
  * A glass capsule with a lens over the chosen tab. The lens can be dragged along the bar, and bends the
  * icons under it. Adapted from LiquidBottomTabs in the AndroidLiquidGlass catalog, Copyright Kyant, Apache License 2.0.
@@ -253,7 +256,28 @@ private fun GlassTabBar(currentTab: MainTab, onSelect: (MainTab) -> Unit, small:
 
         // The same tabs in the accent color, never seen directly: only the lens shows them.
         Row(
-            Modifier
+            // Under the drop the glass goes on past the rim of the bar: an end of it in there would be seen as a second drop.
+            if (pure) Modifier
+                .clearAndSetSemantics { }
+                .alpha(0f)
+                .height(56.dp)
+                .fillMaxWidth()
+                .outset(AROUND)
+                .layerBackdrop(tinted)
+                .drawBackdrop(
+                    backdrop = behind,
+                    shape = { RectangleShape },
+                    effects = {
+                        vibrancy()
+                        blur(5.dp.toPx())
+                    },
+                    highlight = null,
+                    shadow = null,
+                    onDrawSurface = { drawRect(tint) }
+                )
+                .padding(vertical = AROUND)
+                .padding(horizontal = AROUND + 4.dp)
+            else Modifier
                 .clearAndSetSemantics { }
                 .alpha(0f)
                 .layerBackdrop(tinted)

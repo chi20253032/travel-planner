@@ -61,7 +61,7 @@ private fun Modifier.progress(value: Float) = semantics(mergeDescendants = true)
 }
 
 @Composable
-private fun rememberCycle(millis: Int): () -> Float {
+internal fun rememberTurn(millis: Int): () -> Float {
     val turn = rememberInfiniteTransition(label = "glass_cycle")
         .animateFloat(0f, 1f, infiniteRepeatable(tween(millis, easing = LinearEasing)), label = "glass_cycle")
     return remember(turn) { { turn.value } }
@@ -80,7 +80,7 @@ internal fun GlassRing(target: Float, value: () -> Float, modifier: Modifier, si
 @Composable
 private fun Vessel(value: () -> Float, modifier: Modifier, color: Color, ring: Boolean, wide: CacheDrawScope.() -> Float) {
     val dark = com.example.core.designsystem.LocalLiquidGlassTokens.current.isDark
-    val cycle = rememberCycle(if (ring) 3200 else 2600)
+    val cycle = rememberTurn(if (ring) 3200 else 2600)
     val light = LocalGlassLight.current
     Box(
         modifier.movesAlone().drawWithCache {
@@ -220,7 +220,7 @@ half4 main(float2 p) {
 /** Drops of glass that run together and part again while something is loading. */
 @Composable
 internal fun GlassDrops(modifier: Modifier, color: Color) {
-    val cycle = rememberCycle(2800)
+    val cycle = rememberTurn(2800)
     val shader = remember { if (isRuntimeShaderSupported()) RuntimeShader(DROPS) else null }
     Box(
         modifier.semantics { progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate }.movesAlone().drawBehind {
@@ -240,7 +240,7 @@ internal fun GlassDrops(modifier: Modifier, color: Color) {
     )
 }
 
-/** Shows messages as a drop that rises from the bottom, spreads into a bar and runs together again. */
+/** Shows messages as a drop that lets go of the bar at the top, spreads and is drawn in again. */
 @Composable
 internal fun GlassSnackbars(state: SnackbarHostState, modifier: Modifier, bar: @Composable (SnackbarData) -> Unit) {
     val current = state.currentSnackbarData
@@ -265,13 +265,14 @@ internal fun GlassSnackbars(state: SnackbarHostState, modifier: Modifier, bar: @
         if (current != null) growth.animateTo(1f, spring(0.50f, 260f, 0.001f))
     }
     val progress = remember { { growth.value } }
+    val density = androidx.compose.ui.platform.LocalDensity.current
     val dark = com.example.core.designsystem.LocalLiquidGlassTokens.current.isDark
     Box(modifier) {
         shown?.let { data ->
             key(data) {
                 var home by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
                 val morph = remember {
-                    GlassMorph(progress, { home }, haste = { growth.velocity }) { home?.takeIf { it.isAttached }?.size?.let { Rect(Offset(it.width / 2f, it.height + 60f), 44f) } }
+                    GlassMorph(progress, { home }, haste = { growth.velocity }) { home?.takeIf { it.isAttached }?.size?.let { with(density) { Rect(it.width * 0.28f, -36.dp.toPx(), it.width * 0.72f, -12.dp.toPx()) } } }
                 }
                 CompositionLocalProvider(LocalGlassMorph provides morph) {
                     Box(

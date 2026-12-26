@@ -2,10 +2,12 @@ package com.example.core.uikit
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -16,6 +18,9 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -46,7 +51,7 @@ half4 main(float2 p) {
 }"""
 
 /** Turns one text into the next: the old signs melt, flow over, and set as the new ones. */
-private class Melting(private val scope: CoroutineScope) {
+private class Melting(private val scope: CoroutineScope, private val pace: Float) {
     private val run = Animatable(1f, 0.001f)
     private var last: TextLayoutResult? = null
     private var before: TextLayoutResult? = null
@@ -66,7 +71,7 @@ private class Melting(private val scope: CoroutineScope) {
         flow = scope.launch {
             run.snapTo(0f)
             waiting = false
-            run.animateTo(1f, spring(1f, 62f, 0.01f))
+            run.animateTo(1f, spring(1f, pace, 0.01f))
             before = null
         }
     }
@@ -120,14 +125,32 @@ fun LiquidText(
     style: TextStyle = LocalTextStyle.current,
     fontWeight: FontWeight? = null,
     maxLines: Int = 1,
-    overflow: TextOverflow = TextOverflow.Ellipsis
+    overflow: TextOverflow = TextOverflow.Ellipsis,
+    /** How quickly it flows. */
+    pace: Float = 62f
 ) {
     if (!isPureGlass() || !isRuntimeShaderSupported()) {
         Text(text, modifier, color, style = style, fontWeight = fontWeight, maxLines = maxLines, overflow = overflow)
         return
     }
     val scope = rememberCoroutineScope()
-    val melting = remember { Melting(scope) }
+    val melting = remember { Melting(scope, pace) }
     melting.ink = color.takeOrElse { style.color.takeOrElse { LocalContentColor.current } }
     Text(text, modifier.then(melting.signs), color, style = style, fontWeight = fontWeight, maxLines = maxLines, overflow = overflow, onTextLayout = melting::laid)
+}
+
+/** A time that runs: only the signs that change flow over, and the others stay in their places. */
+@Composable
+fun LiquidClock(text: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified, style: TextStyle = LocalTextStyle.current, fontWeight: FontWeight? = null) {
+    if (!isPureGlass() || !isRuntimeShaderSupported()) {
+        Text(text, modifier, color, style = style, fontWeight = fontWeight)
+        return
+    }
+    // All digits are equally wide, so that nothing moves aside for them.
+    val even = style.copy(fontFeatureSettings = "tnum")
+    Row(modifier.clearAndSetSemantics { this.text = AnnotatedString(text) }) {
+        text.forEachIndexed { i, sign ->
+            key(text.length - i) { LiquidText(sign.toString(), color = color, style = even, fontWeight = fontWeight, overflow = TextOverflow.Visible, pace = 130f) }
+        }
+    }
 }
