@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.TextUnit
 object SaidText {
     private class Pattern(val shape: Regex, val english: List<String>)
 
+    private val UNITS = listOf("時間", "分", "日", "件", "人", "円", "ml", "%")
     private val exact = HashMap<String, String>()
     private val patterns = ArrayList<Pattern>()
     private val known = HashMap<String, String?>()
@@ -29,10 +30,16 @@ object SaidText {
         SAID.lineSequence().filter { "=>" in it }.forEach { line ->
             val (ja, en) = line.split("=>", limit = 2).map { it.trim().replace("\\n", "\n") }
             if ("{}" !in ja) exact[ja] = en
-            else patterns += Pattern(Regex(ja.split("{}").joinToString("(.+?)", "^", "$") { Regex.escape(it) }, RegexOption.DOT_MATCHES_ALL), en.split("{}"))
+            else patterns += Pattern(Regex(shapeOf(ja.split("{}")), RegexOption.DOT_MATCHES_ALL), en.split("{}"))
         }
         // The one with the most words of its own knows best.
         patterns.sortByDescending { it.shape.pattern.length }
+    }
+
+    /** What stands before a unit is a number; "天守まで40分" is something the family wrote. */
+    private fun shapeOf(pieces: List<String>): String = pieces.withIndex().joinToString("", "^", "$") { (i, piece) ->
+        val gap = if (i == 0) "" else if (UNITS.any(piece::startsWith)) "([0-9,.]+)" else "(.+?)"
+        gap + Regex.escape(piece)
     }
 
     fun say(text: String, language: AppLanguage): String =

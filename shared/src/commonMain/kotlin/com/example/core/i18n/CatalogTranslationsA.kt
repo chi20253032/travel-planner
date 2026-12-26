@@ -699,7 +699,7 @@ fun AppStrings.localizeReservationStatus(raw: String): String = when (raw.trim()
         AppLanguage.DE -> "In Buchung"
         else -> "Em reserva"
     }
-    "予約済み" -> home.statusBooked
+    "予約済み", "予約済" -> home.statusBooked
     else -> raw
 }
 

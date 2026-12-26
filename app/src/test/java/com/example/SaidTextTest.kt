@@ -20,7 +20,7 @@ class SaidTextTest {
 
     @Test
     fun whatTheFamilyTypedAndJapaneseStayAsTheyAre() {
-        assertEquals("清水寺で写真", en("清水寺で写真"))
+        listOf("清水寺で写真", "天守まで40分", "夕日の時間", "家族3人", "帰りの日").forEach { assertEquals(it, en(it)) }
         assertEquals("2日目の旅行", SaidText.say("2日目の旅行", AppLanguage.JA))
     }
 
