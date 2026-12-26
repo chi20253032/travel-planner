@@ -8,8 +8,6 @@ import com.example.core.uikit.gray
 import com.example.core.designsystem.contrastRatio
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.Color
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +20,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -62,7 +59,7 @@ import java.io.File
 class GlassMotionTest {
     private val out = File("build/ui-styles").apply { mkdirs() }
 
-    private class Film(val scene: ImageComposeScene, val width: Int, val height: Int) {
+    private class Film(val scene: Stage, val width: Int, val height: Int) {
         var now = 0L
         val shots = mutableListOf<Image>()
 
@@ -83,7 +80,7 @@ class GlassMotionTest {
     }
 
     private fun film(name: String, width: Int, height: Int, content: @Composable () -> Unit, play: Film.() -> Unit) {
-        val scene = ImageComposeScene(width, height, Density(1f)) {
+        val scene = Stage(width, height, Density(1f)) {
             FamilyTravelExpressiveTheme(
                 themeId = ExpressiveThemeId.SAKURA_INDIGO, isDark = false, oledBlack = false, fontScale = 1f,
                 uiStyle = UiStyle.fromCode("LIQUID"), appLanguage = AppLanguage.JA
@@ -287,7 +284,7 @@ class GlassMotionTest {
         }) {
             run(60, every = 59)
             touch(PointerEventType.Press, 120f, 160f)
-            runBlocking { delay(700) }
+            run(45) // held long enough for the loupe
             run(60, every = 12)
             touch(PointerEventType.Move, 180f, 170f)
             run(12, every = 6)
@@ -504,7 +501,7 @@ class GlassMotionTest {
         }) {
             run(60, every = 59)
             touch(PointerEventType.Press, 60f, 45f)
-            runBlocking { delay(700) }
+            run(45) // held long enough to be lifted
             run(5)
             for (step in 1..36) {
                 touch(PointerEventType.Move, 60f, 45f + step * 5f)
@@ -552,7 +549,7 @@ class GlassMotionTest {
         controller.undoTimeline()
         assertTrue(controller.canUndoTimeline.value && controller.canRedoTimeline.value)
         for (style in listOf("LIQUID", "ORIGINAL", "M3E")) {
-            val scene = ImageComposeScene(411, 860, Density(1f)) {
+            val scene = Stage(411, 860, Density(1f)) {
                 FamilyTravelExpressiveTheme(ExpressiveThemeId.SAKURA_INDIGO, false, false, 1f, uiStyle = UiStyle.fromCode(style), appLanguage = AppLanguage.JA) {
                     com.example.ui.screens.MainShellScreen(controller, com.example.ui.state.PlannerWidthClass.COMPACT)
                 }

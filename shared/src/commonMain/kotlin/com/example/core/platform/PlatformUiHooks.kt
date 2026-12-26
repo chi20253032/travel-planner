@@ -40,6 +40,10 @@ expect fun rememberPlatformImagePicker(
     onPicked: (List<PickedMediaResult>) -> Unit
 ): () -> Unit
 
+/** Asks for one spoken sentence, or null where the device cannot listen. */
+@Composable
+expect fun rememberPlatformVoiceInput(onHeard: (String) -> Unit, onUnavailable: () -> Unit): (() -> Unit)?
+
 @Composable
 expect fun PlatformPhotoImage(
     uriString: String,

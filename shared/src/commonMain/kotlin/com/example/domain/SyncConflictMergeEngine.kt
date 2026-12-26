@@ -96,10 +96,11 @@ object SyncConflictMergeEngine {
             remote.roomAllocations
         ) { "${norm(it.roomNumber)}|${norm(it.roomName)}|${norm(it.members)}" }
 
+        // Two equal bus fares are two payments: as many of them stay as the side with more of them has.
         val mergedExpenses = mergeLists(
-            local.expenses,
-            remote.expenses
-        ) { "${norm(it.title)}|${it.amount}|${norm(it.paidByMember)}|${norm(it.category)}" }
+            numbered(local.expenses),
+            numbered(remote.expenses)
+        ) { it.first }.map { it.second }
 
         val mergedBudget = when {
             local.budget == null -> remote.budget
@@ -124,6 +125,16 @@ object SyncConflictMergeEngine {
             expenses = mergedExpenses,
             budget = mergedBudget
         )
+    }
+
+    private fun numbered(expenses: List<ExpenseRecord>): List<Pair<String, ExpenseRecord>> {
+        val counts = HashMap<String, Int>()
+        return expenses.map {
+            val key = "${norm(it.title)}|${it.amount}|${norm(it.paidByMember)}|${norm(it.category)}"
+            val n = (counts[key] ?: 0) + 1
+            counts[key] = n
+            "$key#$n" to it
+        }
     }
 
     private inline fun <T> mergeLists(

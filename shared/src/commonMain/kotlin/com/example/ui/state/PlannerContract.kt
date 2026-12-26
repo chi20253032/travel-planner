@@ -130,6 +130,7 @@ data class TravelUiState(
 interface TravelPlannerController {
     val uiState: StateFlow<TravelUiState>
     val homeWeather: StateFlow<WeatherForecastData?>
+    val isOffline: StateFlow<Boolean>
     val destWeather: StateFlow<WeatherForecastData?>
     val weatherError: StateFlow<String?>
     val userLocation: StateFlow<UserLocationData>
@@ -224,6 +225,8 @@ interface TravelPlannerController {
     fun createPlanFromBlueprint(bp: TripBlueprint)
     fun deleteTravelPlan(plan: TravelPlan)
 
+    /** Moves the rest of [day] by [delayMinutes], except for what has a set time. */
+    fun delayDay(day: Int, fromTimeMinutes: Int, delayMinutes: Int)
     fun addTimelineItem(day: Int, time: String, activity: String, note: String)
     fun updateTimelineItem(updated: TimelineItem)
     fun deleteTimelineItem(item: TimelineItem)
@@ -283,6 +286,8 @@ interface TravelPlannerController {
     fun deleteStamp(stamp: TravelStamp)
     fun addPhotoUri(uriString: String)
     fun deletePhoto(photo: TravelPhoto)
+    /** Finds out when and where the photos were taken that nobody has looked at yet. */
+    fun readPhotoDetails()
 
     fun buildTaxiQuotes(
         origin: String,

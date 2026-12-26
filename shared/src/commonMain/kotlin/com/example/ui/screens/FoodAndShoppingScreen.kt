@@ -476,8 +476,10 @@ fun FoodAndShoppingScreen(
                             item(key = "chk_empty") {
                                 ExpressiveEmptyState(
                                     glyph = "backpack",
-                                    title = strings.itinerary.emptyPackingTitle,
-                                    subtitle = strings.itinerary.emptyPackingSub
+                                    title = if (packingFilter == 0) strings.itinerary.emptyPackingTitle else com.example.core.i18n.said("この条件の持ち物はありません"),
+                                    subtitle = if (packingFilter == 0) strings.itinerary.emptyPackingSub else com.example.core.i18n.said("ほかの持ち物は「すべて」で見られます"),
+                                    actionLabel = if (packingFilter == 0) "+ ${strings.localizeChecklistPreset("基本セット")}" else com.example.core.i18n.said("すべて表示"),
+                                    onAction = { if (packingFilter == 0) controller.generateSmartChecklistTemplate("基本セット") else packingFilter = 0 }
                                 )
                             }
                         } else if (isWide) {

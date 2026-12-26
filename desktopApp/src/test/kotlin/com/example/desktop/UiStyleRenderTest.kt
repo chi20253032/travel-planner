@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -53,7 +52,7 @@ class UiStyleRenderTest {
     private val out = File("build/ui-styles").apply { mkdirs() }
 
     private fun render(name: String, width: Int, height: Int, density: Float = 1f, content: @Composable () -> Unit): ByteArray {
-        val scene = ImageComposeScene((width * density).toInt(), (height * density).toInt(), Density(density), content = content)
+        val scene = Stage((width * density).toInt(), (height * density).toInt(), Density(density), content)
         try {
             var image: Image? = null
             // A few seconds in few frames: long enough for the entry animations to finish.
@@ -141,7 +140,7 @@ class UiStyleRenderTest {
         val controller = DesktopPlannerController(dir.resolve("s.json"), DesktopFirebaseSyncService(dir.resolve("a.json")))
         listOf(false, true).forEach { dark ->
             listOf(MainTab.HOME, MainTab.ITINERARY).forEach { tab ->
-                val scene = ImageComposeScene(822, 1720, Density(2f)) {
+                val scene = Stage(822, 1720, Density(2f)) {
                     Themed(UiStyle.fromCode("LIQUID"), dark) {
                         MainShellScreen(controller, PlannerWidthClass.COMPACT, desktopSignal = com.example.ui.screens.DesktopCommandSignal(nonce = 1, targetTab = tab))
                     }
@@ -181,7 +180,7 @@ class UiStyleRenderTest {
     @Test
     fun glassBarLensCanBeDraggedToAnotherTab() {
         val tab = mutableStateOf(MainTab.HOME)
-        val scene = ImageComposeScene(411, 200, Density(1f)) {
+        val scene = Stage(411, 200, Density(1f)) {
             Themed(UiStyle.fromCode("LIQUID"), false) {
                 AuroraFlowBackground {
                     AppBottomNavigation(tab.value, { tab.value = it }, Modifier.align(Alignment.BottomCenter))
@@ -226,7 +225,7 @@ class UiStyleRenderTest {
     fun glassSwitchTurnsByTapAndByPull() {
         val on = mutableStateOf(false)
         var changes = 0
-        val scene = ImageComposeScene(200, 100, Density(1f)) {
+        val scene = Stage(200, 100, Density(1f)) {
             Themed(UiStyle.fromCode("LIQUID"), false) {
                 AuroraFlowBackground {
                     Box(Modifier.size(200.dp, 100.dp), contentAlignment = Alignment.Center) {

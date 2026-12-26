@@ -1,4 +1,6 @@
 <resources>
     <string name="app_name">Planejador de Viagem</string>
     <string name="trip_mode_tile_label">Modo viagem</string>
+    <string name="widget_drink">Água +150</string>
+    <string name="widget_description">Próxima parada, dias restantes e água</string>
 </resources>

@@ -205,6 +205,9 @@ actual fun rememberPlatformImagePicker(
 }
 
 @Composable
+actual fun rememberPlatformVoiceInput(onHeard: (String) -> Unit, onUnavailable: () -> Unit): (() -> Unit)? = null
+
+@Composable
 actual fun PlatformPhotoImage(
     uriString: String,
     contentDescription: String?,

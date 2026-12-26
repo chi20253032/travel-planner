@@ -383,6 +383,9 @@ interface TravelDao {
     @Query("SELECT * FROM travel_budgets")
     suspend fun getAllBudgetsOnce(): List<TravelBudget>
 
+    @Query("UPDATE travel_photos SET takenAt = :takenAt, latitude = :latitude, longitude = :longitude WHERE id = :id")
+    suspend fun setPhotoTaken(id: Int, takenAt: String, latitude: Double?, longitude: Double?)
+
     @Query("SELECT * FROM travel_photos")
     suspend fun getAllPhotosOnce(): List<TravelPhoto>
 

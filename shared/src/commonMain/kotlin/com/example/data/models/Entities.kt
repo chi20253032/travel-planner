@@ -1,5 +1,6 @@
 package com.example.data.models
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.example.core.platform.platformCurrentTimeMillis
@@ -167,7 +168,11 @@ data class TravelBudget(
 data class TravelPhoto(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     val travelId: Int,
-    val photoUri: String
+    val photoUri: String,
+    /** When it was taken by the camera's clock, "2026-05-03T14:20". Empty: not looked at yet, "-": the photo does not say. */
+    @ColumnInfo(defaultValue = "") val takenAt: String = "",
+    val latitude: Double? = null,
+    val longitude: Double? = null
 )
 
 @Serializable

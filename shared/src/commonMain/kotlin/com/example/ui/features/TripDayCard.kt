@@ -39,6 +39,7 @@ import com.example.core.platform.platformCurrentDateIso
 import com.example.data.models.TimelineItem
 import com.example.domain.TripDay
 import com.example.domain.TripDayStatus
+import com.example.ui.navigation.ModalFeature
 import com.example.ui.state.TravelPlannerController
 import kotlinx.coroutines.delay
 
@@ -63,7 +64,7 @@ private const val CHECKOUT_UNTIL_MINUTES = 12 * 60
 /** Everything about today of a trip that is under way: what is next, what is left, money and tomorrow. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun TripDayCard(controller: TravelPlannerController, status: TripDayStatus, modifier: Modifier = Modifier) {
+fun TripDayCard(controller: TravelPlannerController, status: TripDayStatus, modifier: Modifier = Modifier, onOpenModal: (ModalFeature) -> Unit = {}) {
     val state by controller.uiState.collectAsState()
     val tokens = LocalLiquidGlassTokens.current
     val money = remember(state.budget, state.expenses, status.day, status.totalDays, platformCurrentDateIso()) {
@@ -113,6 +114,19 @@ fun TripDayCard(controller: TravelPlannerController, status: TripDayStatus, modi
             fontWeight = FontWeight.Bold,
             modifier = Modifier.testTag("trip_day_next")
         )
+        remember(status) { com.example.domain.TodayGuide.departure(status) }?.let { hint ->
+            Text(
+                departureText(hint),
+                style = MaterialTheme.typography.titleSmall,
+                color = if (hint.minutesLeft <= 10) tokens.warningColor else Color.Unspecified,
+                modifier = Modifier.testTag("trip_day_leave")
+            )
+        }
+        ExpressiveTonalButton(
+            text = "今日モード（大きく表示）",
+            onClick = { onOpenModal(ModalFeature.TodayMode) },
+            modifier = Modifier.padding(top = 8.dp).testTag("trip_day_today_mode")
+        )
 
         if (status.todayItems.isEmpty()) {
             Text(
@@ -138,14 +152,12 @@ fun TripDayCard(controller: TravelPlannerController, status: TripDayStatus, modi
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val hasLater = open.any { (com.example.domain.TripAnalyticsEngine.parseTimeMinutes(it.time) ?: -1) >= status.nowMinutes }
                 if (hasLater) {
-                    listOf(15, 30).forEach { minutes ->
-                        ExpressiveTonalButton(
-                            text = "${minutes}分遅らせる",
-                            tint = tokens.warningColor,
-                            onClick = { controller.shiftRemainingTimelineToday(status.day, status.nowMinutes, minutes) },
-                            modifier = Modifier.testTag("shift_${minutes}m_button")
-                        )
-                    }
+                    ExpressiveTonalButton(
+                        text = "遅れたら全部ずらす",
+                        tint = tokens.warningColor,
+                        onClick = { onOpenModal(ModalFeature.DelayDay) },
+                        modifier = Modifier.testTag("trip_day_delay")
+                    )
                 }
                 if (!status.isLastDay && status.nowMinutes >= CHECKOUT_UNTIL_MINUTES) {
                     ExpressiveTonalButton(

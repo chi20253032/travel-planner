@@ -82,14 +82,30 @@ import com.example.core.platform.platformClickableCursor
 import com.example.core.platform.rememberPlatformImagePicker
 import com.example.data.models.ExpenseRecord
 import com.example.data.models.TravelBudget
+import com.example.core.designsystem.ExpressiveTonalButton
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.AppStrings
+import com.example.core.i18n.SaidText
+import com.example.domain.PhotoGroup
+import com.example.domain.PhotoPlaces
+import com.example.domain.TripDay
+import com.example.ui.navigation.ModalFeature
 import com.example.ui.state.TravelPlannerController
+
+private fun said(text: String, language: AppLanguage) = SaidText.say(text, language)
+
+private fun photoHeading(group: PhotoGroup, strings: AppStrings): String {
+    val day = group.day ?: return said("日時の分からない写真", strings.language)
+    return listOfNotNull(TripDay.dayLabel(day, strings), group.stop?.activity).joinToString("　")
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WalletAndMemoriesScreen(
     modifier: Modifier = Modifier,
     bottomPadding: Dp,
-    controller: TravelPlannerController
+    controller: TravelPlannerController,
+    onOpenModal: (ModalFeature) -> Unit = {}
 ) {
     val state by controller.uiState.collectAsState()
     val tokens = LocalLiquidGlassTokens.current
@@ -129,8 +145,35 @@ fun WalletAndMemoriesScreen(
     var capMessage by remember { mutableStateOf("") }
     var capYear by remember { mutableStateOf("2028") }
 
+    var splitAmong by remember { mutableStateOf(emptySet<String>()) } // empty = everyone
+    val proposals by controller.pendingAiProposals.collectAsState()
+    val reading by controller.isAiThinking.collectAsState()
+    val offline by controller.isOffline.collectAsState()
+    var receiptAsked by remember { mutableStateOf(false) }
+    val pickReceipt = rememberPlatformImagePicker(maxItems = 1, includeBase64 = true) { picked ->
+        val picture = picked.firstOrNull()?.base64Data
+        if (picture != null) {
+            receiptAsked = true
+            controller.scanReceiptAndProposeExpense(picture)
+        } else if (picked.isNotEmpty()) {
+            controller.showToast(said("この写真は大きすぎて読めません。レシートだけを撮り直すか、金額を手で入れてください", strings.language))
+        }
+    }
+    // What was read goes into the form, so that it can be looked over and shared out before it counts.
+    LaunchedEffect(proposals, receiptAsked) {
+        val receipt = proposals.firstOrNull { it.type.equals("ADD_EXPENSE", ignoreCase = true) }
+        if (receiptAsked && receipt != null) {
+            expTitle = receipt.title
+            expAmount = receipt.amount.takeIf { it > 0 }?.toString().orEmpty()
+            expCategory = receipt.category
+            receiptAsked = false
+            controller.dismissPendingProposals()
+        }
+    }
+    LaunchedEffect(subTab) { if (subTab == 1) controller.readPhotoDetails() }
+
     val pickPhotos = rememberPlatformImagePicker(
-        maxItems = 8,
+        maxItems = 40,
         includeBase64 = false
     ) { picked ->
         picked.forEach { controller.addPhotoUri(it.uriString) }
@@ -312,6 +355,17 @@ fun WalletAndMemoriesScreen(
                                     )
                                 }
                                 Spacer(Modifier.height(8.dp))
+                                ExpressiveTonalButton(
+                                    text = said(if (receiptAsked && reading) "レシートを読んでいます…" else "レシートの写真から入れる", strings.language),
+                                    icon = Icons.Default.AddPhotoAlternate,
+                                    enabled = !(receiptAsked && reading),
+                                    onClick = {
+                                        if (offline) controller.showToast(said("電波がないため、レシートは読めません。金額を手で入れれば、すぐ記録できます", strings.language))
+                                        else pickReceipt()
+                                    },
+                                    modifier = Modifier.fillMaxWidth().testTag("wallet_receipt_button")
+                                )
+                                Spacer(Modifier.height(8.dp))
                                 Text(strings.wallet.paidByLabel, style = MaterialTheme.typography.labelMedium)
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     state.members.forEach { m ->
@@ -333,6 +387,31 @@ fun WalletAndMemoriesScreen(
                                         )
                                     }
                                 }
+                                if (state.members.size > 1) {
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(said("だれの分", strings.language), style = MaterialTheme.typography.labelMedium)
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        ExpressiveBadgeChip(
+                                            text = said("全員", strings.language), selected = splitAmong.isEmpty(), onClick = { splitAmong = emptySet() },
+                                            modifier = Modifier.testTag("split_everyone")
+                                        )
+                                        state.members.forEach { m ->
+                                            ExpressiveBadgeChip(
+                                                text = m.name, glyph = m.avatar, selected = m.name in splitAmong,
+                                                onClick = { splitAmong = if (m.name in splitAmong) splitAmong - m.name else splitAmong + m.name },
+                                                modifier = Modifier.testTag("split_${m.name}")
+                                            )
+                                        }
+                                    }
+                                    val people = splitAmong.size.takeIf { it > 0 } ?: state.members.size
+                                    val whole = expAmount.toLongOrNull() ?: 0L
+                                    if (whole > 0) {
+                                        Text(
+                                            said("1人あたり 約${(whole / people).formatGrouped()}円（${people}人）", strings.language),
+                                            style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp).testTag("split_each")
+                                        )
+                                    }
+                                }
                                 Spacer(Modifier.height(10.dp))
                                 ExpressiveGradientButton(
                                     text = strings.wallet.recordExpenseBtn,
@@ -340,7 +419,8 @@ fun WalletAndMemoriesScreen(
                                     onClick = {
                                         val amt = expAmount.toLongOrNull() ?: 0L
                                         if (expTitle.isNotBlank() && amt > 0L) {
-                                            controller.addExpense(expTitle, amt, paidBy, "全員", expCategory)
+                                            controller.addExpense(expTitle, amt, paidBy, splitAmong.joinToString(",").ifEmpty { "全員" }, expCategory)
+                                            splitAmong = emptySet()
                                             expTitle = ""
                                             expAmount = ""
                                         } else {
@@ -373,7 +453,9 @@ fun WalletAndMemoriesScreen(
                                 ExpressiveEmptyState(
                                     glyph = "coin",
                                     title = strings.wallet.emptyExpenseTitle,
-                                    subtitle = strings.wallet.emptyExpenseSub
+                                    subtitle = strings.wallet.emptyExpenseSub,
+                                    actionLabel = com.example.core.i18n.said("レシートを撮って入れる"),
+                                    onAction = pickReceipt
                                 )
                             }
                         } else if (isWide) {
@@ -400,6 +482,10 @@ fun WalletAndMemoriesScreen(
 
                     1 -> {
                         val photoScroll = rememberLazyListState()
+                        val photoGroups = remember(state.activePlan, state.timeline, state.photos) {
+                            PhotoPlaces.group(state.activePlan, state.timeline, state.photos)
+                                .ifEmpty { if (state.photos.isEmpty()) emptyList() else listOf(PhotoGroup(null, null, state.photos)) }
+                        }
                         Box(modifier = Modifier.fillMaxSize()) {
                             LazyColumn(
                                 state = photoScroll,
@@ -421,6 +507,12 @@ fun WalletAndMemoriesScreen(
                                     onClick = pickPhotos,
                                     modifier = Modifier.fillMaxWidth().testTag("pick_photos_button")
                                 )
+                                Spacer(Modifier.height(8.dp))
+                                ExpressiveTonalButton(
+                                    text = said("旅の振り返りを見る", strings.language),
+                                    onClick = { onOpenModal(ModalFeature.TripRecap) },
+                                    modifier = Modifier.fillMaxWidth().testTag("trip_recap_button")
+                                )
                             }
                         }
 
@@ -429,14 +521,28 @@ fun WalletAndMemoriesScreen(
                                 ExpressiveEmptyState(
                                     glyph = "camera",
                                     title = strings.wallet.emptyPhotosTitle,
-                                    subtitle = strings.wallet.emptyPhotosSub
+                                    subtitle = strings.wallet.emptyPhotosSub,
+                                    actionLabel = strings.wallet.pickPhotosBtn,
+                                    onAction = pickPhotos
                                 )
                             }
                         }
 
                         val photoCols = if (isWide) 4 else 2
+                        photoGroups.forEach { group ->
+                        val groupKey = "${group.day}_${group.stop?.id}"
+                        if (photoGroups.size > 1 || group.day != null) {
+                            item(key = "ph_head_$groupKey") {
+                                Text(
+                                    text = photoHeading(group, strings),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(top = 6.dp).testTag("photo_heading")
+                                )
+                            }
+                        }
                         items(
-                            state.photos.chunked(photoCols),
+                            group.photos.chunked(photoCols),
                             key = { chunk -> chunk.joinToString("_") { p -> "ph_${p.id}" } }
                         ) { chunk ->
                             Row(
@@ -469,6 +575,7 @@ fun WalletAndMemoriesScreen(
                                 repeat((photoCols - chunk.size).coerceAtLeast(0)) {
                                     Spacer(Modifier.weight(1f))
                                 }
+                        }
                             }
                         }
                             }

@@ -86,7 +86,12 @@ import com.example.core.platform.PlatformLazyVerticalScrollbar
 import com.example.core.platform.fmt
 import com.example.core.platform.platformClickableCursor
 import com.example.data.models.TimelineItem
+import com.example.domain.SpokenPlan
+import com.example.domain.SpokenStop
 import com.example.domain.TripDay
+import com.example.core.i18n.SaidText
+import com.example.core.platform.rememberPlatformVoiceInput
+import androidx.compose.material.icons.filled.Mic
 import com.example.service.TravelGeoMath
 import com.example.ui.features.rememberTripClock
 import com.example.service.web.ShinkansenSeatCodec
@@ -123,6 +128,19 @@ fun ItineraryScreen(
         dayFilter = today ?: 0
         inputDay = (today ?: 1).toString()
     }
+
+    fun fillFrom(sentence: String): SpokenStop? = SpokenPlan.parse(sentence, today)?.also { said ->
+        said.day?.let { inputDay = it.toString() }
+        said.time?.let { inputTime = it }
+        inputActivity = said.activity
+    }
+    val listen = rememberPlatformVoiceInput(
+        onHeard = { heard ->
+            fillFrom(heard)
+            controller.showToast(SaidText.say("聞き取りました。よければ「追加」を押してください", strings.language))
+        },
+        onUnavailable = { controller.showToast(SaidText.say("このスマホでは音声入力が使えません。文字で「3時にカフェ」と入れても追加できます", strings.language)) }
+    )
 
     var editingItem by remember { mutableStateOf<TimelineItem?>(null) }
 
@@ -288,6 +306,8 @@ fun ItineraryScreen(
                                         text = strings.itinerary.addBtn,
                                         icon = Icons.Default.Add,
                                         onClick = {
+                                            // "3時にカフェ" typed as a title carries its time with it.
+                                            if (SpokenPlan.parse(inputActivity, today)?.time != null) fillFrom(inputActivity)
                                             if (inputActivity.isBlank()) {
                                                 controller.showToast(strings.itinerary.toastEnterScheduleTitle)
                                             } else {
@@ -302,6 +322,15 @@ fun ItineraryScreen(
                                             }
                                         },
                                         modifier = Modifier.testTag("timeline_add_button")
+                                    )
+                                }
+                                if (listen != null) {
+                                    Spacer(Modifier.height(8.dp))
+                                    ExpressiveTonalButton(
+                                        text = SaidText.say("声で追加（「3時にカフェ」）", strings.language),
+                                        icon = Icons.Default.Mic,
+                                        onClick = listen,
+                                        modifier = Modifier.fillMaxWidth().testTag("timeline_voice_button")
                                     )
                                 }
 
@@ -378,6 +407,8 @@ fun ItineraryScreen(
                                     glyph = "calendar",
                                     title = strings.itinerary.emptyTimelineTitle,
                                     subtitle = strings.itinerary.emptyTimelineSub,
+                                    actionLabel = SaidText.say("雛形から作る", strings.language),
+                                    onAction = { subTab = 1 },
                                     modifier = styledItem()
                                 )
                             }

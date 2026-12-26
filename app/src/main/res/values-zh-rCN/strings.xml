@@ -1,4 +1,6 @@
 <resources>
     <string name="app_name">家庭出行与旅行规划</string>
     <string name="trip_mode_tile_label">旅行模式</string>
+    <string name="widget_drink">饮水 +150</string>
+    <string name="widget_description">下一站、剩余天数和今日饮水</string>
 </resources>

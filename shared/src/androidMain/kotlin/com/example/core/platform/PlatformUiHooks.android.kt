@@ -62,6 +62,7 @@ object PlatformAndroidUiBridge {
     var splashEmblemProvider: (@Composable (Modifier) -> Unit)? = null
     var heroBannerProvider: (@Composable (String, Modifier) -> Unit)? = null
     var imagePickerProvider: (@Composable (Int, Boolean, (List<PickedMediaResult>) -> Unit) -> () -> Unit)? = null
+    var voiceInputProvider: (@Composable (onHeard: (String) -> Unit, onUnavailable: () -> Unit) -> () -> Unit)? = null
     var photoImageProvider: (@Composable (String, String?, Modifier) -> Unit)? = null
     var osmTileImageProvider: (@Composable (Int, Int, Int, String, Modifier) -> Unit)? = null
     var jsonExporterProvider: (@Composable ((Boolean, String?) -> Unit) -> (String, String) -> Unit)? = null
@@ -101,6 +102,10 @@ actual fun rememberPlatformImagePicker(
 ): () -> Unit {
     return PlatformAndroidUiBridge.imagePickerProvider?.invoke(maxItems, includeBase64, onPicked) ?: {}
 }
+
+@Composable
+actual fun rememberPlatformVoiceInput(onHeard: (String) -> Unit, onUnavailable: () -> Unit): (() -> Unit)? =
+    PlatformAndroidUiBridge.voiceInputProvider?.invoke(onHeard, onUnavailable)
 
 @Composable
 actual fun PlatformPhotoImage(

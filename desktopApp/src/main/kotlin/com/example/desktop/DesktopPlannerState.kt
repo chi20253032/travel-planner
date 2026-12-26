@@ -16,8 +16,8 @@ import com.example.data.models.GroupShareInvite
 import com.example.data.models.Member
 import com.example.data.models.OnsenPlan
 import com.example.data.models.RoomAllocation
-import com.example.data.models.SettlementPayment
 import com.example.data.models.SettlementSummary
+import com.example.domain.Settlement
 import com.example.data.models.StickyNote
 import com.example.data.models.TaxiBooking
 import com.example.data.models.TimelineItem
@@ -412,62 +412,5 @@ object DesktopStorage {
 }
 
 object SettlementCalculator {
-
-    fun compute(expenses: List<ExpenseRecord>, members: List<Member>): SettlementSummary {
-        if (expenses.isEmpty()) return SettlementSummary()
-        val names = (members.map { it.name.trim() } + expenses.map { it.paidByMember.trim() })
-            .filter { it.isNotBlank() }
-            .distinct()
-        if (names.isEmpty()) return SettlementSummary()
-
-        val paidMap = names.associateWith { 0L }.toMutableMap()
-        val targetMap = names.associateWith { 0L }.toMutableMap()
-        var total = 0L
-
-        expenses.forEach { exp ->
-            val amt = exp.amount.coerceAtLeast(0L)
-            total += amt
-            val payer = exp.paidByMember.trim().ifBlank { names.first() }
-            paidMap[payer] = (paidMap[payer] ?: 0L) + amt
-
-            val recipients = if (exp.splitForMembers.isBlank() || exp.splitForMembers == "全員") {
-                names
-            } else {
-                val specified = exp.splitForMembers.split(',', '、', ' ').map { it.trim() }.filter { it in paidMap }
-                specified.ifEmpty { names }
-            }
-            val each = amt / recipients.size
-            val remainder = amt % recipients.size
-            recipients.forEachIndexed { idx, name ->
-                val share = each + if (idx < remainder) 1L else 0L
-                targetMap[name] = (targetMap[name] ?: 0L) + share
-            }
-        }
-
-        val balanceMap = names.associateWith { name -> (paidMap[name] ?: 0L) - (targetMap[name] ?: 0L) }
-        val debtors = balanceMap.filter { it.value < 0L }.map { it.key to -it.value }.toMutableList()
-        val creditors = balanceMap.filter { it.value > 0L }.map { it.key to it.value }.toMutableList()
-        val payments = mutableListOf<SettlementPayment>()
-
-        var dIdx = 0
-        var cIdx = 0
-        while (dIdx < debtors.size && cIdx < creditors.size) {
-            val (dName, dAmt) = debtors[dIdx]
-            val (cName, cAmt) = creditors[cIdx]
-            val pay = minOf(dAmt, cAmt)
-            if (pay > 0L) {
-                payments.add(SettlementPayment(fromMember = dName, toMember = cName, amount = pay))
-            }
-            if (dAmt - pay <= 0L) dIdx++ else debtors[dIdx] = dName to (dAmt - pay)
-            if (cAmt - pay <= 0L) cIdx++ else creditors[cIdx] = cName to (cAmt - pay)
-        }
-
-        return SettlementSummary(
-            totalExpense = total,
-            memberPaidMap = paidMap,
-            memberTargetMap = targetMap,
-            memberBalanceMap = balanceMap,
-            payments = payments
-        )
-    }
+    fun compute(expenses: List<ExpenseRecord>, members: List<Member>): SettlementSummary = Settlement.compute(expenses, members)
 }

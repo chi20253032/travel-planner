@@ -49,6 +49,9 @@ import com.example.data.models.TaxiBooking
 import com.example.data.models.TimelineItem
 import com.example.data.models.TravelBudget
 import com.example.data.models.TravelPhoto
+import kotlinx.serialization.json.Json
+import com.example.service.PhotoTaken
+import com.example.domain.TripDelay
 import com.example.data.models.TravelPlan
 import com.example.data.models.TravelStamp
 import com.example.data.models.UserAccount
@@ -231,6 +234,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
     private val _selectedTravelId = MutableStateFlow(-1)
     private val _homeWeather = MutableStateFlow<WeatherForecastData?>(null)
     private val _destWeather = MutableStateFlow<WeatherForecastData?>(null)
+    private val _isOffline = MutableStateFlow(false)
     private val _weatherError = MutableStateFlow<String?>(null)
     private val _userLocation = MutableStateFlow(UserLocationData())
     private val _currencyRates = MutableStateFlow<CurrencyRates?>(null)
@@ -290,6 +294,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
     private var sharedDocMembersById: Map<String, List<String>> = emptyMap()
     private val sharedWithMembers = mutableSetOf<String>()
     private var chatLoadedOnce = false
+    private val offlineStore get() = appContext.getSharedPreferences("offline_copies", android.content.Context.MODE_PRIVATE)
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     internal var pushTransportForTest: (suspend (FamilySyncTripPayload, Int) -> Result<Int>)? = null
     private var suppressAutoPush = false
@@ -409,6 +414,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
             )
 
     override val homeWeather: StateFlow<WeatherForecastData?> = _homeWeather.asStateFlow()
+    override val isOffline: StateFlow<Boolean> = _isOffline.asStateFlow()
     override val destWeather: StateFlow<WeatherForecastData?> = _destWeather.asStateFlow()
     override val weatherError: StateFlow<String?> = _weatherError.asStateFlow()
     override val userLocation: StateFlow<UserLocationData> = _userLocation.asStateFlow()
@@ -633,6 +639,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
     init {
         initFirebaseObserversIfAvailable()
         observeTripAutoMode()
+        observeWidget()
         observeTripReminders()
         observeNetworkForPendingPushes()
         viewModelScope.launch {
@@ -2084,7 +2091,14 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
     private fun observeNetworkForPendingPushes() {
         val manager = appContext.getSystemService(ConnectivityManager::class.java) ?: return
         val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onLost(network: Network) {
+                _isOffline.value = true
+            }
+
             override fun onAvailable(network: Network) {
+                val wasOffline = _isOffline.value
+                _isOffline.value = false
+                if (wasOffline) refreshWeather(currentLanguage())
                 viewModelScope.launch {
                     val group = _activeFamilyGroup.value ?: return@launch
                     if (!_googleAuthState.value.isSignedIn) return@launch
@@ -2093,6 +2107,8 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
                 }
             }
         }
+        // The callback says nothing at all when there is no network from the start.
+        _isOffline.value = manager.activeNetwork == null
         runCatching { manager.registerDefaultNetworkCallback(callback) }.onSuccess { networkCallback = callback }
     }
 
@@ -2748,8 +2764,18 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         viewModelScope.launch {
             _isLoadingApis.value = true
             OfficialTravelApisService.fetchLiveCurrencyRates(lang)
-                .onSuccess { _currencyRates.value = it }
-                .onFailure { showToast(s.services.toastCurrencyErrorFmt.format(it.localizedMessage ?: it.message ?: "")) }
+                .onSuccess {
+                    _currencyRates.value = it
+                    offlineStore.edit().putString(KEY_RATES, Json.encodeToString(it)).apply()
+                }
+                .onFailure {
+                    // Yesterday's rates are far better than none in a shop without reception.
+                    val saved = offlineStore.getString(KEY_RATES, null)?.let { text -> runCatching { Json.decodeFromString<CurrencyRates>(text) }.getOrNull() }
+                    if (saved != null) {
+                        _currencyRates.value = saved
+                        showToast(com.example.core.i18n.SaidText.say("電波がないため、${saved.date} のレートを表示しています", lang))
+                    } else showToast(s.services.toastCurrencyErrorFmt.format(it.localizedMessage ?: it.message ?: ""))
+                }
             _isLoadingApis.value = false
         }
     }
@@ -3089,6 +3115,31 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         }
     }
 
+    override fun delayDay(day: Int, fromTimeMinutes: Int, delayMinutes: Int) {
+        val travelId = resolveActiveTravelId() ?: return
+        val foodPlans = uiState.value.foodPlans
+        markPlanDirty(travelId)
+        viewModelScope.launch {
+            var moved = 0
+            timelineMutex.withLock {
+                val current = repo.getTimeline(travelId).first()
+                val plan = TripDelay.plan(current, day, fromTimeMinutes, delayMinutes, foodPlans)
+                moved = plan.moved.size
+                if (moved > 0) {
+                    ShioriSyncBridge.pushUndoSnapshot(travelId, current)
+                    repo.replaceTimelineForTravel(travelId, plan.timeline.map { it.copy(id = 0) })
+                }
+            }
+            if (moved > 0) {
+                AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
+                ShioriSyncBridge.notifyAppRevision()
+                refreshLiveNotificationIfActive()
+                scheduleCloudSync(travelId)
+                showToast(V70Translations.forLanguage(currentLanguage()).nowNextShiftDoneFmt.format(moved, delayMinutes))
+            }
+        }
+    }
+
     override fun shiftRemainingTimelineToday(day: Int, fromTimeMinutes: Int, shiftMinutes: Int) {
         val travelId = resolveActiveTravelId() ?: return
         val lang = currentLanguage()
@@ -3164,6 +3215,22 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
             if (enabled && !AppNotificationHelper.hasNotificationPermission(appContext)) {
                 showToast("通知が許可されていないため、お知らせは届きません")
             }
+        }
+    }
+
+    private fun observeWidget() {
+        viewModelScope.launch(Dispatchers.Default) {
+            combine(
+                repo.allTravelPlans,
+                repo.dao.observeAllTimelineItems(),
+                settings.stateFlow.map { Triple(it.hydrationMl, it.hydrationTargetMl, it.appLanguageCode) }.distinctUntilChanged()
+            ) { plans, timeline, water -> Triple(plans, timeline, water) }
+                .distinctUntilChanged()
+                .conflate()
+                .collect {
+                    runCatching { com.example.widget.TripWidget.refresh(appContext) }
+                    kotlinx.coroutines.delay(1_000L)
+                }
         }
     }
 
@@ -4618,9 +4685,18 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
     override fun addPhotoUri(uriString: String) {
         val travelId = resolveActiveTravelId() ?: return
         viewModelScope.launch {
-            repo.dao.insertPhoto(TravelPhoto(travelId = travelId, photoUri = uriString))
+            repo.dao.insertPhoto(PhotoTaken.read(appContext, TravelPhoto(travelId = travelId, photoUri = uriString)))
             ShioriSyncBridge.notifyAppRevision()
             scheduleFullCloudAutoBackup()
+        }
+    }
+
+    override fun readPhotoDetails() {
+        viewModelScope.launch {
+            repo.dao.getAllPhotosOnce().filter { it.takenAt.isEmpty() }.forEach { photo ->
+                val read = PhotoTaken.read(appContext, photo)
+                repo.dao.setPhotoTaken(read.id, read.takenAt, read.latitude, read.longitude)
+            }
         }
     }
 
@@ -5664,6 +5740,7 @@ class TravelViewModel(application: Application) : AndroidViewModel(application),
         }
 
     private companion object {
+        const val KEY_RATES = "currency_rates"
         const val TILE_MANUAL_HINT = "自動で追加できませんでした。クイック設定の編集画面から「旅行モード」を追加してください"
         const val TRIP_AUTO_RECHECK_MS = 60_000L
         private val OUTDOOR_KEYWORDS = listOf(

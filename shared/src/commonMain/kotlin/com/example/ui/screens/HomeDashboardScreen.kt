@@ -219,6 +219,7 @@ fun HomeDashboardScreen(
 
     val activePlan = state.activePlan
     val clock = com.example.ui.features.rememberTripClock()
+    val offline by controller.isOffline.collectAsState()
     val tripDay = remember(activePlan, state.timeline, clock) { TripDay.status(activePlan, state.timeline, clock.minutes) }
     val daysUntil = remember(activePlan?.startDateString, clock.dateIso) {
         platformDaysBetweenIsoDate(activePlan?.startDateString.orEmpty())
@@ -334,6 +335,18 @@ fun HomeDashboardScreen(
                 }
             }
 
+            if (offline) {
+                item(key = "home_offline") {
+                    LiquidGlassCard(cornerRadius = 24.dp, modifier = styledItem().testTag("offline_card")) {
+                        ExpressiveSectionHeader(
+                            title = com.example.core.i18n.said("いまは電波がありません"),
+                            subtitle = com.example.core.i18n.said("予定・持ち物・お金・写真はそのまま使えます。直したことはスマホに残り、つながると自動で家族に届きます"),
+                            emoji = "warn_amber"
+                        )
+                    }
+                }
+            }
+
             item(key = "home_trip_mode_live_banner") {
                 com.example.ui.features.TripModeLiveBanner(
                     controller = controller,
@@ -347,7 +360,8 @@ fun HomeDashboardScreen(
                     com.example.ui.features.TripDayCard(
                         controller = controller,
                         status = tripDay,
-                        modifier = styledItem()
+                        modifier = styledItem(),
+                        onOpenModal = onOpenModal
                     )
                 }
             }

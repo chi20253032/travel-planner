@@ -716,6 +716,8 @@ fun FeatureCatalogModal(
             QuickEntry("backpack", strings.extra.foodSubPacking, strings.tabFoodGoodsShort, { currentNavigateTab(MainTab.FOOD_GOODS) }),
             QuickEntry("wallet", "${strings.wallet.budgetSummaryTitle} · ${strings.wallet.splitBillTitle}", strings.tabWalletLogShort, { currentNavigateTab(MainTab.WALLET_LOG) }),
             QuickEntry("weather_cloud", strings.collab.famGroupTitle, strings.tabCollabToolsShort, { currentNavigateTab(MainTab.COLLAB_TOOLS) }),
+            QuickEntry("compass", com.example.core.i18n.SaidText.say("今日モード（大きく表示）", strings.language), com.example.core.i18n.SaidText.say("旅行中だけ使えます", strings.language), { currentOpenModal(ModalFeature.TodayMode) }),
+            QuickEntry("camera", com.example.core.i18n.SaidText.say("旅の振り返り", strings.language), strings.tabWalletLogShort, { currentOpenModal(ModalFeature.TripRecap) }),
             QuickEntry("travel_hotel", strings.extra.webRoomsTitle, strings.tabCollabToolsShort, { currentOpenModal(ModalFeature.RoomManager) }),
             QuickEntry("sync", strings.modals.btTitle, strings.tabCollabToolsShort, { currentOpenModal(ModalFeature.BluetoothAndShare) }),
             QuickEntry("printer", strings.modals.shioriStudioTitle, strings.extra.homeToolShioriLabel, { currentOpenModal(ModalFeature.ShioriStudio(initialAiMode = false)) }),

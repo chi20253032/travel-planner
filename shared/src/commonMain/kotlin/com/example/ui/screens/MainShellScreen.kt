@@ -573,7 +573,8 @@ fun MainShellScreen(
                                     MainTab.WALLET_LOG -> WalletAndMemoriesScreen(
                                         modifier = contentModifier,
                                         bottomPadding = bottomClearance,
-                                        controller = controller
+                                        controller = controller,
+                                        onOpenModal = { activeModal = it }
                                     )
                                     MainTab.COLLAB_TOOLS -> CollabAndToolsScreen(
                                         modifier = contentModifier,
@@ -658,6 +659,21 @@ fun MainShellScreen(
                         controller = controller,
                         onDismiss = { activeModal = null }
                     )
+                    ModalFeature.TodayMode, ModalFeature.DelayDay -> {
+                        val state by controller.uiState.collectAsState()
+                        val clock = rememberTripClock()
+                        val status = remember(state.activePlan, state.timeline, clock) {
+                            com.example.domain.TripDay.status(state.activePlan, state.timeline, clock.minutes)
+                        }
+                        when {
+                            status == null -> LaunchedEffect(Unit) { activeModal = null }
+                            modal == ModalFeature.TodayMode -> com.example.ui.features.TodayModeModal(
+                                controller, status, onDelay = { activeModal = ModalFeature.DelayDay }, onDismiss = { activeModal = null }
+                            )
+                            else -> com.example.ui.features.DelayDayModal(controller, status, onDismiss = { activeModal = null })
+                        }
+                    }
+                    ModalFeature.TripRecap -> com.example.ui.features.TripRecapModal(controller, onDismiss = { activeModal = null })
                     ModalFeature.RoomManager -> com.example.ui.features.RoomManagerModal(
                         controller = controller,
                         onDismiss = { activeModal = null }

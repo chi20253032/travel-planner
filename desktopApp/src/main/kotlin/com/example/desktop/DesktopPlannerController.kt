@@ -48,7 +48,9 @@ import com.example.domain.MealAmount
 import com.example.domain.MealGuard
 import com.example.domain.TripAutoAction
 import com.example.domain.TripAutoMode
+import com.example.domain.PhotoInfo
 import com.example.domain.TripDay
+import com.example.domain.TripDelay
 import com.example.domain.TripReminders
 import com.example.domain.TripThreeWayMerge
 import com.example.domain.TripModeEngine
@@ -138,6 +140,7 @@ class DesktopPlannerController(
     private val _homeWeather = MutableStateFlow<WeatherForecastData?>(null)
     override val homeWeather: StateFlow<WeatherForecastData?> = _homeWeather.asStateFlow()
 
+    override val isOffline: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
     private val _destWeather = MutableStateFlow<WeatherForecastData?>(null)
     override val destWeather: StateFlow<WeatherForecastData?> = _destWeather.asStateFlow()
 
@@ -894,6 +897,16 @@ class DesktopPlannerController(
         mutate { st -> st.copy(timeline = st.timeline.filterNot { it.travelId == tid } + reordered) }
     }
 
+    override fun delayDay(day: Int, fromTimeMinutes: Int, delayMinutes: Int) {
+        val tid = _uiState.value.activePlan?.id ?: return
+        val cur = store.timeline.filter { it.travelId == tid }
+        val plan = TripDelay.plan(cur, day, fromTimeMinutes, delayMinutes, store.foodPlans.filter { it.travelId == tid })
+        if (plan.moved.isEmpty()) return
+        pushUndo(tid)
+        mutate { st -> st.copy(timeline = st.timeline.filterNot { it.travelId == tid } + plan.timeline) }
+        showToast(V70Translations.forLanguage(currentLanguage()).nowNextShiftDoneFmt.fmt(plan.moved.size, delayMinutes))
+    }
+
     override fun shiftRemainingTimelineToday(day: Int, fromTimeMinutes: Int, shiftMinutes: Int) {
         val tid = _uiState.value.activePlan?.id ?: return
         val cur = store.timeline.filter { it.travelId == tid }
@@ -1218,7 +1231,20 @@ class DesktopPlannerController(
     override fun addPhotoUri(uriString: String) {
         val tid = _uiState.value.activePlan?.id ?: return
         if (uriString.isBlank()) return
-        mutate { it.copy(photos = it.photos + TravelPhoto(id = nextEntityId(), travelId = tid, photoUri = uriString)) }
+        mutate { it.copy(photos = it.photos + readTaken(TravelPhoto(id = nextEntityId(), travelId = tid, photoUri = uriString))) }
+    }
+
+    override fun readPhotoDetails() {
+        if (store.photos.none { it.takenAt.isEmpty() }) return
+        scope.launch(Dispatchers.IO) {
+            val read = store.photos.filter { it.takenAt.isEmpty() }.associate { it.id to readTaken(it) }
+            mutate { st -> st.copy(photos = st.photos.map { read[it.id] ?: it }) }
+        }
+    }
+
+    private fun readTaken(photo: TravelPhoto): TravelPhoto {
+        val info = runCatching { java.net.URI(photo.photoUri).toURL().openStream().use { PhotoInfo.read(it.readNBytes(PhotoInfo.HEAD_BYTES)) } }.getOrNull()
+        return photo.copy(takenAt = info?.takenAt ?: PhotoInfo.UNKNOWN, latitude = info?.latitude, longitude = info?.longitude)
     }
 
     override fun deletePhoto(photo: TravelPhoto) = mutate { st -> st.copy(photos = st.photos.filterNot { it.id == photo.id }) }

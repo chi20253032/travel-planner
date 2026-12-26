@@ -5,6 +5,7 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import com.example.data.prefs.UiStyle
 import android.Manifest
 import android.content.Intent
+import android.speech.RecognizerIntent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -390,6 +391,20 @@ class MainActivity : ComponentActivity() {
                 launcher.launch(defaultFileName)
             }
             launchExport
+        }
+        PlatformAndroidUiBridge.voiceInputProvider = { onHeard, onUnavailable ->
+            val heard by rememberUpdatedState(onHeard)
+            val unavailable by rememberUpdatedState(onUnavailable)
+            val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+                result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.takeIf { it.isNotBlank() }?.let(heard)
+            }
+            val listen: () -> Unit = {
+                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    .putExtra(RecognizerIntent.EXTRA_PROMPT, "「3時にカフェ」のように話してください")
+                runCatching { launcher.launch(intent) }.onFailure { unavailable() }
+            }
+            listen
         }
         PlatformAndroidUiBridge.jsonImporterProvider = { onLoaded, onError ->
             val ctx = LocalContext.current

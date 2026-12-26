@@ -203,6 +203,14 @@ class TripDayTest {
         AppDatabase.MIGRATION_13_14.migrate(db)
         AppDatabase.MIGRATION_13_14.migrate(db)
         AppDatabase.MIGRATION_14_15.migrate(db)
+        db.execSQL("CREATE TABLE `travel_photos` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `travelId` INTEGER NOT NULL, `photoUri` TEXT NOT NULL)")
+        db.execSQL("INSERT INTO travel_photos VALUES (1, 1, 'content://a')")
+        AppDatabase.MIGRATION_15_16.migrate(db)
+        AppDatabase.MIGRATION_15_16.migrate(db)
+        db.query("SELECT photoUri, takenAt, latitude FROM travel_photos").use {
+            assertTrue(it.moveToFirst())
+            assertEquals(listOf("content://a", "", null), (0..2).map(it::getString))
+        }
         db.query("SELECT activity, isDone, sortOrder FROM timeline_items").use {
             assertTrue(it.moveToFirst())
             assertEquals(listOf("朝市", "0", "0"), (0..2).map(it::getString))

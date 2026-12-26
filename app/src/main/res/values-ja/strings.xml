@@ -1,4 +1,6 @@
 <resources>
     <string name="app_name">家族お出かけ・旅行プランナー</string>
     <string name="trip_mode_tile_label">旅行モード</string>
+    <string name="widget_drink">水分 +150</string>
+    <string name="widget_description">次の予定・あと何日・今日の水分</string>
 </resources>
