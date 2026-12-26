@@ -8,7 +8,6 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.runtime.key
@@ -553,14 +552,9 @@ internal fun Modifier.mirrors(shape: Shape, group: GlassGroup, lies: GlassPlace,
     val outline = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
     val near = 34.dp.toPx()
     val gap = 48.dp.toPx()
-    // Most cards have nothing to mirror.
-    val rings by lazy(LazyThreadSafetyMode.NONE) { List(6) { 9.dp.toPx() * (it + 1) / 6f }.map { deep ->
-        // The rim up to this depth.
-        Path().apply {
-            val inner = Path().apply { addOutline(shape.createOutline(Size((size.width - deep * 2f).coerceAtLeast(1f), (size.height - deep * 2f).coerceAtLeast(1f)), layoutDirection, this@drawWithCache)); translate(Offset(deep, deep)) }
-            op(outline, inner, PathOperation.Difference)
-        }
-    } }
+    // The rim down to a depth is one line along the edge, of which the outer half is cut off. Taking one shape
+    // from another would give the same, but is slow work on a phone.
+    val rings = List(6) { Stroke(9.dp.toPx() * (it + 1) / 6f * 2f) }
     val sheet = Paint()
     val deep = 15.dp.toPx()
     val clear = List(9) { i -> (i / 8f) to Color.Black.copy(alpha = 0.55f * (1f - i / 8f) * (1f - i / 8f)) }.toTypedArray()
@@ -573,7 +567,7 @@ internal fun Modifier.mirrors(shape: Shape, group: GlassGroup, lies: GlassPlace,
             val far = minOf(place.left, place.top, size.width - place.right, size.height - place.bottom)
             if (far < near && place.width > 1f) {
                 val brush = Brush.radialGradient(*fading(color.copy(alpha = 0.40f * (1f - far.coerceAtLeast(0f) / near))), center = from, radius = maxOf(place.width, place.height) / 2f + near)
-                rings.forEach { drawPath(it, brush, alpha = 0.28f) }
+                clipPath(outline) { rings.forEach { drawPath(outline, brush, alpha = 0.28f, style = it) } }
             }
         }
         val here = lies.here
