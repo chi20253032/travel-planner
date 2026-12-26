@@ -800,7 +800,7 @@ private fun TimelineItemCard(
                 )
             }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     ExpressiveBadgeChip("${strings.extra.itDayPickerFmt.fmt(item.day)} ${item.time}", selected = true)
                     if (item.isDone) ExpressiveBadgeChip("済", color = MaterialTheme.colorScheme.secondary)
                     if (hasConflict) {

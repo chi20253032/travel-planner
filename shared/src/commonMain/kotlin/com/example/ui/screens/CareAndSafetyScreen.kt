@@ -232,9 +232,9 @@ fun CareAndSafetyScreen(
                         emoji = "travel_onsen"
                     )
                     Spacer(Modifier.height(8.dp))
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
+                        itemVerticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         val mins = bathSecondsLeft / 60

@@ -1,5 +1,6 @@
 package com.example.ui.features
 
+import com.example.core.uikit.secondaryGlow
 import com.example.core.designsystem.LocalUiStyle
 import com.example.core.uikit.insetPanel
 import com.example.core.designsystem.titleWeight
@@ -33,7 +34,7 @@ import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import com.example.core.uikit.StyledSurface
-import androidx.compose.material3.Text
+import com.example.core.i18n.SaidText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -83,7 +84,7 @@ fun PlanScriptStudioLaunchCard(
     val isJa = AppLanguage.resolveEffective(strings.language) == AppLanguage.JA
     val canUndo by controller.canUndoPlanScript.collectAsState()
 
-    LiquidGlassCard(cornerRadius = 26.dp, strong = true, glowAccent = true, modifier = modifier) {
+    LiquidGlassCard(cornerRadius = 26.dp, strong = true, glowAccent = secondaryGlow(), modifier = modifier) {
         ExpressiveSectionHeader(
             title = if (isJa) "AIコード実行＆プラン全編集スタジオ" else "AI Code & Full Plan Editor",
             subtitle = if (isJa) {

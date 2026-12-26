@@ -647,6 +647,8 @@ fun ExpressiveBottomDock(
     val tokens = LocalLiquidGlassTokens.current
     val flowConfig = LocalFlowGradientConfig.current
     val original = LocalUiStyle.current.original
+    val blend = LocalUiStyle.current.solidBlend
+    var mark by remember { mutableStateOf(Rect.Zero) }
     val dockBorderBrush = if (original && flowConfig.enabled) {
         rememberFlowingGradient(
             colors = tokens.accentGradient.map { it.copy(alpha = if (tokens.isDark) 0.72f else 0.56f) },
@@ -681,7 +683,8 @@ fun ExpressiveBottomDock(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 6.dp),
+                .padding(horizontal = 6.dp, vertical = 6.dp)
+                .then(if (blend) Modifier.slidingMark(currentTab, { mark }, MaterialTheme.colorScheme.primary) else Modifier),
             verticalAlignment = Alignment.CenterVertically
         ) {
             MainTab.entries.forEach { tab ->
@@ -718,10 +721,11 @@ fun ExpressiveBottomDock(
                     modifier = Modifier
                         .then(if (selected) Modifier else Modifier.weight(1f))
                         .heightIn(min = 48.dp)
+                        .then(if (blend && selected) Modifier.onPlaced { mark = Rect(it.positionInParent(), it.size.toSize()) } else Modifier)
                         .platformClickableCursor()
                         .readies(tab).testTag("nav_tab_${tab.route}"),
                     shape = RoundedCornerShape(cornerRadius.coerceAtLeast(8.dp)),
-                    color = pillBg,
+                    color = if (blend) Color.Transparent else pillBg,
                     contentColor = pillFg,
                     interactionSource = interactionSource
                 ) {

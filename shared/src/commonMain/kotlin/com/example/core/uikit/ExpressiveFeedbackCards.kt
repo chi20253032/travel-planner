@@ -1,5 +1,6 @@
 package com.example.core.uikit
 
+import com.example.core.i18n.said
 import androidx.compose.foundation.layout.widthIn
 import com.example.core.designsystem.styleShape
 import androidx.compose.animation.core.animateIntAsState
@@ -65,6 +66,7 @@ fun ExpressiveLoadingPulse(
     label: String,
     modifier: Modifier = Modifier
 ) {
+    @Suppress("NAME_SHADOWING") val label = said(label)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -97,6 +99,8 @@ fun ExpressiveEmptyState(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null
 ) {
+    @Suppress("NAME_SHADOWING") val title = said(title)
+    @Suppress("NAME_SHADOWING") val subtitle = said(subtitle)
     LiquidGlassCard(
         modifier = modifier.fillMaxWidth(),
         cornerRadius = 28.dp,

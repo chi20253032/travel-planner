@@ -82,6 +82,7 @@ class OverlayHostState internal constructor() {
     internal val entries = mutableStateListOf<OverlayEntry>()
     internal val bursts = mutableStateListOf<GlassBurst>()
     internal var origin by mutableStateOf<LayoutCoordinates?>(null)
+    internal val pressed = PressedPlace()
     private var touch = Offset.Zero
     private var touchedAt: TimeMark? = null
 
@@ -195,10 +196,11 @@ private fun OverlayLayer(host: OverlayHostState, entry: OverlayEntry, behind: Ba
     val dark = LocalLiquidGlassTokens.current.isDark
     val withScrim = rememberCombinedBackdrop(behind, scrimLayer)
     val focus = remember { FocusRequester() }
+    val blends = LocalUiStyle.current.solidBlend && !entry.isMenu
     val shown = remember { Animatable(0f) }
     val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     // Glass does not just fade in: it swells out of its anchor while its lens grows.
-    val swell = remember { Animatable(if (liquid) 0f else 1f) }
+    val swell = remember { Animatable(if (liquid || blends) 0f else 1f) }
     val tall = remember { Animatable(if (liquid) 0f else 1f) }
     val growth = remember(swell) { { swell.value.coerceIn(0f, 1f) } }
     val pure = LocalUiStyle.current.pureLiquid
@@ -231,18 +233,20 @@ private fun OverlayLayer(host: OverlayHostState, entry: OverlayEntry, behind: Ba
     }
     var still by remember { mutableStateOf<ImageBitmap?>(null) }
     var gone by remember { mutableStateOf(false) }
-    SideEffect { entry.animatesExit = pure }
+    val unfolding = remember { CardGrowth(host.recentTouch()?.let { host.pressed.on(host.origin, it) ?: Rect(it, 60f) }, swell) { host.origin } }
+    val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    SideEffect { entry.animatesExit = pure || blends }
     LaunchedEffect(entry.leaving) {
         if (!entry.leaving) {
             if (pure) launch { tall.animateTo(1f, spring(0.46f, 185f, 0.001f)) }
-            swell.animateTo(1f, if (pure) spring(0.66f, 220f, 0.001f) else spring(0.62f, 380f, 0.001f))
+            swell.animateTo(1f, if (pure) spring(0.66f, 220f, 0.001f) else if (blends) spatial else spring(0.62f, 380f, 0.001f))
         } else {
             // From here on the content may no longer be composed: what it showed can be deleted by now.
             still = withTimeoutOrNull(150) { ownLayer.graphicsLayer.pictureOrNull() }
             gone = true
             launch { shown.animateTo(0f, spring(1f, 500f)) }
             launch { tall.animateTo(0f, spring(1f, 380f, 0.004f)) }
-            swell.animateTo(0f, spring(1f, 300f, 0.004f))
+            swell.animateTo(0f, spring(1f, if (blends) 420f else 300f, 0.004f))
             host.entries.remove(entry)
         }
     }
@@ -253,15 +257,15 @@ private fun OverlayLayer(host: OverlayHostState, entry: OverlayEntry, behind: Ba
     PlatformBackHandler(
         enabled = !entry.leaving && host.entries.lastOrNull { !it.leaving } === entry,
         // Swiping back draws the glass together under the finger; let go too early, it springs open again.
-        onProgress = if (!pure) null else { part ->
+        onProgress = if (!pure && !blends) null else { part ->
             if (part == null) rebound() else scope.launch {
-                swell.snapTo(1f - 0.56f * part)
+                swell.snapTo(1f - (if (blends) 0.22f else 0.56f) * part)
                 tall.snapTo(1f - 0.62f * part)
             }
         }
     ) {
         entry.onDismiss()
-        if (pure) scope.launch {
+        if (pure || blends) scope.launch {
             // Something may have kept it open.
             repeat(4) { withFrameNanos { } }
             if (!entry.leaving) rebound()
@@ -282,7 +286,7 @@ private fun OverlayLayer(host: OverlayHostState, entry: OverlayEntry, behind: Ba
             if (pure) Box(Modifier.fillMaxSize().stageLayer(glassLayer)) { GooGlass(morph, withScrim, exported, dark) }
             source?.let { GlassWords(morph, it) }
             if (gone) {
-                Box(Modifier.fillMaxSize().stageLayer(ownLayer)) { GlassGhost(morph, still) }
+                Box(Modifier.fillMaxSize().stageLayer(ownLayer)) { if (blends) unfolding.Closing(still) else GlassGhost(morph, still) }
             } else if (entry.isMenu) {
                 MenuPlacement(host, entry, if (liquid) Modifier.stageLayer(ownLayer) else Modifier) {
                     Box(
@@ -298,7 +302,7 @@ private fun OverlayLayer(host: OverlayHostState, entry: OverlayEntry, behind: Ba
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .then(if (liquid) Modifier.stageLayer(ownLayer) else Modifier)
+                        .then(if (liquid || blends) Modifier.stageLayer(ownLayer) else Modifier)
                         .systemBarsPadding()
                         .imePadding(),
                     contentAlignment = Alignment.Center
@@ -306,8 +310,10 @@ private fun OverlayLayer(host: OverlayHostState, entry: OverlayEntry, behind: Ba
                     Box(
                         Modifier
                             .leaving(entry.leaving)
+                            .then(if (blends) Modifier.onGloballyPositioned(unfolding.placed) else Modifier)
                             .graphicsLayer {
-                                if (pure) return@graphicsLayer
+                                if (blends) unfolding.opening(this)
+                                if (pure || blends) return@graphicsLayer
                                 // Out of step on purpose, the way a drop settles.
                                 scaleX = lerp(0.86f, 1f, swell.value)
                                 scaleY = lerp(0.74f, 1f, swell.value)

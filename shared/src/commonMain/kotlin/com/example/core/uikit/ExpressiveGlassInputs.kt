@@ -410,7 +410,8 @@ fun ExpressiveConfirmDialog(
 ) {
     val resolvedAccent = accentColor ?: MaterialTheme.colorScheme.primary
     val pure = isPureGlass()
-    var entered by remember { mutableStateOf(pure) }
+    val blends = LocalUiStyle.current.solidBlend
+    var entered by remember { mutableStateOf(pure || blends) }
     LaunchedEffect(Unit) { entered = true }
 
     val scaleSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
@@ -438,7 +439,7 @@ fun ExpressiveConfirmDialog(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurface,
                     shadowElevation = 6.dp,
-                    border = if (style.original && !style.liquid) BorderStroke(0.9.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)) else null
+                    border = if (style.original && !style.m3e && !style.liquid) BorderStroke(0.9.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)) else null
                 ) {
                     if (style.plainM3e) MaterialDialogBody(title, text, confirmButton, dismissButton, emoji, accentColor) else Column(
                         modifier = Modifier
@@ -665,7 +666,7 @@ private fun StyledSnackbar(data: SnackbarData) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = data.visuals.message,
+                    text = com.example.core.i18n.said(data.visuals.message),
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,

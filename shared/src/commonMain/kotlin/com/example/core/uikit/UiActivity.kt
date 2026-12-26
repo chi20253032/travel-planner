@@ -28,4 +28,7 @@ object UiActivity {
     val hasOpenOverlay: Boolean get() = openOverlays > 0
 
     val millisSinceTouch: Long get() = lastTouch?.elapsedNow()?.inWholeMilliseconds ?: Long.MAX_VALUE
+
+    /** True while nothing is open and nothing has been touched for a while. */
+    internal val isQuiet: Boolean get() = !hasOpenOverlay && !featureOpen && millisSinceTouch > 1_500
 }

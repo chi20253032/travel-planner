@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.example.core.uikit.FoldCard
+import com.example.core.uikit.secondaryGlow
 import com.example.core.uikit.Bursts
 import com.example.core.uikit.OverPicture
 import com.example.core.uikit.pureLiquid
@@ -210,6 +213,7 @@ fun HomeDashboardScreen(
     val strings = LocalAppStrings.current
 
     var newWishName by remember { mutableStateOf("") }
+    var moreOpen by rememberSaveable { mutableStateOf(false) }
     var newWishCat by remember { mutableStateOf("観光") }
     var jpyInput by remember { mutableStateOf("10000") }
 
@@ -245,7 +249,7 @@ fun HomeDashboardScreen(
                     LiquidGlassCard(
                         cornerRadius = 26.dp,
                         strong = true,
-                        glowAccent = true,
+                        glowAccent = secondaryGlow(),
                         modifier = styledItem(),
                         onClick = { onNavigateTab(MainTab.COLLAB_TOOLS) }
                     ) {
@@ -277,7 +281,7 @@ fun HomeDashboardScreen(
                     LiquidGlassCard(
                         cornerRadius = 26.dp,
                         strong = true,
-                        glowAccent = true,
+                        glowAccent = secondaryGlow(),
                         modifier = Modifier
                             .then(styledItem())
                             .testTag("home_auto_update_banner")
@@ -624,68 +628,6 @@ fun HomeDashboardScreen(
                 }
             }
 
-            // 1.5 Flagship Shiori Print & AI-Coded Booklet Studio + Trip Health Diagnostics (Adaptive Bento)
-            item(key = "home_shiori_studio_banner") {
-                AdaptiveBentoPair(
-                    isWide = isWide,
-                    firstWeight = 1f,
-                    secondWeight = 1.15f,
-                    first = { cardMod ->
-                        LiquidGlassCard(
-                            cornerRadius = 30.dp,
-                            strong = true,
-                            glowAccent = true,
-                            modifier = cardMod.then(styledItem())
-                        ) {
-                            ExpressiveSectionHeader(
-                                title = strings.extra.homeShioriStudioTitle,
-                                subtitle = strings.collab.shioriStudioCardSub,
-                                emoji = "printer"
-                            ) {
-                                ExpressiveBadgeChip(
-                                    text = strings.extra.homeShioriSavedFmt.fmt(state.prefs.savedShioriEditions.size),
-                                    glyph = "book_open",
-                                    selected = state.prefs.savedShioriEditions.isNotEmpty()
-                                )
-                            }
-                            Spacer(Modifier.height(10.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                ExpressiveGradientButton(
-                                    text = strings.extra.homeShioriPrintBtn,
-                                    icon = Icons.Default.Print,
-                                    onClick = { onOpenModal(ModalFeature.ShioriStudio(initialAiMode = false)) },
-                                    modifier = Modifier.weight(1f).testTag("home_open_shiori_studio_btn")
-                                )
-                                ExpressiveTonalButton(
-                                    text = strings.extra.homeShioriAiCodeBtn,
-                                    icon = Icons.Default.Code,
-                                    tint = MaterialTheme.colorScheme.secondary,
-                                    onClick = { onOpenModal(ModalFeature.ShioriStudio(initialAiMode = true)) },
-                                    modifier = Modifier.weight(1f).testTag("home_open_ai_shiori_btn")
-                                )
-                            }
-                        }
-                    },
-                    second = { cardMod ->
-                        TripHealthDiagnosticsCard(
-                            report = state.healthReport,
-                            onAlertClick = { alert ->
-                                if (alert.targetTabRoute == "shiori_studio") {
-                                    onOpenModal(ModalFeature.ShioriStudio(initialAiMode = false))
-                                } else {
-                                    val tab = MainTab.entries.find { it.route == alert.targetTabRoute } ?: MainTab.HOME
-                                    onNavigateTab(tab)
-                                }
-                            },
-                            onOpenItinerary = { onNavigateTab(MainTab.ITINERARY) },
-                            modifier = cardMod.then(styledItem())
-                        )
-                    }
-                )
-            }
 
             // 2. Live Progress + Open-Meteo Weather (Responsive 2-column Bento on Wide)
             item(key = "home_progress_weather_row") {
@@ -955,111 +897,186 @@ fun HomeDashboardScreen(
                 }
             }
 
-            // 5. Blueprint Trip Templates
-            item(key = "home_blueprints_card") {
-                val blueprints = remember(strings.language) {
-                    CatalogTranslationsB.localizedTripBlueprints(strings.language)
-                }
-                LiquidGlassCard(cornerRadius = 28.dp, modifier = styledItem()) {
-                    ExpressiveSectionHeader(
-                        title = strings.extra.homeBlueprintsTitle,
-                        subtitle = strings.itinerary.blueprintsTitle,
-                        emoji = "map"
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        blueprints.forEach { bp ->
+            // What is not needed every day waits below one card.
+            item(key = "home_more") {
+                FoldCard(
+                    title = "ほかの機能",
+                    names = "${strings.extra.homeShioriStudioTitle}・${strings.extra.homeBlueprintsTitle}・${strings.extra.homeOsmAndFxTitle}",
+                    open = moreOpen,
+                    modifier = styledItem().testTag("home_more"),
+                    onToggle = { moreOpen = !moreOpen }
+                )
+            }
+            if (moreOpen) {
+                // 1.5 Flagship Shiori Print & AI-Coded Booklet Studio + Trip Health Diagnostics (Adaptive Bento)
+                item(key = "home_shiori_studio_banner") {
+                    AdaptiveBentoPair(
+                        isWide = isWide,
+                        firstWeight = 1f,
+                        secondWeight = 1.15f,
+                        first = { cardMod ->
                             LiquidGlassCard(
-                                modifier = Modifier.width(236.dp),
-                                cornerRadius = 24.dp,
+                                cornerRadius = 30.dp,
                                 strong = true,
-                                onClick = { controller.createPlanFromBlueprint(bp) }
+                                glowAccent = secondaryGlow(),
+                                modifier = cardMod.then(styledItem())
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    CustomGlyphIcon(glyph = bp.emoji, size = 18.dp)
-                                    Text(bp.daysLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                ExpressiveSectionHeader(
+                                    title = strings.extra.homeShioriStudioTitle,
+                                    subtitle = strings.collab.shioriStudioCardSub,
+                                    emoji = "printer"
+                                ) {
+                                    ExpressiveBadgeChip(
+                                        text = strings.extra.homeShioriSavedFmt.fmt(state.prefs.savedShioriEditions.size),
+                                        glyph = "book_open",
+                                        selected = state.prefs.savedShioriEditions.isNotEmpty()
+                                    )
                                 }
-                                Spacer(Modifier.height(4.dp))
-                                Text(bp.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 2)
-                                Spacer(Modifier.height(4.dp))
-                                Text(bp.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3)
-                                Spacer(Modifier.height(8.dp))
-                                ExpressiveBadgeChip(strings.extra.homeApplyBlueprintBtn, selected = true)
+                                Spacer(Modifier.height(10.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    ExpressiveGradientButton(
+                                        text = strings.extra.homeShioriPrintBtn,
+                                        icon = Icons.Default.Print,
+                                        onClick = { onOpenModal(ModalFeature.ShioriStudio(initialAiMode = false)) },
+                                        modifier = Modifier.weight(1f).testTag("home_open_shiori_studio_btn")
+                                    )
+                                    ExpressiveTonalButton(
+                                        text = strings.extra.homeShioriAiCodeBtn,
+                                        icon = Icons.Default.Code,
+                                        tint = MaterialTheme.colorScheme.secondary,
+                                        onClick = { onOpenModal(ModalFeature.ShioriStudio(initialAiMode = true)) },
+                                        modifier = Modifier.weight(1f).testTag("home_open_ai_shiori_btn")
+                                    )
+                                }
+                            }
+                        },
+                        second = { cardMod ->
+                            TripHealthDiagnosticsCard(
+                                report = state.healthReport,
+                                onAlertClick = { alert ->
+                                    if (alert.targetTabRoute == "shiori_studio") {
+                                        onOpenModal(ModalFeature.ShioriStudio(initialAiMode = false))
+                                    } else {
+                                        val tab = MainTab.entries.find { it.route == alert.targetTabRoute } ?: MainTab.HOME
+                                        onNavigateTab(tab)
+                                    }
+                                },
+                                onOpenItinerary = { onNavigateTab(MainTab.ITINERARY) },
+                                modifier = cardMod.then(styledItem())
+                            )
+                        }
+                    )
+                }
+
+                // 5. Blueprint Trip Templates
+                item(key = "home_blueprints_card") {
+                    val blueprints = remember(strings.language) {
+                        CatalogTranslationsB.localizedTripBlueprints(strings.language)
+                    }
+                    LiquidGlassCard(cornerRadius = 28.dp, modifier = styledItem()) {
+                        ExpressiveSectionHeader(
+                            title = strings.extra.homeBlueprintsTitle,
+                            subtitle = strings.itinerary.blueprintsTitle,
+                            emoji = "map"
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            blueprints.forEach { bp ->
+                                LiquidGlassCard(
+                                    modifier = Modifier.width(236.dp),
+                                    cornerRadius = 24.dp,
+                                    strong = true,
+                                    onClick = { controller.createPlanFromBlueprint(bp) }
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        CustomGlyphIcon(glyph = bp.emoji, size = 18.dp)
+                                        Text(bp.daysLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(bp.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 2)
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(bp.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3)
+                                    Spacer(Modifier.height(8.dp))
+                                    ExpressiveBadgeChip(strings.extra.homeApplyBlueprintBtn, selected = true)
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            // 6. Live API Sync: Overpass Real POIs + Frankfurter Live Currency
-            item(key = "home_live_api_card") {
-                LiquidGlassCard(cornerRadius = 28.dp, modifier = styledItem()) {
-                    ExpressiveSectionHeader(
-                        title = strings.extra.homeOsmAndFxTitle,
-                        subtitle = "OpenStreetMap Overpass / Frankfurter API",
-                        emoji = "globe"
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    if (isLoadingApis) {
-                        ExpressiveLoadingPulse(strings.home.weatherSyncing)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ExpressiveTonalButton(
-                            text = strings.itinerary.osmNearbyBtn,
-                            icon = Icons.Default.Sync,
-                            onClick = { controller.searchNearbyPois("all") }
+                // 6. Live API Sync: Overpass Real POIs + Frankfurter Live Currency
+                item(key = "home_live_api_card") {
+                    LiquidGlassCard(cornerRadius = 28.dp, modifier = styledItem()) {
+                        ExpressiveSectionHeader(
+                            title = strings.extra.homeOsmAndFxTitle,
+                            subtitle = "OpenStreetMap Overpass / Frankfurter API",
+                            emoji = "globe"
                         )
-                        ExpressiveTonalButton(
-                            text = strings.home.weatherRefreshBtn,
-                            icon = Icons.Default.Refresh,
-                            onClick = { controller.refreshCurrencyRates() }
-                        )
-                    }
-
-                    currencyRates?.let { rates ->
                         Spacer(Modifier.height(10.dp))
-                        val jpy = jpyInput.toDoubleOrNull() ?: 10000.0
-                        ExpressiveGlassTextField(
-                            value = jpyInput,
-                            onValueChange = { jpyInput = it.filter { ch -> ch.isDigit() }.take(12) },
-                            label = { Text(strings.food.jpyAmountHint) },
-                            singleLine = true,
-                            shape = styleShape(20.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ExpressiveBadgeChip("USD $${(jpy * rates.usdRate).formatDecimal(2)}", glyph = "currency")
-                            ExpressiveBadgeChip("EUR €${(jpy * rates.eurRate).formatDecimal(2)}", glyph = "currency")
-                            ExpressiveBadgeChip("KRW ₩${(jpy * rates.krwRate).formatDecimal(0)}", glyph = "currency")
-                            ExpressiveBadgeChip("TWD NT$${(jpy * rates.twdRate).formatDecimal(0)}", glyph = "currency")
+                        if (isLoadingApis) {
+                            ExpressiveLoadingPulse(strings.home.weatherSyncing)
                         }
-                    }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            ExpressiveTonalButton(
+                                text = strings.itinerary.osmNearbyBtn,
+                                icon = Icons.Default.Sync,
+                                onClick = { controller.searchNearbyPois("all") }
+                            )
+                            ExpressiveTonalButton(
+                                text = strings.home.weatherRefreshBtn,
+                                icon = Icons.Default.Refresh,
+                                onClick = { controller.refreshCurrencyRates() }
+                            )
+                        }
 
-                    if (nearbyPois.isNotEmpty()) {
-                        Spacer(Modifier.height(10.dp))
-                        nearbyPois.take(5).forEach { poi ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("${poi.name} (${strings.localizeOsmCategory(poi.category)})", style = MaterialTheme.typography.titleSmall)
-                                    Text(poi.addressOrNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                ExpressiveActionChip(
-                                    text = "+ ${strings.extra.homeAddPoiBtn}",
-                                    onClick = {
-                                        controller.addWishPlace(poi.name, "観光", activePlan?.destinations ?: "", 3, poi.addressOrNote)
-                                        controller.showToast(strings.services.toastSpotSavedFmt.fmt(poi.name))
+                        currencyRates?.let { rates ->
+                            Spacer(Modifier.height(10.dp))
+                            val jpy = jpyInput.toDoubleOrNull() ?: 10000.0
+                            ExpressiveGlassTextField(
+                                value = jpyInput,
+                                onValueChange = { jpyInput = it.filter { ch -> ch.isDigit() }.take(12) },
+                                label = { Text(strings.food.jpyAmountHint) },
+                                singleLine = true,
+                                shape = styleShape(20.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ExpressiveBadgeChip("USD $${(jpy * rates.usdRate).formatDecimal(2)}", glyph = "currency")
+                                ExpressiveBadgeChip("EUR €${(jpy * rates.eurRate).formatDecimal(2)}", glyph = "currency")
+                                ExpressiveBadgeChip("KRW ₩${(jpy * rates.krwRate).formatDecimal(0)}", glyph = "currency")
+                                ExpressiveBadgeChip("TWD NT$${(jpy * rates.twdRate).formatDecimal(0)}", glyph = "currency")
+                            }
+                        }
+
+                        if (nearbyPois.isNotEmpty()) {
+                            Spacer(Modifier.height(10.dp))
+                            nearbyPois.take(5).forEach { poi ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("${poi.name} (${strings.localizeOsmCategory(poi.category)})", style = MaterialTheme.typography.titleSmall)
+                                        Text(poi.addressOrNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
-                                )
+                                    ExpressiveActionChip(
+                                        text = "+ ${strings.extra.homeAddPoiBtn}",
+                                        onClick = {
+                                            controller.addWishPlace(poi.name, "観光", activePlan?.destinations ?: "", 3, poi.addressOrNote)
+                                            controller.showToast(strings.services.toastSpotSavedFmt.fmt(poi.name))
+                                        }
+                                    )
+                                }
                             }
                         }
                     }

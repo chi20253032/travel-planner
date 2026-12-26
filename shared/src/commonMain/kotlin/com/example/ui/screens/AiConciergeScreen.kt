@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.uikit.secondaryGlow
 import com.example.core.uikit.Bursts
 import com.example.core.uikit.contentTop
 import com.example.core.uikit.styledItem
@@ -280,7 +281,7 @@ fun AiConciergeScreen(
 
             if (onOpenShioriStudio != null) {
                 item(key = "ai_coded_shiori_launch_card") {
-                    LiquidGlassCard(cornerRadius = 26.dp, strong = true, glowAccent = true) {
+                    LiquidGlassCard(cornerRadius = 26.dp, strong = true, glowAccent = secondaryGlow()) {
                         ExpressiveSectionHeader(
                             title = strings.aiShioriCardTitle,
                             subtitle = strings.aiShioriCardSubtitle,

@@ -547,7 +547,8 @@ fun StyledSurface(
     } else {
         Surface(
             onClick = onClick,
-            modifier = modifier.then(state).then(if (role != null) Modifier.semantics { this.role = role } else Modifier),
+            modifier = modifier.then(state).then(if (role != null) Modifier.semantics { this.role = role } else Modifier)
+                .then(if (LocalUiStyle.current.solidBlend) Modifier.growsInto() else Modifier),
             enabled = enabled,
             shape = shape,
             color = if (brush != null) Color.Transparent else color,

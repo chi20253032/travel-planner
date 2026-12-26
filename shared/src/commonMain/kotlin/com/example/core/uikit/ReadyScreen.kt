@@ -75,6 +75,16 @@ internal fun rememberReadyTab(current: MainTab): ReadyTab {
         if (ready.tab != null && ready.tab != current) delay(1_000)
         ready.forget()
     }
+    // The first time a screen is built takes several times as long as every later one. So each is built once,
+    // unseen and piece by piece, while nobody touches the app, and thrown away again.
+    LaunchedEffect(Unit) {
+        val shown = current
+        for (tab in MainTab.entries) {
+            if (tab == shown) continue
+            do delay(1_100) while (!UiActivity.isQuiet || ready.tab != null)
+            ready.touched(tab)
+        }
+    }
     return ready
 }
 

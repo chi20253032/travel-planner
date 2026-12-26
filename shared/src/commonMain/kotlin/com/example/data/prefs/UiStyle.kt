@@ -12,6 +12,12 @@ data class UiStyle(val m3e: Boolean, val original: Boolean, val liquid: Boolean)
     /** Material on its own, where the official measurements apply as they are. */
     val plainM3e: Boolean get() = m3e && !original && !liquid
 
+    /** Material and the app's own style together, with or without glass: each has its part then. */
+    val blend: Boolean get() = m3e && original
+
+    /** The same without glass. */
+    val solidBlend: Boolean get() = blend && !liquid
+
     /** Stored form. Never empty. */
     val code: String
         get() = UiStyleLayer.entries.filter { has(it) }.joinToString("+") { it.name }

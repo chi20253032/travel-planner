@@ -1,5 +1,6 @@
 package com.example.core.uikit
 
+import com.example.core.i18n.said
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.material.icons.filled.Check
@@ -93,6 +94,7 @@ fun ExpressiveGradientButton(
     enabled: Boolean = true,
     gradientColors: List<Color>? = null
 ) {
+    @Suppress("NAME_SHADOWING") val text = said(text)
     val style = LocalUiStyle.current
     val tokens = LocalLiquidGlassTokens.current
     val scheme = MaterialTheme.colorScheme
@@ -112,7 +114,8 @@ fun ExpressiveGradientButton(
         DialogTextButton(text, click, modifier, enabled, readableOn(gradientColors?.firstOrNull() ?: scheme.primary, container))
         return
     }
-    if (!style.original && !style.liquid) {
+    val flows = colorFlows()
+    if (!style.liquid && !flows) {
         val accent = gradientColors?.firstOrNull() ?: scheme.primary
         Button(
             onClick = click,
@@ -132,12 +135,12 @@ fun ExpressiveGradientButton(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val corner by animateDpAsState(
-        targetValue = if (isPressed && enabled && !style.pureLiquid) 14.dp else 28.dp,
+        targetValue = if (isPressed && enabled && !style.pureLiquid) (if (style.solidBlend) 10.dp else 14.dp) else 28.dp,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "button_corner"
     )
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled && !style.liquid) 0.96f else 1f,
+        targetValue = if (isPressed && enabled && !style.liquid && !style.m3e) 0.96f else 1f,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "button_scale"
     )
@@ -149,12 +152,12 @@ fun ExpressiveGradientButton(
         // Clear enough to refract, dark or light enough to read.
         (if (glass) colors.map { solveGlassTint(it, ink, behind, 0.80f) } else colors) to ink
     }
-    val brush = if (enabled && style.original) {
+    val brush = if (enabled && flows) {
         rememberFlowingGradient(colors = palette, spanPx = 560f, verticalRatio = 0.35f)
     } else null
     val color = when {
         !enabled -> scheme.surfaceContainerHighest
-        style.original -> palette.first().copy(alpha = 1f)
+        flows -> palette.first().copy(alpha = 1f)
         else -> gradientColors?.firstOrNull() ?: scheme.primary
     }
     StyledSurface(
@@ -171,7 +174,7 @@ fun ExpressiveGradientButton(
         color = color,
         contentColor = when {
             !enabled -> scheme.onSurface.copy(alpha = 0.38f)
-            style.original -> ink
+            flows -> ink
             color == scheme.primary -> scheme.onPrimary
             else -> inkOn(color)
         },
@@ -217,6 +220,7 @@ fun ExpressiveTonalButton(
     tint: Color = MaterialTheme.colorScheme.primary,
     enabled: Boolean = true
 ) {
+    @Suppress("NAME_SHADOWING") val text = said(text)
     val scheme = MaterialTheme.colorScheme
     val isDefault = tint == scheme.primary
     val containerColor = if (isDefault) scheme.secondaryContainer else tint.copy(alpha = 0.14f).compositeOver(scheme.surfaceContainerLow)
@@ -258,11 +262,11 @@ fun ExpressiveTonalButton(
             onClick = click,
             shapes = ButtonDefaults.shapes(),
             modifier = modifier
-                .then(if (LocalUiStyle.current.original) Modifier.heightIn(min = 48.dp) else Modifier)
+                .then(if (LocalUiStyle.current.original && !LocalUiStyle.current.solidBlend) Modifier.heightIn(min = 48.dp) else Modifier)
                 .platformClickableCursor(enabled = enabled),
             enabled = enabled,
             colors = ButtonDefaults.filledTonalButtonColors(containerColor = containerColor, contentColor = contentColor),
-            contentPadding = if (LocalUiStyle.current.original) PaddingValues(horizontal = 18.dp, vertical = 10.dp) else ButtonDefaults.SmallContentPadding,
+            contentPadding = if (LocalUiStyle.current.original && !LocalUiStyle.current.solidBlend) PaddingValues(horizontal = 18.dp, vertical = 10.dp) else ButtonDefaults.SmallContentPadding,
             content = label
         )
     }
@@ -462,7 +466,8 @@ fun ExpressiveBadgeChip(
     glyph: String? = null,
     onClick: (() -> Unit)? = null
 ) {
-    if (LocalUiStyle.current.plainM3e) {
+    @Suppress("NAME_SHADOWING") val text = said(text)
+    if (LocalUiStyle.current.m3e && !LocalUiStyle.current.liquid) {
         if (onClick != null) MaterialFilterChip(text, modifier, color, selected, glyph, onClick) else MaterialLabel(text, modifier, color, selected, glyph)
         return
     }
@@ -630,7 +635,8 @@ fun ExpressiveActionChip(
     glyph: String? = null,
     onClick: () -> Unit
 ) {
-    if (!LocalUiStyle.current.plainM3e) {
+    @Suppress("NAME_SHADOWING") val text = said(text)
+    if (!LocalUiStyle.current.m3e || LocalUiStyle.current.liquid) {
         ExpressiveBadgeChip(text, modifier, color, selected, glyph, onClick)
         return
     }
@@ -751,17 +757,20 @@ fun ExpressiveDialogShell(
     wide: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    @Suppress("NAME_SHADOWING") val title = said(title)
+    @Suppress("NAME_SHADOWING") val subtitle = subtitle?.let { said(it) }
     val strings = LocalAppStrings.current
     val pure = isPureGlass()
-    var entered by remember { mutableStateOf(pure) }
+    val blends = LocalUiStyle.current.solidBlend
+    var entered by remember { mutableStateOf(pure || blends) }
     LaunchedEffect(Unit) { entered = true }
 
     val scaleSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     val fadeSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
 
     val style = LocalUiStyle.current
-    val headerColor = if (style.original) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
-    val headerInk = if (style.original) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+    val headerColor = if (style.original && !style.solidBlend) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+    val headerInk = if (style.original && !style.solidBlend) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
     StyledDialog(onDismissRequest = onDismiss) {
         AnimatedVisibility(
             visible = entered,
@@ -781,7 +790,7 @@ fun ExpressiveDialogShell(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurface,
                     shadowElevation = 6.dp,
-                    border = if (style.original && !style.liquid) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)) else null,
+                    border = if (style.original && !style.m3e && !style.liquid) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)) else null,
                     floating = true,
                     nestsGlass = true
                 ) {

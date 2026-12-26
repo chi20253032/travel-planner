@@ -1,5 +1,8 @@
 package com.example.core.uikit
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.sp
+import com.example.core.i18n.said
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.EnterTransition
 import androidx.compose.ui.graphics.compositeOver
@@ -240,6 +243,8 @@ fun Modifier.safeGradientRoundedBorder(
     }
 }.movesAlone()
 
+private val LocalPhotoTinted = staticCompositionLocalOf { false }
+
 /**
  * Animated flowing aurora backdrop powered by [LocalFlowGradientConfig] and `tokens.auroraColors`,
  * with smooth orbital radial washes + subtle diagonal gradient drift.
@@ -264,6 +269,10 @@ fun AuroraFlowBackground(
     val tertiaryColor = auroraPalette.getOrElse(2) { MaterialTheme.colorScheme.tertiaryContainer }
 
     val style = LocalUiStyle.current
+    if (style.blend && !LocalPhotoTinted.current) {
+        CompositionLocalProvider(LocalPhotoTinted provides true) { PhotoColors { AuroraFlowBackground(modifier, content) } }
+        return
+    }
     if (!style.original) {
         BackgroundStage(modifier, content) {
             if (style.liquid) GlassPictureOrWallpaper(style.pureLiquid) else Box(Modifier.fillMaxSize().background(baseBg))
@@ -403,7 +412,7 @@ fun LiquidGlassCard(
     val plain = style.plainM3e
     val restCorner = if (plain) 12.dp else if (style.m3e) m3Corner(cornerRadius) else cornerRadius
     val scale by animateFloatAsState(
-        targetValue = if (pressed && !style.liquid && !plain) 0.976f else 1f,
+        targetValue = if (pressed && !style.liquid && !style.m3e) 0.976f else 1f,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "card_scale"
     )
@@ -419,6 +428,11 @@ fun LiquidGlassCard(
         style.pureLiquid -> (if (tokens.isDark) scheme.surfaceContainer else scheme.surfaceContainerLowest).let {
             if (glowAccent) scheme.primary.copy(alpha = 0.10f).compositeOver(it) else it
         }
+        // Material's own steps of color; only the edge of the main card is not hers.
+        style.solidBlend -> when {
+            glowAccent -> scheme.primaryContainer.copy(alpha = if (tokens.isDark) 0.75f else 0.6f).compositeOver(scheme.surfaceContainerLow)
+            else -> scheme.surfaceContainerLow
+        }
         style.original -> when {
             glowAccent -> scheme.primaryContainer.copy(alpha = if (tokens.isDark) 0.55f else 0.42f)
             strong -> scheme.surfaceContainerLow
@@ -430,14 +444,14 @@ fun LiquidGlassCard(
         strong -> scheme.surfaceContainerHigh
         else -> scheme.surfaceContainer
     }
-    val outlined = style.original && !style.liquid
+    val outlined = style.original && !style.liquid && !style.m3e
     val border = when {
         glowAccent || !outlined -> null
         tokens.isOled -> BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.55f))
         else -> BorderStroke(0.75.dp, scheme.outlineVariant.copy(alpha = if (tokens.isDark) 0.45f else 0.55f))
     }
     // Material's elevated card: one resting height for the whole collection.
-    val shadow = if (plain && !LocalInsideDialog.current) 1.dp else if (strong && outlined && !tokens.isOled && !glowAccent) 3.dp else 0.dp
+    val shadow = if ((plain || style.solidBlend && !glowAccent && !tokens.isOled) && !LocalInsideDialog.current) 1.dp else if (strong && outlined && !tokens.isOled && !glowAccent) 3.dp else 0.dp
     val glow = if (glowAccent && style.original) {
         Modifier.safeGradientRoundedBorder(
             brush = rememberFlowingGradient(
@@ -464,7 +478,7 @@ fun LiquidGlassCard(
         Column(modifier = Modifier.fillMaxWidth().padding(if (plain && contentPadding != PaddingValues(0.dp)) PaddingValues(16.dp) else contentPadding), content = content)
     }
     val forming = rememberForming()
-    CompositionLocalProvider(LocalGlassForming provides forming, LocalCardBurst provides burst) { if (onClick != null) {
+    CompositionLocalProvider(LocalGlassForming provides forming, LocalCardBurst provides burst, LocalInHero provides (glowAccent && style.blend)) { if (onClick != null) {
         StyledSurface(
             onClick = onClick,
             modifier = cardModifier,
@@ -574,15 +588,15 @@ fun ExpressiveSectionHeader(
     emoji: String? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+    @Suppress("NAME_SHADOWING") val title = said(title)
+    @Suppress("NAME_SHADOWING") val subtitle = subtitle?.let { said(it) }
+    RoomyRow(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        // The badge and five characters of the title.
+        least = MaterialTheme.typography.titleLarge.fontSize * (if (emoji.isNullOrBlank()) 5f else 7.6f),
+        side = { if (trailing != null) Row(verticalAlignment = Alignment.CenterVertically, content = trailing) }
     ) {
         Row(
-            modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (!emoji.isNullOrBlank()) {
@@ -613,9 +627,6 @@ fun ExpressiveSectionHeader(
                     )
                 }
             }
-        }
-        if (trailing != null) {
-            Row(verticalAlignment = Alignment.CenterVertically, content = trailing)
         }
     }
 }
@@ -707,8 +718,15 @@ fun ExpressiveTripProgressStrip(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         modifier = modifier.testTag("trip_progress_strip_card")
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
+        val large = LocalDensity.current.fontScale > 1.14f || MaterialTheme.typography.titleSmall.fontSize.value > 16f
+        RoomyRow(Modifier.fillMaxWidth(), least = if (large) 260.sp else 0.sp, gap = 12.dp, side = {
+            ExpressiveGradientButton(
+                text = V61Translations.progressStripAiFixBtn(strings.language),
+                icon = Icons.Default.AutoAwesome,
+                onClick = onAiOptimizeClick,
+                modifier = Modifier.testTag("progress_strip_ai_fix_btn")
+            )
+        }) { Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -749,12 +767,6 @@ fun ExpressiveTripProgressStrip(
                     height = 12.dp
                 )
             }
-            ExpressiveGradientButton(
-                text = V61Translations.progressStripAiFixBtn(strings.language),
-                icon = Icons.Default.AutoAwesome,
-                onClick = onAiOptimizeClick,
-                modifier = Modifier.testTag("progress_strip_ai_fix_btn")
-            )
-        }
+        } }
     }
 }

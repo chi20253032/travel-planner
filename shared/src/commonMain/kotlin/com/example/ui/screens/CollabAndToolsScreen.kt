@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.example.core.uikit.FoldCard
+import com.example.core.uikit.secondaryGlow
 import com.example.core.uikit.Bursts
 import com.example.core.uikit.HeaderedScreen
 import com.example.core.uikit.contentTop
@@ -149,6 +152,7 @@ fun CollabAndToolsScreen(
     var newGroupName by remember { mutableStateOf("") }
     var inviteContact by remember { mutableStateOf("") }
     var inviteCodeInput by remember { mutableStateOf("") }
+    var moreOpen by rememberSaveable { mutableStateOf(false) }
     var customStickerInput by remember { mutableStateOf("") }
 
     val genericFileImporter = rememberPlatformGenericFileImporter(
@@ -802,7 +806,7 @@ fun CollabAndToolsScreen(
                                     strings.collab.neverBackedUp
                                 }
                             }
-                            LiquidGlassCard(cornerRadius = 30.dp, strong = true, glowAccent = true) {
+                            LiquidGlassCard(cornerRadius = 30.dp, strong = true, glowAccent = secondaryGlow()) {
                                 ExpressiveSectionHeader(
                                     title = strings.collab.fullBackupTitle,
                                     subtitle = strings.collab.fullBackupSub,
@@ -855,7 +859,7 @@ fun CollabAndToolsScreen(
 
                         // Local Web Shiori Server
                         item(key = "shiori_server_card") {
-                            LiquidGlassCard(cornerRadius = 30.dp, strong = true, glowAccent = true, modifier = styledItem()) {
+                            LiquidGlassCard(cornerRadius = 30.dp, strong = true, glowAccent = secondaryGlow(), modifier = styledItem()) {
                                 ExpressiveSectionHeader(
                                     title = strings.collab.lanServerTitle,
                                     subtitle = strings.collab.lanServerSub,
@@ -900,7 +904,7 @@ fun CollabAndToolsScreen(
 
                         // Print & AI-Coded Shiori Studio Card
                         item(key = "shiori_print_studio_collab_card") {
-                            LiquidGlassCard(cornerRadius = 30.dp, strong = true, glowAccent = true) {
+                            LiquidGlassCard(cornerRadius = 30.dp, strong = true, glowAccent = secondaryGlow()) {
                                 ExpressiveSectionHeader(
                                     title = strings.collab.shioriStudioCardTitle,
                                     subtitle = strings.collab.shioriStudioCardSub,
@@ -1085,174 +1089,185 @@ fun CollabAndToolsScreen(
                             )
                         }
 
-                        if (!isDesktopPlatform) {
-                            item(key = "lab_shizuku_updater_card") {
-                                PlatformShizukuUpdaterSection(
-                                    controller = controller,
+                        item(key = "lab_more") {
+                            FoldCard(
+                                title = "くわしい設定と診断",
+                                names = "${strings.collab.diagnosticsTitle}・${strings.collab.customStickerTitle}・${strings.collab.extensionsTitle}",
+                                open = moreOpen,
+                                modifier = styledItem().testTag("lab_more"),
+                                onToggle = { moreOpen = !moreOpen }
+                            )
+                        }
+                        if (moreOpen) {
+                            if (!isDesktopPlatform) {
+                                item(key = "lab_shizuku_updater_card") {
+                                    PlatformShizukuUpdaterSection(
+                                        controller = controller,
+                                        modifier = styledItem()
+                                    )
+                                }
+                            }
+
+                            // Keep Android Open Campaign Card
+                            item(key = "lab_keep_android_open_card") {
+                                PlatformKeepAndroidOpenCard(
+                                    onShowToast = { controller.showToast(it) },
                                     modifier = styledItem()
                                 )
                             }
-                        }
 
-                        // Keep Android Open Campaign Card
-                        item(key = "lab_keep_android_open_card") {
-                            PlatformKeepAndroidOpenCard(
-                                onShowToast = { controller.showToast(it) },
-                                modifier = styledItem()
-                            )
-                        }
-
-                        // System Foundation & Real-time Diagnostics Card
-                        item(key = "lab_system_diagnostics_card") {
-                            LiquidGlassCard(cornerRadius = 28.dp, modifier = styledItem()) {
-                                ExpressiveSectionHeader(
-                                    title = strings.collab.diagnosticsTitle,
-                                    subtitle = strings.collab.diagnosticsSub,
-                                    emoji = "check_shield"
-                                ) {
-                                    if (diagnosticsLog.isNotEmpty()) {
-                                        ExpressiveActionChip(
-                                            text = strings.collab.clearLogBtn,
-                                            color = tokens.warningColor,
-                                            onClick = { controller.clearDiagnosticsLog() }
-                                        )
-                                    }
-                                }
-                                Spacer(Modifier.height(8.dp))
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    ExpressiveBadgeChip(strings.collab.statTimelineFmt.fmt(state.timeline.size), glyph = "calendar")
-                                    ExpressiveBadgeChip(strings.collab.statPackingFmt.fmt(state.checklist.size), glyph = "backpack")
-                                    ExpressiveBadgeChip(strings.collab.statMealsFmt.fmt(state.foodPlans.size), glyph = "food_bento")
-                                    ExpressiveBadgeChip(strings.collab.statExpensesFmt.fmt(state.expenses.size), glyph = "coin")
-                                    ExpressiveBadgeChip(strings.collab.statEventsFmt.fmt(diagnosticsLog.size), glyph = "bolt")
-                                }
-                                Spacer(Modifier.height(8.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    ExpressiveTonalButton(
-                                        text = strings.collab.deduplicateBtn,
-                                        icon = Icons.Default.CleaningServices,
-                                        onClick = { controller.deduplicateCurrentTrip() }
-                                    )
-                                    ExpressiveTonalButton(
-                                        text = strings.collab.sortTimelineBtn,
-                                        onClick = { controller.autoSortTimelineChronologically() }
-                                    )
-                                }
-                                if (diagnosticsLog.isNotEmpty()) {
-                                    Spacer(Modifier.height(10.dp))
-                                    diagnosticsLog.take(6).forEach { entry ->
-                                        val sevColor = when (entry.severity) {
-                                            com.example.core.foundation.DiagnosticSeverity.ERROR -> tokens.dangerColor
-                                            com.example.core.foundation.DiagnosticSeverity.WARN -> tokens.warningColor
-                                            com.example.core.foundation.DiagnosticSeverity.INFO -> MaterialTheme.colorScheme.primary
-                                        }
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(vertical = 3.dp)
-                                                .insetPanel(styleShape(14.dp), sevColor.copy(alpha = 0.08f))
-                                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Text(
-                                                text = "${entry.formattedTime()} [${strings.localizeDiagnosticCategory(entry.category)}]",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = sevColor
-                                            )
-                                            Text(
-                                                text = entry.message,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(
-                                        text = strings.collab.emptyDiagnostics,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-
-                        // Custom Sticker Studio
-                        item {
-                            LiquidGlassCard(cornerRadius = 28.dp) {
-                                ExpressiveSectionHeader(title = strings.collab.customStickerTitle, emoji = "palette")
-                                Spacer(Modifier.height(8.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    ExpressiveGlassTextField(
-                                        value = customStickerInput,
-                                        onValueChange = { customStickerInput = it },
-                                        label = { Text(strings.collab.customStickerHint) },
-                                        singleLine = true,
-                                        shape = styleShape(18.dp),
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    ExpressiveTonalButton(
-                                        text = strings.collab.addBtn,
-                                        icon = Icons.Default.Add,
-                                        onClick = {
-                                            if (customStickerInput.isNotBlank()) {
-                                                controller.addCustomSticker(customStickerInput)
-                                                customStickerInput = ""
-                                            } else {
-                                                controller.showToast(strings.collab.toastEnterSticker)
-                                            }
-                                        }
-                                    )
-                                }
-                                Spacer(Modifier.height(8.dp))
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    state.prefs.customStickers.forEach { st ->
-                                        val glyph = CustomGlyphs.resolveOrNull(st)
-                                        if (glyph != null) {
-                                            ExpressiveBadgeChip(text = CatalogTranslations.localizedGlyphLabel(glyph.key, strings.language), glyph = glyph.key)
-                                        } else {
-                                            ExpressiveBadgeChip(text = st, glyph = "sparkles")
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Extension Modules Store
-                        item {
-                            val localizedExtensions = remember(strings.language) {
-                                CatalogTranslationsC.localizedExtensionModules(strings.language)
-                            }
-                            LiquidGlassCard(cornerRadius = 28.dp) {
-                                ExpressiveSectionHeader(
-                                    title = strings.collab.extensionsTitle,
-                                    subtitle = strings.collab.extensionsSub,
-                                    emoji = "puzzle"
-                                )
-                                Spacer(Modifier.height(8.dp))
-                                localizedExtensions.forEach { ext ->
-                                    val enabled = state.prefs.enabledExtensions.contains(ext.id)
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
+                            // System Foundation & Real-time Diagnostics Card
+                            item(key = "lab_system_diagnostics_card") {
+                                LiquidGlassCard(cornerRadius = 28.dp, modifier = styledItem()) {
+                                    ExpressiveSectionHeader(
+                                        title = strings.collab.diagnosticsTitle,
+                                        subtitle = strings.collab.diagnosticsSub,
+                                        emoji = "check_shield"
                                     ) {
-                                        Row(
-                                            modifier = Modifier.weight(1f),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                        ) {
-                                            CustomGlyphIcon(glyph = ext.emoji, size = 24.dp)
-                                            Column {
-                                                Text("${ext.name} [${ext.category}]", style = MaterialTheme.typography.titleSmall)
-                                                Text(ext.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        if (diagnosticsLog.isNotEmpty()) {
+                                            ExpressiveActionChip(
+                                                text = strings.collab.clearLogBtn,
+                                                color = tokens.warningColor,
+                                                onClick = { controller.clearDiagnosticsLog() }
+                                            )
+                                        }
+                                    }
+                                    Spacer(Modifier.height(8.dp))
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        ExpressiveBadgeChip(strings.collab.statTimelineFmt.fmt(state.timeline.size), glyph = "calendar")
+                                        ExpressiveBadgeChip(strings.collab.statPackingFmt.fmt(state.checklist.size), glyph = "backpack")
+                                        ExpressiveBadgeChip(strings.collab.statMealsFmt.fmt(state.foodPlans.size), glyph = "food_bento")
+                                        ExpressiveBadgeChip(strings.collab.statExpensesFmt.fmt(state.expenses.size), glyph = "coin")
+                                        ExpressiveBadgeChip(strings.collab.statEventsFmt.fmt(diagnosticsLog.size), glyph = "bolt")
+                                    }
+                                    Spacer(Modifier.height(8.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        ExpressiveTonalButton(
+                                            text = strings.collab.deduplicateBtn,
+                                            icon = Icons.Default.CleaningServices,
+                                            onClick = { controller.deduplicateCurrentTrip() }
+                                        )
+                                        ExpressiveTonalButton(
+                                            text = strings.collab.sortTimelineBtn,
+                                            onClick = { controller.autoSortTimelineChronologically() }
+                                        )
+                                    }
+                                    if (diagnosticsLog.isNotEmpty()) {
+                                        Spacer(Modifier.height(10.dp))
+                                        diagnosticsLog.take(6).forEach { entry ->
+                                            val sevColor = when (entry.severity) {
+                                                com.example.core.foundation.DiagnosticSeverity.ERROR -> tokens.dangerColor
+                                                com.example.core.foundation.DiagnosticSeverity.WARN -> tokens.warningColor
+                                                com.example.core.foundation.DiagnosticSeverity.INFO -> MaterialTheme.colorScheme.primary
+                                            }
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(vertical = 3.dp)
+                                                    .insetPanel(styleShape(14.dp), sevColor.copy(alpha = 0.08f))
+                                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Text(
+                                                    text = "${entry.formattedTime()} [${strings.localizeDiagnosticCategory(entry.category)}]",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = sevColor
+                                                )
+                                                Text(
+                                                    text = entry.message,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    modifier = Modifier.weight(1f)
+                                                )
                                             }
                                         }
-                                        ExpressiveGlassSwitch(
-                                            checked = enabled,
-                                            onCheckedChange = { controller.toggleExtension(ext.id) }
+                                    } else {
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(
+                                            text = strings.collab.emptyDiagnostics,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
+                                    }
+                                }
+                            }
+
+                            // Custom Sticker Studio
+                            item {
+                                LiquidGlassCard(cornerRadius = 28.dp) {
+                                    ExpressiveSectionHeader(title = strings.collab.customStickerTitle, emoji = "palette")
+                                    Spacer(Modifier.height(8.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        ExpressiveGlassTextField(
+                                            value = customStickerInput,
+                                            onValueChange = { customStickerInput = it },
+                                            label = { Text(strings.collab.customStickerHint) },
+                                            singleLine = true,
+                                            shape = styleShape(18.dp),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        ExpressiveTonalButton(
+                                            text = strings.collab.addBtn,
+                                            icon = Icons.Default.Add,
+                                            onClick = {
+                                                if (customStickerInput.isNotBlank()) {
+                                                    controller.addCustomSticker(customStickerInput)
+                                                    customStickerInput = ""
+                                                } else {
+                                                    controller.showToast(strings.collab.toastEnterSticker)
+                                                }
+                                            }
+                                        )
+                                    }
+                                    Spacer(Modifier.height(8.dp))
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        state.prefs.customStickers.forEach { st ->
+                                            val glyph = CustomGlyphs.resolveOrNull(st)
+                                            if (glyph != null) {
+                                                ExpressiveBadgeChip(text = CatalogTranslations.localizedGlyphLabel(glyph.key, strings.language), glyph = glyph.key)
+                                            } else {
+                                                ExpressiveBadgeChip(text = st, glyph = "sparkles")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Extension Modules Store
+                            item {
+                                val localizedExtensions = remember(strings.language) {
+                                    CatalogTranslationsC.localizedExtensionModules(strings.language)
+                                }
+                                LiquidGlassCard(cornerRadius = 28.dp) {
+                                    ExpressiveSectionHeader(
+                                        title = strings.collab.extensionsTitle,
+                                        subtitle = strings.collab.extensionsSub,
+                                        emoji = "puzzle"
+                                    )
+                                    Spacer(Modifier.height(8.dp))
+                                    localizedExtensions.forEach { ext ->
+                                        val enabled = state.prefs.enabledExtensions.contains(ext.id)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.weight(1f),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                CustomGlyphIcon(glyph = ext.emoji, size = 24.dp)
+                                                Column {
+                                                    Text("${ext.name} [${ext.category}]", style = MaterialTheme.typography.titleSmall)
+                                                    Text(ext.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
+                                            }
+                                            ExpressiveGlassSwitch(
+                                                checked = enabled,
+                                                onCheckedChange = { controller.toggleExtension(ext.id) }
+                                            )
+                                        }
                                     }
                                 }
                             }
