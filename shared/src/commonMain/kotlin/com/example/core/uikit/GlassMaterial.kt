@@ -177,7 +177,9 @@ private class GlassTide {
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 launch {
-                    way.animateTo(way.value + 2.2f, tween(1500, easing = SPREADS))
+                    // The water sways, and lies again as it did before.
+                    way.animateTo(1.5f, tween(620, easing = SPREADS))
+                    way.animateTo(0f, spring(0.55f, 22f, 0.004f))
                 }
             }
         }
