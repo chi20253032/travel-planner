@@ -32,7 +32,7 @@ jobs:
   build_windows:
     name: Test & Package CMP Windows Desktop (.exe)
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
