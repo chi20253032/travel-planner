@@ -11,6 +11,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Umbrella
+import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -37,10 +39,13 @@ import com.example.data.models.TimelineItem
 import com.example.domain.DepartureHint
 import com.example.domain.TodayGuide
 import com.example.domain.TripAnalyticsEngine
+import com.example.domain.RainPlan
+import com.example.domain.TripBookings
 import com.example.domain.TripDay
 import com.example.domain.TripDayStatus
 import com.example.domain.TripDelay
 import com.example.domain.TripDelayPlan
+import com.example.service.WeatherForecastData
 import com.example.ui.state.TravelPlannerController
 
 /** "13:20に出発（あと25分）" */
@@ -93,6 +98,14 @@ fun TodayModeModal(controller: TravelPlannerController, status: TripDayStatus, o
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            val booking = remember(status) { TripBookings.atHand(status) }
+            booking?.let { stop ->
+                LiquidGlassCard(cornerRadius = 28.dp, modifier = Modifier.fillMaxWidth().testTag("today_booking")) {
+                    Text("予約：${stop.activity}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    BookingFacts(stop, large = true)
+                }
+            }
+            RainSwap(controller, status, weather)
             Text("持っていくもの", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             if (bring.isEmpty()) {
                 Text("スマホと財布があれば大丈夫です", style = MaterialTheme.typography.bodyLarge)
@@ -117,6 +130,27 @@ fun TodayModeModal(controller: TravelPlannerController, status: TripDayStatus, o
         }
     }
 }
+
+/** Offers what was planned for rain when it is likely to rain, and the way back when the sun comes out. */
+@Composable
+internal fun RainSwap(controller: TravelPlannerController, status: TripDayStatus, weather: WeatherForecastData?) {
+    val wet = remember(status) { RainPlan.waiting(status.todayItems, status.day) }
+    val swapped = remember(status) { status.todayItems.filter { !it.isDone && RainPlan.of(it)?.isSunny == true } }
+    val rain = weather?.precipitationProbPercent ?: 0
+    if (wet.isNotEmpty() && rain >= RAIN_LIKELY_PERCENT) {
+        ExpressiveTonalButton(
+            text = "雨 ${rain}%：雨の予定に入れ替える（${wet.size}件）", icon = Icons.Default.Umbrella,
+            onClick = { controller.swapForRain(wet) }, modifier = Modifier.fillMaxWidth().testTag("today_rain_swap")
+        )
+    } else if (swapped.isNotEmpty() && rain < RAIN_LIKELY_PERCENT) {
+        ExpressiveTonalButton(
+            text = "晴れの予定に戻す（${swapped.size}件）", icon = Icons.Default.WbSunny,
+            onClick = { controller.swapForRain(swapped) }, modifier = Modifier.fillMaxWidth().testTag("today_sun_swap")
+        )
+    }
+}
+
+private const val RAIN_LIKELY_PERCENT = 50
 
 /** Running late: shows what moves, what cannot, and what no longer fits, before anything changes. */
 @OptIn(ExperimentalLayoutApi::class)

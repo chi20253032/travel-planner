@@ -31,13 +31,18 @@ private fun canonicalPlanSection(p: TravelPlan): String = buildString {
     append(p.homeLocation.trim())
 }
 
+/** Nothing where nothing is filled in, so that trips from before these fields read the same as ever. */
+private fun extras(vararg values: String): String =
+    if (values.all { it.isBlank() }) "" else values.joinToString("|", prefix = "|") { it.trim() }
+
 private fun canonicalTimelineSection(list: List<TimelineItem>): List<String> =
     TripAnalyticsEngine.sortTimelineForDisplay(list).map {
-        "${it.day}|${it.time.trim()}|${it.activity.trim()}|${it.note.trim()}|${it.transitNote.trim()}|${it.isDone}"
+        "${it.day}|${it.time.trim()}|${it.activity.trim()}|${it.note.trim()}|${it.transitNote.trim()}|${it.isDone}" +
+            extras(it.bookingNo, it.checkIn, it.ticketCode, it.rainPlan)
     }
 
 private fun canonicalChecklistSection(list: List<ChecklistItem>): List<String> =
-    list.map { "${it.name.trim()}|${it.isChecked}" }.sorted()
+    list.map { "${it.name.trim()}|${it.isChecked}" + extras(it.assignee) }.sorted()
 
 private fun canonicalFoodSection(list: List<FoodPlan>): List<String> =
     list.map {

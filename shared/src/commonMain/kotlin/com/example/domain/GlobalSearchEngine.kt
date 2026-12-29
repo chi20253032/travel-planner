@@ -2,6 +2,7 @@ package com.example.domain
 
 import androidx.compose.runtime.Immutable
 import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.SaidText
 import com.example.core.i18n.AppLocalization
 import com.example.core.i18n.localizeMealType
 import com.example.core.platform.fmt
@@ -103,6 +104,22 @@ object GlobalSearchEngine {
                 keywords = "新規 作成 旅行 プラン trip new plan",
                 glyph = "travel_plane",
                 action = GlobalSearchAction.OpenModalKey("new_trip")
+            ),
+            CommandTemplate(
+                id = "cmd_bookings",
+                title = SaidText.say("予約をまとめて見る", strings.language),
+                subtitle = SaidText.say("予約番号・チェックイン・QR", strings.language),
+                keywords = "予約 メール 番号 qr チケット きっぷ booking reservation ticket",
+                glyph = "calendar",
+                action = GlobalSearchAction.OpenModalKey("bookings")
+            ),
+            CommandTemplate(
+                id = "cmd_earlier_trip",
+                title = SaidText.say("前の旅行から作る", strings.language),
+                subtitle = SaidText.say("予定と持ち物を引き継ぎます", strings.language),
+                keywords = "前回 コピー 引き継ぎ 旅行 複製 copy earlier again",
+                glyph = "backpack",
+                action = GlobalSearchAction.OpenModalKey("earlier_trip")
             ),
             CommandTemplate(
                 id = "cmd_theme_settings",

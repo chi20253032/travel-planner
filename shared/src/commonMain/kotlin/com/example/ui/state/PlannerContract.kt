@@ -29,6 +29,7 @@ import com.example.data.prefs.AppPreferencesState
 import com.example.data.prefs.ExpressiveThemeId
 import com.example.domain.GlobalSearchHit
 import com.example.domain.SavedCopy
+import com.example.domain.TripCopy
 import com.example.domain.SystemTripStatusUi
 import com.example.domain.TripHealthReport
 import com.example.domain.MealAmount
@@ -243,6 +244,13 @@ interface TravelPlannerController {
     fun resolveTimelineCoordinatesForPlan()
     fun addPoiFromMapToTrip(poi: OsmPoiResult, day: Int, addToItinerary: Boolean)
     fun applyRainyDayReroute()
+    /** Puts what was planned for rain in place of these stops, or the other way round. */
+    fun swapForRain(items: List<TimelineItem>)
+    /** Adds a stop with its booking, or replaces the one with the same id. */
+    fun saveBooking(stop: TimelineItem)
+    suspend fun lookAtTrip(planId: Int): TripCopy?
+    /** A new trip that takes over what is not left out of an earlier one. */
+    fun createFromEarlierTrip(from: TripCopy, title: String, startDate: String, leaveOutStops: Set<Int>, leaveOutPacking: Set<Int>)
     fun autoSortTimelineChronologically()
     fun searchEverything(query: String): List<GlobalSearchHit>
     fun clearDiagnosticsLog()
@@ -258,6 +266,8 @@ interface TravelPlannerController {
 
     fun addChecklistItem(name: String)
     fun toggleChecklistItem(item: ChecklistItem)
+    /** [person] sees to it from now on; empty for nobody in particular. */
+    fun assignChecklistItem(item: ChecklistItem, person: String)
     fun deleteChecklistItem(item: ChecklistItem)
     fun generateSmartChecklistTemplate(preset: String)
 

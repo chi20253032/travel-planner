@@ -30,7 +30,7 @@ import java.time.LocalTime
 import java.time.ZoneId
 
 /** The next stop, the days that are left and today's water on the home screen. */
-class TripWidget : AppWidgetProvider() {
+open class TripWidget : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
@@ -62,16 +62,29 @@ class TripWidget : AppWidgetProvider() {
         /** Draws every widget anew; does nothing when none is on the home screen. */
         suspend fun refresh(context: Context) {
             val manager = AppWidgetManager.getInstance(context) ?: return
-            val me = ComponentName(context, TripWidget::class.java)
-            val ids = manager.getAppWidgetIds(me)
-            if (ids.isEmpty()) return
+            fun ids(kind: Class<*>) = manager.getAppWidgetIds(ComponentName(context, kind))
+            val large = ids(TripWidget::class.java)
+            val small = ids(SmallTripWidget::class.java)
+            val packing = ids(PackingWidget::class.java)
+            if (large.isEmpty() && small.isEmpty() && packing.isEmpty()) return
             val prefs = AppSettingsDataStore(context).stateFlow.first()
+            val language = AppLanguage.fromCode(prefs.appLanguageCode)
             val dao = AppDatabase.getDatabase(context).travelDao()
             val now = LocalTime.now()
             val glance = TripGlance.of(dao.getAllTravelPlans().first(), dao.getAllTimelineItemsOnce(), now.hour * 60 + now.minute)
-            manager.updateAppWidget(ids, views(context, glance, prefs.hydrationMl, prefs.hydrationTargetMl, AppLanguage.fromCode(prefs.appLanguageCode)))
+            if (large.isNotEmpty()) manager.updateAppWidget(large, views(context, glance, prefs.hydrationMl, prefs.hydrationTargetMl, language))
+            if (small.isNotEmpty()) manager.updateAppWidget(small, SmallTripWidget.views(context, glance, language))
+            if (packing.isNotEmpty()) {
+                val things = glance.planId?.let { dao.getChecklistForTravel(it).first() }.orEmpty()
+                manager.updateAppWidget(packing, PackingWidget.views(context, things, language))
+            }
             scheduleNext(context, glance)
         }
+
+        internal fun openApp(context: Context): PendingIntent = PendingIntent.getActivity(
+            context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
 
         internal fun views(context: Context, glance: TripGlance, drunkMl: Int, targetMl: Int, language: AppLanguage): RemoteViews {
             // The launcher takes the largest that fits. Below that height there is no room for all four lines.
@@ -101,13 +114,7 @@ class TripWidget : AppWidgetProvider() {
                 if (small) setTextViewText(R.id.widget_drink, "+$DRINK_ML")
                 setProgressBar(R.id.widget_water_bar, targetMl.coerceAtLeast(1), drunkMl.coerceIn(0, targetMl.coerceAtLeast(1)), false)
                 setContentDescription(R.id.widget_drink, say("${DRINK_ML}ml 飲んだ"))
-                setOnClickPendingIntent(
-                    R.id.widget_root,
-                    PendingIntent.getActivity(
-                        context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                    )
-                )
+                setOnClickPendingIntent(R.id.widget_root, openApp(context))
                 setOnClickPendingIntent(R.id.widget_drink, broadcast(context, ACTION_DRINK))
             }
         }

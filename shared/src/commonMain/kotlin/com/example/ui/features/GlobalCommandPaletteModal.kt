@@ -186,6 +186,8 @@ fun GlobalCommandPaletteModal(
                                             "map" -> onOpenModal(ModalFeature.InteractiveMap)
                                             "new_trip" -> onOpenModal(ModalFeature.TripEditor(isEditExisting = false))
                                             "theme_settings" -> onOpenModal(ModalFeature.ThemeSettings)
+                                            "bookings" -> onOpenModal(ModalFeature.Bookings)
+                                            "earlier_trip" -> onOpenModal(ModalFeature.EarlierTrip)
                                             "rooms" -> onOpenModal(ModalFeature.RoomManager)
                                             else -> onDismiss()
                                         }

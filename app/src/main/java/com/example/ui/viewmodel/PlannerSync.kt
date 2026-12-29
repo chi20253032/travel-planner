@@ -345,7 +345,7 @@ abstract class PlannerSync(application: Application) : PlannerBackup(application
         val localDeviceId = ShioriSyncBridge.getOrCreateDeviceId(appContext)
         val payload = withContext(Dispatchers.Default) {
             FirestoreFamilySyncRepository.decodeSyncPayload(syncDoc.payloadJson)
-        } ?: return
+        }?.let { withWhatIsKnownHere(it) } ?: return
         val remoteSyncId = payload.plan.syncId.ifBlank { syncDoc.id.removePrefix("plan_") }
 
         // Local optimistic Firestore write echo before server ack must never trigger a remote notification or conflict
@@ -859,6 +859,15 @@ abstract class PlannerSync(application: Application) : PlannerBackup(application
         }
     }
 
+    private suspend fun withWhatIsKnownHere(payload: FamilySyncTripPayload): FamilySyncTripPayload {
+        if (payload.schemaVersion >= TripThreeWayMerge.FORMAT || payload.plan.syncId.isBlank()) return payload
+        val mine = repo.allTravelPlans.first().find { it.syncId == payload.plan.syncId } ?: return payload
+        return payload.copy(
+            timeline = TripThreeWayMerge.knownStops(payload.timeline, repo.getTimeline(mine.id).first()),
+            checklist = TripThreeWayMerge.knownThings(payload.checklist, repo.getChecklist(mine.id).first())
+        )
+    }
+
     private suspend fun buildPayloadForPlan(plan: TravelPlan): FamilySyncTripPayload = coroutineScope {
         val timelineDef = async { repo.getTimeline(plan.id).first() }
         val checklistDef = async { repo.getChecklist(plan.id).first() }
@@ -869,6 +878,7 @@ abstract class PlannerSync(application: Application) : PlannerBackup(application
         val expensesDef = async { repo.getExpenses(plan.id).first() }
         val budgetDef = async { repo.getBudget(plan.id).first() }
         FamilySyncTripPayload(
+            schemaVersion = TripThreeWayMerge.FORMAT,
             plan = plan,
             timeline = timelineDef.await(),
             checklist = checklistDef.await(),

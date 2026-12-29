@@ -11,7 +11,7 @@ data class DepartureHint(val leaveAtMinutes: Int, val minutesLeft: Int, val trav
 
 /** The three questions of a day out: what is next, when to leave, what to bring. Pure. */
 object TodayGuide {
-    private const val PREPARE_MINUTES = 10
+    const val PREPARE_MINUTES = 10
     private const val WALK_KM = 1.5
 
     /** Rough time for the way between two places: on foot when near, else by car or train with a wait. */
@@ -49,7 +49,9 @@ object TodayGuide {
         }
         val open = status.todayItems.filterNot { it.isDone }.joinToString(" ") { "${it.activity} ${it.note}" }
         PLACES.forEach { (words, thing) -> if (words.any { it in open }) add(thing) }
-        checklist.filter { !it.isChecked && !it.name.startsWith(TripDay.CHECKOUT_PREFIX) }.take(3).forEach { add(it.name.trim()) }
+        checklist.filter { !it.isChecked && !it.name.startsWith(TripDay.CHECKOUT_PREFIX) }.take(3).forEach {
+            add(it.name.trim() + if (it.assignee.isBlank()) "" else "（${it.assignee.trim()}）")
+        }
     }.distinct()
 
     private val PLACES = listOf(

@@ -149,7 +149,9 @@ data class ChecklistItem(
     @PrimaryKey(autoGenerate = true) override val id: Int = 0,
     override val travelId: Int,
     val name: String,
-    val isChecked: Boolean = false
+    val isChecked: Boolean = false,
+    /** Who sees to it, empty when nobody in particular. */
+    @ColumnInfo(defaultValue = "") val assignee: String = ""
 ) : TripRow
 
 @Serializable
@@ -188,7 +190,15 @@ data class TimelineItem(
     val latitude: Double? = null,
     val longitude: Double? = null,
     val transitNote: String = "",
-    val isDone: Boolean = false
+    val isDone: Boolean = false,
+    /** The number the booking is found by. */
+    @ColumnInfo(defaultValue = "") val bookingNo: String = "",
+    /** "15:00", when it differs from [time]. */
+    @ColumnInfo(defaultValue = "") val checkIn: String = "",
+    /** What the code on the ticket says, see [com.example.domain.TicketCode]. */
+    @ColumnInfo(defaultValue = "") val ticketCode: String = "",
+    /** What to do instead when it rains, see [com.example.domain.RainPlan]. */
+    @ColumnInfo(defaultValue = "") val rainPlan: String = ""
 ) : TripRow
 
 @Serializable

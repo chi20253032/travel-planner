@@ -3,4 +3,8 @@
     <string name="trip_mode_tile_label">旅行模式</string>
     <string name="widget_drink">飲水 +150</string>
     <string name="widget_description">下一站、剩餘天數與今日飲水</string>
+    <string name="widget_small_name">下一站（小）</string>
+    <string name="widget_small_description">下一站或剩餘天數</string>
+    <string name="widget_packing_name">行李清單</string>
+    <string name="widget_packing_description">還沒收拾的物品</string>
 </resources>

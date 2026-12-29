@@ -42,8 +42,9 @@ abstract class PlannerTripMode(application: Application) : PlannerSystem(applica
             combine(
                 repo.allTravelPlans,
                 repo.dao.observeAllTimelineItems(),
+                repo.dao.observeAllChecklistItems(),
                 settings.stateFlow.map { Triple(it.hydrationMl, it.hydrationTargetMl, it.appLanguageCode) }.distinctUntilChanged()
-            ) { plans, timeline, water -> Triple(plans, timeline, water) }
+            ) { plans, timeline, things, water -> listOf(plans, timeline, things, water) }
                 .distinctUntilChanged()
                 .conflate()
                 .collect {

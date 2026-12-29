@@ -349,4 +349,45 @@ class SyncSafetyTest {
         until("back at the family's") { cloud.accepted.last().roomAllocations.singleOrNull()?.roomNumber == "101" }
         assertEquals("the state from before is kept too", 1, vm.savedCopies.value.count { it.beforeRestore })
     }
+
+    @Test
+    fun bookingsAndRolesReachTheFamilyAndSurviveAnOlderApp(): Unit = runBlocking {
+        val (vm, cloud, id) = openSharedTrip("bookings")
+        vm.saveBooking(com.example.data.models.TimelineItem(travelId = id, day = 1, time = "15:00", activity = "海辺の宿", bookingNo = "RY1", rainPlan = "水族館"))
+        until("booked") { dao.getTimelineForTravel(id).first().any { it.bookingNo == "RY1" } }
+        vm.addMember("パパ", "パパ", "avatar_fox", "#000000")
+        until("member") { vm.uiState.value.members.any { it.name == "パパ" } }
+        vm.addChecklistItem("切符はパパ")
+        until("sent") { cloud.accepted.lastOrNull()?.let { sent -> sent.timeline.any { it.bookingNo == "RY1" } && sent.checklist.any { it.name == "切符" && it.assignee == "パパ" } } == true }
+        until("all sent") { vm.dirtyPlanSyncIds.value.isEmpty() }
+
+        val sent = cloud.accepted.last()
+        // What an app from before these fields makes of it, with one edit of its own.
+        val older = sent.copy(
+            schemaVersion = 5, clientDeviceId = "old phone", mutationToken = "old", builtOn = sent.builtOn + sent.mutationToken,
+            timeline = sent.timeline.map { it.copy(bookingNo = "", checkIn = "", ticketCode = "", rainPlan = "", note = if (it.bookingNo == "RY1") "海側の部屋" else it.note) },
+            checklist = sent.checklist.map { it.copy(assignee = "") }
+        )
+        cloud.doc = cloud.doc(older, cloud.doc.version + 1)
+        vm.hear(cloud.doc)
+        until("their edit is here") { dao.getTimelineForTravel(id).first().any { it.note == "海側の部屋" } }
+        val stop = dao.getTimelineForTravel(id).first().single { it.activity == "海辺の宿" }
+        assertEquals(listOf("RY1", "水族館"), listOf(stop.bookingNo, stop.rainPlan))
+        assertEquals("パパ", dao.getChecklistForTravel(id).first().single { it.name == "切符" }.assignee)
+    }
+
+    @Test
+    fun aTripIsMadeFromAnEarlierOne(): Unit = runBlocking {
+        val (vm, _, id) = openSharedTrip("earlier")
+        vm.addChecklistItem("帽子")
+        until("packed") { dao.getChecklistForTravel(id).first().any { it.name == "帽子" } }
+        val from = checkNotNull(vm.lookAtTrip(id))
+        vm.createFromEarlierTrip(from, "もう一度", "2027-08-01", from.timeline.take(1).map { it.id }.toSet(), emptySet())
+        until("made and open") { vm.uiState.value.activePlan?.title == "もう一度" }
+        val made = vm.uiState.value.activePlan!!
+        assertTrue(made.id != id && made.syncId != from.plan.syncId)
+        until("filled") { dao.getChecklistForTravel(made.id).first().size == from.checklist.size }
+        assertEquals((from.timeline.size - 1).coerceAtLeast(0), dao.getTimelineForTravel(made.id).first().size)
+        assertEquals("the earlier one stays", from.timeline.size, dao.getTimelineForTravel(id).first().size)
+    }
 }

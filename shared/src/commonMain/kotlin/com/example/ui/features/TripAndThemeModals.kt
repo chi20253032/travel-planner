@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DirectionsCar
@@ -82,6 +83,7 @@ import com.example.ui.state.TravelPlannerController
 fun TripEditorModal(
     controller: TravelPlannerController,
     isEditExisting: Boolean,
+    onFromEarlierTrip: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val state by controller.uiState.collectAsState()
@@ -173,6 +175,12 @@ fun TripEditorModal(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (!isEditExisting && state.plans.isNotEmpty()) {
+                ExpressiveTonalButton(
+                    text = "前の旅行から作る", icon = Icons.Default.ContentCopy, onClick = onFromEarlierTrip,
+                    modifier = Modifier.fillMaxWidth().testTag("trip_from_earlier")
+                )
+            }
             ExpressiveGlassTextField(value = title, onValueChange = { title = it }, label = { Text(strings.modals.tripTitleHint) }, modifier = Modifier.fillMaxWidth())
             ExpressiveGlassTextField(value = destination, onValueChange = { destination = it }, label = { Text(strings.modals.tripDestHint) }, modifier = Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

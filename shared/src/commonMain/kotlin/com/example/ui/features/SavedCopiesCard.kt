@@ -31,7 +31,7 @@ import com.example.domain.SavedCopy
 import com.example.domain.TripCopies
 import com.example.ui.state.TravelPlannerController
 
-/** "昨日の終わり" for the copy made when this day began, otherwise the date. */
+/** Names yesterday for the copy made when this day began, otherwise the date. */
 internal fun copyLabel(copy: SavedCopy): String {
     val ago = -(platformDaysBetweenIsoDate(copy.date) ?: 0L)
     val (month, day) = copy.date.split('-').drop(1).map { it.toInt() }

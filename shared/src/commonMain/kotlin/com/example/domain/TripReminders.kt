@@ -12,6 +12,9 @@ object TripReminders {
     private const val MORNING = 7 * 60
     private const val EVENING = 20 * 60 + 30
     const val LEAD_MINUTES = 15
+    const val LEAVE_LEAD_MINUTES = 10
+    /** Nearer than this, the notice shortly before the stop is soon enough. */
+    private const val FAR_MINUTES = 10
     /** A notice that could not be shown in time is dropped after this long. */
     const val MAX_LATE_MINUTES = 12
 
@@ -30,7 +33,17 @@ object TripReminders {
                 result += TripReminder(start + morning, "おはようございます。今日は${day}日目です", preview(open) + checkout)
             }
             timed.forEach { (at, item) ->
-                if (at - LEAD_MINUTES > morning) {
+                // What is done counts as well: that is where one is.
+                val before = byDay[day].orEmpty().lastOrNull { (TripAnalyticsEngine.parseTimeMinutes(it.time) ?: Int.MAX_VALUE) < at }
+                val travel = TodayGuide.travelMinutes(before, item)
+                val leave = travel?.let { at - it - TodayGuide.PREPARE_MINUTES }
+                if (leave != null && travel >= FAR_MINUTES && leave - LEAVE_LEAD_MINUTES > morning) {
+                    result += TripReminder(
+                        start + leave - LEAVE_LEAD_MINUTES,
+                        "あと${LEAVE_LEAD_MINUTES}分で出発です",
+                        "${TripAnalyticsEngine.formatTimeMinutes(leave)}に出ると、${item.time.trim()}の「${item.activity.trim()}」に間に合います（移動 約${travel}分）"
+                    )
+                } else if (at - LEAD_MINUTES > morning) {
                     val note = item.note.trim().takeIf { it.isNotEmpty() }?.let { "\n$it" }.orEmpty()
                     result += TripReminder(
                         start + at - LEAD_MINUTES,

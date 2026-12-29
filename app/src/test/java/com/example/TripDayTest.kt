@@ -215,6 +215,18 @@ class TripDayTest {
             assertTrue(it.moveToFirst())
             assertEquals(listOf("朝市", "0", "0"), (0..2).map(it::getString))
         }
+        db.execSQL("CREATE TABLE IF NOT EXISTS `checklist_items` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `travelId` INTEGER NOT NULL, `name` TEXT NOT NULL, `isChecked` INTEGER NOT NULL)")
+        db.execSQL("INSERT INTO checklist_items (travelId, name, isChecked) VALUES (1, '切符', 1)")
+        AppDatabase.MIGRATION_16_17.migrate(db)
+        AppDatabase.MIGRATION_16_17.migrate(db)
+        db.query("SELECT activity, bookingNo, checkIn, ticketCode, rainPlan FROM timeline_items").use {
+            assertTrue(it.moveToFirst())
+            assertEquals(listOf("朝市", "", "", "", ""), (0..4).map(it::getString))
+        }
+        db.query("SELECT name, isChecked, assignee FROM checklist_items").use {
+            assertTrue(it.moveToFirst())
+            assertEquals(listOf("切符", "1", ""), (0..2).map(it::getString))
+        }
         db.close()
     }
 

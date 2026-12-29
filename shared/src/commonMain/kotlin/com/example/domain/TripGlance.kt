@@ -12,7 +12,13 @@ data class TripGlance(
     /** "14:00 清水寺", or what else there is to say. */
     val next: String,
     /** Minute of today at which [next] is out of date, or null when only midnight changes it. */
-    val changesAtMinutes: Int?
+    val changesAtMinutes: Int?,
+    /** The trip this is about. */
+    val planId: Int? = null,
+    /** "14:00" or "12日", with [shortTitle] ("つぎ", "あと") above it and the name in [shortNext] below. */
+    val short: String = "",
+    val shortNext: String = "",
+    val shortTitle: String = ""
 ) {
     companion object {
         fun of(
@@ -34,18 +40,26 @@ data class TripGlance(
                         next.day == status.day -> "${next.time} ${next.activity}"
                         else -> "明日 ${next.time} ${next.activity}".takeIf { next.day == status.day + 1 } ?: "${next.day}日目 ${next.time} ${next.activity}"
                     },
-                    changesAtMinutes = at
+                    changesAtMinutes = at,
+                    planId = plan.id,
+                    short = next?.takeIf { it.day == status.day }?.time?.trim() ?: "${status.day}日目",
+                    shortNext = next?.takeIf { it.day == status.day }?.activity?.trim() ?: plan.title,
+                    shortTitle = if (next != null && next.day == status.day) "つぎ" else "旅行"
                 )
             }
             val (plan, days) = sure.mapNotNull { plan -> daysUntil(plan.startDateString.trim())?.takeIf { it > 0 }?.let { plan to it } }
                 .minByOrNull { it.second }
-                ?: return TripGlance("旅行の予定", "まだありません", "タップして計画を立てましょう", null)
+                ?: return TripGlance("旅行の予定", "まだありません", "タップして計画を立てましょう", null, short = "旅行", shortNext = "計画を立てる")
             val first = TripAnalyticsEngine.sortTimelineForDisplay(stops(plan)).firstOrNull()
             return TripGlance(
                 title = plan.title,
                 headline = "あと${days}日",
                 next = first?.let { "最初は ${it.time} ${it.activity}".trim() } ?: "予定を入れると、ここに出ます",
-                changesAtMinutes = null
+                changesAtMinutes = null,
+                planId = plan.id,
+                short = "${days}日",
+                shortNext = plan.title,
+                shortTitle = "あと"
             )
         }
     }

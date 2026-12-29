@@ -2018,6 +2018,7 @@ class DesktopPlannerController(
             val tid = plan.id
             val current = st.plans.find { it.id == tid } ?: return false
             val payload = DesktopSyncTripPayload(
+                schemaVersion = TripThreeWayMerge.FORMAT,
                 plan = current,
                 timeline = st.timeline.filter { it.travelId == tid },
                 checklist = st.checklist.filter { it.travelId == tid },
@@ -2098,7 +2099,12 @@ class DesktopPlannerController(
 
     // Holds the store lock, so that an edit cannot slip in between the unsynced check and the replacement.
     @Synchronized
-    private fun receiveRemoteTrip(payload: DesktopSyncTripPayload, doc: DesktopRemoteSyncStateDoc) {
+    private fun receiveRemoteTrip(received: DesktopSyncTripPayload, doc: DesktopRemoteSyncStateDoc) {
+        val mine = store.plans.find { it.syncId == received.plan.syncId }.takeIf { received.schemaVersion < TripThreeWayMerge.FORMAT }
+        val payload = if (mine == null) received else received.copy(
+            timeline = TripThreeWayMerge.knownStops(received.timeline, store.timeline.filter { it.travelId == mine.id }),
+            checklist = TripThreeWayMerge.knownThings(received.checklist, store.checklist.filter { it.travelId == mine.id })
+        )
         val key = "${doc.groupCode}:${doc.id}"
         // Our own write whose answer was lost on the way back.
         if (payload.clientDeviceId == deviceId) {

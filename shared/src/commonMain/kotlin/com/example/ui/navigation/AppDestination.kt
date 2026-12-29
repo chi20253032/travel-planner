@@ -51,6 +51,8 @@ sealed interface ModalFeature {
     data object TodayMode : ModalFeature
     data object DelayDay : ModalFeature
     data object TripRecap : ModalFeature
+    data object Bookings : ModalFeature
+    data object EarlierTrip : ModalFeature
     data object CommandPalette : ModalFeature
     data class ShioriStudio(val initialAiMode: Boolean = false) : ModalFeature
     data class TripEditor(val isEditExisting: Boolean) : ModalFeature

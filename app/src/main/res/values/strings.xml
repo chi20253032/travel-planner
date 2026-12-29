@@ -3,4 +3,8 @@
     <string name="trip_mode_tile_label">旅行モード</string>
     <string name="widget_drink">水分 +150</string>
     <string name="widget_description">次の予定・あと何日・今日の水分</string>
+    <string name="widget_small_name">つぎの予定（小）</string>
+    <string name="widget_small_description">次の予定、または出発まであと何日</string>
+    <string name="widget_packing_name">持ち物の残り</string>
+    <string name="widget_packing_description">まだ詰めていない持ち物</string>
 </resources>

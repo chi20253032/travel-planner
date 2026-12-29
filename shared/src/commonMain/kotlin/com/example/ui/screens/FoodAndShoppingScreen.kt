@@ -81,6 +81,7 @@ import com.example.data.models.ChecklistItem
 import com.example.data.models.FoodPlan
 import com.example.domain.TripDay
 import com.example.ui.navigation.ModalFeature
+import com.example.domain.TripRoles
 import com.example.ui.state.TravelPlannerController
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -108,6 +109,7 @@ fun FoodAndShoppingScreen(
 
     var newCheckItem by remember { mutableStateOf("") }
     var packingFilter by remember { mutableIntStateOf(0) } // 0=All, 1=Unchecked, 2=Checked
+    var packingPerson by remember { mutableStateOf("") }
     val localizedGourmets = remember(strings.language) {
         CatalogTranslationsC.localizedRegionalGourmets(strings.language)
     }
@@ -467,8 +469,28 @@ fun FoodAndShoppingScreen(
                             } }
                         }
 
+                        val people = state.members.map { it.name.trim() }.filter { it.isNotEmpty() }.distinct()
+                        val roles = TripRoles.byPerson(state.checklist)
+                        if (roles.isNotEmpty()) {
+                            item(key = "chk_roles") {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.testTag("packing_people")
+                                ) {
+                                    roles.forEach { (person, things) ->
+                                        ExpressiveBadgeChip(
+                                            com.example.core.i18n.said("${person}の分 あと${things.count { !it.isChecked }}件"), selected = person == packingPerson,
+                                            onClick = { packingPerson = if (person == packingPerson) "" else person },
+                                            modifier = Modifier.testTag("packing_person_$person")
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        // The person may have been taken off everything meanwhile.
+                        val onlyFor = packingPerson.takeIf { chosen -> roles.any { it.first == chosen } }
                         val displayedChecklist = state.checklist.filter {
-                            when (packingFilter) {
+                            (onlyFor == null || it.assignee.trim() == onlyFor) && when (packingFilter) {
                                 1 -> !it.isChecked
                                 2 -> it.isChecked
                                 else -> true
@@ -491,6 +513,8 @@ fun FoodAndShoppingScreen(
                                     pair.forEach { item ->
                                         ChecklistItemCard(
                                             item = item,
+                                            people = people,
+                                            onAssign = { controller.assignChecklistItem(item, it) },
                                             strings = strings,
                                             onToggle = { controller.toggleChecklistItem(item) },
                                             onDelete = { controller.deleteChecklistItem(item) },
@@ -504,6 +528,8 @@ fun FoodAndShoppingScreen(
                             items(displayedChecklist, key = { "chk_${it.id}" }) { item ->
                                 ChecklistItemCard(
                                     item = item,
+                                    people = people,
+                                    onAssign = { controller.assignChecklistItem(item, it) },
                                     strings = strings,
                                     onToggle = { controller.toggleChecklistItem(item) },
                                     onDelete = { controller.deleteChecklistItem(item) },
@@ -606,7 +632,9 @@ private fun RegionalGourmetCard(
 @Composable
 private fun ChecklistItemCard(
     item: ChecklistItem,
+    people: List<String>,
     strings: AppStrings,
+    onAssign: (String) -> Unit,
     onToggle: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
@@ -634,8 +662,17 @@ private fun ChecklistItemCard(
                     text = item.name,
                     style = MaterialTheme.typography.bodyLarge,
                     textDecoration = if (item.isChecked) TextDecoration.LineThrough else null,
-                    color = if (item.isChecked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+                    color = if (item.isChecked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
                 )
+                if (people.size > 1 || item.assignee.isNotBlank()) {
+                    // Each tap goes to the next person, and after the last one back to nobody.
+                    val next = (people + "").let { all -> all[(all.indexOf(item.assignee.trim()) + 1) % all.size] }
+                    ExpressiveActionChip(
+                        text = item.assignee.ifBlank { com.example.core.i18n.said("担当") }, selected = item.assignee.isNotBlank(),
+                        onClick = { onAssign(next) }, modifier = Modifier.testTag("packing_assign_${item.id}")
+                    )
+                }
             }
             ExpressiveGlassIconButton(onClick = onDelete, bursts = Bursts.CARD, tint = tokens.dangerColor, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Default.Delete, contentDescription = strings.home.deleteDesc, tint = tokens.dangerColor)

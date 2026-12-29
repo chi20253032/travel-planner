@@ -97,9 +97,16 @@ kotlin {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
         }
+        // The phone and the computer both run Java, so what is written for it is shared as well.
+        androidMain {
+            kotlin.srcDir("src/javaMain/kotlin")
+            dependencies { implementation(libs.zxing.core) }
+        }
         val desktopMain by getting {
+            kotlin.srcDir("src/javaMain/kotlin")
             dependencies {
                 implementation(compose.desktop.common)
+                implementation(libs.zxing.core)
             }
         }
         val desktopTest by getting {

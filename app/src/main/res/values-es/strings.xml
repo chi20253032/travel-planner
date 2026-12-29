@@ -3,4 +3,8 @@
     <string name="trip_mode_tile_label">Modo viaje</string>
     <string name="widget_drink">Agua +150</string>
     <string name="widget_description">Próxima parada, días que faltan y agua</string>
+    <string name="widget_small_name">Próxima parada (pequeño)</string>
+    <string name="widget_small_description">Próxima parada o días que faltan</string>
+    <string name="widget_packing_name">Equipaje</string>
+    <string name="widget_packing_description">Lo que falta por guardar</string>
 </resources>

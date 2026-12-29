@@ -124,6 +124,12 @@ fun TripDayCard(controller: TravelPlannerController, status: TripDayStatus, modi
                 modifier = Modifier.testTag("trip_day_leave")
             )
         }
+        remember(status) { com.example.domain.TripBookings.atHand(status) }?.let { stop ->
+            Text("予約：${stop.activity}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+            BookingFacts(stop.copy(ticketCode = ""), large = false, Modifier.testTag("trip_day_booking"))
+        }
+        val weather by controller.destWeather.collectAsState()
+        RainSwap(controller, status, weather)
         ExpressiveTonalButton(
             text = "今日モード（大きく表示）",
             onClick = { onOpenModal(ModalFeature.TodayMode) },

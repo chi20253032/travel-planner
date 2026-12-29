@@ -8,7 +8,9 @@ import com.example.core.i18n.V61Translations
 import com.example.core.i18n.V70Translations
 import com.example.core.platform.fmt
 import com.example.core.platform.platformCurrentDateIso
+import com.example.core.platform.platformCurrentTimeMillis
 import com.example.core.platform.platformCurrentYear
+import com.example.core.platform.platformUuid
 import com.example.data.catalog.TravelCatalogs
 import com.example.data.models.ChecklistItem
 import com.example.data.models.ExpenseRecord
@@ -25,6 +27,7 @@ import com.example.data.models.TravelStamp
 import com.example.data.models.TripRow
 import com.example.data.models.TripRows
 import com.example.data.models.WishPlace
+import com.example.domain.EarlierTrip
 import com.example.domain.GlobalSearchEngine
 import com.example.domain.GlobalSearchHit
 import com.example.domain.TripAnalyticsEngine
@@ -34,8 +37,12 @@ import com.example.domain.TripDuplicates
 import com.example.domain.TripModeEngine
 import com.example.domain.TripStore
 import com.example.domain.CopyFolder
+import com.example.domain.RainPlan
 import com.example.domain.SavedCopy
 import com.example.domain.TripCopies
+import com.example.domain.TripCopy
+import com.example.domain.TripRoles
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import com.example.domain.current
@@ -89,7 +96,7 @@ interface TripActions : TravelPlannerController {
         desk.activeTripId().also { if (it == null) showToast(strings.services.toastNeedPlanFirst) }
 
     /** Edits the itinerary so that it can be undone. [change] returns null to leave it as it is. */
-    private fun editTimeline(travelId: Int, feel: String = "TICK", change: suspend (List<TimelineItem>) -> List<TimelineItem>?) =
+    private fun editTimeline(travelId: Int, feel: String = "TICK", change: suspend TripStore.(List<TimelineItem>) -> List<TimelineItem>?) =
         desk.edit(travelId, feel = feel) {
             val before = rows(TripRows.TIMELINE, travelId)
             val after = change(before)?.takeIf { it != before } ?: return@edit false
@@ -191,6 +198,59 @@ interface TripActions : TravelPlannerController {
             val (rerouted, changed) = TripAnalyticsEngine.rerouteForRain(now, s.itinerary.rainyRerouteBtn, s.extra.itRainyRerouteBtn)
             showToast(if (changed > 0) s.services.toastRainyRerouteDoneFmt.fmt(changed) else s.services.toastNoOutdoorSpots)
             rerouted
+        }
+    }
+
+    override fun swapForRain(items: List<TimelineItem>) {
+        val travelId = items.firstOrNull()?.travelId ?: return
+        editTimeline(travelId, "SUCCESS") { now ->
+            val chosen = items.mapNotNull { current(TripRows.TIMELINE, it)?.id }.toSet()
+            now.map { if (it.id in chosen) RainPlan.swap(it) else it }
+        }
+    }
+
+    override fun saveBooking(stop: TimelineItem) {
+        if (stop.activity.isBlank()) return showToast(strings.services.toastEnterActivityTitle)
+        val travelId = stop.travelId.takeIf { it > 0 } ?: activeTripOrToast() ?: return
+        desk.edit(travelId, feel = "SUCCESS") {
+            val before = rows(TripRows.TIMELINE, travelId)
+            val saved = if (stop.id > 0) current(TripRows.TIMELINE, stop) else null
+            desk.rememberForUndo(travelId, before)
+            put(
+                if (saved != null) stop.copy(id = saved.id)
+                else stop.copy(id = 0, travelId = travelId, sortOrder = TripAnalyticsEngine.nextSortOrderForDay(before, stop.day))
+            )
+            true
+        }
+    }
+
+    override suspend fun lookAtTrip(planId: Int): TripCopy? =
+        desk.look { plans -> plans.find { it.id == planId }?.let { TripCopies.read(this, it) } }
+
+    override fun createFromEarlierTrip(
+        from: TripCopy, title: String, startDate: String, leaveOutStops: Set<Int>, leaveOutPacking: Set<Int>
+    ) {
+        val now = platformCurrentTimeMillis()
+        val plan = from.plan.copy(
+            id = 0, title = title.trim().ifEmpty { from.plan.title }, startDateString = startDate.trim(),
+            year = startDate.trim().take(4).ifEmpty { platformCurrentYear().toString() }, reservationStatus = "計画中",
+            timestamp = now, updatedAt = now, syncId = platformUuid()
+        )
+        val trip = EarlierTrip.build(from, plan, leaveOutStops, leaveOutPacking)
+        val made = CompletableDeferred<Int>()
+        desk.edit(0, shared = false, feel = "SUCCESS") {
+            val id = putPlan(trip.plan)
+            trip.timeline.forEach { put(it.copy(travelId = id)) }
+            trip.checklist.forEach { put(it.copy(travelId = id)) }
+            setBudget((trip.budget ?: TravelBudget(travelId = id)).copy(travelId = id))
+            made.complete(id)
+        }
+        desk.inBackground {
+            val id = made.await()
+            selectPlan(id)
+            // Now that it has a number of its own, the family can be told about it.
+            desk.edit(id, feel = null) { true }
+            showToast("「${trip.plan.title}」を作りました。予定 ${trip.timeline.size}件、持ち物 ${trip.checklist.size}件")
         }
     }
 
@@ -304,8 +364,14 @@ interface TripActions : TravelPlannerController {
     override fun addChecklistItem(name: String) {
         if (name.isBlank()) return showToast(strings.itinerary.toastEnterItemName)
         val travelId = activeTripOrToast() ?: return
-        desk.edit(travelId) { TripDuplicates.add(this, ChecklistItem(travelId = travelId, name = name.trim())) }
+        val (thing, person) = TripRoles.split(name, uiState.value.members.map { it.name })
+        desk.edit(travelId) {
+            TripDuplicates.add(this, ChecklistItem(travelId = travelId, name = thing, assignee = person))
+        }
     }
+
+    override fun assignChecklistItem(item: ChecklistItem, person: String) =
+        change(TripRows.CHECKLIST, item) { it.copy(assignee = person.trim()) }
 
     override fun toggleChecklistItem(item: ChecklistItem) =
         change(TripRows.CHECKLIST, item) { it.copy(isChecked = !item.isChecked) }

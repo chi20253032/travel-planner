@@ -86,6 +86,7 @@ import com.example.core.platform.PlatformLazyVerticalScrollbar
 import com.example.core.platform.fmt
 import com.example.core.platform.platformClickableCursor
 import com.example.data.models.TimelineItem
+import com.example.domain.RainPlan
 import com.example.domain.SpokenPlan
 import com.example.domain.SpokenStop
 import com.example.domain.TripDay
@@ -96,6 +97,7 @@ import com.example.core.uikit.stream
 import com.example.core.uikit.streamShown
 import com.example.core.i18n.SaidText
 import com.example.core.platform.rememberPlatformVoiceInput
+import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.Mic
 import com.example.service.TravelGeoMath
 import com.example.ui.features.rememberTripClock
@@ -210,6 +212,12 @@ fun ItineraryScreen(
                             tint = if (!state.healthReport.isChronologicallySorted) tokens.warningColor else MaterialTheme.colorScheme.primary,
                             onClick = { controller.autoSortTimelineChronologically() },
                             modifier = Modifier.testTag("timeline_autosort_button")
+                        )
+                        ExpressiveTonalButton(
+                            text = "予約",
+                            icon = Icons.Default.ConfirmationNumber,
+                            onClick = { onOpenModal(ModalFeature.Bookings) },
+                            modifier = Modifier.testTag("itinerary_bookings")
                         )
                         ExpressiveTonalButton(
                             text = v70Top.resolveCoordsBtn,
@@ -483,6 +491,7 @@ fun ItineraryScreen(
                                             modifier = Modifier.weight(1f),
                                             onMoveUp = moveUp,
                                             onMoveDown = moveDown,
+                                            onSwapForRain = { controller.swapForRain(listOf(item)) },
                                             onMoveNextDay = { controller.reorderTimelineItem(item.id, (item.day + 1).coerceAtMost(99), 999) },
                                             onEdit = { editingItem = item },
                                             onDelete = { controller.deleteTimelineItem(item) }
@@ -531,6 +540,7 @@ fun ItineraryScreen(
                                         modifier = Modifier.weight(1f),
                                         onMoveUp = moveUp,
                                         onMoveDown = moveDown,
+                                        onSwapForRain = { controller.swapForRain(listOf(item)) },
                                         onMoveNextDay = { controller.reorderTimelineItem(item.id, (item.day + 1).coerceAtMost(99), 999) },
                                         onEdit = { editingItem = item },
                                         onDelete = { controller.deleteTimelineItem(item) }
@@ -736,6 +746,9 @@ fun ItineraryScreen(
         var editTime by remember(item.id) { mutableStateOf(item.time) }
         var editActivity by remember(item.id) { mutableStateOf(item.activity) }
         var editNote by remember(item.id) { mutableStateOf(item.note) }
+        var editBooking by remember(item.id) { mutableStateOf(item.bookingNo) }
+        var editRain by remember(item.id) { mutableStateOf(RainPlan.of(item)?.takeIf { !it.isSunny }?.activity.orEmpty()) }
+        val rainShown = RainPlan.of(item)?.isSunny == true
 
         ExpressiveConfirmDialog(
             onDismissRequest = { editingItem = null },
@@ -772,6 +785,22 @@ fun ItineraryScreen(
                         label = { Text(strings.itinerary.scheduleNoteLabel) },
                         modifier = Modifier.fillMaxWidth()
                     )
+                    ExpressiveGlassTextField(
+                        value = editBooking,
+                        onValueChange = { editBooking = it },
+                        label = { SaidText("予約番号") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (!rainShown) {
+                        ExpressiveGlassTextField(
+                            value = editRain,
+                            onValueChange = { editRain = it },
+                            label = { SaidText("雨のときの代わり（例：水族館）") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("edit_timeline_rain_input")
+                        )
+                    }
                 }
             },
             confirmButton = {
@@ -783,7 +812,9 @@ fun ItineraryScreen(
                                 day = (editDay.toIntOrNull() ?: item.day).coerceIn(1, 99),
                                 time = editTime.ifBlank { item.time },
                                 activity = editActivity,
-                                note = editNote
+                                note = editNote,
+                                bookingNo = editBooking.trim(),
+                                rainPlan = if (rainShown) item.rainPlan else RainPlan.edited(item, editRain)
                             )
                         )
                         editingItem = null
@@ -816,6 +847,7 @@ private fun TimelineItemCard(
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     onMoveNextDay: () -> Unit,
+    onSwapForRain: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -861,6 +893,22 @@ private fun TimelineItemCard(
                 Text(item.activity, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 if (item.note.isNotBlank()) {
                     Text(item.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (item.bookingNo.isNotBlank() || item.checkIn.isNotBlank()) {
+                    SaidText(
+                        listOfNotNull(
+                            item.bookingNo.takeIf { it.isNotBlank() }?.let { "予約番号 $it" }, item.checkIn.takeIf { it.isNotBlank() }?.let { "チェックイン $it" }
+                        ).joinToString("\n"),
+                        style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold
+                    )
+                }
+                RainPlan.of(item)?.let { other ->
+                    ExpressiveActionChip(
+                        text = com.example.core.i18n.said(if (other.isSunny) "晴れの予定に戻す：${other.activity}" else "雨なら：${other.activity}"),
+                        selected = other.isSunny,
+                        onClick = onSwapForRain,
+                        modifier = Modifier.testTag("timeline_rain_${item.id}")
+                    )
                 }
                 if (!routeLegLabel.isNullOrBlank()) {
                     ExpressiveBadgeChip(

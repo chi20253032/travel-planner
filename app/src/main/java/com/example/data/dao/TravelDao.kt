@@ -398,6 +398,9 @@ interface TravelDao {
     @Query("SELECT * FROM timeline_items")
     fun observeAllTimelineItems(): Flow<List<TimelineItem>>
 
+    @Query("SELECT * FROM checklist_items")
+    fun observeAllChecklistItems(): Flow<List<ChecklistItem>>
+
     @Query("SELECT * FROM timeline_items")
     suspend fun getAllTimelineItemsOnce(): List<TimelineItem>
 

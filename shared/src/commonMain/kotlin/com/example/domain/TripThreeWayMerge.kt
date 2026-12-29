@@ -79,15 +79,17 @@ class TripThreeWayMerge private constructor() {
         return kept + addedHere + addedThere
     }
 
+    private val stopKeys: List<(TimelineItem) -> String> = listOf(
+        { "${it.day}|${it.time.trim()}|${norm(it.activity)}" },
+        { norm(it.activity) },
+        { if (it.time.isBlank()) "" else "${it.day}|${it.time.trim()}" }
+    )
+
     private fun timeline(base: List<TimelineItem>, local: List<TimelineItem>, remote: List<TimelineItem>): List<TimelineItem> {
         fun content(t: TimelineItem) = t.copy(id = 0, travelId = 0, sortOrder = 0)
         val merged = merge(
             base, local, remote, { a, b -> content(a) == content(b) },
-            listOf(
-                { "${it.day}|${it.time.trim()}|${norm(it.activity)}" },
-                { norm(it.activity) },
-                { if (it.time.isBlank()) "" else "${it.day}|${it.time.trim()}" }
-            )
+            stopKeys
         ) { b, l, r ->
             l.copy(
                 day = pick(b.day, l.day, r.day),
@@ -98,7 +100,11 @@ class TripThreeWayMerge private constructor() {
                 latitude = if (l.latitude == b.latitude) r.latitude else l.latitude,
                 longitude = if (l.longitude == b.longitude) r.longitude else l.longitude,
                 transitNote = pick(b.transitNote.trim(), l.transitNote.trim(), r.transitNote.trim()),
-                isDone = pick(b.isDone, l.isDone, r.isDone)
+                isDone = pick(b.isDone, l.isDone, r.isDone),
+                bookingNo = pick(b.bookingNo.trim(), l.bookingNo.trim(), r.bookingNo.trim()),
+                checkIn = pick(b.checkIn.trim(), l.checkIn.trim(), r.checkIn.trim()),
+                ticketCode = pick(b.ticketCode, l.ticketCode, r.ticketCode),
+                rainPlan = pick(b.rainPlan, l.rainPlan, r.rainPlan)
             )
         }
         val chronological = listOf(local, remote).all {
@@ -129,8 +135,13 @@ class TripThreeWayMerge private constructor() {
             timeline = timeline(base.timeline, local.timeline, remote.timeline),
             checklist = merge<ChecklistItem>(
                 base.checklist, local.checklist, remote.checklist,
-                { a, b -> a.isChecked == b.isChecked }, listOf({ norm(it.name) })
-            ) { b, l, r -> l.copy(isChecked = pick(b.isChecked, l.isChecked, r.isChecked)) },
+                { a, b -> a.isChecked == b.isChecked && a.assignee == b.assignee }, listOf({ norm(it.name) })
+            ) { b, l, r -> 
+                l.copy(
+                    isChecked = pick(b.isChecked, l.isChecked, r.isChecked),
+                    assignee = pick(b.assignee.trim(), l.assignee.trim(), r.assignee.trim())
+                )
+            },
             foodPlans = merge<FoodPlan>(
                 base.foodPlans, local.foodPlans, remote.foodPlans,
                 { a, b -> a.copy(id = 0, travelId = 0) == b.copy(id = 0, travelId = 0) },
@@ -197,6 +208,24 @@ class TripThreeWayMerge private constructor() {
 
     companion object {
         const val TOKENS_KEPT = 30
+
+        /** What a sent trip can say. Version 6 brought bookings, plans for rain and who sees to what. */
+        const val FORMAT = 6
+
+        /** An app from before [FORMAT] sends stops without what it does not know. That is not a deletion. */
+        fun knownStops(from: List<TimelineItem>, here: List<TimelineItem>): List<TimelineItem> {
+            val merger = TripThreeWayMerge()
+            val same = merger.match(here, from, merger.stopKeys)
+            return from.map { row ->
+                val mine = same.entries.firstOrNull { it.value === row }?.let { here[it.key] } ?: return@map row
+                row.copy(bookingNo = mine.bookingNo, checkIn = mine.checkIn, ticketCode = mine.ticketCode, rainPlan = mine.rainPlan)
+            }
+        }
+
+        fun knownThings(from: List<ChecklistItem>, here: List<ChecklistItem>): List<ChecklistItem> {
+            val people = here.associate { it.name.trim().lowercase() to it.assignee }
+            return from.map { it.copy(assignee = people[it.name.trim().lowercase()].orEmpty()) }
+        }
 
         /**
          * What a version that was sent without an answer turned out to be: when it is in the cloud after all, and

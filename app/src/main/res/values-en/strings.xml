@@ -3,4 +3,8 @@
     <string name="trip_mode_tile_label">Trip mode</string>
     <string name="widget_drink">Water +150</string>
     <string name="widget_description">Next stop, days left and today\'s water</string>
+    <string name="widget_small_name">Next stop (small)</string>
+    <string name="widget_small_description">Next stop, or days left</string>
+    <string name="widget_packing_name">Packing list</string>
+    <string name="widget_packing_description">What is still to be packed</string>
 </resources>

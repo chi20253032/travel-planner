@@ -1,0 +1,179 @@
+package com.example.desktop
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import com.example.core.designsystem.AuroraFlowBackground
+import com.example.core.designsystem.FamilyTravelExpressiveTheme
+import com.example.core.i18n.AppLanguage
+import com.example.data.models.TimelineItem
+import com.example.data.prefs.ExpressiveThemeId
+import com.example.data.prefs.UiStyle
+import com.example.domain.TripDay
+import com.example.ui.features.BookingsModal
+import com.example.ui.features.EarlierTripModal
+import com.example.ui.features.TodayModeModal
+import com.example.ui.screens.FoodAndShoppingScreen
+import com.example.ui.screens.ItineraryScreen
+import java.io.File
+import java.nio.file.Files
+import java.time.LocalDate
+import org.jetbrains.skia.EncodedImageFormat
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The screens of 26.0.0, used the way a finger would. Their pictures are in build/ui-features. */
+class TripFeatureScreensTest {
+    private val out = File("build/ui-features").apply { mkdirs() }
+
+    private class Screen(val stage: Stage) {
+        var now = 0L
+        fun wait(frames: Int = 8) = repeat(frames) { now += 200_000_000L; stage.render(now).close() }
+
+        fun all(): List<SemanticsNode> = stage.semanticsOwners.flatMap { owner ->
+            fun under(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::under)
+            under(owner.unmergedRootSemanticsNode)
+        }
+
+        fun tagged(tag: String) = checkNotNull(all().firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == tag }) { "no $tag" }
+        fun has(tag: String) = all().any { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
+        fun says(text: String) = all().any { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text in it.text } }
+
+        private fun within(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::within)
+
+        fun tap(tag: String) {
+            var node: SemanticsNode? = tagged(tag)
+            val inside = within(node!!).firstNotNullOfOrNull { it.config.getOrNull(SemanticsActions.OnClick) }
+            while (inside == null && node != null && node.config.getOrNull(SemanticsActions.OnClick) == null) node = node.parent
+            checkNotNull(inside ?: node?.config?.getOrNull(SemanticsActions.OnClick)) { "$tag cannot be tapped" }.action!!.invoke()
+            wait()
+        }
+
+        fun tapWords(words: String) {
+            var node: SemanticsNode? = checkNotNull(all().firstOrNull { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { words in it.text } }) { "no $words" }
+            while (node != null && node.config.getOrNull(SemanticsActions.OnClick) == null) node = node.parent
+            checkNotNull(node) { "$words cannot be tapped" }.config[SemanticsActions.OnClick].action!!.invoke()
+            wait()
+        }
+
+        fun type(tag: String, text: String) {
+            checkNotNull(within(tagged(tag)).firstNotNullOfOrNull { it.config.getOrNull(SemanticsActions.SetText) }).action!!.invoke(AnnotatedString(text))
+            wait(2)
+        }
+    }
+
+    private fun on(style: String, high: Int = 860, content: @Composable () -> Unit): Screen = Screen(
+        Stage(411 * 2, high * 2, Density(2f)) {
+            FamilyTravelExpressiveTheme(
+                themeId = ExpressiveThemeId.SAKURA_INDIGO, isDark = false, oledBlack = false, fontScale = 1f,
+                uiStyle = UiStyle.fromCode(style), appLanguage = AppLanguage.JA
+            ) { AuroraFlowBackground { content() } }
+        }
+    ).also { it.wait() }
+
+    private fun Screen.picture(name: String) {
+        now += 200_000_000L
+        val image = stage.render(now)
+        File(out, "$name.png").writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
+        image.close()
+    }
+
+    private fun planner(): DesktopPlannerController {
+        val dir = Files.createTempDirectory("ftp_features")
+        val controller = DesktopPlannerController(dir.resolve("s.json"), DesktopFirebaseSyncService(dir.resolve("a.json")))
+        controller.createTravelPlan("沖縄旅行", "那覇", "2泊3日", "飛行機", "", "予約済み", LocalDate.now().toString(), "東京駅", "")
+        controller.addTimelineItem(1, "10:00", "ビーチ", "水着を持つ")
+        controller.addTimelineItem(1, "13:00", "昼食", "")
+        return controller
+    }
+
+    @Test
+    fun aMailBecomesABooking() {
+        val controller = planner()
+        val date = LocalDate.now().plusDays(1)
+        val screen = on("M3E+ORIGINAL") { BookingsModal(controller) {} }
+        screen.picture("bookings_empty")
+        screen.tap("booking_paste")
+        screen.type("booking_mail", "件名：ご予約の確認\n宿泊施設名：海辺のホテル\n予約番号：RY12345\nチェックイン：${date.year}年${date.monthValue}月${date.dayOfMonth}日 15:00")
+        screen.tap("booking_read")
+        screen.picture("bookings_edit")
+        screen.tap("booking_save")
+        val stop = controller.uiState.value.timeline.single { it.activity == "海辺のホテル" }
+        assertEquals(listOf(2, "15:00", "RY12345", "15:00"), listOf(stop.day, stop.time, stop.bookingNo, stop.checkIn))
+        controller.saveBooking(stop.copy(ticketCode = "QR_CODE:https://example.com/ticket/RY12345"))
+        screen.wait()
+        assertTrue(screen.says("RY12345") && screen.has("booking_code"))
+        screen.picture("bookings_list")
+        screen.stage.close()
+    }
+
+    @Test
+    fun todayShowsTheBookingAndThePlanForRain() {
+        val controller = planner()
+        val beach = controller.uiState.value.timeline.single { it.activity == "ビーチ" }
+        controller.updateTimelineItem(beach.copy(rainPlan = "水族館", bookingNo = "B-77", ticketCode = "QR_CODE:B-77"))
+        listOf("ORIGINAL", "LIQUID").forEach { style ->
+            val screen = on(style, 1100) {
+                val state = controller.uiState.value
+                TodayModeModal(controller, TripDay.status(state.activePlan, state.timeline, 9 * 60)!!, onDelay = {}) {}
+            }
+            assertTrue(screen.has("today_booking") && screen.says("B-77"))
+            screen.picture("today_$style")
+            screen.stage.close()
+        }
+        controller.swapForRain(controller.uiState.value.timeline.filter { it.rainPlan.isNotEmpty() })
+        assertEquals(listOf("水族館", "昼食"), controller.uiState.value.timeline.sortedBy { it.time }.map(TimelineItem::activity))
+        controller.undoTimeline()
+        assertTrue(controller.uiState.value.timeline.any { it.activity == "ビーチ" })
+        val list = on("M3E+ORIGINAL", 1200) { ItineraryScreen(bottomPadding = 0.dp, controller = controller, onOpenModal = {}) }
+        list.picture("itinerary")
+        list.tap("timeline_rain_${beach.id}")
+        assertTrue(controller.uiState.value.timeline.any { it.activity == "水族館" })
+        list.stage.close()
+    }
+
+    @Test
+    fun everyoneHasTheirOwnThingsToBring() {
+        val controller = planner()
+        controller.addMember("パパ", "パパ", "avatar_fox", "#3B82F6")
+        controller.addMember("ママ", "ママ", "avatar_bear", "#EC4899")
+        listOf("切符はパパ", "薬はママ", "充電器はパパ", "帽子").forEach(controller::addChecklistItem)
+        assertEquals(listOf("切符" to "パパ", "薬" to "ママ", "充電器" to "パパ", "帽子" to ""), controller.uiState.value.checklist.map { it.name to it.assignee })
+        val screen = on("M3E+ORIGINAL", 1200) { FoodAndShoppingScreen(bottomPadding = 0.dp, controller = controller, onOpenModal = {}) }
+        screen.tapWords("持ち物")
+        screen.wait()
+        screen.picture("packing")
+        screen.tap("packing_person_パパ")
+        screen.picture("packing_papa")
+        assertTrue(screen.says("切符") && !screen.says("帽子"))
+        screen.stage.close()
+    }
+
+    @Test
+    fun theNextTripStartsFromThisOne() {
+        val controller = planner()
+        listOf("帽子", "水着", "浮き輪").forEach(controller::addChecklistItem)
+        controller.uiState.value.checklist.take(2).forEach(controller::toggleChecklistItem)
+        val old = controller.uiState.value.activePlan!!
+        val screen = on("M3E+ORIGINAL", 1100) { EarlierTripModal(controller, onNewTrip = {}) {} }
+        screen.tap("earlier_${old.id}")
+        screen.wait()
+        screen.picture("earlier")
+        assertTrue(screen.has("earlier_unused"))
+        screen.type("earlier_title", "また沖縄")
+        screen.tap("earlier_create")
+        val until = System.currentTimeMillis() + 5_000
+        while (controller.uiState.value.activePlan?.title != "また沖縄" && System.currentTimeMillis() < until) Thread.sleep(20)
+        assertEquals("また沖縄", controller.uiState.value.activePlan?.title)
+        assertEquals(listOf("帽子", "水着"), controller.uiState.value.checklist.map { it.name })
+        assertTrue(controller.uiState.value.checklist.none { it.isChecked })
+        assertEquals(2, controller.uiState.value.timeline.size)
+        screen.stage.close()
+    }
+}

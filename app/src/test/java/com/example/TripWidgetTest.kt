@@ -37,6 +37,45 @@ class TripWidgetTest {
         draw("widget_dark_small", 180, 112, small = true)
     }
 
+    @Test
+    @Config(sdk = [36], qualifiers = "ja-rJP-xhdpi")
+    fun theSmallOnesFitTheirCells() {
+        val ja = AppLanguage.fromCode("ja")
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val trip = com.example.data.models.TravelPlan(
+            id = 1, title = "沖縄の海とお城", destinations = "那覇", year = "2027", days = "3", transport = "", accommodation = "",
+            reservationStatus = "予約済み", memo = "", startDateString = "2027-05-01"
+        )
+        val soon = TripGlance.of(listOf(trip), emptyList(), 600) { 123L }
+        assertEquals("123日", soon.short)
+        show("widget_one_cell", com.example.widget.SmallTripWidget.views(context, soon, ja), 57, 66)
+        val things = listOf("帽子", "水着と着替え", "日焼け止め", "充電器").mapIndexed { i, n -> com.example.data.models.ChecklistItem(i + 1, 1, n, i == 0) }
+        val eta = TripGlance("", "", "", null, 1, "14:00", "首里城", "つぎ")
+        show("widget_one_cell_next", com.example.widget.SmallTripWidget.views(context, eta, ja), 57, 66)
+        val packing = show("widget_packing", com.example.widget.PackingWidget.views(context, things, ja), 146, 146)
+        assertEquals("あと3件", packing.findViewById<TextView>(R.id.widget_headline).text.toString())
+        show("widget_packing_done", com.example.widget.PackingWidget.views(context, things.map { it.copy(isChecked = true) }, ja), 146, 146)
+    }
+
+    private fun show(name: String, views: android.widget.RemoteViews, wideDp: Int, highDp: Int): View {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val home = FrameLayout(context)
+        home.addView(views.apply(context, home))
+        val (wide, high) = wideDp * 2 to highDp * 2
+        home.measure(View.MeasureSpec.makeMeasureSpec(wide, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(high, View.MeasureSpec.EXACTLY))
+        home.layout(0, 0, wide, high)
+        listOf(R.id.widget_headline, R.id.widget_next).map { home.findViewById<View>(it) }.forEach {
+            val seen = Rect()
+            it.getLocalVisibleRect(seen)
+            assertEquals("nothing is cut off in $name", it.height, seen.height())
+            assertTrue("all lines fit in $name", (it as TextView).layout.height <= it.height)
+        }
+        val picture = Bitmap.createBitmap(wide, high, Bitmap.Config.ARGB_8888)
+        home.draw(Canvas(picture))
+        File("build/ui-android/$name.png").apply { parentFile!!.mkdirs() }.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return home
+    }
+
     private fun draw(name: String, wideDp: Int, highDp: Int, small: Boolean) {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val glance = TripGlance.of(emptyList(), emptyList(), 600)

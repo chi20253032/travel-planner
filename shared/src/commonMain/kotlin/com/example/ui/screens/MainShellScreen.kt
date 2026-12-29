@@ -679,6 +679,10 @@ fun MainShellScreen(
                             else -> com.example.ui.features.DelayDayModal(controller, status, onDismiss = { activeModal = null })
                         }
                     }
+                    ModalFeature.Bookings -> com.example.ui.features.BookingsModal(controller, onDismiss = { activeModal = null })
+                    ModalFeature.EarlierTrip -> com.example.ui.features.EarlierTripModal(
+                        controller, onNewTrip = { activeModal = ModalFeature.TripEditor(isEditExisting = false) }, onDismiss = { activeModal = null }
+                    )
                     ModalFeature.TripRecap -> com.example.ui.features.TripRecapModal(controller, onDismiss = { activeModal = null })
                     ModalFeature.RoomManager -> com.example.ui.features.RoomManagerModal(
                         controller = controller,
@@ -698,6 +702,7 @@ fun MainShellScreen(
                     is ModalFeature.TripEditor -> TripEditorModal(
                         controller = controller,
                         isEditExisting = modal.isEditExisting,
+                        onFromEarlierTrip = { activeModal = ModalFeature.EarlierTrip },
                         onDismiss = { activeModal = null }
                     )
                     is ModalFeature.InAppBrowser -> {
