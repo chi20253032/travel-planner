@@ -213,6 +213,78 @@ class SyncSafetyTest {
         assertTrue("nobody has to choose", second.pendingSyncConflicts.value.isEmpty())
     }
 
+    @Test
+    fun aVersionHeardTwiceDoesNotForgetWhatWasSentAfterIt(): Unit = runBlocking {
+        val (vm, cloud, id) = openSharedTrip("twice")
+        suspend fun note(text: String) {
+            val room = dao.getRoomAllocationsForTravel(id).first().single()
+            vm.updateRoomAllocation(room, room.copy(note = text))
+            until("edit saved") { dao.getRoomAllocationsForTravel(id).first().single().note == text }
+        }
+        vm.addRoomAllocation("101", "", "自分", "")
+        until("sent") { cloud.accepted.isNotEmpty() && vm.dirtyPlanSyncIds.value.isEmpty() }
+        val first = cloud.doc
+
+        // The next one arrives in the cloud, but its answer is lost, and then the first is told once more.
+        vm.pushTransportForTest = { payload, version ->
+            cloud.push(payload, version)
+            Result.failure(IOException("answer lost"))
+        }
+        note("海側")
+        until("in the cloud") { cloud.doc.version == first.version + 1 }
+        vm.hear(first)
+        note("山側")
+        val built = FirestoreFamilySyncRepository.decodeSyncPayload(cloud.doc.payloadJson)!!
+        val byMama = built.copy(
+            clientDeviceId = "device_mama", mutationToken = "mama-1", builtOn = built.builtOn + built.mutationToken,
+            checklist = listOf(ChecklistItem(id = 1, travelId = 0, name = "水筒"))
+        )
+        vm.pushTransportForTest = { payload, version -> cloud.push(payload, version) }
+        cloud.doc = cloud.doc(byMama, cloud.doc.version + 1)
+        vm.hear(cloud.doc)
+        assertTrue("nobody has to choose", vm.pendingSyncConflicts.value.isEmpty())
+        until("both sent") { cloud.accepted.last().let { sent -> sent.checklist.size == 1 && sent.roomAllocations.single().note == "山側" } }
+    }
+
+    @Test
+    fun whatWasDeletedDuringALongOutageStaysDeleted(): Unit = runBlocking {
+        val (vm, cloud, id) = openSharedTrip("outage")
+        suspend fun rooms() = dao.getRoomAllocationsForTravel(id).first()
+        vm.pushTransportForTest = { payload, version ->
+            cloud.push(payload, version)
+            Result.failure(IOException("answer lost"))
+        }
+        vm.addRoomAllocation("101", "", "自分", "")
+        until("in the cloud") { cloud.accepted.isNotEmpty() }
+        val landed = cloud.accepted.last()
+        vm.pushTransportForTest = { _, _ -> Result.failure(IOException("offline")) }
+        repeat(12) { n ->
+            vm.addRoomAllocation("2$n", "", "家族", "")
+            until("added") { rooms().any { it.roomNumber == "2$n" } }
+            repeat(4) {
+                ShadowLooper.idleMainLooper(65, TimeUnit.SECONDS)
+                delay(20)
+            }
+        }
+        vm.deleteRoomAllocation(rooms().single { it.roomNumber == "101" })
+        until("deleted") { rooms().size == 12 }
+
+        val byMama = landed.copy(
+            clientDeviceId = "device_mama", mutationToken = "mama-1", builtOn = landed.builtOn + landed.mutationToken,
+            checklist = listOf(ChecklistItem(id = 1, travelId = 0, name = "水筒"))
+        )
+        cloud.doc = cloud.doc(byMama, cloud.doc.version + 1)
+        vm.pushTransportForTest = { payload, version -> cloud.push(payload, version) }
+        vm.hear(cloud.doc)
+        until("sent") {
+            ShadowLooper.idleMainLooper(65, TimeUnit.SECONDS)
+            cloud.accepted.last().roomAllocations.size >= 12
+        }
+        assertTrue("nobody has to choose", vm.pendingSyncConflicts.value.isEmpty())
+        assertEquals(12, cloud.accepted.last().roomAllocations.size)
+        assertTrue(rooms().none { it.roomNumber == "101" })
+    }
+
     /** Another family member's device: keeps the version it started from, its own edits, and merges like the app. */
     private inner class Relative(val uid: String, private val cloud: Cloud, private val r: Random, private val clockOffMs: Long) {
         private var base = FirestoreFamilySyncRepository.decodeSyncPayload(cloud.doc.payloadJson)!!

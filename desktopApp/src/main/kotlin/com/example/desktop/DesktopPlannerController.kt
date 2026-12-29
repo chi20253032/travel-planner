@@ -2017,7 +2017,7 @@ class DesktopPlannerController(
             val st = store
             val tid = plan.id
             val current = st.plans.find { it.id == tid } ?: return false
-            val payload = DesktopSyncTripPayload(
+            val made = DesktopSyncTripPayload(
                 schemaVersion = TripThreeWayMerge.FORMAT,
                 plan = current,
                 timeline = st.timeline.filter { it.travelId == tid },
@@ -2033,10 +2033,12 @@ class DesktopPlannerController(
                 builtOn = st.syncedTrips[key]?.let { it.builtOn + it.mutationToken }.orEmpty()
                     .filter { it.isNotBlank() }.takeLast(TripThreeWayMerge.TOKENS_KEPT)
             )
+            // The same thing tried again is still the same version.
+            val payload = st.unansweredTrips[key]?.lastOrNull()?.takeIf { it == made.copy(mutationToken = it.mutationToken) } ?: made
             // Noted before it is sent: the app may be closed while it waits for the answer. It stays noted when the
             // cloud refuses it, because a request that is repeated after a lost answer is refused as well.
             mutate(cloudHooks = false) {
-                it.copy(unansweredTrips = it.unansweredTrips + (key to (it.unansweredTrips[key].orEmpty() + payload).takeLast(8)))
+                it.copy(unansweredTrips = it.unansweredTrips + (key to TripThreeWayMerge.nowSent(it.unansweredTrips[key].orEmpty(), payload) { sent -> sent.mutationToken }))
             }
             syncService.pushSyncTripState(
                 group = grp,

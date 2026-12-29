@@ -285,13 +285,16 @@ abstract class PlannerSync(application: Application) : PlannerBackup(application
         version: Int,
         stillWaiting: Boolean = false
     ) {
-        synchronized(baselineVersions) {
+        val isNews = synchronized(baselineVersions) {
             val key = versionStorageKey(groupCode, syncId)
             // Answers and news overtake each other, and an older version must not become the common ground again.
-            if (version < (baselineVersions[key] ?: 0)) return
+            val before = baselineVersions[key] ?: 0
+            if (version < before) return
             baselineVersions[key] = version
+            version > before
         }
-        if (!stillWaiting) synchronized(unansweredBySyncId) { unansweredBySyncId.remove(syncId) }
+        // The same version told twice says nothing about what was sent after it was heard the first time.
+        if (isNews && !stillWaiting) synchronized(unansweredBySyncId) { unansweredBySyncId.remove(syncId) }
         viewModelScope.launch(syncBaseWriter) {
             runCatching {
                 val file = syncBaseFile(groupCode, syncId)
@@ -922,15 +925,16 @@ abstract class PlannerSync(application: Application) : PlannerBackup(application
             if (_pendingSyncConflicts.value.any { it.planSyncId == syncKey }) return@withContext false
 
             val localDeviceId = ShioriSyncBridge.getOrCreateDeviceId(appContext)
-            val token = UUID.randomUUID().toString()
             val previousJson = lastSyncedPayloadBySyncId[syncKey]
             val previous = withContext(Dispatchers.Default) { previousJson?.let(FirestoreFamilySyncRepository::decodeSyncPayload) }
-            val taggedPayload = payload.copy(
-                clientDeviceId = localDeviceId,
-                mutationToken = token,
-                builtOn = previous?.let { it.builtOn + it.mutationToken }.orEmpty()
-                    .filter { it.isNotBlank() }.takeLast(TripThreeWayMerge.TOKENS_KEPT)
-            )
+            val builtOn = previous?.let { it.builtOn + it.mutationToken }.orEmpty()
+                .filter { it.isNotBlank() }.takeLast(TripThreeWayMerge.TOKENS_KEPT)
+            // The same thing tried again is still the same version. A long outage would otherwise push out of the
+            // list the one that did arrive, and rows deleted since would come back.
+            val waiting = synchronized(unansweredBySyncId) { unansweredBySyncId[syncKey].orEmpty() }
+            val token = waiting.lastOrNull()?.takeIf { it.builtOn == builtOn && semanticDigestOf(it) == semantic }?.mutationToken
+                ?: UUID.randomUUID().toString()
+            val taggedPayload = payload.copy(clientDeviceId = localDeviceId, mutationToken = token, builtOn = builtOn)
             val encoded = withContext(Dispatchers.Default) {
                 FirestoreFamilySyncRepository.encodeSyncPayload(taggedPayload)
             }
@@ -943,7 +947,7 @@ abstract class PlannerSync(application: Application) : PlannerBackup(application
             synchronized(pendingPushPlanIds) { inFlightPushSyncIds.add(syncKey) }
             // It stays noted when the cloud refuses it: a request repeated after a lost answer is refused as well.
             synchronized(unansweredBySyncId) {
-                unansweredBySyncId[syncKey] = (unansweredBySyncId[syncKey].orEmpty() + taggedPayload).takeLast(8)
+                unansweredBySyncId[syncKey] = TripThreeWayMerge.nowSent(unansweredBySyncId[syncKey].orEmpty(), taggedPayload) { it.mutationToken }
             }
 
             val s = currentStrings()

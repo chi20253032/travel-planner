@@ -209,6 +209,9 @@ class TripThreeWayMerge private constructor() {
     companion object {
         const val TOKENS_KEPT = 30
 
+        /** Different versions sent without an answer, before the oldest is forgotten. */
+        private const val SENT_KEPT = 40
+
         /** What a sent trip can say. Version 6 brought bookings, plans for rain and who sees to what. */
         const val FORMAT = 6
 
@@ -226,6 +229,10 @@ class TripThreeWayMerge private constructor() {
             val people = here.associate { it.name.trim().lowercase() to it.assignee }
             return from.map { it.copy(assignee = people[it.name.trim().lowercase()].orEmpty()) }
         }
+
+        /** [sent] together with [now], which takes the place of an earlier try of the same version. */
+        fun <T> nowSent(sent: List<T>, now: T, tokenOf: (T) -> String): List<T> =
+            (sent.filterNot { tokenOf(it) == tokenOf(now) } + now).takeLast(SENT_KEPT)
 
         /**
          * What a version that was sent without an answer turned out to be: when it is in the cloud after all, and
