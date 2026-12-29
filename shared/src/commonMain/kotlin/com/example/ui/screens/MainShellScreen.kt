@@ -2,6 +2,13 @@ package com.example.ui.screens
 
 import com.example.ui.state.TravelUiState
 import androidx.compose.runtime.Stable
+import com.example.core.uikit.TabWay
+import com.example.core.uikit.GlassSky
+import com.example.core.uikit.LocalGlassSky
+import com.example.core.uikit.LocalGlassLight
+import com.example.core.uikit.LocalFlowingLight
+import com.example.core.uikit.LocalFloatingLight
+import com.example.core.uikit.rememberGlassSky
 import com.example.core.uikit.LiquidOverscroll
 import com.example.core.uikit.PulledDrop
 import com.example.core.uikit.PullDrop
@@ -274,6 +281,8 @@ fun MainShellScreen(
     val backPull = remember { Animatable(0f, 0.001f) }
     val backScope = rememberCoroutineScope()
     val pureGlass = LocalUiStyle.current.pureLiquid
+    val tabWay = remember { arrayOf(TabWay.BAR) }
+    SideEffect { tabWay[0] = TabWay.BAR }
     val followsBack = pureGlass && activeModal == null && !facts.dynamicIslandExpanded
     PlatformBackHandler(
         enabled = activeModal != null || facts.dynamicIslandExpanded || currentTab != MainTab.HOME,
@@ -285,7 +294,10 @@ fun MainShellScreen(
         when {
             activeModal != null -> activeModal = null
             facts.dynamicIslandExpanded -> controller.setDynamicIslandExpanded(false)
-            currentTab != MainTab.HOME -> currentTab = MainTab.HOME
+            currentTab != MainTab.HOME -> {
+                tabWay[0] = TabWay.BACK
+                currentTab = MainTab.HOME
+            }
         }
     }
 
@@ -299,8 +311,16 @@ fun MainShellScreen(
 
     // The bar is 64dp high and floats 10dp above the system's own navigation.
     val barTop = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 74.dp
+    // The light outside falls into the glass, from where it stands at this hour.
+    val sky = rememberGlassSky((destWeather ?: homeWeather)?.weatherCode)
+    val tilted = LocalGlassLight.current
+    val flowing = LocalFlowingLight.current
+    val skyLight = remember(tilted, sky) { { tilted() + sky.angle - GlassSky.NONE.angle } }
+    val swinging = LocalFloatingLight.current
+    val skySwing = remember(swinging, sky) { { swinging() + sky.angle - GlassSky.NONE.angle } }
+    val skyFlow = remember(flowing, sky) { { flowing() + sky.angle - GlassSky.NONE.angle } }
     // The newest photo of this trip lies behind the glass.
-    CompositionLocalProvider(LocalGlassPicture provides facts.picture, LocalTabTouched provides ready.touched) { AuroraFlowBackground {
+    CompositionLocalProvider(LocalGlassPicture provides facts.picture, LocalTabTouched provides ready.touched, LocalGlassSky provides sky, LocalGlassLight provides skyLight, LocalFloatingLight provides skySwing, LocalFlowingLight provides skyFlow) { AuroraFlowBackground {
         Box(modifier = Modifier.fillMaxSize()) {
             Row(modifier = Modifier.fillMaxSize()) {
                 if (useRail) {
@@ -539,7 +559,7 @@ fun MainShellScreen(
                                 ),
                             contentAlignment = Alignment.TopCenter
                         ) {
-                            CompositionLocalProvider(LocalContentTop provides if (glass) statusBar + topHeight else 0.dp, LocalOverscrollFactory provides if (glass) overscroll else LocalOverscrollFactory.current) { TabScreens(currentTab, ready.tab) { tab ->
+                            CompositionLocalProvider(LocalContentTop provides if (glass) statusBar + topHeight else 0.dp, LocalOverscrollFactory provides if (glass) overscroll else LocalOverscrollFactory.current) { TabScreens(currentTab, ready.tab, { tabWay[0] }) { tab ->
                                 val bottomClearance = if (useRail) 24.dp else (barTop + 18.dp).coerceAtLeast(108.dp)
                                 val contentModifier = Modifier
                                     .widthIn(max = if (useRail) 1180.dp else 960.dp)
@@ -549,7 +569,10 @@ fun MainShellScreen(
                                         modifier = contentModifier,
                                         bottomPadding = bottomClearance,
                                         controller = controller,
-                                        onNavigateTab = { currentTab = it },
+                                        onNavigateTab = {
+                                            tabWay[0] = TabWay.CARD
+                                            currentTab = it
+                                        },
                                         onOpenModal = { activeModal = it }
                                     )
                                     MainTab.ITINERARY -> ItineraryScreen(

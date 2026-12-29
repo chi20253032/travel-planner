@@ -22,6 +22,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
@@ -102,7 +104,13 @@ private class HeldScreen(val tab: MainTab, first: EnterExitState, complete: Bool
     var offset: State<IntOffset>? = null
     var alpha: State<Float>? = null
     var scale: State<Float>? = null
+
+    /** The card this change of screens comes out of or goes back into, if there is one. */
+    var card by mutableStateOf<CardWay?>(null)
 }
+
+/** What led to another tab: the bar, a card on the screen before, or going back. */
+enum class TabWay { BAR, CARD, BACK }
 
 /**
  * The screens of the tabs, changing like [ExpressiveDirectionalTabContent]. [next] is built below the
@@ -111,14 +119,27 @@ private class HeldScreen(val tab: MainTab, first: EnterExitState, complete: Bool
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun TabScreens(current: MainTab, next: MainTab?, content: @Composable (MainTab) -> Unit) {
+fun TabScreens(current: MainTab, next: MainTab?, by: () -> TabWay = { TabWay.BAR }, content: @Composable (MainTab) -> Unit) {
     val pure = isPureGlass()
     val whole = LocalShown.current
     val screens = remember { mutableStateListOf(HeldScreen(current, EnterExitState.Visible, complete = whole())) }
     val last = remember { arrayOf(current) }
     var wide by remember { mutableIntStateOf(0) }
+    val host = LocalOverlayHost.current
+    // Which card each tab was opened from.
+    val cards = remember { mutableMapOf<MainTab, Rect>() }
+    val places = rememberSaveableStateHolder()
     if (last[0] != current) {
         val way = if (current.ordinal >= last[0].ordinal) 1 else -1
+        val left = last[0]
+        val card = when {
+            !pure -> null
+            by() == TabWay.CARD -> PressedGlass.on(host?.origin, host?.recentTouch())?.also { cards[current] = it }
+            by() == TabWay.BACK -> cards.remove(left)
+            else -> null
+        }
+        if (by() == TabWay.BAR) cards.clear()
+        val back = by() == TabWay.BACK
         last[0] = current
         val opened = screens.firstOrNull { it.tab == current } ?: HeldScreen(current, EnterExitState.PreEnter).also { screens += it }
         if (!opened.seen) {
@@ -126,10 +147,12 @@ internal fun TabScreens(current: MainTab, next: MainTab?, content: @Composable (
             opened.step = STEPS
             opened.way = way
         }
+        opened.card = card?.let { CardWay(it, inner = !back) }
         opened.state.targetState = EnterExitState.Visible
         screens.forEach {
             if (it !== opened && it.seen) {
                 it.way = way
+                it.card = card?.let { place -> CardWay(place, inner = back) }
                 it.state.targetState = EnterExitState.PostExit
             }
         }
@@ -173,7 +196,10 @@ internal fun TabScreens(current: MainTab, next: MainTab?, content: @Composable (
                     propagateMinConstraints = true
                 ) {
                     CompositionLocalProvider(LocalShown provides remember(whole) { { screen.seen && whole() } }) {
-                        if (pure) Box(spreading(transition), propagateMinConstraints = true) { content(screen.tab) } else content(screen.tab)
+                        if (pure) Box(spreading(transition) { screen.card }, propagateMinConstraints = true) {
+                            // Scrolled as it was left: the card that a screen goes back into is still where it was.
+                            places.SaveableStateProvider(screen.tab.route) { content(screen.tab) }
+                        } else content(screen.tab)
                     }
                 }
             }

@@ -1,5 +1,19 @@
 package com.example.core.uikit
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Density
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
+import kotlin.math.ceil
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Canvas
 import com.example.core.platform.PlatformPhotoImage
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -40,7 +54,7 @@ private fun hueOf(c: Color): Float {
 }
 
 /** Mixes [c] with black or white until its luminance is [target]. */
-private fun toLuminance(c: Color, target: Float): Color {
+internal fun toLuminance(c: Color, target: Float): Color {
     val toward = if (c.luminance() > target) Color.Black else Color.White
     var low = 0f
     var high = 1f
@@ -89,15 +103,33 @@ private val DISCS = listOf(
     Disc(1.06f, 1.04f, 0.58f, 2, -2.2f)
 )
 
+private class PaperToKeep(val size: Size, val density: Density, val direction: LayoutDirection, val paint: DrawScope.(Path) -> Unit)
+
+private class KeptPaper(val of: PaperToKeep, val picture: ImageBitmap)
+
 /**
  * Large overlapping discs, lit from one side, with streaks of light and a fine bright rim: calm enough to
- * put an app on, with depth and long clear edges for the lenses to bend. [phase] runs from 0 to 2π, or stands still.
+ * put an app on, with depth and long clear edges for the lenses to bend. [phase] runs from 0 to 2π, or stands [still].
  */
 @Composable
-internal fun GlassWallpaper(phase: () -> Float) {
+internal fun GlassWallpaper(still: Boolean = false, phase: () -> Float) {
     val tokens = LocalLiquidGlassTokens.current
     val tones = remember(tokens) { tones(tokens) }
     val dark = tokens.isDark
+    val sky = LocalGlassSky.current
+    // The phone keeps the layer it lies in. Elsewhere what stands still is painted once, beside the work of the
+    // screen and only when the window has its size, and is just copied from then on.
+    val kept = remember { mutableStateOf<KeptPaper?>(null) }
+    var wanted by remember { mutableStateOf<PaperToKeep?>(null) }
+    if (still && !KEEPS_LAYERS) LaunchedEffect(wanted) {
+        val it = wanted ?: return@LaunchedEffect
+        delay(400)
+        kept.value = withContext(Dispatchers.Default) {
+            val picture = ImageBitmap(ceil(it.size.width).toInt(), ceil(it.size.height).toInt())
+            CanvasDrawScope().draw(it.density, it.direction, Canvas(picture), it.size) { it.paint(this, Path()) }
+            KeptPaper(it, picture)
+        }
+    }
     Box(
         Modifier.fillMaxSize().drawWithCache {
             val ground = if (tokens.isOled) Brush.linearGradient(listOf(Color.Black, tones[0].deep, Color.Black))
@@ -107,9 +139,10 @@ internal fun GlassWallpaper(phase: () -> Float) {
             )
             val clip = Path()
             val rim = 1.2.dp.toPx()
-            onDrawBehind {
+            val wash = skyWash(sky, tokens)
+            val paint: DrawScope.(Path) -> Unit = paint@{ clip ->
                 drawRect(ground)
-                if (size.width < 2f || size.height < 2f) return@onDrawBehind
+                if (size.width < 2f || size.height < 2f) return@paint
                 val turn = phase()
                 // Round on a phone, and still spread over a wide window.
                 val unit = minOf(size.width, size.height * 0.62f)
@@ -162,6 +195,13 @@ internal fun GlassWallpaper(phase: () -> Float) {
                         radius - rim / 2f, center, style = Stroke(rim)
                     )
                 }
+                wash()
+            }
+            val own = if (still && !KEEPS_LAYERS && size.width >= 2f && size.height >= 2f) PaperToKeep(size, Density(density, fontScale), layoutDirection, paint) else null
+            wanted = own
+            onDrawBehind {
+                val picture = kept.value
+                if (own != null && picture?.of === own) drawImage(picture.picture) else paint(clip)
             }
         }
     )
@@ -172,7 +212,8 @@ val LocalGlassPicture = staticCompositionLocalOf<String?> { null }
 
 @Composable
 internal fun GlassPictureOrWallpaper(photos: Boolean) {
-    GlassWallpaper { 0f }
+    // Mixed with others it is drawn as ever, to the last dot.
+    GlassWallpaper(still = photos) { 0f }
     val picture = LocalGlassPicture.current
     // Until it has loaded, or where it cannot be, the drawn one shows.
     if (photos && picture != null) PlatformPhotoImage(picture, null, Modifier.fillMaxSize())

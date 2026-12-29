@@ -1,5 +1,9 @@
 package com.example.core.uikit
 
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.foundation.layout.BoxScope
 import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope
 import androidx.compose.ui.input.pointer.pointerInput
@@ -199,8 +203,8 @@ internal class GlassPlace {
 }
 
 /** A pool of light inside a pane. It runs to the lower side when the phone is tilted, and sloshes when the pane is scrolled. */
-private class GlassWater(dark: Boolean) {
-    private val pool = Latest<Float, Brush> { Brush.radialGradient(*fading(Color.White.copy(alpha = if (dark) 0.05f else 0.24f)), center = Offset.Zero, radius = it) }
+private class GlassWater(dark: Boolean, sky: GlassSky) {
+    private val pool = Latest<Float, Brush> { Brush.radialGradient(*fading(sky.on(Color.White, 0.55f).copy(alpha = if (dark) 0.05f else 0.24f)), center = Offset.Zero, radius = it) }
 
     fun DrawScope.draw(angle: Float, pull: Float) {
         val a = angle * 0.017453292f
@@ -216,6 +220,45 @@ private class Unstretched(private val of: Backdrop, private val layerBlock: Grap
     override val isCoordinatesDependent get() = of.isCoordinatesDependent
     override fun DrawScope.drawBackdrop(density: Density, coordinates: LayoutCoordinates?, layerBlock: (GraphicsLayerScope.() -> Unit)?) =
         with(of) { drawBackdrop(density, coordinates, this@Unstretched.layerBlock) }
+}
+
+/**
+ * The water in a card. At rest it cannot be seen; a scroll throws it against the wall, and it swings back late and
+ * more than once. Cards that are further from the finger are behind in their swing.
+ */
+@Composable
+private fun BoxScope.CardWater(lies: GlassPlace, host: OverlayHostState?) {
+    val sway = LocalScrollSway.current
+    val dark = LocalLiquidGlassTokens.current.isDark
+    val sky = LocalGlassSky.current
+    Box(
+        Modifier.matchParentSize().movesAlone().drawWithCache {
+            val surface = Path()
+            val line = Stroke(1.6.dp.toPx())
+            val white = sky.on(Color.White, 0.55f)
+            val high = minOf(size.height * 0.46f, 120.dp.toPx())
+            onDrawBehind {
+                val by = sway()
+                val much = abs(by).coerceAtMost(1f)
+                if (much < 0.012f || size.width < 2f) return@onDrawBehind
+                val far = if (host == null) 0f else (lies.middle(host.origin) - host.finger.y) / 300.dp.toPx()
+                val top = size.height - high * (0.62f + 0.38f * by)
+                val wave = minOf(size.height * 0.10f, 13.dp.toPx()) * by
+                fun at(x: Float): Float {
+                    val t = x / size.width
+                    return top + wave * (sin(t * 5.4f + far * 1.7f + by * 2.6f) + 0.45f * sin(t * 11f - far - by * 4f)) + wave * 1.4f * (t - 0.5f)
+                }
+                surface.rewind()
+                surface.moveTo(0f, at(0f))
+                for (i in 1..24) surface.lineTo(size.width * i / 24f, at(size.width * i / 24f))
+                drawPath(surface, white.copy(alpha = (if (dark) 0.30f else 0.85f) * much), style = line)
+                surface.lineTo(size.width, size.height)
+                surface.lineTo(0f, size.height)
+                surface.close()
+                drawPath(surface, Brush.verticalGradient(*fading(white.copy(alpha = (if (dark) 0.055f else 0.34f) * much)), startY = top - abs(wave), endY = size.height + 1f))
+            }
+        }
+    )
 }
 
 /** Refracting glass in [shape], tinted with [tint] so text on it stays readable. */
@@ -283,7 +326,8 @@ internal fun Modifier.liquidGlass(
     }
     val rest = if (pure && !(floating && LocalInOverlay.current)) pureGlass else if (!floating) (if (LocalInGlass.current) NestedGlass else formingGlass ?: if (frost != null) FrostedGlass else CardGlass) else if (LocalInOverlay.current) dialogGlass else FloatingGlass
     // Light that went through a pane falls into the middle of its shadow, and brings the color of the wallpaper along.
-    val through = if (pure && frost != null) rememberGlassPalette().first().let { lerp(it, Color.White, if (dark) 0.10f else 0.62f) } else Color.Unspecified
+    val sky = if (pure) LocalGlassSky.current else GlassSky.NONE
+    val through = if (pure && frost != null) rememberGlassPalette().first().let { sky.on(lerp(it, Color.White, if (dark) 0.10f else 0.62f), if (dark) 0.25f else 0.5f) } else Color.Unspecified
     val passing = remember(through, dark, light, tide) {
         if (through == Color.Unspecified) null else {
             val shine = Latest<Pair<Float, Float>, PassedLight> { (angle, moved) ->
@@ -304,9 +348,9 @@ internal fun Modifier.liquidGlass(
             touch.ripple(this)
         } },
         exportedBackdrop = exportTo,
-        onDrawSurface = remember(tint, tintBrush, adaptive, frost != null, dark, touch, dye, member, ink, flow, pulled) {
-            val water = GlassWater(dark)
-            val fromAbove = Latest<Float, Brush> { Brush.verticalGradient(*fading(Color.White.copy(alpha = if (dark) 0.045f else 0.20f)), endY = it) };
+        onDrawSurface = remember(tint, tintBrush, adaptive, frost != null, dark, touch, dye, member, ink, flow, pulled, sky) {
+            val water = GlassWater(dark, sky)
+            val fromAbove = Latest<Float, Brush> { Brush.verticalGradient(*fading(sky.on(Color.White, 0.55f).copy(alpha = if (dark) 0.045f else 0.20f)), endY = it) };
             {
                 if (tintBrush != null) drawRect(tintBrush()) else (adaptive?.invoke() ?: tint).let { if (dye != null) dye.draw(this, it, touch?.touched) else drawRect(it) }
                 if (member != null) member.group.bleed(this, member, ink)
@@ -668,6 +712,7 @@ private fun GlassBox(
         // Glass on this glass bends its lit rim as well.
         val rimmed = if (rim != null && exported != null) rememberCombinedBackdrop(exported, rim) else exported
         val under = morph?.exported ?: rimmed.takeIf { morph == null } ?: LocalGlassBackdrop.current
+        if (card) CardWater(lies, host)
         if (group != null) GlassNecks(group, under)
         CompositionLocalProvider(
             LocalContentColor provides contentColor,

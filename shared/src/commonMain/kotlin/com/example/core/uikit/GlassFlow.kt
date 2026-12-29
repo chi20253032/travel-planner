@@ -310,27 +310,46 @@ uniform float radius;
 uniform float reach;
 uniform float amount;
 uniform float inner;
+uniform float4 card;
+uniform float corner;
+uniform float solid;
 
-half4 main(float2 p) {
+/** Which way the front faces at a point, and how far that lies outside of it. */
+float3 front(float2 p) {
+    if (card.z > 0.0) {
+        // A card that widens: its edges swing a little on their way.
+        float2 v = p - card.xy;
+        float2 q = abs(v) - card.zw + float2(corner);
+        float2 o = max(q, float2(0.0));
+        float l = length(o);
+        float2 n = l > 0.001 ? o / l : (q.x > q.y ? float2(1.0, 0.0) : float2(0.0, 1.0));
+        float wave = 5.0 * sin(p.y * 0.011 + card.w * 0.012) + 4.0 * sin(p.x * 0.013 - card.z * 0.014);
+        return float3(n * float2(v.x < 0.0 ? -1.0 : 1.0, v.y < 0.0 ? -1.0 : 1.0), l + min(max(q.x, q.y), 0.0) - corner + wave * solid);
+    }
     float2 v = p - at;
     float l = length(v);
     // The front of a spreading drop is never quite round.
     float angle = atan(v.y, v.x);
-    float d = l - radius * (1.0 + 0.022 * sin(angle * 3.0 + radius * 0.004) + 0.014 * sin(angle * 5.0 - radius * 0.006));
+    return float3(v / max(l, 0.001), l - radius * (1.0 + 0.022 * sin(angle * 3.0 + radius * 0.004) + 0.014 * sin(angle * 5.0 - radius * 0.006)));
+}
+
+half4 main(float2 p) {
+    float3 f = front(p);
+    float2 n = f.xy;
+    float d = f.z;
     if (inner < 0.5) {
-        float keep = clamp(0.5 + d, 0.0, 1.0);
+        float keep = max(clamp(0.5 + d, 0.0, 1.0), 1.0 - solid);
         // The drop pushes a swell in front of it.
         float x = max(d, 0.0) / reach;
         float swell = sin(x * 4.2) * exp(-x * 1.1) * amount * 0.10;
         // And its light runs ahead of it.
         float ahead = exp(-max(d, 0.0) / (reach * 0.55)) * 0.20 * clamp(radius / (reach * 2.0), 0.0, 1.0);
-        half4 old = content.eval(p - v / max(l, 0.001) * swell);
+        half4 old = content.eval(p - n * swell);
         return min(old + half4(half(ahead)) * (1.0 - old.a * 0.55), half4(1.0)) * half(keep);
     }
     if (d > 0.5) return half4(0.0);
     // Behind the flat middle nothing is bent.
-    if (d < -max(reach * 2.4, 5.0)) return min(content.eval(p), half4(1.0));
-    float2 n = v / max(l, 0.001);
+    if (d < -max(reach * 2.4, 5.0)) return min(content.eval(p), half4(1.0)) * half(solid);
     // Near the front the bend grows so fast that one look per dot tears letters into teeth. Seven looks across the
     // dot, each with its own share of the spectrum, give a soft picture and an even rainbow instead.
     half4 sum = half4(0.0);
@@ -357,12 +376,15 @@ half4 main(float2 p) {
     float3 glow = back * back * back * 0.20 * mix(float3(1.0), rainbow * 1.6, 0.35);
     half3 light = half3(float3(lit) + glow) * (1.0 - c.a * 0.4);
     c = c + half4(light, max(light.r, max(light.g, light.b)));
-    return min(c, half4(1.0)) * half(clamp(0.5 - d, 0.0, 1.0));
+    return min(c, half4(1.0)) * half(clamp(0.5 - d, 0.0, 1.0) * solid);
 }"""
 
-/** Screens of glass change like a drop that lands where the finger was and spreads over the old one. */
+/** How one screen gives way to another, where that is known: out of a card on [from], or back into it. */
+internal class CardWay(val card: Rect, val inner: Boolean)
+
+/** Screens of glass change like a drop that lands where the finger was and spreads over the old one, or as the card that was pressed. */
 @Composable
-internal fun spreading(transition: Transition<EnterExitState>): Modifier {
+internal fun spreading(transition: Transition<EnterExitState>, way: () -> CardWay? = { null }): Modifier {
     if (!isPureGlass() || !isRuntimeShaderSupported()) return Modifier
     val host = LocalOverlayHost.current
     val shown by transition.animateFloat(
@@ -388,12 +410,32 @@ internal fun spreading(transition: Transition<EnterExitState>): Modifier {
             ?: Offset(size.width / 2f, size.height)
         val at = role.at!!
         val far = maxOf(hypot(at.x, at.y), hypot(size.width - at.x, at.y), hypot(at.x, size.height - at.y), hypot(size.width - at.x, size.height - at.y))
-        val open = (if (role.inner) shown else 1f - shown).coerceAtLeast(0f)
+        val along = way()
+        val inner = along?.inner ?: role.inner
+        val open = (if (inner) shown else 1f - shown).coerceAtLeast(0f)
+        if (along != null) {
+            val corner = if (here != null && stage != null) here.localPositionOf(stage, Offset.Zero) else Offset.Zero
+            val from = along.card.translate(corner)
+            val room = 60.dp.toPx()
+            // It is wide first, and high a little later.
+            val high = open * (0.70f + 0.30f * open.coerceAtMost(1f))
+            val left = from.left + (-room - from.left) * open
+            val right = from.right + (size.width + room - from.right) * open
+            val top = from.top + (-room - from.top) * high
+            val bottom = from.bottom + (size.height + room - from.bottom) * high
+            shader.setFloatUniform("card", (left + right) / 2f, (top + bottom) / 2f, (right - left).coerceAtLeast(2f) / 2f, (bottom - top).coerceAtLeast(2f) / 2f)
+            shader.setFloatUniform("corner", minOf((28.dp.toPx() + 14.dp.toPx() * open), (right - left).coerceAtLeast(2f) / 2f, (bottom - top).coerceAtLeast(2f) / 2f))
+        } else {
+            shader.setFloatUniform("card", 0f, 0f, 0f, 0f)
+            shader.setFloatUniform("corner", 0f)
+        }
+        // At its very start and end the card itself is seen, and no small piece of the screen in its place.
+        shader.setFloatUniform("solid", if (along == null) 1f else (open * 5f).coerceIn(0f, 1f))
         shader.setFloatUniform("at", at.x, at.y)
         shader.setFloatUniform("radius", far * 1.06f * open)
         shader.setFloatUniform("reach", 46.dp.toPx())
         shader.setFloatUniform("amount", 74.dp.toPx())
-        shader.setFloatUniform("inner", if (role.inner) 1f else 0f)
+        shader.setFloatUniform("inner", if (inner) 1f else 0f)
         renderEffect = shaderEffect(shader, "content")
         clip = true
         compositingStrategy = CompositingStrategy.Offscreen
@@ -407,6 +449,9 @@ private class SpreadRole(var inner: Boolean) {
 /** How strongly what is on the screen is being scrolled, from -1 to 1. Read only while drawing. */
 internal val LocalScrollPull = staticCompositionLocalOf<() -> Float> { { 0f } }
 
+/** The same as water feels it: it comes later, goes further, and swings a few times before it lies still. */
+internal val LocalScrollSway = staticCompositionLocalOf<() -> Float> { { 0f } }
+
 /** False where the phone is set to show no animations: then nothing may sway or flow, either. */
 internal fun CoroutineScope.moves(): Boolean = coroutineContext[MotionDurationScale]?.scaleFactor != 0f
 
@@ -414,12 +459,18 @@ internal fun CoroutineScope.moves(): Boolean = coroutineContext[MotionDurationSc
 internal class ScrollPull(private val scope: CoroutineScope) : NestedScrollConnection {
     private val pull = Animatable(0f, 0.002f)
     val value: () -> Float = { pull.value }
+    private val water = Animatable(0f, 0.004f)
+    val sway: () -> Float = { water.value }
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
         if (abs(consumed.y) > 0.5f && scope.moves()) scope.launch {
             // A frame's way: 40 pixels are a brisk scroll already.
             pull.animateTo(tanh(consumed.y / 90f), spring(1f, 260f, 0.002f), pull.velocity)
             pull.animateTo(0f, spring(0.42f, 190f, 0.002f), pull.velocity)
+        }
+        if (abs(consumed.y) > 0.5f && scope.moves()) scope.launch {
+            water.animateTo(tanh(consumed.y / 70f), spring(1f, 62f, 0.004f), water.velocity)
+            water.animateTo(0f, spring(0.26f, 58f, 0.004f), water.velocity)
         }
         return Offset.Zero
     }

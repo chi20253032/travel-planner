@@ -69,6 +69,9 @@ import kotlin.math.roundToInt
 internal val UiStyle.pureLiquid: Boolean get() = liquid && !m3e && !original
 
 @Composable
+internal fun isPureStyle(): Boolean = LocalUiStyle.current.pureLiquid
+
+@Composable
 internal fun isPureGlass(): Boolean = LocalUiStyle.current.pureLiquid && LocalGlassBackdrop.current != null
 
 /**

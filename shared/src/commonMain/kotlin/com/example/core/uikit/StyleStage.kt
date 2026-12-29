@@ -162,6 +162,7 @@ internal fun StyleStage(content: @Composable () -> Unit) {
             LocalFloatingLight provides swinging,
             LocalFlowingLight provides (tilted?.second ?: LocalFlowingLight.current),
             LocalScrollPull provides if (pure) pull.value else LocalScrollPull.current,
+            LocalScrollSway provides if (pure) pull.sway else LocalScrollSway.current,
             LocalOverscrollFactory provides if (pure) rubber else LocalOverscrollFactory.current
         ) {
             Box(

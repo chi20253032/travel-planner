@@ -1,5 +1,13 @@
 package com.example.core.uikit
 
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.BlendMode
 import kotlin.math.abs
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -64,6 +72,7 @@ import androidx.compose.ui.zIndex
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.designsystem.contrastRatio
 import com.example.core.platform.platformPlayHaptic
+import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.runtimeShaderEffect
@@ -441,6 +450,9 @@ internal fun BoxScope.PulledDrop(drop: PullDrop, top: Dp, ink: Color, tint: Colo
 /** True while a card is carried: then a long press has its use, and no loupe comes. */
 internal object Carrying {
     var now = false
+
+    /** Every card that can be carried and is on the screen. */
+    val cards = mutableSetOf<LiftedItem>()
 }
 
 /** A card that is carried by its handle to another place in its list. */
@@ -462,11 +474,18 @@ class LiftedItem internal constructor(internal val scope: CoroutineScope, privat
     private var since = 0f
     private var asked = -1
 
+    /** Where the card has its place in the list, whether it is there or on its way. */
+    private var home: LayoutCoordinates? = null
+
+    /** False while nothing holds on to it, so that at rest there is nothing to draw. */
+    private val lifted by derivedStateOf { carried || raised.value > 0.02f || abs(left.value) > 1f }
+
     /** For the outermost part of the list item: what is carried lies above the others. */
     val above: Modifier get() = if (carried) Modifier.zIndex(1f) else Modifier
 
     val item: Modifier = if (!glass) Modifier else Modifier
         .onGloballyPositioned {
+            home = it.parentLayoutCoordinates
             top = it.positionInRoot().y
             height = it.size.height.toFloat()
         }
@@ -513,6 +532,50 @@ class LiftedItem internal constructor(internal val scope: CoroutineScope, privat
         )
     }
 
+    /** This card and the next one above ([side] -1) or below it, as seen from the place of this one. */
+    private fun pair(side: Int): Pair<Rect, Rect>? {
+        val here = home?.takeIf { it.isAttached } ?: return null
+        val y = if (carried) wanted - top else left.value
+        val own = Rect(0f, y, here.size.width.toFloat(), y + here.size.height)
+        val next = Carrying.cards.mapNotNull { other ->
+            val there = other.home?.takeIf { other !== this && it.isAttached } ?: return@mapNotNull null
+            runCatching { here.localBoundingBoxOf(there, clipBounds = false) }.getOrNull()?.takeIf {
+                it.left < own.right && it.right > own.left && (it.center.y - own.center.y) * side > 0f
+            }
+        }.minByOrNull { abs(it.center.y - own.center.y) } ?: return null
+        return own to next
+    }
+
+    /**
+     * Lies above the card, over its edge. While that is carried, the glass of the cards next to it runs together with it like water;
+     * pulled further away the neck grows thin and tears, and at the next card it closes again.
+     */
+    @Composable
+    fun Necks() {
+        if (!glass) return
+        DisposableEffect(this) {
+            Carrying.cards += this@LiftedItem
+            onDispose { Carrying.cards -= this@LiftedItem }
+        }
+        if (!lifted) return
+        val behind = LocalGlassBackdrop.current ?: return
+        val dark = LocalLiquidGlassTokens.current.isDark
+        val light = LocalGlassLight.current
+        val tint = Color.White.copy(alpha = if (dark) 0.07f else 0.24f)
+        val density = LocalDensity.current.density
+        for (side in intArrayOf(-1, 1)) key(side) {
+            LaunchedEffect(Unit) {
+                var before: Boolean? = null
+                val joins = 33f * density
+                snapshotFlow { pair(side)?.let { (a, b) -> GlassGroup.gap(a, b) in 0f..joins } == true }.collect {
+                    if (before != null && carried) platformPlayHaptic(if (it) "DROP" else "TEAR")
+                    before = it
+                }
+            }
+            CardNeck({ pair(side) }, { raised.value.coerceIn(0f, 1f) }, behind, tint, dark, light)
+        }
+    }
+
     private fun moved(by: () -> Unit) {
         since = 0f
         asked = index
@@ -545,6 +608,58 @@ fun rememberLiftedItem(index: Int, count: Int, onUp: () -> Unit, onDown: () -> U
         lifted.down = onDown
     }
     return lifted
+}
+
+/** The water between two cards, seen only where neither of them lies. */
+@Composable
+private fun CardNeck(pair: () -> Pair<Rect, Rect>?, raised: () -> Float, behind: Backdrop, tint: Color, dark: Boolean, light: () -> Float) {
+    val round = 24.dp
+    fun Density.window(): Rect? {
+        val (own, next) = pair() ?: return null
+        val gap = GlassGroup.gap(own, next)
+        if (gap < 0f || gap > 40.dp.toPx()) return null
+        val above = if (own.center.y < next.center.y) own else next
+        val below = if (above === own) next else own
+        return Rect(minOf(own.left, next.left), above.bottom - round.toPx(), maxOf(own.right, next.right), below.top + round.toPx())
+    }
+    val cards = remember { Path() }
+    Box(
+        Modifier.gliding { window() }.drawWithContent {
+            val at = window() ?: return@drawWithContent
+            val (own, next) = pair() ?: return@drawWithContent
+            cards.rewind()
+            // Over the bright edges as well: where water runs together there is no edge left.
+            val edge = 2.5.dp.toPx() * raised()
+            val corner = CornerRadius(round.toPx() - edge)
+            listOf(own, next).forEach { cards.addRoundRect(RoundRect(it.deflate(edge).translate(-at.left, -at.top), corner)) }
+            clipPath(cards, ClipOp.Difference) { this@drawWithContent.drawContent() }
+        }.drawBackdrop(
+            backdrop = behind,
+            shape = { RectangleShape },
+            effects = {
+                val at = window() ?: return@drawBackdrop
+                val (own, next) = pair() ?: return@drawBackdrop
+                vibrancy()
+                blur(10.dp.toPx())
+                // Blurring has made the picture larger on every side.
+                val shift = Offset(padding - at.left.roundToInt(), padding - at.top.roundToInt())
+                val gap = GlassGroup.gap(own, next)
+                // Pulled out, only the middle of the two still holds on, until that lets go as well.
+                val out = ((gap - 12.dp.toPx()) / 22.dp.toPx()).coerceIn(0f, 1f)
+                val narrow = own.width * (0.07f + 0.31f * out * (2f - out))
+                val k = raised()
+                fun Rect.held() = Rect(left + narrow, top, right - narrow, bottom).translate(shift)
+                goo(
+                    a = own.held(), ra = round.toPx(), b = next.held(), rb = round.toPx(),
+                    neck = (gap * (3.6f - 1.7f * out) + 26.dp.toPx() * (1f - out) * (1f - out)) * k,
+                    reach = 9.dp.toPx(), amount = 9.dp.toPx(), light = light(), shine = if (dark) 0.40f else 0.62f, line = 1.4.dp.toPx(),
+                    shade = 0f, shadeReach = 6.dp.toPx(), solid = (k * 4f).coerceAtMost(1f), tint = tint
+                )
+            },
+            highlight = null,
+            shadow = null
+        )
+    )
 }
 
 /** What lies close to a card is seen again in its rim: colored glass on it, and pictures next to it. */

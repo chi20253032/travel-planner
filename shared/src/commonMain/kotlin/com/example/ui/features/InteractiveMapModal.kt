@@ -1,5 +1,13 @@
 package com.example.ui.features
 
+import com.example.core.uikit.MapDrop
+import com.example.core.uikit.rememberStageLayer
+import com.example.core.uikit.stageLayer
+import com.example.core.uikit.streamShown
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Size
+import androidx.compose.runtime.key
 import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -142,6 +150,17 @@ fun InteractiveMapModal(
         TravelGeoMath.calculateDistanceKm(centerLat, centerLon, lat, lon)
     } else null
 
+    val drops = streamShown()
+    val ground = rememberStageLayer()
+    fun onMap(pLat: Double, pLon: Double, size: Size): Offset {
+        val pRad = pLat.coerceIn(-85.0, 85.0) * PI / 180.0
+        val tx = (pLon.coerceIn(-180.0, 180.0) + 180.0) / 360.0 * n
+        val ty = (1.0 - ln(tan(pRad) + 1.0 / cos(pRad)) / PI) / 2.0 * n
+        val px = ((tx - xTile) / 2.0 * size.width).toFloat()
+        val py = ((ty - yTile) / 2.0 * size.height).toFloat()
+        return Offset(px.coerceIn(-40f, size.width + 40f), py.coerceIn(-40f, size.height + 40f))
+    }
+
     val contentBody: @Composable () -> Unit = {
         Column(
             modifier = Modifier
@@ -176,7 +195,7 @@ fun InteractiveMapModal(
                         }
                     }
             ) {
-                Column(modifier = Modifier.fillMaxSize()) {
+                Column(modifier = Modifier.fillMaxSize().then(if (drops) Modifier.stageLayer(ground) else Modifier)) {
                     Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         PlatformOsmTileImage(xTile, yTile, safeZoom, strings.toolsGames.mapTitle, Modifier.weight(1f).fillMaxSize())
                         PlatformOsmTileImage((xTile + 1).coerceAtMost(n - 1), yTile, safeZoom, strings.toolsGames.mapTitle, Modifier.weight(1f).fillMaxSize())
@@ -197,14 +216,7 @@ fun InteractiveMapModal(
                         drawLine(gridColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.5f)
                     }
 
-                    fun projectGeo(pLat: Double, pLon: Double): Offset {
-                        val pRad = pLat.coerceIn(-85.0, 85.0) * PI / 180.0
-                        val tx = (pLon.coerceIn(-180.0, 180.0) + 180.0) / 360.0 * n
-                        val ty = (1.0 - ln(tan(pRad) + 1.0 / cos(pRad)) / PI) / 2.0 * n
-                        val px = ((tx - xTile) / 2.0 * size.width).toFloat()
-                        val py = ((ty - yTile) / 2.0 * size.height).toFloat()
-                        return Offset(px.coerceIn(-40f, size.width + 40f), py.coerceIn(-40f, size.height + 40f))
-                    }
+                    fun projectGeo(pLat: Double, pLon: Double): Offset = onMap(pLat, pLon, size)
 
                     val userPt = projectGeo(userLoc.latitude, userLoc.longitude)
                     val targetPt = if (lat != null && lon != null) projectGeo(lat, lon) else null
@@ -230,7 +242,7 @@ fun InteractiveMapModal(
                                 style = Stroke(width = 6f, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(18f, 10f)))
                             )
                         }
-                        sortedGeocodedStops.forEach { stop ->
+                        if (!drops) sortedGeocodedStops.forEach { stop ->
                             val sLat = stop.latitude ?: return@forEach
                             val sLon = stop.longitude ?: return@forEach
                             val pt = projectGeo(sLat, sLon)
@@ -247,11 +259,20 @@ fun InteractiveMapModal(
                         )
                     }
 
-                    targetPt?.let {
+                    if (!drops) targetPt?.let {
                         drawCircle(color = Color(0xFFEC4899), radius = 14f, center = it)
                     }
                     drawCircle(color = Color(0xFF2563EB), radius = 15f, center = userPt)
                     drawCircle(color = Color.White, radius = 6f, center = userPt)
+                }
+
+                // In glass every place is a drop of water that lies on the map.
+                if (drops) BoxWithConstraints(Modifier.matchParentSize().clipToBounds()) {
+                    val whole = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
+                    sortedGeocodedStops.forEachIndexed { i, stop ->
+                        key(stop.id) { MapDrop({ onMap(stop.latitude ?: 0.0, stop.longitude ?: 0.0, whole) }, Color(0xFF0EA5E9), ground, i) }
+                    }
+                    if (lat != null && lon != null) MapDrop({ onMap(lat, lon, whole) }, Color(0xFFEC4899), ground, sortedGeocodedStops.size, large = true)
                 }
 
                 ExpressiveBadgeChip(

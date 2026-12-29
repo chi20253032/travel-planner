@@ -851,111 +851,114 @@ private fun TimelineItemCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
-    LiquidGlassCard(
-        cornerRadius = 24.dp,
-        glowAccent = hasConflict,
-        contentPadding = PaddingValues(14.dp),
-        modifier = modifier.then(lift.item),
-        onClick = onEdit
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+    Box(modifier, propagateMinConstraints = true) {
+        LiquidGlassCard(
+            cornerRadius = 24.dp,
+            glowAccent = hasConflict,
+            contentPadding = PaddingValues(14.dp),
+            modifier = lift.item,
+            onClick = onEdit
         ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .platformClickableCursor()
-                    .then(lift.handle),
-                contentAlignment = Alignment.Center
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Icon(
-                    Icons.Default.DragIndicator,
-                    contentDescription = v70.dragReorderHint,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                    ExpressiveBadgeChip("${strings.extra.itDayPickerFmt.fmt(item.day)} ${item.time}", selected = true)
-                    if (item.isDone) ExpressiveBadgeChip("済", color = MaterialTheme.colorScheme.secondary)
-                    if (hasConflict) {
-                        ExpressiveBadgeChip(strings.extra.itTimeWarnBadge, glyph = "warn_amber", color = dangerColor, selected = true)
-                    }
-                    ExpressiveActionChip(
-                        text = v70.moveNextDayBtn,
-                        selected = false,
-                        onClick = onMoveNextDay,
-                        modifier = Modifier.testTag("timeline_move_next_day_${item.id}")
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .platformClickableCursor()
+                        .then(lift.handle),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Default.DragIndicator,
+                        contentDescription = v70.dragReorderHint,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Text(item.activity, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                if (item.note.isNotBlank()) {
-                    Text(item.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (item.bookingNo.isNotBlank() || item.checkIn.isNotBlank()) {
-                    SaidText(
-                        listOfNotNull(
-                            item.bookingNo.takeIf { it.isNotBlank() }?.let { "予約番号 $it" }, item.checkIn.takeIf { it.isNotBlank() }?.let { "チェックイン $it" }
-                        ).joinToString("\n"),
-                        style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold
-                    )
-                }
-                RainPlan.of(item)?.let { other ->
-                    ExpressiveActionChip(
-                        text = com.example.core.i18n.said(if (other.isSunny) "晴れの予定に戻す：${other.activity}" else "雨なら：${other.activity}"),
-                        selected = other.isSunny,
-                        onClick = onSwapForRain,
-                        modifier = Modifier.testTag("timeline_rain_${item.id}")
-                    )
-                }
-                if (!routeLegLabel.isNullOrBlank()) {
-                    ExpressiveBadgeChip(
-                        text = routeLegLabel,
-                        glyph = "pin",
-                        color = MaterialTheme.colorScheme.secondary,
-                        selected = false
-                    )
-                }
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ExpressiveGlassIconButton(
-                        onClick = onMoveUp,
-                        enabled = indexInDay > 0,
-                        tint = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.size(48.dp).testTag("timeline_move_up_${item.id}")
-                    ) {
-                        Icon(Icons.Default.ArrowUpward, contentDescription = v70.moveUpDesc, tint = MaterialTheme.colorScheme.secondary)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                        ExpressiveBadgeChip("${strings.extra.itDayPickerFmt.fmt(item.day)} ${item.time}", selected = true)
+                        if (item.isDone) ExpressiveBadgeChip("済", color = MaterialTheme.colorScheme.secondary)
+                        if (hasConflict) {
+                            ExpressiveBadgeChip(strings.extra.itTimeWarnBadge, glyph = "warn_amber", color = dangerColor, selected = true)
+                        }
+                        ExpressiveActionChip(
+                            text = v70.moveNextDayBtn,
+                            selected = false,
+                            onClick = onMoveNextDay,
+                            modifier = Modifier.testTag("timeline_move_next_day_${item.id}")
+                        )
                     }
-                    ExpressiveGlassIconButton(
-                        onClick = onMoveDown,
-                        enabled = indexInDay < dayItemCount - 1,
-                        tint = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.size(48.dp).testTag("timeline_move_down_${item.id}")
-                    ) {
-                        Icon(Icons.Default.ArrowDownward, contentDescription = v70.moveDownDesc, tint = MaterialTheme.colorScheme.secondary)
+                    Text(item.activity, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    if (item.note.isNotBlank()) {
+                        Text(item.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (item.bookingNo.isNotBlank() || item.checkIn.isNotBlank()) {
+                        SaidText(
+                            listOfNotNull(
+                                item.bookingNo.takeIf { it.isNotBlank() }?.let { "予約番号 $it" }, item.checkIn.takeIf { it.isNotBlank() }?.let { "チェックイン $it" }
+                            ).joinToString("\n"),
+                            style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold
+                        )
+                    }
+                    RainPlan.of(item)?.let { other ->
+                        ExpressiveActionChip(
+                            text = com.example.core.i18n.said(if (other.isSunny) "晴れの予定に戻す：${other.activity}" else "雨なら：${other.activity}"),
+                            selected = other.isSunny,
+                            onClick = onSwapForRain,
+                            modifier = Modifier.testTag("timeline_rain_${item.id}")
+                        )
+                    }
+                    if (!routeLegLabel.isNullOrBlank()) {
+                        ExpressiveBadgeChip(
+                            text = routeLegLabel,
+                            glyph = "pin",
+                            color = MaterialTheme.colorScheme.secondary,
+                            selected = false
+                        )
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ExpressiveGlassIconButton(
-                        onClick = onEdit,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(48.dp).testTag("timeline_edit_${item.id}")
-                    ) {
-                        Icon(Icons.Default.Edit, contentDescription = strings.itinerary.scheduleEditDesc, tint = MaterialTheme.colorScheme.primary)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ExpressiveGlassIconButton(
+                            onClick = onMoveUp,
+                            enabled = indexInDay > 0,
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(48.dp).testTag("timeline_move_up_${item.id}")
+                        ) {
+                            Icon(Icons.Default.ArrowUpward, contentDescription = v70.moveUpDesc, tint = MaterialTheme.colorScheme.secondary)
+                        }
+                        ExpressiveGlassIconButton(
+                            onClick = onMoveDown,
+                            enabled = indexInDay < dayItemCount - 1,
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(48.dp).testTag("timeline_move_down_${item.id}")
+                        ) {
+                            Icon(Icons.Default.ArrowDownward, contentDescription = v70.moveDownDesc, tint = MaterialTheme.colorScheme.secondary)
+                        }
                     }
-                    ExpressiveGlassIconButton(
-                        onClick = onDelete,
-                        bursts = Bursts.CARD,
-                        tint = dangerColor,
-                        modifier = Modifier.size(48.dp).testTag("timeline_delete_${item.id}")
-                    ) {
-                        Icon(Icons.Default.Delete, contentDescription = strings.itinerary.scheduleDeleteDesc, tint = dangerColor)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ExpressiveGlassIconButton(
+                            onClick = onEdit,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(48.dp).testTag("timeline_edit_${item.id}")
+                        ) {
+                            Icon(Icons.Default.Edit, contentDescription = strings.itinerary.scheduleEditDesc, tint = MaterialTheme.colorScheme.primary)
+                        }
+                        ExpressiveGlassIconButton(
+                            onClick = onDelete,
+                            bursts = Bursts.CARD,
+                            tint = dangerColor,
+                            modifier = Modifier.size(48.dp).testTag("timeline_delete_${item.id}")
+                        ) {
+                            Icon(Icons.Default.Delete, contentDescription = strings.itinerary.scheduleDeleteDesc, tint = dangerColor)
+                        }
                     }
                 }
             }
         }
+        Box { lift.Necks() }
     }
 }

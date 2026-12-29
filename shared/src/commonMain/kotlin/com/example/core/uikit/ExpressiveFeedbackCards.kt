@@ -484,6 +484,10 @@ fun BudgetBreakdownBar(
     modifier: Modifier = Modifier
 ) {
     if (segments.isEmpty()) return
+    if (streamShown()) {
+        WaterLevels(segments, modifier)
+        return
+    }
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Canvas(
             modifier = Modifier

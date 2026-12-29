@@ -73,8 +73,10 @@ abstract class PlannerSync(application: Application) : PlannerBackup(application
     private val lastSyncedPayloadBySyncId = mutableMapOf<String, String>()
     private val baselineVersions = mutableMapOf<String, Int>()
 
+    private class Sent(val payload: FamilySyncTripPayload, val version: Int)
+
     /** Versions that were sent without an answer, so they may or may not be in the cloud. */
-    private val unansweredBySyncId = mutableMapOf<String, List<FamilySyncTripPayload>>()
+    private val unansweredBySyncId = mutableMapOf<String, List<Sent>>()
     private val lastSyncedContentHashBySyncId = mutableMapOf<String, Int>()
     private val lastSyncedSemanticBySyncId = mutableMapOf<String, String>()
     private val lastKnownVersionBySyncId = mutableMapOf<String, Int>()
@@ -282,19 +284,18 @@ abstract class PlannerSync(application: Application) : PlannerBackup(application
         payloadJson: String,
         semantic: String,
         groupCode: String,
-        version: Int,
-        stillWaiting: Boolean = false
+        version: Int
     ) {
-        val isNews = synchronized(baselineVersions) {
+        synchronized(baselineVersions) {
             val key = versionStorageKey(groupCode, syncId)
             // Answers and news overtake each other, and an older version must not become the common ground again.
-            val before = baselineVersions[key] ?: 0
-            if (version < before) return
+            if (version < (baselineVersions[key] ?: 0)) return
             baselineVersions[key] = version
-            version > before
         }
-        // The same version told twice says nothing about what was sent after it was heard the first time.
-        if (isNews && !stillWaiting) synchronized(unansweredBySyncId) { unansweredBySyncId.remove(syncId) }
+        // This says nothing about what was sent to follow it, however late or often it is heard.
+        synchronized(unansweredBySyncId) {
+            unansweredBySyncId[syncId] = unansweredBySyncId[syncId].orEmpty().filter { it.version > version }
+        }
         viewModelScope.launch(syncBaseWriter) {
             runCatching {
                 val file = syncBaseFile(groupCode, syncId)
@@ -441,7 +442,7 @@ abstract class PlannerSync(application: Application) : PlannerBackup(application
 
         // The cloud still holds the version these unsent edits were built on, so there is nothing to merge.
         if (syncDoc.version <= knownVer && (isDirty || isPendingOrInFlight)) {
-            rememberSyncedBaseline(remoteSyncId, syncDoc.payloadJson, remoteSemantic, syncDoc.groupCode, syncDoc.version, stillWaiting = true)
+            rememberSyncedBaseline(remoteSyncId, syncDoc.payloadJson, remoteSemantic, syncDoc.groupCode, syncDoc.version)
             return
         }
 
@@ -452,8 +453,8 @@ abstract class PlannerSync(application: Application) : PlannerBackup(application
 
         val landed = TripThreeWayMerge.landed(
             synchronized(unansweredBySyncId) { unansweredBySyncId[remoteSyncId].orEmpty() },
-            { it.mutationToken }, payload.mutationToken, payload.builtOn
-        )
+            { it.payload.mutationToken }, payload.mutationToken, payload.builtOn
+        )?.payload
         val mergedWithLocal = if (isLocallyDirty && matchPlan != null) {
             (knownJson ?: withContext(Dispatchers.IO) { syncBaseFile(syncDoc.groupCode, remoteSyncId).takeIf { it.isFile }?.readText() })
                 ?.let { base ->
@@ -627,13 +628,15 @@ abstract class PlannerSync(application: Application) : PlannerBackup(application
                         budget = payload.budget
                     )
                 } ?: return false
+                val semantic = syncedSemantic ?: withContext(Dispatchers.Default) { semanticDigestOf(payload) }
+                // Both at once: a push in between would name the wrong version as the one it was built on.
                 recordKnownVersion(syncIdKey, version, groupCode)
                 // The baseline is what the cloud holds. With a merged payload that differs from what is saved
                 // here; recording the merged one would make the follow-up push look already done.
                 rememberSyncedBaseline(
                     syncIdKey,
                     rawJson,
-                    syncedSemantic ?: withContext(Dispatchers.Default) { semanticDigestOf(payload) },
+                    semantic,
                     groupCode,
                     version
                 )
@@ -932,7 +935,7 @@ abstract class PlannerSync(application: Application) : PlannerBackup(application
             // The same thing tried again is still the same version. A long outage would otherwise push out of the
             // list the one that did arrive, and rows deleted since would come back.
             val waiting = synchronized(unansweredBySyncId) { unansweredBySyncId[syncKey].orEmpty() }
-            val token = waiting.lastOrNull()?.takeIf { it.builtOn == builtOn && semanticDigestOf(it) == semantic }?.mutationToken
+            val token = waiting.lastOrNull()?.payload?.takeIf { it.builtOn == builtOn && semanticDigestOf(it) == semantic }?.mutationToken
                 ?: UUID.randomUUID().toString()
             val taggedPayload = payload.copy(clientDeviceId = localDeviceId, mutationToken = token, builtOn = builtOn)
             val encoded = withContext(Dispatchers.Default) {
@@ -947,7 +950,7 @@ abstract class PlannerSync(application: Application) : PlannerBackup(application
             synchronized(pendingPushPlanIds) { inFlightPushSyncIds.add(syncKey) }
             // It stays noted when the cloud refuses it: a request repeated after a lost answer is refused as well.
             synchronized(unansweredBySyncId) {
-                unansweredBySyncId[syncKey] = TripThreeWayMerge.nowSent(unansweredBySyncId[syncKey].orEmpty(), taggedPayload) { it.mutationToken }
+                unansweredBySyncId[syncKey] = TripThreeWayMerge.nowSent(unansweredBySyncId[syncKey].orEmpty(), Sent(taggedPayload, nextVer)) { it.payload.mutationToken }
             }
 
             val s = currentStrings()

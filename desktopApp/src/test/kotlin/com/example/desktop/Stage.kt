@@ -9,6 +9,7 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.unit.Density
 import java.util.PriorityQueue
 import java.util.concurrent.ConcurrentLinkedQueue
+import javax.swing.SwingUtilities
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineDispatcher
@@ -18,26 +19,35 @@ import kotlinx.coroutines.InternalCoroutinesApi
 import org.jetbrains.skia.Image
 
 /**
- * A scene whose work all happens on the thread that draws it, as in the app. Left to itself [ImageComposeScene] goes on
+ * A scene whose work all happens on one thread, as in the app. Left to itself [ImageComposeScene] goes on
  * wherever something finished: what arrived from the disk or the network changed the scene while it was drawn or closed.
+ * That thread is the one of the window system, because Compose itself puts late work there no matter who draws.
  * Time passes from frame to frame only, so it does not matter how slow the machine is.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 class Stage(width: Int, height: Int, density: Density, content: @Composable () -> Unit) {
     private val clock = StageClock()
-    val scene = ImageComposeScene(width, height, density, clock, content)
+    val scene = onWindowThread { ImageComposeScene(width, height, density, clock, content) }
     val semanticsOwners get() = scene.semanticsOwners
 
-    fun render(nanoTime: Long): Image {
+    fun render(nanoTime: Long): Image = onWindowThread {
         clock.passTo(nanoTime / 1_000_000)
-        return scene.render(nanoTime).also { clock.passTo(nanoTime / 1_000_000) }
+        scene.render(nanoTime).also { clock.passTo(nanoTime / 1_000_000) }
     }
 
-    fun sendPointerEvent(eventType: PointerEventType, position: Offset, timeMillis: Long, type: PointerType) {
+    fun sendPointerEvent(eventType: PointerEventType, position: Offset, timeMillis: Long, type: PointerType) = onWindowThread {
         scene.sendPointerEvent(eventType, position, timeMillis = timeMillis, type = type)
+        Unit
     }
 
-    fun close() = scene.close()
+    fun close() = onWindowThread { scene.close() }
+}
+
+private fun <T> onWindowThread(work: () -> T): T {
+    if (SwingUtilities.isEventDispatchThread()) return work()
+    var result: Result<T>? = null
+    SwingUtilities.invokeAndWait { result = runCatching(work) }
+    return result!!.getOrThrow()
 }
 
 @OptIn(InternalCoroutinesApi::class)
