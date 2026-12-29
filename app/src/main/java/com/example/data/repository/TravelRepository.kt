@@ -23,13 +23,14 @@ import com.example.data.models.TravelPlan
 import com.example.data.models.TravelStamp
 import com.example.data.models.UserAccount
 import com.example.data.models.WishPlace
-import com.example.data.sync.DataDeduplicationManager
+import com.example.domain.TripDuplicates
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 class TravelRepository(val dao: TravelDao) {
+    private val trips = RoomTripStore(dao)
 
     val allTravelPlans: Flow<List<TravelPlan>> = dao.getAllTravelPlans()
     val allMembers: Flow<List<Member>> = dao.getAllMembers()
@@ -143,20 +144,11 @@ class TravelRepository(val dao: TravelDao) {
         }
     }
 
-    suspend fun smartAddTimeline(item: TimelineItem): Boolean =
-        DataDeduplicationManager.smartSaveTimelineItem(dao, item)
-
-    suspend fun smartAddChecklist(item: ChecklistItem): Boolean =
-        DataDeduplicationManager.smartSaveChecklistItem(dao, item)
-
-    suspend fun smartAddFood(food: FoodPlan): Boolean =
-        DataDeduplicationManager.smartSaveFoodPlan(dao, food)
-
-    suspend fun smartAddWish(place: WishPlace): Boolean =
-        DataDeduplicationManager.smartSaveWishPlace(dao, place)
-
-    suspend fun deduplicate(travelId: Int): Int =
-        DataDeduplicationManager.deduplicateAllData(dao, travelId)
+    suspend fun smartAddTimeline(item: TimelineItem): Boolean = TripDuplicates.add(trips, item)
+    suspend fun smartAddChecklist(item: ChecklistItem): Boolean = TripDuplicates.add(trips, item)
+    suspend fun smartAddFood(food: FoodPlan): Boolean = TripDuplicates.add(trips, food)
+    suspend fun smartAddWish(place: WishPlace): Boolean = TripDuplicates.add(trips, place)
+    suspend fun deduplicate(travelId: Int): Int = TripDuplicates.removeAll(trips, travelId)
 
     companion object {
         internal fun isSplitAllToken(raw: String): Boolean = Settlement.isForEveryone(raw)

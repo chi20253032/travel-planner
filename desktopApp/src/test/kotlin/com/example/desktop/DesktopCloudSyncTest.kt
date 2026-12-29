@@ -173,6 +173,64 @@ class DesktopCloudSyncTest {
         mama.app.close()
     }
 
+    /** Three PCs keep editing while the network drops requests, loses answers and stalls. */
+    @Test
+    fun threePcsOnABadNetworkEndUpTheSame() {
+        val cloud = fake ?: return
+        val (papa, mama, title) = family()
+        val kid = Pc("kid")
+        kid.app.redeemInviteCode(papa.app.activeFamilyGroup.value!!.inviteCode)
+        until("third PC sees the trip") { kid.app.uiState.value.plans.any { it.title == title } }
+        kid.open(title)
+        val pcs = listOf(papa, mama, kid)
+        val r = kotlin.random.Random(25)
+        // What each PC did to its own rows, room number => note.
+        val expected = pcs.associate { it.uid to java.util.TreeMap<String, String>() }
+        fun notes(pc: Pc) = pc.app.uiState.value.roomAllocations.filter { "-" in it.roomNumber }.associate { it.roomNumber to it.note }
+
+        repeat(5) { round ->
+            cloud.trouble = { path ->
+                when (synchronized(r) { r.nextInt(100) }) {
+                    in 0..19 -> Trouble.REFUSED
+                    in 20..34 -> if (path.endsWith(":commit")) Trouble.ANSWER_LOST else Trouble.NONE
+                    in 35..54 -> Trouble.SLOW
+                    else -> Trouble.NONE
+                }
+            }
+            repeat(12) { step ->
+                val pc = pcs[synchronized(r) { r.nextInt(3) }]
+                val mine = expected.getValue(pc.uid)
+                val key = mine.keys.elementAtOrNull(synchronized(r) { r.nextInt(8) })
+                val room = pc.app.uiState.value.roomAllocations.find { it.roomNumber == key }
+                if (key == null) {
+                    val number = "${pc.uid}-$round-$step"
+                    mine[number] = ""
+                    pc.app.addRoomAllocation(number, "", pc.uid + step, "")
+                } else {
+                    assertTrue("${pc.uid} lost its own $key", room != null)
+                    if (synchronized(r) { r.nextInt(3) } == 0) {
+                        mine.remove(key)
+                        pc.app.deleteRoomAllocation(room!!)
+                    } else {
+                        mine[key] = "n$round-$step"
+                        pc.app.updateRoomAllocation(room!!, room.copy(note = mine[key]!!))
+                    }
+                }
+                Thread.sleep(synchronized(r) { r.nextLong(0, 400) })
+            }
+            if (round == 3) kid.restart().also { kid.open(title) }
+        }
+        cloud.trouble = { Trouble.NONE }
+        val all = expected.values.fold(emptyMap<String, String>()) { sum, one -> sum + one }
+        try {
+            until("everyone has the same", seconds = 40) { pcs.all { notes(it) == all } }
+        } catch (e: AssertionError) {
+            throw AssertionError("expected $all\n" + pcs.joinToString("\n") { "${it.uid} ${notes(it).toSortedMap()} asked ${it.app.pendingSyncConflicts.value}" }, e)
+        }
+        assertTrue("nobody touched another's rows", pcs.all { it.app.pendingSyncConflicts.value.isEmpty() })
+        pcs.forEach { it.app.close() }
+    }
+
     @Test
     fun chatShowsTheNewestMessages(): Unit = runBlocking {
         val (papa, mama, _) = family()
@@ -197,12 +255,17 @@ class DesktopCloudSyncTest {
     }
 }
 
+private enum class Trouble { NONE, REFUSED, ANSWER_LOST, SLOW }
+
 /** The few Firestore REST calls the app makes: get, runQuery by member, and commit with preconditions. */
 private class FakeFirestore {
     private val docs = TreeMap<String, JsonObject>()
     private var clock = Instant.now()
     private val pool = Executors.newCachedThreadPool()
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+
+    @Volatile
+    var trouble: (path: String) -> Trouble = { Trouble.NONE }
     val origin: String get() = "http://127.0.0.1:${server.address.port}"
 
     init {
@@ -210,13 +273,16 @@ private class FakeFirestore {
         server.createContext("/v1/") { ex ->
             val path = ex.requestURI.path.removePrefix("/v1/")
             val body = ex.requestBody.readBytes().decodeToString()
-            val (code, answer) = synchronized(docs) {
+            val now = trouble(path)
+            if (now == Trouble.SLOW) Thread.sleep(700)
+            val (code, answer) = if (now == Trouble.REFUSED) 503 to JsonObject(emptyMap()) else synchronized(docs) {
                 when {
                     path.endsWith(":commit") -> commit(Json.parseToJsonElement(body).jsonObject)
                     path.endsWith(":runQuery") -> 200 to query(path.removeSuffix(":runQuery"), Json.parseToJsonElement(body).jsonObject)
                     else -> docs[path]?.let { 200 to it } ?: (404 to JsonObject(emptyMap()))
                 }
             }
+            if (now == Trouble.ANSWER_LOST) return@createContext ex.close()
             val bytes = answer.toString().toByteArray()
             ex.sendResponseHeaders(code, bytes.size.toLong())
             ex.responseBody.use { it.write(bytes) }

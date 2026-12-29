@@ -90,7 +90,15 @@ import com.example.shared.AppBuildInfo
 import com.example.ui.state.AiChatBubble
 import com.example.ui.state.GoogleAuthUiState
 import com.example.ui.state.SyncConflictUi
-import com.example.ui.state.TravelPlannerController
+import com.example.ui.state.TripActions
+import com.example.ui.state.TripDesk
+import com.example.domain.TripStore
+import com.example.domain.SavedCopy
+import com.example.data.models.TripRow
+import com.example.data.models.TripRows
+import com.example.data.models.keepIds
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.update
 import com.example.ui.state.TravelUiState
 import com.example.data.prefs.PreferencesCloudBackupPayload
 import kotlinx.coroutines.CancellationException
@@ -126,7 +134,7 @@ private const val SYNC_IDLE_AFTER_MS = 3 * 60_000L
 class DesktopPlannerController(
     private val storagePath: Path = DesktopStorage.defaultStoragePath(),
     private val syncService: DesktopFirebaseSyncService = DesktopFirebaseSyncService()
-) : TravelPlannerController {
+) : TripActions {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var store: DesktopPlannerState = DesktopStorage.loadOrCreate(storagePath)
@@ -321,7 +329,14 @@ class DesktopPlannerController(
     }
 
     /** Stops all background work. */
-    internal fun close() = scope.cancel()
+    @Volatile
+    private var closed = false
+
+    /** From here on the file belongs to whoever opens it next, also when an answer from the cloud is still on its way. */
+    internal fun close() {
+        synchronized(this) { closed = true }
+        scope.cancel()
+    }
 
     fun setDesktopNotificationHandler(handler: ((title: String, body: String, urgent: Boolean) -> Unit)?) {
         onDesktopNotification = handler
@@ -357,6 +372,7 @@ class DesktopPlannerController(
         val signedIn = syncService.currentSession().isSignedIn
         var tripsChanged = false
         synchronized(this) {
+            if (closed) return
             val before = store
             // block may call nextEntityId(), which advances store.nextId while block still holds the older state.
             val after = block(before).let { DesktopStorage.ensureValidDefaults(it.copy(nextId = maxOf(it.nextId, store.nextId))) }
@@ -754,67 +770,48 @@ class DesktopPlannerController(
         showToast(currentStrings().services.toastPlanDeletedFmt.fmt(plan.title))
     }
 
-    private fun pushUndo(travelId: Int) {
-        val snap = store.timeline.filter { it.travelId == travelId }
-        val stack = undoStacks.getOrPut(travelId) { ArrayDeque() }
-        stack.addLast(snap)
-        if (stack.size > 25) stack.removeFirst()
-        redoStacks[travelId]?.clear()
-    }
+    override val desk = object : TripDesk {
+        override fun activeTripId(): Int? = _uiState.value.activePlan?.id
+        override fun actorName(): String = currentActorName()
 
-    override fun addTimelineItem(day: Int, time: String, activity: String, note: String) {
-        val s = currentStrings()
-        if (activity.isBlank()) {
-            showToast(s.services.toastEnterActivityTitle)
-            return
+        override fun edit(travelId: Int, shared: Boolean, feel: String?, work: suspend TripStore.() -> Boolean) = mutate { before ->
+            // Nothing here waits for anything, so the edit is done when this returns.
+            val trips = DesktopTripStore(before, ::nextEntityId)
+            if (runBlocking { trips.work() }) trips.state else before
         }
-        val tid = _uiState.value.activePlan?.id ?: return showToast(s.services.toastNeedPlanFirst)
-        pushUndo(tid)
-        val targetDay = day.coerceAtLeast(1)
-        val existingForPlan = store.timeline.filter { it.travelId == tid }
-        val item = TimelineItem(
-            id = nextEntityId(),
-            travelId = tid,
-            day = targetDay,
-            time = time.ifBlank { "10:00" },
-            activity = activity.trim(),
-            note = note.trim(),
-            sortOrder = TripAnalyticsEngine.nextSortOrderForDay(existingForPlan, targetDay)
-        )
-        mutate { it.copy(timeline = it.timeline + item) }
-        showToast(s.services.toastScheduleUpdatedFmt.fmt(item.activity))
+
+        override suspend fun <T> look(work: suspend TripStore.(List<TravelPlan>) -> T): T =
+            store.let { now -> DesktopTripStore(now, ::nextEntityId).work(now.plans) }
+
+        override fun inBackground(work: suspend () -> Unit) {
+            scope.launch { work() }
+        }
+
+        override val copies = DesktopCopyFolder(storagePath.toAbsolutePath().resolveSibling("copies"))
+        override val savedCopies = MutableStateFlow<List<SavedCopy>>(emptyList())
+
+        override suspend fun rememberForUndo(travelId: Int, timeline: List<TimelineItem>) {
+            undoStacks.getOrPut(travelId) { ArrayDeque() }.keep(timeline)
+            redoStacks[travelId]?.clear()
+        }
+
+        override suspend fun takeUndo(travelId: Int, timeline: List<TimelineItem>) = step(undoStacks, redoStacks, travelId, timeline)
+        override suspend fun takeRedo(travelId: Int, timeline: List<TimelineItem>) = step(redoStacks, undoStacks, travelId, timeline)
+
+        private fun step(
+            from: Map<Int, ArrayDeque<List<TimelineItem>>>,
+            to: MutableMap<Int, ArrayDeque<List<TimelineItem>>>,
+            travelId: Int,
+            now: List<TimelineItem>
+        ): List<TimelineItem>? = from[travelId]?.removeLastOrNull()?.also { to.getOrPut(travelId) { ArrayDeque() }.keep(now) }
+
+        private fun ArrayDeque<List<TimelineItem>>.keep(timeline: List<TimelineItem>) {
+            addLast(timeline)
+            if (size > 25) removeFirst()
+        }
     }
 
-    override fun updateTimelineItem(updated: TimelineItem) {
-        pushUndo(updated.travelId)
-        mutate { st -> st.copy(timeline = st.timeline.map { if (it.id == updated.id) updated else it }) }
-    }
-
-    override fun deleteTimelineItem(item: TimelineItem) {
-        pushUndo(item.travelId)
-        mutate { st -> st.copy(timeline = st.timeline.filterNot { it.id == item.id }) }
-    }
-
-    override fun setTimelineItemDone(item: TimelineItem, done: Boolean) = mutate { st ->
-        st.copy(timeline = st.timeline.map { if (it.id == item.id) it.copy(isDone = done) else it })
-    }
-
-    override fun moveTimelineItemsToDay(itemIds: Set<Int>, toDay: Int) {
-        val tid = _uiState.value.activePlan?.id ?: return
-        val cur = store.timeline.filter { it.travelId == tid }
-        if (cur.none { it.id in itemIds }) return
-        pushUndo(tid)
-        mutate { st -> st.copy(timeline = st.timeline.filterNot { it.travelId == tid } + TripDay.moveToDay(cur, itemIds, toDay)) }
-        showToast("${toDay}日目の予定に移しました")
-    }
-
-    override fun addCheckoutChecklist() {
-        val tid = _uiState.value.activePlan?.id ?: return
-        val existing = store.checklist.filter { it.travelId == tid }.map { it.name }.toSet()
-        val toAdd = TripDay.CHECKOUT_ITEMS.filterNot { it in existing }
-            .map { ChecklistItem(id = nextEntityId(), travelId = tid, name = it) }
-        mutate { it.copy(checklist = it.checklist + toAdd) }
-    }
+    override fun setPendingProposals(change: (List<AiActionProposal>) -> List<AiActionProposal>) = _pendingAiProposals.update(change)
 
     override fun setTripReminders(enabled: Boolean) = mutate { it.copy(prefs = it.prefs.copy(tripReminders = enabled)) }
 
@@ -832,89 +829,6 @@ class DesktopPlannerController(
             showToast(it.title)
             runCatching { onDesktopNotification?.invoke(it.title, it.body, false) }
         }
-    }
-
-    override fun undoTimeline() {
-        val tid = _uiState.value.activePlan?.id ?: return
-        val stack = undoStacks[tid] ?: return
-        if (stack.isEmpty()) return
-        val prev = stack.removeLast()
-        val cur = store.timeline.filter { it.travelId == tid }
-        redoStacks.getOrPut(tid) { ArrayDeque() }.addLast(cur)
-        mutate { st -> st.copy(timeline = st.timeline.filterNot { it.travelId == tid } + prev) }
-        showToast(currentStrings().services.toastTimelineUndo)
-    }
-
-    override fun redoTimeline() {
-        val tid = _uiState.value.activePlan?.id ?: return
-        val stack = redoStacks[tid] ?: return
-        if (stack.isEmpty()) return
-        val next = stack.removeLast()
-        val cur = store.timeline.filter { it.travelId == tid }
-        undoStacks.getOrPut(tid) { ArrayDeque() }.addLast(cur)
-        mutate { st -> st.copy(timeline = st.timeline.filterNot { it.travelId == tid } + next) }
-        showToast(currentStrings().services.toastTimelineRedo)
-    }
-
-    override fun applyRainyDayReroute() {
-        val tid = _uiState.value.activePlan?.id ?: return
-        val s = currentStrings()
-        val cur = store.timeline.filter { it.travelId == tid }
-        if (cur.isEmpty()) return showToast(s.services.toastNoTimelineToReroute)
-        pushUndo(tid)
-        val keys = listOf("公園", "川", "海", "山", "庭園", "屋外", "park", "river", "beach", "garden", "outdoor")
-        val tag = s.itinerary.rainyRerouteBtn
-        var changed = 0
-        val updated = cur.map { item ->
-            val lower = "${item.activity} ${item.note}".lowercase()
-            if (keys.any { lower.contains(it) } && !item.activity.startsWith("[")) {
-                changed++
-                item.copy(activity = "[$tag] ${item.activity}")
-            } else item
-        }
-        mutate { st -> st.copy(timeline = st.timeline.filterNot { it.travelId == tid } + updated) }
-        showToast(if (changed > 0) s.services.toastRainyRerouteDoneFmt.fmt(changed) else s.services.toastNoOutdoorSpots)
-    }
-
-    override fun autoSortTimelineChronologically() {
-        val tid = _uiState.value.activePlan?.id ?: return
-        val s = currentStrings()
-        val cur = TripAnalyticsEngine.sortTimelineForDisplay(store.timeline.filter { it.travelId == tid })
-        if (cur.size <= 1) return showToast(s.services.toastSortNeedTwo)
-        val sorted = TripAnalyticsEngine.sortTimelineChronologically(cur)
-        if (sorted.map { Triple(it.id, it.day, it.sortOrder) } == cur.map { Triple(it.id, it.day, it.sortOrder) }) return showToast(s.services.toastAlreadySorted)
-        pushUndo(tid)
-        mutate { st -> st.copy(timeline = st.timeline.filterNot { it.travelId == tid } + sorted) }
-        showToast(s.services.toastSortedChrono)
-    }
-
-    override fun reorderTimelineItem(itemId: Int, toDay: Int, targetIndexInDay: Int) {
-        val tid = _uiState.value.activePlan?.id ?: return
-        val cur = store.timeline.filter { it.travelId == tid }
-        val reordered = TripAnalyticsEngine.reorderTimelineItems(cur, itemId, toDay, targetIndexInDay)
-        if (reordered == cur) return
-        pushUndo(tid)
-        mutate { st -> st.copy(timeline = st.timeline.filterNot { it.travelId == tid } + reordered) }
-    }
-
-    override fun delayDay(day: Int, fromTimeMinutes: Int, delayMinutes: Int) {
-        val tid = _uiState.value.activePlan?.id ?: return
-        val cur = store.timeline.filter { it.travelId == tid }
-        val plan = TripDelay.plan(cur, day, fromTimeMinutes, delayMinutes, store.foodPlans.filter { it.travelId == tid })
-        if (plan.moved.isEmpty()) return
-        pushUndo(tid)
-        mutate { st -> st.copy(timeline = st.timeline.filterNot { it.travelId == tid } + plan.timeline) }
-        showToast(V70Translations.forLanguage(currentLanguage()).nowNextShiftDoneFmt.fmt(plan.moved.size, delayMinutes))
-    }
-
-    override fun shiftRemainingTimelineToday(day: Int, fromTimeMinutes: Int, shiftMinutes: Int) {
-        val tid = _uiState.value.activePlan?.id ?: return
-        val cur = store.timeline.filter { it.travelId == tid }
-        val (shifted, count) = TripAnalyticsEngine.shiftTimelineItems(cur, day, fromTimeMinutes, shiftMinutes)
-        if (count <= 0) return
-        pushUndo(tid)
-        mutate { st -> st.copy(timeline = st.timeline.filterNot { it.travelId == tid } + shifted) }
-        showToast(V70Translations.forLanguage(currentLanguage()).nowNextShiftDoneFmt.fmt(count, shiftMinutes))
     }
 
     override fun resolveTimelineCoordinatesForPlan() {
@@ -943,61 +857,6 @@ class DesktopPlannerController(
                 }
             }
         }
-    }
-
-    override fun addPoiFromMapToTrip(poi: OsmPoiResult, day: Int, addToItinerary: Boolean) {
-        val tid = _uiState.value.activePlan?.id ?: return
-        val lang = currentLanguage()
-        if (addToItinerary) {
-            pushUndo(tid)
-            val targetDay = day.coerceIn(1, 99)
-            val curPlanTimeline = store.timeline.filter { it.travelId == tid }
-            val item = TimelineItem(
-                id = nextEntityId(),
-                travelId = tid,
-                day = targetDay,
-                time = "13:00",
-                activity = poi.name,
-                note = poi.addressOrNote,
-                sortOrder = TripAnalyticsEngine.nextSortOrderForDay(curPlanTimeline, targetDay),
-                latitude = poi.latitude,
-                longitude = poi.longitude
-            )
-            mutate { it.copy(timeline = it.timeline + item) }
-        } else {
-            mutate {
-                it.copy(
-                    wishPlaces = it.wishPlaces + WishPlace(
-                        id = nextEntityId(),
-                        travelId = tid,
-                        name = poi.name,
-                        category = poi.category,
-                        area = _uiState.value.activePlan?.destinations.orEmpty(),
-                        priority = 3,
-                        note = poi.addressOrNote
-                    )
-                )
-            }
-        }
-        showToast(AppLocalization.stringsFor(lang).extra.modalCrowdAddedToastFmt.fmt(poi.name))
-    }
-
-    override fun searchEverything(query: String): List<GlobalSearchHit> {
-        val s = uiState.value
-        return GlobalSearchEngine.search(
-            query = query,
-            plans = s.plans,
-            timeline = s.timeline,
-            checklist = s.checklist,
-            foodPlans = s.foodPlans,
-            wishPlaces = s.wishPlaces,
-            members = s.members,
-            stickyNotes = s.stickyNotes,
-            expenses = s.expenses,
-            savedShioris = s.prefs.savedShioriEditions,
-            rooms = s.roomAllocations,
-            language = currentLanguage()
-        )
     }
 
     override fun clearDiagnosticsLog() {
@@ -1033,22 +892,6 @@ class DesktopPlannerController(
 
     override fun deleteMember(member: Member) = mutate { it.copy(members = it.members.filterNot { m -> m.code == member.code }) }
 
-    override fun adjustOnsenCount(memberCode: String, bathType: String, delta: Int) {
-        val tid = _uiState.value.activePlan?.id ?: return
-        val types = store.prefs.customBathTypes
-        mutate { st ->
-            val existing = st.onsenPlans.find { it.travelId == tid && it.memberCode == memberCode }
-            val updated = if (existing != null) {
-                existing.withAdjustedBathCount(bathType, delta, types)
-            } else {
-                OnsenPlan(id = nextEntityId(), travelId = tid, memberCode = memberCode, totalTimes = 0, typeATimes = 0, typeBTimes = 0)
-                    .withAdjustedBathCount(bathType, delta, types)
-            }
-            val list = if (existing != null) st.onsenPlans.map { if (it.id == existing.id) updated else it } else st.onsenPlans + updated
-            st.copy(onsenPlans = list)
-        }
-    }
-
     override fun addBathType(rawName: String) {
         val clean = rawName.trim()
         if (clean.isBlank()) return showToast(currentStrings().services.toastEnterBathType)
@@ -1061,105 +904,6 @@ class DesktopPlannerController(
         if (store.prefs.customBathTypes.size <= 1) return showToast(currentStrings().services.toastBathTypeMinOne)
         mutate { it.copy(prefs = it.prefs.copy(customBathTypes = it.prefs.customBathTypes - bathType)) }
         showToast(currentStrings().services.toastBathTypeDeletedFmt.fmt(bathType))
-    }
-
-    override fun addChecklistItem(name: String) {
-        val tid = _uiState.value.activePlan?.id ?: return
-        if (name.isBlank()) return
-        mutate { it.copy(checklist = it.checklist + ChecklistItem(id = nextEntityId(), travelId = tid, name = name.trim())) }
-    }
-
-    override fun toggleChecklistItem(item: ChecklistItem) =
-        mutate { st -> st.copy(checklist = st.checklist.map { if (it.id == item.id) it.copy(isChecked = !it.isChecked) else it }) }
-
-    override fun deleteChecklistItem(item: ChecklistItem) =
-        mutate { st -> st.copy(checklist = st.checklist.filterNot { it.id == item.id }) }
-
-    override fun generateSmartChecklistTemplate(preset: String) {
-        val s = currentStrings()
-        val tid = _uiState.value.activePlan?.id ?: return showToast(s.services.toastNeedPlanFirst)
-        val items = when (preset) {
-            "乳幼児" -> s.services.checklistInfant
-            "温泉" -> s.services.checklistOnsen
-            "花火・夏" -> s.services.checklistSummer
-            else -> s.services.checklistBasic
-        }
-        val existing = store.checklist.filter { it.travelId == tid }.map { it.name }.toSet()
-        val toAdd = items.filterNot { it in existing }.map { ChecklistItem(id = nextEntityId(), travelId = tid, name = it) }
-        mutate { it.copy(checklist = it.checklist + toAdd) }
-        showToast(s.services.toastPackingAddedFmt.fmt(toAdd.size))
-    }
-
-    override fun updateBudget(budget: TravelBudget) {
-        val tid = if (budget.travelId > 0) budget.travelId else (_uiState.value.activePlan?.id ?: return)
-        val fixed = budget.copy(travelId = tid)
-        mutate { st ->
-            val exists = st.budgets.any { it.travelId == tid }
-            st.copy(budgets = if (exists) st.budgets.map { if (it.travelId == tid) fixed else it } else st.budgets + fixed)
-        }
-        showToast(currentStrings().services.toastBudgetUpdated)
-    }
-
-    override fun addExpense(title: String, amount: Long, paidBy: String, splitFor: String, category: String) {
-        val s = currentStrings()
-        if (title.isBlank() || amount <= 0L) return showToast(s.wallet.toastEnterExpense)
-        val tid = _uiState.value.activePlan?.id ?: return showToast(s.services.toastNeedPlanFirst)
-        val rec = ExpenseRecord(id = nextEntityId(), travelId = tid, title = title.trim(), amount = amount, paidByMember = paidBy.ifBlank { currentActorName() }, splitForMembers = splitFor, category = category, date = platformCurrentDateIso())
-        mutate { it.copy(expenses = it.expenses + rec) }
-        showToast(s.services.toastExpenseSavedFmt.fmt(amount))
-    }
-
-    override fun deleteExpense(record: ExpenseRecord) = mutate { st -> st.copy(expenses = st.expenses.filterNot { it.id == record.id }) }
-
-    override fun addFoodPlan(day: Int, mealType: String, restaurant: String, time: String, reserved: Boolean, note: String, cost: Long) {
-        val tid = _uiState.value.activePlan?.id ?: return
-        if (restaurant.isBlank()) return
-        mutate { it.copy(foodPlans = it.foodPlans + FoodPlan(id = nextEntityId(), travelId = tid, day = day.coerceAtLeast(1), mealType = mealType, restaurantName = restaurant.trim(), time = time, isReserved = reserved, note = note, cost = cost)) }
-    }
-
-    override fun toggleFoodReserved(food: FoodPlan) = mutate { st -> st.copy(foodPlans = st.foodPlans.map { if (it.id == food.id) it.copy(isReserved = !it.isReserved) else it }) }
-    override fun deleteFoodPlan(food: FoodPlan) = mutate { st -> st.copy(foodPlans = st.foodPlans.filterNot { it.id == food.id }) }
-
-    override fun addWishPlace(name: String, category: String, area: String, priority: Int, note: String) {
-        val tid = _uiState.value.activePlan?.id ?: return
-        if (name.isBlank()) return
-        mutate { it.copy(wishPlaces = it.wishPlaces + WishPlace(id = nextEntityId(), travelId = tid, name = name.trim(), category = category, area = area, priority = priority, note = note)) }
-    }
-
-    override fun toggleWishVisited(place: WishPlace) = mutate { st -> st.copy(wishPlaces = st.wishPlaces.map { if (it.id == place.id) it.copy(isVisited = !it.isVisited) else it }) }
-    override fun deleteWishPlace(place: WishPlace) = mutate { st -> st.copy(wishPlaces = st.wishPlaces.filterNot { it.id == place.id }) }
-
-    override fun addStickyNote(author: String, content: String, colorHex: String, emoji: String) {
-        val tid = _uiState.value.activePlan?.id ?: return
-        if (content.isBlank()) return
-        mutate { it.copy(stickyNotes = it.stickyNotes + StickyNote(id = nextEntityId(), travelId = tid, author = author.ifBlank { currentActorName() }, content = content.trim(), colorHex = colorHex, stickerEmoji = emoji)) }
-    }
-
-    override fun deleteStickyNote(note: StickyNote) = mutate { st -> st.copy(stickyNotes = st.stickyNotes.filterNot { it.id == note.id }) }
-
-    override fun addRoomAllocation(roomNum: String, roomName: String, members: String, note: String) {
-        val tid = _uiState.value.activePlan?.id ?: return
-        if (roomNum.isBlank()) return
-        mutate { it.copy(roomAllocations = it.roomAllocations + RoomAllocation(id = nextEntityId(), travelId = tid, roomNumber = roomNum.trim(), roomName = roomName.ifBlank { currentStrings().services.defaultRoomName }, members = members, note = note)) }
-    }
-
-    override fun updateRoomAllocation(original: RoomAllocation, updated: RoomAllocation) = mutate { st ->
-        // A family sync re-creates rooms under new ids, so fall back to matching the same content.
-        val target = st.roomAllocations.find { it.id == original.id }
-            ?: st.roomAllocations.find { it.copy(id = original.id) == original }
-        val saved = updated.copy(id = target?.id ?: nextEntityId(), travelId = original.travelId)
-        st.copy(
-            roomAllocations = if (target == null) st.roomAllocations + saved
-            else st.roomAllocations.map { if (it.id == target.id) saved else it }
-        )
-    }
-
-    override fun deleteRoomAllocation(room: RoomAllocation) = mutate { st -> st.copy(roomAllocations = st.roomAllocations.filterNot { it.id == room.id }) }
-
-    override fun sendChatMessage(sender: String, text: String) {
-        val tid = _uiState.value.activePlan?.id ?: return
-        if (text.isBlank()) return
-        mutate { it.copy(chatMessages = it.chatMessages + GroupChatMessage(id = nextEntityId(), travelId = tid, sender = sender.ifBlank { currentActorName() }, messageText = text.trim())) }
     }
 
     override fun addInvite(contact: String, role: String, permission: String) {
@@ -1219,15 +963,6 @@ class DesktopPlannerController(
 
     override fun deleteInvite(invite: GroupShareInvite) = mutate { st -> st.copy(invites = st.invites.filterNot { it.id == invite.id }) }
 
-    override fun addStamp(title: String, category: String, icon: String, byName: String, memo: String) {
-        val tid = _uiState.value.activePlan?.id ?: return
-        if (title.isBlank()) return
-        mutate { it.copy(stamps = it.stamps + TravelStamp(id = nextEntityId(), travelId = tid, title = title.trim(), spotCategory = category, stampIcon = icon, stampedByName = byName.ifBlank { currentActorName() }, memo = memo)) }
-        showToast(currentStrings().services.toastStampAddedFmt.fmt(title.trim()))
-    }
-
-    override fun deleteStamp(stamp: TravelStamp) = mutate { st -> st.copy(stamps = st.stamps.filterNot { it.id == stamp.id }) }
-
     override fun addPhotoUri(uriString: String) {
         val tid = _uiState.value.activePlan?.id ?: return
         if (uriString.isBlank()) return
@@ -1246,8 +981,6 @@ class DesktopPlannerController(
         val info = runCatching { java.net.URI(photo.photoUri).toURL().openStream().use { PhotoInfo.read(it.readNBytes(PhotoInfo.HEAD_BYTES)) } }.getOrNull()
         return photo.copy(takenAt = info?.takenAt ?: PhotoInfo.UNKNOWN, latitude = info?.latitude, longitude = info?.longitude)
     }
-
-    override fun deletePhoto(photo: TravelPhoto) = mutate { st -> st.copy(photos = st.photos.filterNot { it.id == photo.id }) }
 
     override fun buildTaxiQuotes(origin: String, destination: String, distanceKm: Double, hasChildSeat: Boolean, language: AppLanguage): List<TaxiProviderQuote> =
         SharedTaxiCatalog.buildQuotes(origin, destination, distanceKm, hasChildSeat, language)
@@ -1508,37 +1241,6 @@ class DesktopPlannerController(
         }
     }
 
-    override fun dismissPendingProposals() { _pendingAiProposals.value = emptyList() }
-    override fun applySingleAiProposal(proposal: AiActionProposal) {
-        val tid = _uiState.value.activePlan?.id ?: return
-        if (!applyProposalInternal(tid, proposal)) return
-        _pendingAiProposals.value = _pendingAiProposals.value.filterNot { it == proposal }
-        showToast(currentStrings().services.toastAiAppliedSingleFmt.fmt(proposal.title))
-    }
-    override fun applyAiProposals(proposals: List<AiActionProposal>) {
-        val tid = _uiState.value.activePlan?.id ?: return
-        var applied = 0
-        proposals.forEach { if (applyProposalInternal(tid, it)) applied++ }
-        _pendingAiProposals.value = emptyList()
-        if (applied > 0) {
-            showToast(currentStrings().services.toastAiAppliedMultiFmt.fmt(applied))
-        }
-    }
-
-    private fun applyProposalInternal(tid: Int, p: AiActionProposal): Boolean {
-        val cleanTitle = p.title.trim()
-        if (cleanTitle.isBlank()) return false
-        return when (p.type.uppercase()) {
-            "ADD_TIMELINE" -> { addTimelineItem(p.day, p.time, cleanTitle, p.note); true }
-            "ADD_CHECKLIST" -> { addChecklistItem(cleanTitle); true }
-            "ADD_FOOD" -> { addFoodPlan(p.day, V61Translations.normalizeFoodMealType(p.category), cleanTitle, p.time, false, p.note, p.amount); true }
-            "ADD_WISH" -> { addWishPlace(cleanTitle, V61Translations.normalizeWishCategory(p.category), "", 4, p.note); true }
-            "ADD_EXPENSE" -> { addExpense(cleanTitle, p.amount.coerceAtLeast(0L), currentActorName(), "全員", V61Translations.normalizeExpenseCategory(p.category)); true }
-            "SAVE_MEMORY" -> { addAgentMemory(p.category.ifBlank { "FAMILY_PREFERENCE" }, cleanTitle, p.note.ifBlank { cleanTitle }); true }
-            else -> false
-        }
-    }
-
     override suspend fun buildPortableBundlesForPlans(planIds: List<Int>): List<ShioriPortableBundle> =
         store.plans.filter { it.id in planIds }.map { p ->
             ShioriPortableBundle(
@@ -1573,89 +1275,6 @@ class DesktopPlannerController(
             }
             st.copy(plans = accPlans, timeline = accTl, checklist = accCl, foodPlans = accFd, wishPlaces = accWs, budgets = accBg, prefs = st.prefs.copy(activeTravelId = if (lastId > 0) lastId else st.prefs.activeTravelId))
         }
-    }
-
-    override fun importExternalFileContent(fileName: String, textContent: String?, imageBase64: String?) {
-        val lang = currentLanguage()
-        val v70 = V70Translations.forLanguage(lang)
-        val lower = fileName.trim().lowercase()
-        when {
-            lower.endsWith(".json") && !textContent.isNullOrBlank() -> {
-                CloudShareCodeManager.importAnyFromJson(textContent, lang)
-                    .onSuccess { bundles ->
-                        if (bundles.isEmpty()) showToast(v70.desktopUnsupportedFile)
-                        else {
-                            importPortableBundles(bundles)
-                            showToast(v70.desktopFileImportedFmt.fmt(fileName))
-                        }
-                    }
-                    .onFailure { showToast(v70.desktopUnsupportedFile) }
-            }
-            lower.endsWith(".ics") && !textContent.isNullOrBlank() -> {
-                val tid = _uiState.value.activePlan?.id ?: return showToast(AppLocalization.stringsFor(lang).services.toastNeedPlanFirst)
-                val parsed = TripAnalyticsEngine.parseIcsEventsToTimeline(textContent, tid)
-                if (parsed.isEmpty()) {
-                    showToast(v70.desktopUnsupportedFile)
-                } else {
-                    val existingKeys = store.timeline.filter { it.travelId == tid }
-                        .map { "${it.day}|${it.time}|${it.activity}" }.toSet()
-                    val candidateAdditions = parsed.filterNot { "${it.day}|${it.time}|${it.activity}" in existingKeys }
-                    if (candidateAdditions.isEmpty()) {
-                        showToast(currentStrings().services.toastDeduplicateNone)
-                    } else {
-                        pushUndo(tid)
-                        mutate { st ->
-                            val existingForPlan = st.timeline.filter { it.travelId == tid }.toMutableList()
-                            val added = candidateAdditions.map { raw ->
-                                val order = TripAnalyticsEngine.nextSortOrderForDay(existingForPlan, raw.day)
-                                raw.copy(id = nextEntityId(), travelId = tid, sortOrder = order)
-                                    .also { existingForPlan.add(it) }
-                            }
-                            st.copy(timeline = st.timeline + added)
-                        }
-                        showToast(v70.desktopFileImportedFmt.fmt(fileName))
-                    }
-                }
-            }
-            !imageBase64.isNullOrBlank() -> {
-                scanReceiptAndProposeExpense(imageBase64)
-                showToast(v70.desktopFileImportedFmt.fmt(fileName))
-            }
-            else -> showToast(v70.desktopUnsupportedFile)
-        }
-    }
-
-    override fun deduplicateCurrentTrip() {
-        val tid = _uiState.value.activePlan?.id ?: return
-        var removed = 0
-        mutate { st ->
-            val tl = st.timeline.filter { it.travelId == tid }
-            val dTl = tl.distinctBy { "${it.day}|${it.time}|${it.activity}" }
-            removed += tl.size - dTl.size
-            st.copy(timeline = st.timeline.filterNot { it.travelId == tid } + dTl)
-        }
-        showToast(if (removed > 0) currentStrings().services.toastDeduplicateDoneFmt.fmt(removed) else currentStrings().services.toastDeduplicateNone)
-    }
-
-    override fun buildActiveShioriSnapshot(): ShioriTripSnapshot {
-        val s = uiState.value
-        val plan = s.activePlan ?: TravelPlan(0, s.prefs.shioriCustomTitle.ifBlank { currentStrings().appTitle }, currentStrings().services.defaultPlanDest, platformCurrentYear().toString(), currentStrings().services.defaultPlanDays, "", "", "計画中", "")
-        return ShioriTripSnapshot(
-            plan = plan,
-            timeline = s.timeline,
-            checklist = s.checklist,
-            foodPlans = s.foodPlans,
-            wishPlaces = s.wishPlaces,
-            members = s.members,
-            roomAllocations = s.roomAllocations,
-            stickyNotes = s.stickyNotes,
-            budget = s.budget,
-            expenses = s.expenses,
-            settlement = s.settlementSummary,
-            rendezvousSpots = TravelCatalogs.defaultCrowdRendezvousSpots + s.prefs.customRendezvousSpots,
-            bingoItems = s.prefs.bingoItems,
-            familyGroupCode = s.prefs.activeFamilyGroupCode
-        )
     }
 
     override suspend fun generateAiCodedShiori(stylePrompt: String, paperSize: ShioriPaperSize, inkSaver: Boolean): AiCodedShioriResult {
@@ -2394,6 +2013,7 @@ class DesktopPlannerController(
     ): Boolean {
         val key = tripKey(grp.inviteCode, plan.syncId)
         val result = cloudMutex.withLock {
+            if (closed) return false
             val st = store
             val tid = plan.id
             val current = st.plans.find { it.id == tid } ?: return false
@@ -2408,8 +2028,15 @@ class DesktopPlannerController(
                 expenses = st.expenses.filter { it.travelId == tid },
                 budget = st.budgets.find { it.travelId == tid },
                 clientDeviceId = deviceId,
-                mutationToken = platformUuid()
+                mutationToken = platformUuid(),
+                builtOn = st.syncedTrips[key]?.let { it.builtOn + it.mutationToken }.orEmpty()
+                    .filter { it.isNotBlank() }.takeLast(TripThreeWayMerge.TOKENS_KEPT)
             )
+            // Noted before it is sent: the app may be closed while it waits for the answer. It stays noted when the
+            // cloud refuses it, because a request that is repeated after a lost answer is refused as well.
+            mutate(cloudHooks = false) {
+                it.copy(unansweredTrips = it.unansweredTrips + (key to (it.unansweredTrips[key].orEmpty() + payload).takeLast(8)))
+            }
             syncService.pushSyncTripState(
                 group = grp,
                 payload = payload,
@@ -2422,6 +2049,7 @@ class DesktopPlannerController(
                     now.copy(
                         syncVersions = now.syncVersions + (key to newVer),
                         syncedTrips = now.syncedTrips + (key to payload),
+                        unansweredTrips = now.unansweredTrips - key,
                         unsyncedTrips = if (sent) now.unsyncedTrips - key else now.unsyncedTrips
                     )
                 }
@@ -2475,7 +2103,7 @@ class DesktopPlannerController(
         // Our own write whose answer was lost on the way back.
         if (payload.clientDeviceId == deviceId) {
             mutate(cloudHooks = false) {
-                it.copy(syncVersions = it.syncVersions + (key to doc.version), syncedTrips = it.syncedTrips + (key to payload))
+                it.copy(syncVersions = it.syncVersions + (key to doc.version), syncedTrips = it.syncedTrips + (key to payload), unansweredTrips = it.unansweredTrips - key)
             }
             return
         }
@@ -2488,7 +2116,10 @@ class DesktopPlannerController(
         val localSnap = snapshotOf(match)
         val remoteSnap = payload.toBundle()
         val sameUser = doc.updatedByUid.isNotBlank() && doc.updatedByUid == syncService.currentSession().uid
-        store.syncedTrips[key]?.let { base ->
+        val landed = TripThreeWayMerge.landed(
+            store.unansweredTrips[key].orEmpty(), { it.mutationToken }, payload.mutationToken, payload.builtOn
+        )
+        (landed ?: store.syncedTrips[key])?.let { base ->
             TripThreeWayMerge.merge(base.toBundle(), localSnap, remoteSnap, preferLocal = sameUser)
         }?.let { merged ->
             applyRemotePayloadToStore(payload.withContent(merged), doc, cloudContent = payload)
@@ -2567,6 +2198,9 @@ class DesktopPlannerController(
     }
 
     /** Replaces the trip with [payload]. With no [remote] it is added as a new trip the cloud does not have. */
+    private fun <T : TripRow> received(kind: TripRows<T>, now: List<T>, incoming: List<T>, travelId: Int): List<T> =
+        kind.keepIds(now, incoming, travelId).map { if (it.id > 0) it else with(kind) { it.withIds(nextEntityId(), travelId) } }
+
     private fun applyRemotePayloadToStore(
         payload: DesktopSyncTripPayload,
         remote: DesktopRemoteSyncStateDoc?,
@@ -2587,20 +2221,29 @@ class DesktopPlannerController(
             st.copy(
                 plans = nextPlans,
                 timeline = st.timeline.filterNot { it.travelId == targetId } +
-                    TripAnalyticsEngine.repairLegacyTimelineSortOrders(payload.timeline)
-                        .map { it.copy(id = nextEntityId(), travelId = targetId) },
-                checklist = st.checklist.filterNot { it.travelId == targetId } + payload.checklist.map { it.copy(id = nextEntityId(), travelId = targetId) },
-                foodPlans = st.foodPlans.filterNot { it.travelId == targetId } + payload.foodPlans.map { it.copy(id = nextEntityId(), travelId = targetId) },
-                wishPlaces = st.wishPlaces.filterNot { it.travelId == targetId } + payload.wishPlaces.map { it.copy(id = nextEntityId(), travelId = targetId) },
-                stickyNotes = st.stickyNotes.filterNot { it.travelId == targetId } + payload.stickyNotes.map { it.copy(id = nextEntityId(), travelId = targetId) },
-                roomAllocations = st.roomAllocations.filterNot { it.travelId == targetId } + payload.roomAllocations.map { it.copy(id = nextEntityId(), travelId = targetId) },
-                expenses = st.expenses.filterNot { it.travelId == targetId } + payload.expenses.map { it.copy(id = nextEntityId(), travelId = targetId) },
+                    st.timeline.filter { it.travelId == targetId }.let { now ->
+                        received(TripRows.TIMELINE, now, TripAnalyticsEngine.repairLegacyTimelineSortOrders(payload.timeline), targetId)
+                    },
+                checklist = st.checklist.filterNot { it.travelId == targetId } +
+                    received(TripRows.CHECKLIST, st.checklist.filter { it.travelId == targetId }, payload.checklist, targetId),
+                foodPlans = st.foodPlans.filterNot { it.travelId == targetId } +
+                    received(TripRows.FOOD, st.foodPlans.filter { it.travelId == targetId }, payload.foodPlans, targetId),
+                wishPlaces = st.wishPlaces.filterNot { it.travelId == targetId } +
+                    received(TripRows.WISHES, st.wishPlaces.filter { it.travelId == targetId }, payload.wishPlaces, targetId),
+                stickyNotes = st.stickyNotes.filterNot { it.travelId == targetId } +
+                    received(TripRows.STICKIES, st.stickyNotes.filter { it.travelId == targetId }, payload.stickyNotes, targetId),
+                roomAllocations = st.roomAllocations.filterNot { it.travelId == targetId } +
+                    received(TripRows.ROOMS, st.roomAllocations.filter { it.travelId == targetId }, payload.roomAllocations, targetId),
+                expenses = st.expenses.filterNot { it.travelId == targetId } +
+                    received(TripRows.EXPENSES, st.expenses.filter { it.travelId == targetId }, payload.expenses, targetId),
                 budgets = nextBudgets,
                 prefs = if (st.prefs.activeTravelId <= 0) st.prefs.copy(activeTravelId = targetId) else st.prefs,
                 syncVersions = if (remote == null) st.syncVersions
                 else st.syncVersions + ("${remote.groupCode}:${remote.id}" to remote.version),
                 syncedTrips = if (remote == null) st.syncedTrips
                 else st.syncedTrips + ("${remote.groupCode}:${remote.id}" to cloudContent),
+                unansweredTrips = if (remote == null) st.unansweredTrips
+                else st.unansweredTrips - "${remote.groupCode}:${remote.id}",
                 unsyncedTrips = if (remote == null) st.unsyncedTrips
                 else st.unsyncedTrips - "${remote.groupCode}:${remote.id}"
             )
@@ -2726,82 +2369,9 @@ class DesktopPlannerController(
         }
     }
 
-    override fun createPlanFromRemoteTemplate(template: com.example.service.RemoteTemplateBlueprint) {
-        createTravelPlan(
-            title = template.title,
-            destinations = template.destinations,
-            days = template.days,
-            transport = template.transport,
-            accommodation = template.accommodation,
-            reservationStatus = "未予約",
-            startDateString = "",
-            homeLocation = "",
-            memo = template.memo
-        )
-        showToast("配信テンプレートからプランを作成しました: ${template.title}")
-    }
-
-    override fun applyRemotePackingPreset(items: List<String>, label: String) {
-        val active = _uiState.value.activePlan
-        if (active == null) {
-            showToast("先に旅行プランを選択してください")
-            return
-        }
-        val existingNames = _uiState.value.checklist.map { it.name.trim().lowercase() }.toSet()
-        var added = 0
-        items.forEach { raw ->
-            val trimmed = raw.trim()
-            if (trimmed.isNotEmpty() && trimmed.lowercase() !in existingNames) {
-                addChecklistItem(trimmed)
-                added++
-            }
-        }
-        showToast("「$label」から持ち物 ${added}件を追加しました")
-    }
-
-    override fun addRemoteSeasonalSpotToWish(spot: com.example.service.RemoteSeasonalSpot) {
-        if (_uiState.value.activePlan == null) {
-            showToast("先に旅行プランを選択してください")
-            return
-        }
-        addWishPlace(
-            name = spot.name,
-            category = spot.category.ifBlank { "観光" },
-            area = spot.area,
-            priority = 2,
-            note = spot.note
-        )
-        showToast("行きたい場所に「${spot.name}」を追加しました")
-    }
-
     private var lastPlanScriptUndoSnapshot: com.example.service.PlanScriptSnapshot? = null
     private val _canUndoPlanScript = MutableStateFlow(false)
     override val canUndoPlanScript: StateFlow<Boolean> = _canUndoPlanScript.asStateFlow()
-
-    override fun buildPlanScriptSnapshot(): com.example.service.PlanScriptSnapshot {
-        val st = _uiState.value
-        return com.example.service.PlanScriptSnapshot(
-            plan = st.activePlan,
-            timeline = st.timeline,
-            checklist = st.checklist,
-            foodPlans = st.foodPlans,
-            wishPlaces = st.wishPlaces,
-            expenses = st.expenses,
-            budget = st.budget,
-            members = st.members,
-            rooms = st.roomAllocations,
-            stickyNotes = st.stickyNotes,
-            onsenPlans = st.onsenPlans,
-            stamps = st.stamps,
-            chatMessages = st.chatMessages,
-            agentMemories = st.agentMemories,
-            prefs = st.prefs
-        )
-    }
-
-    override fun dryRunPlanScript(rawScript: String): com.example.service.PlanScriptDryRunReport {
-        return com.example.service.PlanScriptEngine.executeDryRun(buildPlanScriptSnapshot(), rawScript)
-    }
 
     override suspend fun generatePlanScriptWithAi(instruction: String): Result<String> {
         val st = _uiState.value
@@ -3017,6 +2587,7 @@ class DesktopPlannerController(
         if (tripAutoJob?.isActive == true) return
         tripAutoJob = scope.launch {
             while (true) {
+                runCatching { keepDailyCopy() }
                 runCatching { runTripAutoMode() }
                 runCatching { showDueTripReminders() }
                 delay(30_000L)
@@ -3047,46 +2618,6 @@ class DesktopPlannerController(
 
     override fun setExpDepartureBufferRadar(enabled: Boolean) = mutate {
         it.copy(prefs = it.prefs.copy(expDepartureBufferRadar = enabled))
-    }
-
-    override fun runPreTripAuditAndRepair(autoRepair: Boolean) {
-        val state = uiState.value
-        val activeId = state.activePlan?.id ?: run {
-            showToast("診断する旅行プランを選択してください")
-            return
-        }
-        if (!autoRepair) {
-            val report = TripModeEngine.runPreTripReadinessAudit(
-                plan = state.activePlan,
-                timeline = state.timeline,
-                checklist = state.checklist,
-                foodPlans = state.foodPlans
-            )
-            showToast("出発前診断: スコア ${report.score}/100（${report.issues.size}項目チェック済）")
-            return
-        }
-        var fixedOrder = 0
-        var removedDups = 0
-        mutate { store ->
-            val targetItems = store.timeline.filter { it.travelId == activeId }
-            val otherItems = store.timeline.filter { it.travelId != activeId }
-            fixedOrder = targetItems.count { it.sortOrder <= 0 }
-            val repaired = TripAnalyticsEngine.repairLegacyTimelineSortOrders(targetItems)
-            val seen = HashSet<String>()
-            val deduped = repaired.filter { item ->
-                val key = "${item.day}|${item.time.trim()}|${item.activity.trim().lowercase()}"
-                seen.add(key)
-            }
-            removedDups = repaired.size - deduped.size
-            store.copy(timeline = otherItems + deduped)
-        }
-        showToast(
-            if (fixedOrder > 0 || removedDups > 0) {
-                "自動修復完了: 並び順${fixedOrder}件 / 重複${removedDups}件を整理しました"
-            } else {
-                "出発前チェック完了: 修復が必要なデータはありませんでした"
-            }
-        )
     }
 
     override fun addTripToCalendar(plan: TravelPlan): Boolean {

@@ -150,7 +150,9 @@ fun GlobalCommandPaletteModal(
             ExpressiveEmptyState(
                 glyph = "sparkles",
                 title = strings.modals.cmdEmptyTitle,
-                subtitle = strings.modals.cmdEmptySub
+                subtitle = strings.modals.cmdEmptySub,
+                actionLabel = strings.modals.cmdSearchClear,
+                onAction = { query = "" }
             )
         } else {
             LazyColumn(

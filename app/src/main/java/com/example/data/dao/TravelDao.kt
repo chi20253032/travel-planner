@@ -24,8 +24,11 @@ import com.example.data.models.TravelPhoto
 import com.example.data.models.TravelPlan
 import com.example.data.models.TravelStamp
 import com.example.data.models.UserAccount
+import com.example.data.models.TripRows
 import com.example.data.models.WishPlace
+import com.example.data.models.keepIds
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 
 @Dao
 interface TravelDao {
@@ -315,28 +318,31 @@ interface TravelDao {
         expenses: List<ExpenseRecord>,
         budget: TravelBudget?
     ): Int {
-        val targetId = if (insertNewPlan) {
-            insertTravelPlan(targetPlan).toInt()
-        } else {
-            val tid = targetPlan.id
-            updateTravelPlan(targetPlan)
-            deleteTimelineForTravel(tid)
-            deleteChecklistForTravel(tid)
-            deleteFoodPlansForTravel(tid)
-            deleteWishPlacesForTravel(tid)
-            deleteStickyNotesForTravel(tid)
-            deleteRoomAllocationsForTravel(tid)
-            deleteExpensesForTravel(tid)
-            deleteBudgetForTravel(tid)
-            tid
-        }
-        if (timeline.isNotEmpty()) insertTimelineItems(timeline.map { it.copy(id = 0, travelId = targetId) })
-        if (checklist.isNotEmpty()) insertChecklistItems(checklist.map { it.copy(id = 0, travelId = targetId) })
-        if (foodPlans.isNotEmpty()) insertFoodPlans(foodPlans.map { it.copy(id = 0, travelId = targetId) })
-        if (wishPlaces.isNotEmpty()) insertWishPlaces(wishPlaces.map { it.copy(id = 0, travelId = targetId) })
-        if (stickyNotes.isNotEmpty()) insertStickyNotes(stickyNotes.map { it.copy(id = 0, travelId = targetId) })
-        if (roomAllocations.isNotEmpty()) insertRoomAllocations(roomAllocations.map { it.copy(id = 0, travelId = targetId) })
-        if (expenses.isNotEmpty()) insertExpenses(expenses.map { it.copy(id = 0, travelId = targetId) })
+        val targetId = if (insertNewPlan) insertTravelPlan(targetPlan).toInt() else targetPlan.id
+        if (!insertNewPlan) updateTravelPlan(targetPlan)
+        // Rows that are the same keep their id, so what is open on screen still points at the right one.
+        val newTimeline = TripRows.TIMELINE.keepIds(getTimelineForTravel(targetId).first(), timeline, targetId)
+        val newChecklist = TripRows.CHECKLIST.keepIds(getChecklistForTravel(targetId).first(), checklist, targetId)
+        val newFood = TripRows.FOOD.keepIds(getFoodPlansForTravel(targetId).first(), foodPlans, targetId)
+        val newWishes = TripRows.WISHES.keepIds(getWishPlacesForTravel(targetId).first().filter { it.travelId == targetId }, wishPlaces, targetId)
+        val newStickies = TripRows.STICKIES.keepIds(getStickyNotesForTravel(targetId).first(), stickyNotes, targetId)
+        val newRooms = TripRows.ROOMS.keepIds(getRoomAllocationsForTravel(targetId).first(), roomAllocations, targetId)
+        val newExpenses = TripRows.EXPENSES.keepIds(getExpensesForTravel(targetId).first(), expenses, targetId)
+        deleteTimelineForTravel(targetId)
+        deleteChecklistForTravel(targetId)
+        deleteFoodPlansForTravel(targetId)
+        deleteWishPlacesForTravel(targetId)
+        deleteStickyNotesForTravel(targetId)
+        deleteRoomAllocationsForTravel(targetId)
+        deleteExpensesForTravel(targetId)
+        deleteBudgetForTravel(targetId)
+        insertTimelineItems(newTimeline)
+        insertChecklistItems(newChecklist)
+        insertFoodPlans(newFood)
+        insertWishPlaces(newWishes)
+        insertStickyNotes(newStickies)
+        insertRoomAllocations(newRooms)
+        insertExpenses(newExpenses)
         if (budget != null) insertBudget(budget.copy(travelId = targetId))
         return targetId
     }

@@ -33,6 +33,7 @@ import com.example.core.i18n.localizeExpenseCategory
 import com.example.core.i18n.said
 import com.example.core.platform.PlatformPhotoImage
 import com.example.core.platform.formatGrouped
+import com.example.core.platform.rememberPlatformImagePicker
 import com.example.data.models.TravelPhoto
 import com.example.domain.TripRecap
 import com.example.ui.state.TravelPlannerController
@@ -46,6 +47,9 @@ fun TripRecapModal(controller: TravelPlannerController, onDismiss: () -> Unit) {
     val strings = LocalAppStrings.current
     val plan = state.activePlan ?: return onDismiss()
     LaunchedEffect(Unit) { controller.readPhotoDetails() }
+    val pickPhotos = rememberPlatformImagePicker(maxItems = 40, includeBase64 = false) { picked ->
+        picked.forEach { controller.addPhotoUri(it.uriString) }
+    }
     val recap = remember(plan, state.timeline, state.photos, state.expenses) {
         TripRecap.build(plan, state.timeline, state.photos, state.expenses)
     }
@@ -58,7 +62,9 @@ fun TripRecapModal(controller: TravelPlannerController, onDismiss: () -> Unit) {
                 item {
                     ExpressiveEmptyState(
                         glyph = "camera", title = "まだ振り返るものがありません",
-                        subtitle = "予定・写真・使ったお金を入れると、ここに旅のまとめができます"
+                        subtitle = "予定・写真・使ったお金を入れると、ここに旅のまとめができます",
+                        actionLabel = strings.wallet.pickPhotosBtn,
+                        onAction = pickPhotos
                     )
                 }
                 return@LazyColumn

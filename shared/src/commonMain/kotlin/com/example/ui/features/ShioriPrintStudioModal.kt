@@ -857,7 +857,9 @@ fun ShioriPrintStudioModal(
                                         ExpressiveEmptyState(
                                             glyph = "book_open",
                                             title = strings.modals.shioriSavedEmptyTitle,
-                                            subtitle = strings.modals.shioriSavedEmptySub
+                                            subtitle = strings.modals.shioriSavedEmptySub,
+                                            actionLabel = com.example.core.i18n.said("しおりを見る"),
+                                            onAction = { previewSubTab = 0 }
                                         )
                                     } else {
                                         state.prefs.savedShioriEditions.forEach { edition ->

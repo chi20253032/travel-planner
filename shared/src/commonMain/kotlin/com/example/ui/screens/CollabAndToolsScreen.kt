@@ -106,6 +106,7 @@ import com.example.core.platform.rememberPlatformGenericFileImporter
 import com.example.service.CheckInStateCode
 import com.example.service.FamilyChatEntryUi
 import com.example.ui.navigation.ModalFeature
+import com.example.ui.features.SavedCopiesCard
 import com.example.ui.state.TravelPlannerController
 import com.example.ui.state.TravelUiState
 
@@ -856,6 +857,8 @@ fun CollabAndToolsScreen(
                                 }
                             }
                         }
+
+                        item(key = "saved_copies_card") { SavedCopiesCard(controller, styledItem()) }
 
                         // Local Web Shiori Server
                         item(key = "shiori_server_card") {

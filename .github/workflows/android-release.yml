@@ -219,6 +219,65 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  open_every_tab:
+    name: Open Every Tab On A Phone
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download Android artifacts
+        uses: actions/download-artifact@v8
+        with:
+          name: travel-planner-apk
+          path: dist
+
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Open every tab
+        id: first
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: aosp_atd
+          arch: x86_64
+          profile: pixel_4
+          cores: 4
+          ram-size: 4096M
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash scripts/open-every-tab.sh "$(ls dist/*.apk)" tab-pictures
+
+      - name: Open every tab again after a failure
+        if: steps.first.outcome == 'failure'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: aosp_atd
+          arch: x86_64
+          profile: pixel_4
+          cores: 4
+          ram-size: 4096M
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash scripts/open-every-tab.sh "$(ls dist/*.apk)" tab-pictures
+
+      - name: Upload pictures of the tabs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: tab-pictures
+          path: tab-pictures
+          if-no-files-found: warn
+          retention-days: 14
+
   build_windows:
     name: Build Windows Installer (.exe) & Portable ZIP
     needs: resolve
@@ -266,7 +325,7 @@ jobs:
 
   publish_release:
     name: Publish Multi-Platform GitHub Release
-    needs: [resolve, build, build_windows]
+    needs: [resolve, build, open_every_tab, build_windows]
     if: needs.resolve.outputs.should_build == 'true' && needs.resolve.outputs.is_release == 'true'
     runs-on: ubuntu-latest
     steps:

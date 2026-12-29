@@ -41,7 +41,6 @@ import com.example.data.prefs.AppSettingsDataStore
 import com.example.data.prefs.ExpressiveThemeId
 import com.example.data.prefs.SavedShioriEdition
 import com.example.data.repository.TravelRepository
-import com.example.data.sync.DataDeduplicationManager
 import com.example.data.sync.FirestoreFamilySyncRepository
 import com.example.service.AiActionProposal
 import com.example.service.CloudShareCodeManager
@@ -1488,7 +1487,7 @@ object ShioriWebApiHandler {
                 req.eventType = ShioriSyncBridge.WebMutationEvent.GlobalChanged
             }
             "/api/deduplicate" -> if (travelId > 0) {
-                val removed = DataDeduplicationManager.deduplicateAllData(dao, travelId)
+                val removed = req.repo.deduplicate(travelId)
                 req.resultMessage = if (removed > 0) {
                     req.strings.services.toastDeduplicateDoneFmt.format(removed)
                 } else {

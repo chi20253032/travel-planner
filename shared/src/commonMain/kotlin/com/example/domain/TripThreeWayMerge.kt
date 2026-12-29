@@ -196,6 +196,15 @@ class TripThreeWayMerge private constructor() {
     }
 
     companion object {
+        const val TOKENS_KEPT = 30
+
+        /**
+         * What a version that was sent without an answer turned out to be: when it is in the cloud after all, and
+         * someone has built on it, it is the version both sides started from.
+         */
+        fun <T> landed(sent: List<T>, tokenOf: (T) -> String, remoteToken: String, builtOn: List<String>): T? =
+            sent.lastOrNull { tokenOf(it) == remoteToken || tokenOf(it) in builtOn }
+
         /**
          * The combined trip, or null when both sides changed the same thing differently and someone has to choose.
          * With [preferLocal] the local side wins there: both edits come from the same person.

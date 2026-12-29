@@ -615,6 +615,8 @@ fun ThemeSettingsModal(
                 }
             }
 
+            SavedCopiesCard(controller)
+
             LiquidGlassCard(cornerRadius = 24.dp) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),

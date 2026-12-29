@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Opens every tab of the app on a running emulator, twice, and fails when it crashes, stops answering or a tab does
+# not open.  Usage: open-every-tab.sh APK [PICTURE_FOLDER] [SECONDS_PER_TAB]
+set -euo pipefail
+APK="$1"; PICTURES="${2:-tab-pictures}"; WAIT="${3:-5}"
+ADB="${ADB:-adb}"; APP=com.aistudio.familytravelplanner.pvmkyb
+mkdir -p "$PICTURES"
+
+device() { "$ADB" shell "$@" | tr -d '\r'; }
+problems() { "$ADB" logcat -d | grep -E "FATAL EXCEPTION|ANR in $APP|Fatal signal" -A 25 || true; }
+# The words on the screen. The tool waits for a still screen, so it may need a few tries while something moves.
+words() {
+  local try
+  for try in 1 2 3 4 5 6; do
+    device rm -f /sdcard/words.xml
+    if device uiautomator dump /sdcard/words.xml 2>&1 | grep -q dumped; then
+      device cat /sdcard/words.xml | grep -oE '(text|content-desc)="[^"]+"' | sort -u
+      return 0
+    fi
+    sleep 2
+  done
+  echo "unreadable"
+}
+
+"$ADB" wait-for-device
+device wm size 1080x2280 >/dev/null; device wm density 420 >/dev/null
+"$ADB" uninstall "$APP" >/dev/null 2>&1 || true
+"$ADB" install "$APK" | tail -n 1
+device pm grant "$APP" android.permission.POST_NOTIFICATIONS
+"$ADB" logcat -c
+device am start -W -n "$APP/com.example.MainActivity" | grep -E "Status|TotalTime" || true
+for _ in $(seq 60); do words | grep -q "text=" && break; sleep 2; done
+sleep "$((WAIT * 2))"
+PID="$(device pidof "$APP" || true)"
+[ -n "$PID" ] || { problems; echo "::error::The app did not start."; exit 1; }
+
+seen="$(mktemp)"
+for round in 1 2; do
+  # The seven tabs of the bar, from left to right, but starting in the middle so that each tap changes the tab.
+  for x in 722 352 475 598 846 970 114; do
+    device input tap "$x" 2175
+    sleep "$WAIT"
+    now="$(device pidof "$APP" || true)"
+    "$ADB" exec-out screencap -p > "$PICTURES/round${round}_x${x}.png" || true
+    found="$(problems)"
+    if [ "$now" != "$PID" ] || [ -n "$found" ]; then
+      echo "$found"; echo "::error::The app crashed or stopped answering at x=$x in round $round."; exit 1
+    fi
+    if [ "$round" = 1 ]; then
+      mark="$(words | md5sum | cut -c1-8)"
+      echo "$mark" >> "$seen"; echo "x=$x words $mark"
+    fi
+  done
+done
+different="$(sort -u "$seen" | wc -l)"
+echo "$different different screens, no crash"
+[ "$different" -ge 6 ] || { echo "::error::Only $different of 7 tabs opened."; exit 1; }

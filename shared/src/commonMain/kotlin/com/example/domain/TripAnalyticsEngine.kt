@@ -439,6 +439,23 @@ object TripAnalyticsEngine {
         return "$hh:$mm"
     }
 
+    private val outdoorWords = listOf(
+        "公園", "海", "山", "庭園", "ハイキング", "散策", "動物園", "屋外", "花火", "ビーチ",
+        "park", "beach", "sea", "mountain", "hike", "hiking", "outdoor", "zoo", "firework", "walk", "river", "garden",
+        "plage", "parc", "parque", "strand", "garten", "jardim",
+        "공원", "해변", "산", "动物园", "海滩", "公园", "戶外", "海灘", "動物園"
+    )
+
+    /** Marks the stops in the open air, and says how many there were. */
+    fun rerouteForRain(items: List<TimelineItem>, mark: String, noteMark: String): Pair<List<TimelineItem>, Int> {
+        val rerouted = items.map { item ->
+            val text = "${item.activity} ${item.note}".lowercase()
+            if (item.activity.startsWith("[") || outdoorWords.none { it in text }) item
+            else item.copy(activity = "[$mark] ${item.activity}", note = "${item.note} [$noteMark]".trim())
+        }
+        return rerouted to rerouted.indices.count { rerouted[it] !== items[it] }
+    }
+
     fun shiftTimelineItems(
         items: List<TimelineItem>,
         day: Int,

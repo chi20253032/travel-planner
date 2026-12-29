@@ -77,15 +77,15 @@ data class TravelPlan(
 @Serializable
 @Entity(tableName = "onsen_plans")
 data class OnsenPlan(
-    @PrimaryKey(autoGenerate = true) val id: Int = 0,
-    val travelId: Int,
+    @PrimaryKey(autoGenerate = true) override val id: Int = 0,
+    override val travelId: Int,
     val memberCode: String,
     val totalTimes: Int,
     val typeATimes: Int,
     val typeBTimes: Int,
     val note: String = "",
     val bathCountsJson: String = "{}"
-) {
+) : TripRow {
     fun parsedBathCounts(bathTypes: List<String> = DEFAULT_BATH_TYPES): Map<String, Int> {
         val result = linkedMapOf<String, Int>()
         bathTypes.forEach { t -> result[t] = 0 }
@@ -146,11 +146,11 @@ data class OnsenPlan(
 @Serializable
 @Entity(tableName = "checklist_items")
 data class ChecklistItem(
-    @PrimaryKey(autoGenerate = true) val id: Int = 0,
-    val travelId: Int,
+    @PrimaryKey(autoGenerate = true) override val id: Int = 0,
+    override val travelId: Int,
     val name: String,
     val isChecked: Boolean = false
-)
+) : TripRow
 
 @Serializable
 @Entity(tableName = "travel_budgets")
@@ -166,20 +166,20 @@ data class TravelBudget(
 @Serializable
 @Entity(tableName = "travel_photos")
 data class TravelPhoto(
-    @PrimaryKey(autoGenerate = true) val id: Int = 0,
-    val travelId: Int,
+    @PrimaryKey(autoGenerate = true) override val id: Int = 0,
+    override val travelId: Int,
     val photoUri: String,
     /** When it was taken by the camera's clock, "2026-05-03T14:20". Empty: not looked at yet, "-": the photo does not say. */
     @ColumnInfo(defaultValue = "") val takenAt: String = "",
     val latitude: Double? = null,
     val longitude: Double? = null
-)
+) : TripRow
 
 @Serializable
 @Entity(tableName = "timeline_items")
 data class TimelineItem(
-    @PrimaryKey(autoGenerate = true) val id: Int = 0,
-    val travelId: Int,
+    @PrimaryKey(autoGenerate = true) override val id: Int = 0,
+    override val travelId: Int,
     val day: Int,
     val time: String,
     val activity: String,
@@ -189,46 +189,46 @@ data class TimelineItem(
     val longitude: Double? = null,
     val transitNote: String = "",
     val isDone: Boolean = false
-)
+) : TripRow
 
 @Serializable
 @Entity(tableName = "group_chat_messages")
 data class GroupChatMessage(
-    @PrimaryKey(autoGenerate = true) val id: Int = 0,
-    val travelId: Int,
+    @PrimaryKey(autoGenerate = true) override val id: Int = 0,
+    override val travelId: Int,
     val sender: String,
     val messageText: String,
     val timestamp: Long = platformCurrentTimeMillis()
-)
+) : TripRow
 
 @Serializable
 @Entity(tableName = "sticky_notes")
 data class StickyNote(
-    @PrimaryKey(autoGenerate = true) val id: Int = 0,
-    val travelId: Int,
+    @PrimaryKey(autoGenerate = true) override val id: Int = 0,
+    override val travelId: Int,
     val author: String,
     val content: String,
     val colorHex: String,
     val stickerEmoji: String = "",
     val timestamp: Long = platformCurrentTimeMillis()
-)
+) : TripRow
 
 @Serializable
 @Entity(tableName = "room_allocations")
 data class RoomAllocation(
-    @PrimaryKey(autoGenerate = true) val id: Int = 0,
-    val travelId: Int,
+    @PrimaryKey(autoGenerate = true) override val id: Int = 0,
+    override val travelId: Int,
     val roomNumber: String,
     val roomName: String = "",
     val members: String,
     val note: String = ""
-)
+) : TripRow
 
 @Serializable
 @Entity(tableName = "food_plans")
 data class FoodPlan(
-    @PrimaryKey(autoGenerate = true) val id: Int = 0,
-    val travelId: Int,
+    @PrimaryKey(autoGenerate = true) override val id: Int = 0,
+    override val travelId: Int,
     val day: Int,
     val mealType: String,
     val restaurantName: String,
@@ -238,13 +238,13 @@ data class FoodPlan(
     val addressOrLink: String = "",
     val cost: Long = 0L,
     val rating: Float = 4.0f
-)
+) : TripRow
 
 @Serializable
 @Entity(tableName = "wish_places")
 data class WishPlace(
-    @PrimaryKey(autoGenerate = true) val id: Int = 0,
-    val travelId: Int = 0,
+    @PrimaryKey(autoGenerate = true) override val id: Int = 0,
+    override val travelId: Int = 0,
     val name: String,
     val category: String = "観光",
     val area: String = "",
@@ -255,13 +255,13 @@ data class WishPlace(
     val mapUrl: String = "",
     val estimatedCost: Long = 0L,
     val createdTimestamp: Long = platformCurrentTimeMillis()
-)
+) : TripRow
 
 @Serializable
 @Entity(tableName = "travel_stamps")
 data class TravelStamp(
-    @PrimaryKey(autoGenerate = true) val id: Int = 0,
-    val travelId: Int,
+    @PrimaryKey(autoGenerate = true) override val id: Int = 0,
+    override val travelId: Int,
     val title: String,
     val spotCategory: String = "観光地",
     val stampIcon: String = "travel_onsen",
@@ -269,20 +269,20 @@ data class TravelStamp(
     val stampedAtTimestamp: Long = platformCurrentTimeMillis(),
     val colorHex: String = "#DC2626",
     val memo: String = ""
-)
+) : TripRow
 
 @Serializable
 @Entity(tableName = "expense_records")
 data class ExpenseRecord(
-    @PrimaryKey(autoGenerate = true) val id: Int = 0,
-    val travelId: Int,
+    @PrimaryKey(autoGenerate = true) override val id: Int = 0,
+    override val travelId: Int,
     val title: String,
     val amount: Long,
     val paidByMember: String = "パパ",
     val splitForMembers: String = "全員",
     val category: String = "飲食",
     val date: String = ""
-)
+) : TripRow
 
 @Serializable
 @Entity(tableName = "ai_agent_memories")
@@ -298,8 +298,8 @@ data class AiAgentMemory(
 @Serializable
 @Entity(tableName = "taxi_bookings")
 data class TaxiBooking(
-    @PrimaryKey(autoGenerate = true) val id: Int = 0,
-    val travelId: Int,
+    @PrimaryKey(autoGenerate = true) override val id: Int = 0,
+    override val travelId: Int,
     val provider: String,
     val origin: String,
     val destination: String,
@@ -311,4 +311,4 @@ data class TaxiBooking(
     val deepLinkUrl: String = "",
     val webFallbackUrl: String = "",
     val timestamp: Long = platformCurrentTimeMillis()
-)
+) : TripRow

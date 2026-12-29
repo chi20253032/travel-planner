@@ -288,7 +288,9 @@ fun FoodAndShoppingScreen(
                                 ExpressiveEmptyState(
                                     glyph = "food_bento",
                                     title = strings.food.emptyMealsTitle,
-                                    subtitle = strings.food.emptyMealsSub
+                                    subtitle = strings.food.emptyMealsSub,
+                                    actionLabel = strings.extra.foodFetchNearbyBtn,
+                                    onAction = { controller.searchNearbyPois("food") }
                                 )
                             }
                         } else if (isWide) {

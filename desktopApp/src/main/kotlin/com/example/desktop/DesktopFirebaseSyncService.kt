@@ -92,7 +92,9 @@ data class DesktopSyncTripPayload(
     val expenses: List<ExpenseRecord> = emptyList(),
     val budget: TravelBudget? = null,
     val clientDeviceId: String = "",
-    val mutationToken: String = ""
+    val mutationToken: String = "",
+    /** The tokens of the versions this one was built on, oldest first. */
+    val builtOn: List<String> = emptyList()
 )
 
 @Serializable

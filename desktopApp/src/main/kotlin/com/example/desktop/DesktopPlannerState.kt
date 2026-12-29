@@ -65,7 +65,9 @@ data class DesktopPlannerState(
     /** "group:document" of trips with edits the cloud has not received yet. */
     val unsyncedTrips: Set<String> = emptySet(),
     /** What the cloud held at [syncVersions], so that later edits of two people can be combined. */
-    val syncedTrips: Map<String, DesktopSyncTripPayload> = emptyMap()
+    val syncedTrips: Map<String, DesktopSyncTripPayload> = emptyMap(),
+    /** Versions that were sent without an answer, so they may or may not be in the cloud. */
+    val unansweredTrips: Map<String, List<DesktopSyncTripPayload>> = emptyMap()
 ) {
     /** Everything of one trip that is shared with the family. */
     fun sharedTripContent(planId: Int): List<Any?> = listOf(

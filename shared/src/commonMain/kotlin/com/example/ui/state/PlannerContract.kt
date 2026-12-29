@@ -28,6 +28,7 @@ import com.example.data.models.WishPlace
 import com.example.data.prefs.AppPreferencesState
 import com.example.data.prefs.ExpressiveThemeId
 import com.example.domain.GlobalSearchHit
+import com.example.domain.SavedCopy
 import com.example.domain.SystemTripStatusUi
 import com.example.domain.TripHealthReport
 import com.example.domain.MealAmount
@@ -361,6 +362,10 @@ interface TravelPlannerController {
     fun setFullCloudAutoSaveEnabled(enabled: Boolean)
     fun backupAllToCloudNow()
     fun restoreAllFromCloudNow()
+
+    /** How the trips were at the start of each day, newest first. Kept on this device only. */
+    val savedCopies: StateFlow<List<SavedCopy>>
+    fun restoreSavedCopy(copy: SavedCopy)
     fun resolveSyncConflictApplyRemote(conflict: SyncConflictUi)
     fun resolveSyncConflictKeepLocal(conflict: SyncConflictUi)
     fun resolveSyncConflictDuplicate(conflict: SyncConflictUi)
