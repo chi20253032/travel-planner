@@ -22,6 +22,28 @@ words() {
   echo "unreadable"
 }
 
+# Where a button with one of these words is: "x y", or nothing while it is not on the screen.
+button() {
+  device cat /sdcard/words.xml 2>/dev/null | tr '>' '\n' | grep -E "text=\"($1)\"" | tail -n 1 |
+    sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p' |
+    awk '{print int(($1+$3)/2), int(($2+$4)/2)}' || true
+}
+# A new installation first asks who is travelling; its last button starts the app.
+welcome() {
+  local at
+  for _ in $(seq 60); do
+    words > /dev/null
+    at="$(button "Start .*|旅をはじめる.*")"
+    # shellcheck disable=SC2086
+    [ -z "$at" ] || { device input tap $at; return 0; }
+    at="$(button "Next|次へ")"
+    # shellcheck disable=SC2086
+    if [ -n "$at" ]; then device input tap $at; else device input swipe 540 1700 540 700 300; fi
+    sleep 3
+  done
+  echo "::error::The welcome could not be finished."; exit 1
+}
+
 "$ADB" wait-for-device
 device wm size 1080x2280 >/dev/null; device wm density 420 >/dev/null
 "$ADB" uninstall "$APP" >/dev/null 2>&1 || true
@@ -29,7 +51,8 @@ device wm size 1080x2280 >/dev/null; device wm density 420 >/dev/null
 device pm grant "$APP" android.permission.POST_NOTIFICATIONS
 "$ADB" logcat -c
 device am start -W -n "$APP/com.example.MainActivity" | grep -E "Status|TotalTime" || true
-for _ in $(seq 60); do words | grep -q "text=" && break; sleep 2; done
+for _ in $(seq 90); do words | grep -q 'text="STEP ' && break; sleep 2; done
+welcome
 sleep "$((WAIT * 2))"
 PID="$(device pidof "$APP" || true)"
 [ -n "$PID" ] || { problems; echo "::error::The app did not start."; exit 1; }
