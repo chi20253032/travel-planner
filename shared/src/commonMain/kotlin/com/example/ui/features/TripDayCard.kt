@@ -39,6 +39,7 @@ import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.platform.platformCurrentDateIso
 import com.example.data.models.TimelineItem
 import com.example.domain.TripDay
+import com.example.domain.TripForecast
 import com.example.domain.TripDayStatus
 import com.example.ui.navigation.ModalFeature
 import com.example.ui.state.TravelPlannerController
@@ -129,6 +130,11 @@ fun TripDayCard(controller: TravelPlannerController, status: TripDayStatus, modi
             BookingFacts(stop.copy(ticketCode = ""), large = false, Modifier.testTag("trip_day_booking"))
         }
         val weather by controller.destWeather.collectAsState()
+        val forecast by controller.tripForecast.collectAsState()
+        val start = state.activePlan?.startDateString
+        forecast?.on(TripForecast.dateOf(start, status.day))?.let { TripForecast.rainSays(it, status.nowMinutes / 60) }?.let {
+            Text(it, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp).testTag("trip_day_rain"))
+        }
         RainSwap(controller, status, weather)
         ExpressiveTonalButton(
             text = "今日モード（大きく表示）",
@@ -233,6 +239,7 @@ fun TripDayCard(controller: TravelPlannerController, status: TripDayStatus, modi
                 tomorrow.take(4).forEach { Text("・${label(it)}", style = MaterialTheme.typography.bodyMedium) }
                 if (tomorrow.size > 4) Text("ほか${tomorrow.size - 4}件", style = MaterialTheme.typography.bodySmall)
             }
+            DayHead(status.day + 1, start, forecast)
             Text(
                 "スマホとバッテリーの充電、明日の服と荷物の用意をして、早めに休みましょう",
                 style = MaterialTheme.typography.bodySmall,

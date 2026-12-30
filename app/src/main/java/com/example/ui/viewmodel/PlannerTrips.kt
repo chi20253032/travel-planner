@@ -1,5 +1,6 @@
 package com.example.ui.viewmodel
 
+import com.example.domain.TripForecast
 import android.app.Application
 import android.content.Context
 import android.content.Intent
@@ -31,6 +32,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
 private const val KEY_RATES = "currency_rates"
+private const val KEY_FORECAST = "trip_forecast"
 
 /** Trips themselves, and what is known about where they go. */
 abstract class PlannerTrips(application: Application) : PlannerFamily(application) {
@@ -44,6 +46,8 @@ abstract class PlannerTrips(application: Application) : PlannerFamily(applicatio
 
     private val offlineStore get() = appContext.getSharedPreferences("offline_copies", android.content.Context.MODE_PRIVATE)
     override val homeWeather: StateFlow<WeatherForecastData?> = _homeWeather.asStateFlow()
+    private val _tripForecast = MutableStateFlow<TripForecast?>(null)
+    override val tripForecast: StateFlow<TripForecast?> = _tripForecast.asStateFlow()
     override val destWeather: StateFlow<WeatherForecastData?> = _destWeather.asStateFlow()
     override val weatherError: StateFlow<String?> = _weatherError.asStateFlow()
     override val userLocation: StateFlow<UserLocationData> = _userLocation.asStateFlow()
@@ -74,6 +78,7 @@ abstract class PlannerTrips(application: Application) : PlannerFamily(applicatio
             val homeName = plan?.homeLocation?.ifBlank { fallbackCity } ?: fallbackCity
             val destName = plan?.destinations?.ifBlank { fallbackCity } ?: fallbackCity
 
+            refreshForecast(plan?.destinations.orEmpty(), targetLang)
             val hRes = WeatherService.fetchWeatherForLocation(appContext, homeName, 35.6812, 139.7671, targetLang)
             val dRes = WeatherService.fetchWeatherForLocation(appContext, destName, 35.6812, 139.7671, targetLang)
             hRes.onSuccess { _homeWeather.value = it }
@@ -82,6 +87,22 @@ abstract class PlannerTrips(application: Application) : PlannerFamily(applicatio
                 _weatherError.value = s.services.weatherOfflineError
             } else {
                 _weatherError.value = null
+            }
+        }
+    }
+
+    /** Kept on the device, so that the days of the trip are there without a network too. */
+    private fun refreshForecast(place: String, language: AppLanguage) {
+        val query = place.trim()
+        if (_tripForecast.value?.place != query) {
+            _tripForecast.value = offlineStore.getString(KEY_FORECAST, null)
+                ?.let { text -> runCatching { Json.decodeFromString<TripForecast>(text) }.getOrNull() }?.takeIf { it.place == query }
+        }
+        if (query.isEmpty()) return
+        viewModelScope.launch {
+            SharedTravelApisService.fetchTripForecast(query, language).onSuccess {
+                offlineStore.edit().putString(KEY_FORECAST, Json.encodeToString(it)).apply()
+                if (uiState.value.activePlan?.destinations.orEmpty().trim() == query) _tripForecast.value = it
             }
         }
     }

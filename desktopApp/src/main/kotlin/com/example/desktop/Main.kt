@@ -178,6 +178,13 @@ fun main(args: Array<String>) {
     controller.startTripAutoMode()
     application {
         val state by controller.uiState.collectAsState()
+        // The weather of the trip that is open, and anew each hour while the window stands there.
+        LaunchedEffect(state.activePlan?.id, state.activePlan?.destinations, state.activePlan?.homeLocation) {
+            while (true) {
+                controller.refreshWeather()
+                kotlinx.coroutines.delay(60 * 60_000L)
+            }
+        }
         val look = state.prefs.withTripAppUi()
         val googleAuth by controller.googleAuthState.collectAsState()
         val showSignInDialog by controller.showSignInDialog.collectAsState()

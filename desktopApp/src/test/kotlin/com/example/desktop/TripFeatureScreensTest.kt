@@ -24,6 +24,9 @@ import com.example.ui.features.DeviceCheck
 import com.example.ui.features.DeviceCheckModal
 import com.example.ui.features.InteractiveMapModal
 import com.example.ui.features.MiniGamesHubModal
+import com.example.ui.features.TripWeatherStrip
+import com.example.domain.DayForecast
+import com.example.domain.TripForecast
 import com.example.ui.features.TodayModeModal
 import com.example.ui.features.TripCalendarDialog
 import com.example.ui.features.TripEditorModal
@@ -237,6 +240,29 @@ class TripFeatureScreensTest {
         val today = on("LIQUID", 1000) { TodayModeModal(controller, status, onDelay = {}, onDismiss = {}) }
         assertTrue(today.has("today_seats") && today.says("14号車 18番E"))
         today.stage.close()
+    }
+
+    @Test
+    fun theDaysOfTheTripHaveTheirWeather() {
+        val controller = planner()
+        controller.addTimelineItem(2, "09:00", "港の朝市", "")
+        controller._tripForecast.value = TripForecast("那覇", (0..15).map {
+            DayForecast(LocalDate.now().plusDays(it.toLong()).toString(), listOf(0, 61, 2)[it % 3], 27.0 + it % 4, 21.0, listOf(10, 80, 30)[it % 3], List(24) { h -> if (h in 13..17) 80 else 10 })
+        })
+        listOf("LIQUID", "M3E").forEach { style ->
+            val list = on(style, 1700) { ItineraryScreen(bottomPadding = 0.dp, controller = controller, onOpenModal = {}) }
+            assertTrue(style, list.has("day_head_1") && list.has("day_weather_1") && list.has("day_head_2"))
+            list.picture("days_$style")
+            list.stage.close()
+        }
+        val plan = controller.uiState.value.activePlan!!
+        val strip = on("LIQUID", 500) { TripWeatherStrip(plan, 3, controller._tripForecast.value, LocalDate.now().toString()) }
+        assertTrue(strip.has("trip_weather") && strip.has("trip_weather_rain"))
+        strip.picture("trip_weather")
+        strip.stage.close()
+        val early = on("LIQUID", 300) { TripWeatherStrip(plan.copy(startDateString = LocalDate.now().plusDays(20).toString()), 3, controller._tripForecast.value, LocalDate.now().toString()) }
+        assertTrue(early.says("旅行の日の天気は、5日後から出ます"))
+        early.stage.close()
     }
 
     @Test

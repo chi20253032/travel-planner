@@ -37,6 +37,7 @@ import com.example.core.uikit.LiquidText
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.i18n.SaidText as Text
 import com.example.data.models.TimelineItem
+import com.example.domain.TripForecast
 import com.example.domain.DepartureHint
 import com.example.domain.TodayGuide
 import com.example.domain.TripAnalyticsEngine
@@ -115,6 +116,10 @@ fun TodayModeModal(controller: TravelPlannerController, status: TripDayStatus, o
                     Text("新幹線の席", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     seats.forEach { Text("$it", style = MaterialTheme.typography.titleMedium) }
                 }
+            }
+            val forecast by controller.tripForecast.collectAsState()
+            forecast?.on(TripForecast.dateOf(state.activePlan?.startDateString, status.day))?.let { TripForecast.rainSays(it, status.nowMinutes / 60) }?.let {
+                Text(it, style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("today_rain_hours"))
             }
             RainSwap(controller, status, weather)
             Text("持っていくもの", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)

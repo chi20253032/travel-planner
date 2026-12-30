@@ -202,6 +202,7 @@ fun HomeDashboardScreen(
     LaunchedEffect(controller) { controller.uiState.collect(state::update) }
     val homeWeather by controller.homeWeather.collectAsState()
     val destWeather by controller.destWeather.collectAsState()
+    val tripForecast by controller.tripForecast.collectAsState()
     val currencyRates by controller.currencyRates.collectAsState()
     val nearbyPois by controller.nearbyPois.collectAsState()
     val isLoadingApis by controller.isLoadingApis.collectAsState()
@@ -761,6 +762,9 @@ fun HomeDashboardScreen(
                                 } ?: com.example.core.i18n.said("天気はまだ届いていません"),
                                 modifier = Modifier.weight(1f)
                             )
+                        }
+                        activePlan?.let { plan ->
+                            com.example.ui.features.TripWeatherStrip(plan, TripDay.length(plan, state.timeline), tripForecast, clock.dateIso, Modifier.padding(top = 12.dp))
                         }
                     }
                 }

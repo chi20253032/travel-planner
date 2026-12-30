@@ -153,6 +153,8 @@ class DesktopPlannerController(
 
     override val isOffline: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
     private val _destWeather = MutableStateFlow<WeatherForecastData?>(null)
+    internal val _tripForecast = MutableStateFlow<com.example.domain.TripForecast?>(null)
+    override val tripForecast: StateFlow<com.example.domain.TripForecast?> = _tripForecast.asStateFlow()
     override val destWeather: StateFlow<WeatherForecastData?> = _destWeather.asStateFlow()
 
     private val _weatherError = MutableStateFlow<String?>(null)
@@ -641,6 +643,11 @@ class DesktopPlannerController(
                 .onFailure { _weatherError.value = it.message ?: currentStrings().services.weatherOfflineError }
             SharedTravelApisService.fetchWeatherForLocation(destQ, 34.6937, 135.5023, eff)
                 .onSuccess { _destWeather.value = it }
+            val place = plan.destinations.trim()
+            if (_tripForecast.value?.place != place) _tripForecast.value = null
+            if (place.isNotEmpty()) SharedTravelApisService.fetchTripForecast(place, eff).onSuccess {
+                if (_uiState.value.activePlan?.destinations?.trim() == place) _tripForecast.value = it
+            }
             _isLoadingApis.value = false
         }
     }

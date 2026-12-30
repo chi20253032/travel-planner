@@ -92,6 +92,7 @@ import com.example.domain.RainPlan
 import com.example.domain.SpokenPlan
 import com.example.domain.SpokenStop
 import com.example.domain.TripDay
+import com.example.ui.features.DayHead
 import com.example.domain.TripAutoMode
 import com.example.domain.TripStream
 import com.example.domain.StreamLevel
@@ -182,6 +183,7 @@ fun ItineraryScreen(
 
     var childHeightCm by remember { mutableFloatStateOf(105f) }
 
+    val forecast by controller.tripForecast.collectAsState()
     val filteredTimeline = remember(state.timeline, dayFilter, searchQuery) {
         val words = GlobalSearchEngine.plain(searchQuery).split(' ')
         state.timeline.filter { item ->
@@ -467,7 +469,10 @@ fun ItineraryScreen(
                         }
 
                         if (isWide) {
-                            items(filteredTimeline.chunked(2), key = { pair -> "tl_pair_${pair.first().id}" }) { pair ->
+                            items(filteredTimeline.groupBy { it.day }.values.flatMap { it.chunked(2) }, key = { pair -> "tl_pair_${pair.first().id}" }) { pair ->
+                                Column {
+                                val first = pair.first()
+                                if (first.id == filteredTimeline.first { it.day == first.day }.id) DayHead(first.day, state.activePlan?.startDateString, forecast)
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -476,11 +481,7 @@ fun ItineraryScreen(
                                         val (idxInDay, daySize) = dayIndexLookup[item.id] ?: (0 to 1)
                                         val legToNext = filteredTimeline.indexOfFirst { it.id == item.id }.let { pos ->
                                             val nxt = filteredTimeline.getOrNull(pos + 1)
-                                            if (nxt != null && item.latitude != null && item.longitude != null && nxt.latitude != null && nxt.longitude != null) {
-                                                val dist = TravelGeoMath.calculateDistanceKm(item.latitude, item.longitude, nxt.latitude, nxt.longitude)
-                                                val mins = ((dist / 4.0) * 60.0).roundToInt().coerceAtLeast(1)
-                                                v70.routeLegFmt.fmt(dist, mins)
-                                            } else null
+                                            legLabel(item, nxt, v70)
                                         }
                                         val moveUp = { controller.reorderTimelineItem(item.id, item.day, (idxInDay - 1).coerceAtLeast(0)) }
                                         val moveDown = { controller.reorderTimelineItem(item.id, item.day, (idxInDay + 1).coerceAtMost(daySize - 1)) }
@@ -506,32 +507,34 @@ fun ItineraryScreen(
                                     }
                                     if (pair.size == 1) Spacer(Modifier.weight(1f))
                                 }
+                                }
                             }
                         } else {
                             items(filteredTimeline.size, key = { idx -> "tl_${filteredTimeline[idx].id}" }) { idx ->
                                 val item = filteredTimeline[idx]
                                 val (idxInDay, daySize) = dayIndexLookup[item.id] ?: (0 to 1)
                                 val nxt = filteredTimeline.getOrNull(idx + 1)
-                                val legToNext = if (nxt != null && item.latitude != null && item.longitude != null && nxt.latitude != null && nxt.longitude != null) {
-                                    val dist = TravelGeoMath.calculateDistanceKm(item.latitude, item.longitude, nxt.latitude, nxt.longitude)
-                                    val mins = ((dist / 4.0) * 60.0).roundToInt().coerceAtLeast(1)
-                                    v70.routeLegFmt.fmt(dist, mins)
-                                } else null
+                                val legToNext = legLabel(item, nxt, v70)
                                 val moveUp = { controller.reorderTimelineItem(item.id, item.day, (idxInDay - 1).coerceAtLeast(0)) }
                                 val moveDown = { controller.reorderTimelineItem(item.id, item.day, (idxInDay + 1).coerceAtMost(daySize - 1)) }
                                 val lift = rememberLiftedItem(idxInDay, daySize, moveUp, moveDown)
+                                // Every day is a stretch of its own.
+                                val opens = filteredTimeline.getOrNull(idx - 1)?.day != item.day
+                                val closes = nxt?.day != item.day
+                                Column(Modifier.then(lift.above)) {
+                                if (opens) DayHead(item.day, state.activePlan?.startDateString, forecast)
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().then(lift.above).then(styledItem())
+                                    modifier = Modifier.fillMaxWidth().then(styledItem())
                                         .stream(
-                                            streams.getOrNull(idx) ?: StreamLevel(0f, false), idx == 0, idx == filteredTimeline.lastIndex, 22.dp, cardGap(14.dp),
+                                            streams.getOrNull(idx) ?: StreamLevel(0f, false), opens, closes, 22.dp, cardGap(14.dp),
                                             if (conflictIds.contains(item.id)) tokens.dangerColor else MaterialTheme.colorScheme.primary
                                         ),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     if (streamed) Spacer(Modifier.width(22.dp)) else TimelineSpineNode(
-                                        isFirst = idx == 0,
-                                        isLast = idx == filteredTimeline.lastIndex,
+                                        isFirst = opens,
+                                        isLast = closes,
                                         hasConflict = conflictIds.contains(item.id)
                                     )
                                     TimelineItemCard(
@@ -552,6 +555,7 @@ fun ItineraryScreen(
                                         onEdit = { editingItem = item },
                                         onDelete = { controller.deleteTimelineItem(item) }
                                     )
+                                }
                                 }
                             }
                         }
@@ -993,3 +997,13 @@ private fun TimelineItemCard(
         Box { lift.Necks() }
     }
 }
+
+/** How far the next stop of the same day is, and on foot how long; nobody walks from Osaka to Yokohama. */
+private fun legLabel(from: TimelineItem, to: TimelineItem?, v70: com.example.core.i18n.V70StringPack): String? {
+    if (to == null || to.day != from.day) return null
+    val dist = TravelGeoMath.calculateDistanceKm(from.latitude ?: return null, from.longitude ?: return null, to.latitude ?: return null, to.longitude ?: return null)
+    if (dist > WALK_KM) return v70.routeLegFmt.substringBefore('/').trim().fmt(dist)
+    return v70.routeLegFmt.fmt(dist, ((dist / 4.0) * 60.0).roundToInt().coerceAtLeast(1))
+}
+
+private const val WALK_KM = 3.0

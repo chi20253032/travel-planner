@@ -1,5 +1,7 @@
 package com.example.ui.viewmodel
 
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
 import android.app.Application
 import android.net.ConnectivityManager
 import androidx.lifecycle.viewModelScope
@@ -117,6 +119,11 @@ class TravelViewModel(application: Application) : PlannerTripMode(application) {
             refreshWeather(initLang)
         }
         LiveUpdatesManager.refreshPromotedPermissionState(appContext)
+        // Another trip, or the same one going somewhere else, has another weather.
+        viewModelScope.launch {
+            uiState.map { state -> state.activePlan?.let { it.destinations.trim() to it.homeLocation.trim() } }
+                .filterNotNull().distinctUntilChanged().drop(1).collect { refreshWeather() }
+        }
         viewModelScope.launch {
             ShizukuManager.state.collect { state ->
                 val lang = currentLanguage()

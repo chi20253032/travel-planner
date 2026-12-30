@@ -21,6 +21,7 @@ import com.example.domain.TripQuiz
 import com.example.domain.MeetingPlaces
 import com.example.data.catalog.TravelCatalogs
 import com.example.domain.TripDates
+import com.example.domain.TripForecast
 import com.example.domain.TripDayStatus
 import com.example.domain.TripIcs
 import com.example.domain.TripReminders
@@ -272,6 +273,29 @@ class TripFeaturesTest {
         assertEquals(listOf("時計台", "花博"), places.map { it.name })
         assertEquals(listOf("赤レンガ倉庫", "花博"), MeetingPlaces.ofTrip(stops, null).map { it.name })
         assertEquals(listOf("赤レンガ倉庫", "花博"), MeetingPlaces.ofTrip(stops, 5).map { it.name })
+    }
+
+    @Test
+    fun theWeatherOfEveryDayOfTheTrip() {
+        val hours = (0 until 48).joinToString(",") { "\"2027-05-0${1 + it / 24}T${(it % 24).toString().padStart(2, '0')}:00\"" }
+        val rain = (0 until 48).joinToString(",") { if (it in 15..18 || it >= 44) "70" else if (it == 3) "null" else "10" }
+        val answer = """{"daily":{"time":["2027-05-01","2027-05-02","2027-05-03"],"weather_code":[61,0,null],"temperature_2m_max":[21.4,24.6,null],
+            "temperature_2m_min":[12.5,13.0,null],"precipitation_probability_max":[70,null,null]},"hourly":{"time":[$hours],"precipitation_probability":[$rain]}}"""
+        val forecast = TripForecast.parse("横浜", kotlinx.serialization.json.Json.parseToJsonElement(answer) as kotlinx.serialization.json.JsonObject, 5)
+        assertEquals(listOf("2027-05-01", "2027-05-02"), forecast.days.map { it.dateIso })
+        val (first, second) = forecast.days
+        assertEquals(24, first.rainByHour.size)
+        assertEquals("15時から19時ごろ、雨になりそうです", TripForecast.rainSays(first))
+        assertEquals("19時ごろまで雨になりそうです", TripForecast.rainSays(first, 16))
+        assertEquals(null, TripForecast.rainSays(first, 19))
+        assertEquals("20時ごろから雨になりそうです", TripForecast.rainSays(second))
+        assertEquals("このあとずっと雨になりそうです", TripForecast.rainSays(second, 21))
+        assertEquals("2027-05-01", TripForecast.dateOf("2027-04-30", 2))
+        assertEquals(null, TripForecast.dateOf("5月ごろ", 2))
+        assertEquals(0, TripForecast.daysUntilKnown("2027-05-16", 2, "2027-05-01"))
+        assertEquals(1, TripForecast.daysUntilKnown("2027-05-17", 2, "2027-05-01"))
+        assertEquals(0, TripForecast.daysUntilKnown("2027-04-30", 2, "2027-05-01"))
+        assertEquals(null, TripForecast.daysUntilKnown("2027-04-29", 2, "2027-05-01"))
     }
 
     @Test

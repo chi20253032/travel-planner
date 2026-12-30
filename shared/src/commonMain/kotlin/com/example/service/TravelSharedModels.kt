@@ -1,5 +1,6 @@
 package com.example.service
 
+import com.example.domain.TripForecast
 import androidx.compose.runtime.Immutable
 import com.example.core.foundation.AppDiagnosticsLog
 import com.example.core.foundation.DiagnosticCategory
@@ -587,6 +588,20 @@ object SharedTravelApisService {
                 updatedAtEpochMs = platformCurrentTimeMillis(),
                 isFromCache = false
             )
+        }
+    }
+
+    /** The next days where the trip goes, with how likely rain is in each hour. */
+    suspend fun fetchTripForecast(place: String, language: AppLanguage = AppLanguage.JA): Result<TripForecast> {
+        val query = place.trim()
+        return NetworkResilience.retryWithBackoff(maxAttempts = 2, initialDelayMs = 300L, operationName = "open_meteo_days") {
+            val (lat, lon) = quickGeocodeOrNull(query, language) ?: error("unknown place")
+            val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
+                "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
+                "&hourly=precipitation_probability&timezone=auto&forecast_days=${TripForecast.REACH}"
+            val (code, body) = platformHttpGetText(url, "FamilyTravelPlanner/${AppBuildInfo.APP_VERSION_NAME}").getOrThrow()
+            if (code !in 200..299) error("HTTP $code")
+            TripForecast.parse(query, jsonParser.parseToJsonElement(body).jsonObject, platformCurrentTimeMillis()).also { if (it.days.isEmpty()) error("no days") }
         }
     }
 

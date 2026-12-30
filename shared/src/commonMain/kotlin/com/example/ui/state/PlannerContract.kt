@@ -135,6 +135,8 @@ interface TravelPlannerController {
     val homeWeather: StateFlow<WeatherForecastData?>
     val isOffline: StateFlow<Boolean>
     val destWeather: StateFlow<WeatherForecastData?>
+    /** The coming days where the active trip goes. */
+    val tripForecast: StateFlow<com.example.domain.TripForecast?>
     val weatherError: StateFlow<String?>
     val userLocation: StateFlow<UserLocationData>
     val currencyRates: StateFlow<CurrencyRates?>
