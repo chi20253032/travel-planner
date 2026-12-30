@@ -167,6 +167,12 @@ expect fun platformOpenPromotedNotificationSettings()
 /** Asks the home screen to take the widget of the trip. False where it cannot be asked. */
 expect fun platformPinTripWidget(): Boolean
 
+/**
+ * One notice at [atMs], with the phone locked or the app closed too; null takes it back.
+ * False when notices are not allowed, so that none would come.
+ */
+expect fun platformBathNotice(atMs: Long?, title: String, body: String, language: AppLanguage): Boolean
+
 /** Maker, model and version of what this runs on. */
 expect fun platformDeviceName(): String
 

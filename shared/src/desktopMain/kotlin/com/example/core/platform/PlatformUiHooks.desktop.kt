@@ -714,6 +714,26 @@ actual fun platformOpenPromotedNotificationSettings() {
 
 actual fun platformPinTripWidget(): Boolean = false
 
+/** Shows a notice of the system; set while the app has its window. */
+@Volatile
+var desktopNotice: ((title: String, body: String) -> Unit)? = null
+private var bathNotice: java.util.Timer? = null
+
+actual fun platformBathNotice(atMs: Long?, title: String, body: String, language: AppLanguage): Boolean {
+    bathNotice?.cancel()
+    bathNotice = atMs?.let { at ->
+        java.util.Timer("bath", true).apply {
+            schedule(object : java.util.TimerTask() {
+                override fun run() {
+                    runCatching { desktopNotice?.invoke(title, body) }
+                    cancel()
+                }
+            }, (at - System.currentTimeMillis()).coerceAtLeast(0L))
+        }
+    }
+    return true
+}
+
 actual fun platformDeviceName(): String = "${System.getProperty("os.name")} ${System.getProperty("os.version")}"
 
 @Composable

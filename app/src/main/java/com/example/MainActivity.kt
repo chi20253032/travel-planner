@@ -561,6 +561,11 @@ class MainActivity : ComponentActivity() {
         PlatformAndroidUiBridge.openPromotedNotificationSettingsHandler = { ctx ->
             LiveUpdatesManager.openPromotedNotificationSettings(ctx)
         }
+        PlatformAndroidUiBridge.bathNoticeHandler = { ctx, atMs, title, body, language ->
+            if (atMs == null) com.example.receiver.BathTimerReceiver.cancel(ctx)
+            else com.example.receiver.BathTimerReceiver.schedule(ctx, atMs, title, body, language)
+            com.example.service.AppNotificationHelper.hasNotificationPermission(ctx)
+        }
         PlatformAndroidUiBridge.pinTripWidgetHandler = { ctx ->
             val widgets = android.appwidget.AppWidgetManager.getInstance(ctx)
             widgets.isRequestPinAppWidgetSupported &&

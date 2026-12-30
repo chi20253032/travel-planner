@@ -42,7 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -79,7 +79,11 @@ import com.example.core.platform.PlatformEmergencyToneEffect
 import com.example.core.platform.PlatformLazyVerticalScrollbar
 import com.example.core.platform.fmt
 import com.example.core.platform.platformCallEmergencyPhone
+import com.example.core.platform.platformBathNotice
+import com.example.core.platform.platformCurrentTimeMillis
 import com.example.core.platform.platformPlayHaptic
+import com.example.core.i18n.said
+import com.example.domain.BathTimer
 import com.example.ui.features.AddMyselfButton
 import com.example.ui.features.EditMemberDialog
 import com.example.ui.features.MEMBER_ROLES
@@ -106,8 +110,10 @@ fun CareAndSafetyScreen(
     editingMember?.let { EditMemberDialog(it, controller) { editingMember = null } }
     var newMemberRole by remember { mutableStateOf("子ども") }
     var newBathTypeName by remember { mutableStateOf("") }
-    var bathTimerRunning by remember { mutableStateOf(false) }
-    var bathSecondsLeft by remember { mutableIntStateOf(15 * 60) }
+    var bathNow by remember { mutableLongStateOf(platformCurrentTimeMillis()) }
+    val bathTimerRunning = BathTimer.running
+    // Rounded up, so that the clock begins with 15:00 and rings on reaching 00:00.
+    val bathSecondsLeft = ((BathTimer.left(bathNow) + 999L) / 1000L).toInt()
     var bathAlarmActive by remember { mutableStateOf(false) }
 
     PlatformEmergencyToneEffect(active = bathAlarmActive)
@@ -120,12 +126,14 @@ fun CareAndSafetyScreen(
     }
 
     LaunchedEffect(bathTimerRunning) {
-        while (bathTimerRunning && bathSecondsLeft > 0) {
-            delay(1000L)
-            bathSecondsLeft--
+        while (BathTimer.running && BathTimer.left(bathNow) > 0L) {
+            delay(BathTimer.left(bathNow) % 1000L + 1L)
+            bathNow = platformCurrentTimeMillis()
         }
-        if (bathTimerRunning && bathSecondsLeft <= 0) {
-            bathTimerRunning = false
+        if (BathTimer.running) {
+            val lately = bathNow - BathTimer.endsAt < 60_000L
+            BathTimer.reset()
+            if (!lately) return@LaunchedEffect // seen long after: the notice has told it
             platformPlayHaptic("CELEBRATE")
             bathAlarmActive = true
             controller.showToast(strings.extra.careBathDoneToast)
@@ -269,14 +277,22 @@ fun CareAndSafetyScreen(
                                 icon = Icons.Default.Timer,
                                 onClick = {
                                     platformPlayHaptic("TICK")
-                                    bathTimerRunning = !bathTimerRunning
+                                    bathNow = platformCurrentTimeMillis()
+                                    if (bathTimerRunning) {
+                                        BathTimer.pause(bathNow)
+                                        platformBathNotice(null, "", "", strings.language)
+                                    } else {
+                                        BathTimer.start(bathNow)
+                                        val comes = platformBathNotice(BathTimer.endsAt, said("お風呂タイマー", strings.language), strings.extra.careBathDoneToast, strings.language)
+                                        if (!comes) controller.showToast(said("通知が許可されていないため、15分後のお知らせは届きません", strings.language))
+                                    }
                                 }
                             )
                             ExpressiveTonalButton(
                                 text = strings.extra.careTimer15ResetBtn,
                                 onClick = {
-                                    bathTimerRunning = false
-                                    bathSecondsLeft = 15 * 60
+                                    BathTimer.reset()
+                                    platformBathNotice(null, "", "", strings.language)
                                 }
                             )
                         }

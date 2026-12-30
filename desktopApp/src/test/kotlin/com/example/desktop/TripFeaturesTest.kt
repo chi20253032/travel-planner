@@ -682,4 +682,20 @@ class TripFeaturesTest {
         val hertz = blast.zipWithNext().count { (a, b) -> a < 0 && b >= 0 } * com.example.domain.Whistle.RATE / blast.size
         assertTrue("$hertz Hz", hertz in 2_700..3_300)
     }
+
+    @Test
+    fun theBathTimerGoesByTheClock() {
+        val timer = com.example.domain.BathTimer
+        timer.reset()
+        timer.start(1_000)
+        assertEquals("started twice, it goes on", 901_000L, timer.run { start(5_000); endsAt })
+        assertEquals("away for ten minutes", 300_000L, timer.left(601_000))
+        timer.pause(601_000)
+        assertEquals("stands still while paused", 300_000L, timer.left(9_000_000))
+        timer.start(10_000_000)
+        assertEquals(10_300_000L, timer.endsAt)
+        assertEquals(0L, timer.left(99_000_000))
+        timer.reset()
+        assertEquals(com.example.domain.BathTimer.WHOLE_MS, timer.left(0))
+    }
 }

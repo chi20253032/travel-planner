@@ -15,6 +15,7 @@ import android.provider.Settings
 import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import com.example.R
 import com.example.core.foundation.AppDiagnosticsLog
 import com.example.core.foundation.DiagnosticCategory
 import com.example.core.i18n.AppLanguage
@@ -83,7 +84,7 @@ object AppNotificationHelper {
             }
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
             val builder = NotificationCompat.Builder(context, CHANNEL_CARE_ALERT)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setSmallIcon(R.drawable.ic_tile_trip_mode)
                 .setContentTitle(title)
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -301,7 +302,7 @@ object LiveUpdatesManager {
         val progressStyle = Notification.ProgressStyle()
             .setStyledByProgress(false)
             .setProgress(progress)
-            .setProgressTrackerIcon(Icon.createWithResource(context, android.R.drawable.ic_menu_directions))
+            .setProgressTrackerIcon(Icon.createWithResource(context, R.drawable.ic_tile_trip_mode))
             .setProgressSegments(segments)
             .apply {
                 if (points.isNotEmpty()) {
@@ -316,7 +317,7 @@ object LiveUpdatesManager {
         ).build()
 
         val builder = Notification.Builder(context, AppNotificationHelper.CHANNEL_TRIP_LIVE)
-            .setSmallIcon(android.R.drawable.ic_menu_directions)
+            .setSmallIcon(R.drawable.ic_tile_trip_mode)
             .setSubText(services.liveTitlePrefix)
             .setContentTitle(title)
             .setContentText(services.liveNextPrefixFmt.format(nextActivity))
@@ -353,7 +354,7 @@ object LiveUpdatesManager {
         dismissIntent: PendingIntent
     ): Notification {
         val builder = NotificationCompat.Builder(context, AppNotificationHelper.CHANNEL_TRIP_LIVE)
-            .setSmallIcon(android.R.drawable.ic_menu_directions)
+            .setSmallIcon(R.drawable.ic_tile_trip_mode)
             .setSubText(services.liveTitlePrefix)
             .setContentTitle("$title ($progress%)")
             .setContentText(services.liveNextPrefixFmt.format(nextActivity))

@@ -354,6 +354,7 @@ class DesktopPlannerController(
 
     fun setDesktopNotificationHandler(handler: ((title: String, body: String, urgent: Boolean) -> Unit)?) {
         onDesktopNotification = handler
+        com.example.core.platform.desktopNotice = handler?.let { show -> { title, body -> show(title, body, false) } }
     }
 
     private fun pushFamilyNotificationEvent(

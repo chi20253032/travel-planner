@@ -454,6 +454,7 @@ Googleのガイドラインに沿った部品・文字・動き => Parts, type a
 撮った日時が写真に入っていません => These photos do not say when they were taken
 旅の写真 => Trip photo
 日時の分からない写真 => Photos without a date
+お風呂タイマー => Bath timer
 この写真は開けませんでした。別の写真で試してください => This photo could not be opened. Please try another one
 レシートを読んでいます… => Reading the receipt…
 レシートの写真から入れる => Fill in from a receipt photo

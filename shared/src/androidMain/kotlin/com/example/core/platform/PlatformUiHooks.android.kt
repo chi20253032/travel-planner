@@ -77,6 +77,7 @@ object PlatformAndroidUiBridge {
     var isPromotedLiveUpdatesSupportedProvider: (() -> Boolean)? = null
     var openPromotedNotificationSettingsHandler: ((Context) -> Unit)? = null
     var pinTripWidgetHandler: ((Context) -> Boolean)? = null
+    var bathNoticeHandler: ((Context, atMs: Long?, title: String, body: String, AppLanguage) -> Boolean)? = null
     var genericFileExporterProvider: (@Composable (mimeType: String, onResult: (Boolean, String?) -> Unit) -> (String, String) -> Unit)? = null
     var genericFileImporterProvider: (@Composable (onLoaded: (String, String?, String?) -> Unit, onError: (String) -> Unit) -> () -> Unit)? = null
 }
@@ -596,6 +597,11 @@ actual fun platformOpenPromotedNotificationSettings() {
 actual fun platformPinTripWidget(): Boolean {
     val ctx = PlatformAndroidBridge.contextOrNull() ?: return false
     return runCatching { PlatformAndroidUiBridge.pinTripWidgetHandler?.invoke(ctx) }.getOrNull() ?: false
+}
+
+actual fun platformBathNotice(atMs: Long?, title: String, body: String, language: AppLanguage): Boolean {
+    val ctx = PlatformAndroidBridge.contextOrNull() ?: return false
+    return PlatformAndroidUiBridge.bathNoticeHandler?.invoke(ctx, atMs, title, body, language) ?: false
 }
 
 actual fun platformDeviceName(): String =

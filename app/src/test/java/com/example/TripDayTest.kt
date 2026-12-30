@@ -110,6 +110,22 @@ class TripDayTest {
         assertNull(com.example.service.PictureToRead.jpeg(context, android.net.Uri.fromFile(file)))
     }
 
+    @Test
+    fun theBathTimerRingsWithThePhoneLocked() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        org.robolectric.Shadows.shadowOf(context).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val alarms = org.robolectric.Shadows.shadowOf(context.getSystemService(android.app.AlarmManager::class.java))
+        val at = System.currentTimeMillis() + 900_000L
+        com.example.receiver.BathTimerReceiver.schedule(context, at, "お風呂タイマー", "上がって水を飲みましょう", com.example.core.i18n.AppLanguage.JA)
+        val alarm = alarms.scheduledAlarms.single { it.triggerAtMs == at }
+        val words = org.robolectric.Shadows.shadowOf(alarm.operation).savedIntent
+        com.example.receiver.BathTimerReceiver().onReceive(context, words)
+        val notices = org.robolectric.Shadows.shadowOf(context.getSystemService(android.app.NotificationManager::class.java)).allNotifications
+        assertTrue(notices.any { it.extras.getCharSequence("android.title").toString() == "お風呂タイマー" })
+        com.example.receiver.BathTimerReceiver.cancel(context)
+        assertTrue(alarms.scheduledAlarms.none { it.triggerAtMs == at })
+    }
+
     /** The speed, the arrow to the meeting place and the dot on the map stood still from the moment the app was opened. */
     @Test
     fun whereThePhoneIsMovesAlongAndYesterdayIsNotHere() = runBlocking {
