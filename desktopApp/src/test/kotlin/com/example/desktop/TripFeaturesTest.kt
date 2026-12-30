@@ -15,6 +15,9 @@ import com.example.domain.TripAnalyticsEngine
 import com.example.domain.TripBookings
 import com.example.domain.TripCopy
 import com.example.domain.MapSight
+import com.example.domain.SlideBoard
+import com.example.domain.TripBoard
+import com.example.domain.TripQuiz
 import com.example.domain.MeetingPlaces
 import com.example.data.catalog.TravelCatalogs
 import com.example.domain.TripDates
@@ -269,6 +272,54 @@ class TripFeaturesTest {
         assertEquals(listOf("時計台", "花博"), places.map { it.name })
         assertEquals(listOf("赤レンガ倉庫", "花博"), MeetingPlaces.ofTrip(stops, null).map { it.name })
         assertEquals(listOf("赤レンガ倉庫", "花博"), MeetingPlaces.ofTrip(stops, 5).map { it.name })
+    }
+
+    @Test
+    fun theGamesArePlayable() {
+        val random = kotlin.random.Random(7)
+        TripQuiz.Subject.entries.forEach { subject ->
+            val ja = TripQuiz.of(subject, true, random)
+            val en = TripQuiz.of(subject, false, random)
+            assertEquals(8, ja.size)
+            assertEquals(8, en.size)
+            assertTrue((ja + en).all { it.options.distinct().size == 3 && it.right in 0..2 && it.why.isNotBlank() })
+            assertTrue(en.none { card -> (card.question + card.options + card.why).any { it in 'ぁ'..'ヶ' || it in '一'..'龠' } })
+        }
+        assertTrue(TripQuiz.of(TripQuiz.Subject.JAPAN, true, random).first { "高さ" in it.question }.let { it.options[it.right] == "3,776m" })
+        fun stop(id: Int, day: Int, time: String, name: String) = TimelineItem(id = id, travelId = 1, day = day, time = time, activity = name)
+        val trip = listOf(stop(1, 1, "10:00", "中華街"), stop(2, 1, "14:00", "観覧車"), stop(3, 2, "09:00", "花博"), stop(4, 2, "13:00", "昼ごはん"), stop(5, 2, "17:00", "中華街"))
+        // Only three names stand for one stop each.
+        assertTrue(TripQuiz.ofTrip(trip, true).isEmpty())
+        val cards = TripQuiz.ofTrip(trip.dropLast(1), true, random)
+        assertEquals(8, cards.size)
+        cards.first { it.question == "「中華街」の次に行くのは？" }.let { assertEquals("観覧車", it.options[it.right]) }
+        assertTrue(cards.all { it.options.distinct().size == 3 })
+
+        repeat(30) {
+            var board = SlideBoard.mixed(3 + it % 2, random)
+            assertFalse(board.isSolved)
+            // Solvable: the number of swapped pairs is even once the gap stands in the last row.
+            while (board.tiles.indexOf(0) / board.side < board.side - 1) board = board.pressed(board.tiles.indexOf(0) + board.side)!!
+            val row = board.tiles.filter { n -> n != 0 }
+            assertEquals(0, row.indices.sumOf { i -> (i + 1 until row.size).count { j -> row[i] > row[j] } } % 2)
+        }
+        val slid = SlideBoard.solved(3).pressed(6)!!
+        assertEquals(listOf(1, 2, 3, 4, 5, 6, 0, 7, 8), slid.tiles)
+        assertEquals(null, slid.pressed(1))
+        assertTrue(slid.pressed(8)!!.isSolved)
+
+        // 3 carries two on, 12 one back, and who is home does not throw again.
+        var game = TripBoard(listOf("父", "子"))
+        game = game.land(3).settle()
+        assertEquals(listOf(5, 0) to 1, game.at to game.turn)
+        game = game.copy(at = listOf(23, 10)).land(2).settle()
+        assertEquals(listOf(23, 11), game.at)
+        game = game.land(4).settle()
+        assertEquals(listOf(0) to 1, game.home to game.turn)
+        game = game.land(1).settle()
+        assertEquals(1, game.turn)
+        game = game.copy(at = listOf(24, 22)).land(6).settle()
+        assertTrue(game.isOver)
     }
 
     @Test

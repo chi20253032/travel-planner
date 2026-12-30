@@ -23,6 +23,7 @@ import com.example.ui.features.EarlierTripModal
 import com.example.ui.features.DeviceCheck
 import com.example.ui.features.DeviceCheckModal
 import com.example.ui.features.InteractiveMapModal
+import com.example.ui.features.MiniGamesHubModal
 import com.example.ui.features.TodayModeModal
 import com.example.ui.features.TripCalendarDialog
 import com.example.ui.features.TripEditorModal
@@ -236,6 +237,28 @@ class TripFeatureScreensTest {
         val today = on("LIQUID", 1000) { TodayModeModal(controller, status, onDelay = {}, onDismiss = {}) }
         assertTrue(today.has("today_seats") && today.says("14号車 18番E"))
         today.stage.close()
+    }
+
+    @Test
+    fun theFamilyPlaysOnTheWay() {
+        val controller = planner()
+        controller.addTimelineItem(2, "09:00", "港の朝市", "")
+        controller.addTimelineItem(2, "13:00", "昼ごはん", "")
+        listOf("LIQUID", "M3E").forEach { style ->
+            val screen = on(style, 1100) { MiniGamesHubModal(controller, onDismiss = {}) }
+            screen.picture("games_$style")
+            screen.tap("game_board")
+            screen.picture("game_board_$style")
+            repeat(3) { screen.tap("dice_roll_button"); repeat(12) { Thread.sleep(60); screen.wait(20) } }
+            screen.picture("game_board_played_$style")
+            screen.tap("dice_back_button")
+            screen.tap("game_quiz_trip")
+            screen.tap("quiz_option_0")
+            assertTrue(style, screen.has("quiz_next"))
+            screen.picture("game_quiz_$style")
+            repeat(8) { if (screen.has("quiz_next")) { screen.tap("quiz_next"); if (screen.has("quiz_option_1")) screen.tap("quiz_option_1") } }
+            screen.stage.close()
+        }
     }
 
     @Test

@@ -1,150 +1,88 @@
 package com.example.ui.features
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.core.designsystem.CustomGlyphIcon
-import com.example.core.designsystem.ExpressiveBadgeChip
 import com.example.core.designsystem.ExpressiveDialogShell
-import com.example.core.designsystem.ExpressiveGlassTextField
 import com.example.core.designsystem.LiquidGlassCard
-import com.example.core.i18n.CatalogTranslations
+import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.LocalAppStrings
-import com.example.data.prefs.ExpressiveThemeId
+import com.example.core.i18n.said
+import com.example.domain.QuizCard
+import com.example.domain.TripAnalyticsEngine
+import com.example.domain.TripQuiz
 import com.example.ui.features.games.BedwarsGameCanvas
-import com.example.ui.features.games.DiceAndShopArcadeGame
-import com.example.ui.features.games.SlidePuzzleMiniGame
-import com.example.ui.features.games.TravelQuizMiniGame
+import com.example.ui.features.games.SlidePuzzleGame
+import com.example.ui.features.games.TripBoardGame
+import com.example.ui.features.games.TripQuizGame
+import com.example.ui.state.TravelPlannerController
 
-private enum class GameEngineType { BEDWARS, QUIZ, PUZZLE, ARCADE }
+private class Game(val key: String, val glyph: String, val title: String, val about: String, val play: @Composable (onBack: () -> Unit) -> Unit)
 
-private data class MiniGameItem(
-    val id: Int,
-    val title: String,
-    val categoryKey: String,
-    val categoryLabel: String,
-    val glyph: String,
-    val engine: GameEngineType
-)
-
+/** Games for the ride. All of them work without a network, and the trip itself is in them where there is one. */
 @Composable
-fun MiniGamesHubModal(onDismiss: () -> Unit) {
+fun MiniGamesHubModal(controller: TravelPlannerController? = null, onDismiss: () -> Unit) {
     val strings = LocalAppStrings.current
-    val catalog = remember(strings.language) {
-        val quizCat = strings.toolsGames.gameTabQuiz
-        val puzzleCat = strings.extra.modalGamesTabSlidePuzzle
-        val boardCat = strings.extra.modalGamesTabSugoroku
-        val battleCat = strings.toolsGames.gameTabBedwars
+    val state = controller?.uiState?.collectAsState()?.value
+    val timeline = state?.timeline.orEmpty()
+    val members = state?.members.orEmpty()
+    val photos = state?.photos.orEmpty()
+    val japanese = AppLanguage.resolveEffective(strings.language) == AppLanguage.JA
+    val stops = remember(timeline) { TripAnalyticsEngine.sortTimelineForDisplay(timeline).map { it.activity.trim() }.filter { it.isNotEmpty() }.distinct() }
+    val aboutTrip = remember(timeline, japanese) { TripQuiz.ofTrip(timeline, japanese).size }
+    var open by remember { mutableStateOf<String?>(null) }
 
-        val list = mutableListOf(
-            MiniGameItem(1, strings.toolsGames.bedwarsTitle, "BATTLE", battleCat, "sword", GameEngineType.BEDWARS),
-            MiniGameItem(2, strings.toolsGames.gameTabQuiz, "QUIZ", quizCat, "brain", GameEngineType.QUIZ),
-            MiniGameItem(3, strings.extra.puzzleTitle, "PUZZLE", puzzleCat, "puzzle", GameEngineType.PUZZLE),
-            MiniGameItem(4, strings.extra.sugorokuTitle, "BOARD", boardCat, "dice", GameEngineType.ARCADE)
-        )
-        val themedTopics = listOf(
-            strings.toolsGames.vrSceneFuji,
-            strings.toolsGames.vrSceneAtami,
-            strings.toolsGames.vrSceneArashiyama,
-            strings.toolsGames.vrSceneStarry
-        ) + ExpressiveThemeId.entries.map { CatalogTranslations.localizedThemeName(it, strings.language) }
-
-        var idx = 5
-        themedTopics.forEach { topic ->
-            list.add(MiniGameItem(idx++, "$topic · $quizCat", "QUIZ", quizCat, "brain", GameEngineType.QUIZ))
-            list.add(MiniGameItem(idx++, "$topic · $puzzleCat", "PUZZLE", puzzleCat, "puzzle", GameEngineType.PUZZLE))
-            list.add(MiniGameItem(idx++, "$topic · $boardCat", "BOARD", boardCat, "dice", GameEngineType.ARCADE))
+    val tripQuiz = said("この旅のクイズ")
+    val puzzle = said("スライドパズル")
+    val withPhoto = said("旅の写真でも遊べます")
+    val withNumbers = said("数字を順番に並べます")
+    val games = buildList {
+        add(Game("board", "dice", strings.extra.sugorokuTitle, said("家族みんなで順番に。旅の予定がマスになります")) { TripBoardGame(strings.extra.sugorokuTitle, members, stops, it) })
+        if (aboutTrip > 0) add(Game("quiz_trip", "calendar", tripQuiz, said("予定から作った問題です")) { TripQuizGame(tripQuiz, { TripQuiz.ofTrip(timeline, japanese) }, it) })
+        TripQuiz.Subject.entries.forEach { subject ->
+            val name = "${said("クイズ")}：${if (japanese) subject.ja else subject.en}"
+            add(Game("quiz_${subject.name}", subject.glyph, name, said("8問")) { TripQuizGame(name, { TripQuiz.of(subject, japanese) }, it) })
         }
-        list
+        add(Game("quiz_local", "brain", strings.toolsGames.gameTabQuiz, said("5問")) {
+            TripQuizGame(strings.toolsGames.gameTabQuiz, { strings.toolsGames.quizItems.map { q -> TripQuiz.mixed(QuizCard(q.question, q.options, q.correctIndex)) }.shuffled() }, it)
+        })
+        listOf(3, 4).forEach { side ->
+            add(Game("puzzle_$side", "puzzle", "$puzzle $side×$side", if (photos.isEmpty()) withNumbers else withPhoto) { SlidePuzzleGame("$puzzle $side×$side", side, photos, it) })
+        }
+        add(Game("bedwars", "sword", strings.toolsGames.bedwarsTitle, said("相手のベッドを先にこわすと勝ち")) { BedwarsGameCanvas(onBack = it) })
     }
 
-    var search by remember { mutableStateOf("") }
-    var catFilterKey by remember { mutableStateOf("ALL") }
-    var activeGameId by remember { mutableStateOf<Int?>(null) }
-
-    val activeGame = catalog.firstOrNull { it.id == activeGameId }
-    val categoryTabs = listOf(
-        "ALL" to strings.toolsGames.mapFilterAll,
-        "BATTLE" to strings.toolsGames.gameTabBedwars,
-        "QUIZ" to strings.toolsGames.gameTabQuiz,
-        "PUZZLE" to strings.extra.modalGamesTabSlidePuzzle,
-        "BOARD" to strings.extra.modalGamesTabSugoroku
-    )
-
-    ExpressiveDialogShell(
-        wide = true,
-        title = strings.toolsGames.gamesHubTitle,
-        subtitle = strings.toolsGames.gamesHubSub,
-        emoji = "gamepad",
-        onDismiss = onDismiss
-    ) {
-        Column(
-            modifier = Modifier
-                .heightIn(max = 580.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            if (activeGame != null) {
-                when (activeGame.engine) {
-                    GameEngineType.BEDWARS -> BedwarsGameCanvas(onBack = { activeGameId = null })
-                    GameEngineType.QUIZ -> TravelQuizMiniGame(activeGame.title, onBack = { activeGameId = null })
-                    GameEngineType.PUZZLE -> SlidePuzzleMiniGame(activeGame.title, onBack = { activeGameId = null })
-                    GameEngineType.ARCADE -> DiceAndShopArcadeGame(activeGame.title, onBack = { activeGameId = null })
-                }
-            } else {
-                ExpressiveGlassTextField(
-                    value = search,
-                    onValueChange = { search = it },
-                    label = { Text("${strings.searchBadge} (${catalog.size})") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    categoryTabs.forEach { (key, label) ->
-                        ExpressiveBadgeChip(label, selected = catFilterKey == key, onClick = { catFilterKey = key })
-                    }
-                }
-                val filtered = catalog.filter {
-                    (catFilterKey == "ALL" || it.categoryKey == catFilterKey) &&
-                        (search.isBlank() || it.title.contains(search, ignoreCase = true))
-                }
-                filtered.forEach { g ->
-                    LiquidGlassCard(cornerRadius = 20.dp, onClick = { activeGameId = g.id }) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                modifier = Modifier.weight(1f),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                CustomGlyphIcon(glyph = g.glyph, size = 20.dp)
-                                Text(g.title, style = MaterialTheme.typography.titleSmall)
-                            }
-                            ExpressiveBadgeChip(g.categoryLabel, selected = g.id == 1)
+    ExpressiveDialogShell(wide = true, title = strings.toolsGames.gamesHubTitle, subtitle = said("移動中や待ち時間に、通信なしで遊べます"), emoji = "gamepad", onDismiss = onDismiss) {
+        Column(Modifier.heightIn(max = 640.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val game = games.find { it.key == open }
+            if (game != null) game.play { open = null }
+            else games.forEach { g ->
+                LiquidGlassCard(cornerRadius = 20.dp, onClick = { open = g.key }, modifier = Modifier.testTag("game_${g.key}")) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        CustomGlyphIcon(glyph = g.glyph, size = 28.dp)
+                        Column(Modifier.weight(1f)) {
+                            Text(g.title, style = MaterialTheme.typography.titleSmall)
+                            Text(g.about, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
-                Spacer(Modifier.height(4.dp))
             }
         }
     }

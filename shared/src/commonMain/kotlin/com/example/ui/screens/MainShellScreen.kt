@@ -679,6 +679,7 @@ fun MainShellScreen(
                         onDismiss = { activeModal = null }
                     )
                     ModalFeature.MiniGamesHub -> MiniGamesHubModal(
+                        controller = controller,
                         onDismiss = { activeModal = null }
                     )
                     ModalFeature.FeatureCatalog -> FeatureCatalogModal(
