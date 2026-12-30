@@ -88,11 +88,11 @@ internal fun rememberGlassSky(weatherCode: Int?): GlassSky {
 }
 
 /**
- * The sky over the wallpaper: a wash of its light from the side where it stands, and drops on a rainy day.
+ * The sky over the wallpaper: a wash of its light from the side where it stands, and [drops] on a rainy day, where none run by themselves.
  * By day it is never darker than the wallpaper's darkest color, and by night never brighter than its brightest,
  * so that text stays as readable as [glassPalette] promises.
  */
-internal fun CacheDrawScope.skyWash(sky: GlassSky, tokens: LiquidGlassTokens): DrawScope.() -> Unit {
+internal fun CacheDrawScope.skyWash(sky: GlassSky, tokens: LiquidGlassTokens, drops: Boolean = sky.rain): DrawScope.() -> Unit {
     if (sky.strength <= 0.01f || size.width < 2f || size.height < 2f) return { }
     val dark = tokens.isDark
     val color = toLuminance(sky.light, if (tokens.isOled) 0.045f else if (dark) 0.085f else 0.62f)
@@ -101,14 +101,14 @@ internal fun CacheDrawScope.skyWash(sky: GlassSky, tokens: LiquidGlassTokens): D
     val from = Offset(size.width * (0.5f - 0.62f * cos(away * 1.6f)), size.height * (0.34f - 0.40f * sin(away)))
     val all = Brush.verticalGradient(*fading(color.copy(alpha = (if (dark) 0.42f else 0.34f) * sky.strength)), endY = size.height)
     val sun = Brush.radialGradient(*fading(color.copy(alpha = (if (dark) 0.72f else 0.62f) * sky.strength)), center = from, radius = size.maxDimension * 0.62f)
-    val drops = if (!sky.rain) emptyList() else Random(7).let { r ->
+    val beads = if (!drops) emptyList() else Random(7).let { r ->
         List(74) { Triple(Offset(r.nextFloat() * size.width, r.nextFloat() * size.height), 1.6f + 4.6f * r.nextFloat() * r.nextFloat(), if (it % 6 == 0) 5f + 9f * r.nextFloat() else 0f) }
     }
     return {
         drawRect(all)
         drawRect(sun)
         val lit = if (dark) 0.34f else 0.85f
-        drops.forEach { (at, big, run) ->
+        beads.forEach { (at, big, run) ->
             val r = big.dp.toPx()
             // One that runs down leaves its way behind it.
             if (run > 0f) drawRoundRect(

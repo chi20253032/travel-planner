@@ -51,6 +51,13 @@ internal val LocalFlowingLight = staticCompositionLocalOf<() -> Float> { { REST_
 
 private const val REST_ANGLE = 45f
 
+/** How far water still has to go to where the light is already, from -1 to 1: it stands aslant until it gets there. */
+internal fun slosh(light: Float, water: Float): Float {
+    val behind = (light - water) / 26f
+    // What is left of it at the very end is too small to see.
+    return (if (behind > 0f) (behind - 0.06f).coerceAtLeast(0f) else (behind + 0.06f).coerceAtMost(0f)).coerceIn(-1f, 1f)
+}
+
 /** How far the light has wandered for gravity ([x], [y]); lying flat, a phone has no up and the light rests. */
 fun lightAngle(x: Float, y: Float): Float {
     val upright = hypot(x, y).coerceIn(0f, 1f)
@@ -63,7 +70,7 @@ fun lightAngle(x: Float, y: Float): Float {
 @Composable
 internal fun rememberGlassLight(): Pair<() -> Float, () -> Float> {
     val slow = remember { mutableFloatStateOf(REST_ANGLE) }
-    val water = remember { floatArrayOf(REST_ANGLE) }
+    val water = remember { floatArrayOf(REST_ANGLE, 0f) }
     val scope = rememberCoroutineScope()
     val angle = remember { mutableFloatStateOf(REST_ANGLE) }
     val smooth = remember { floatArrayOf(REST_ANGLE) }
@@ -71,7 +78,11 @@ internal fun rememberGlassLight(): Pair<() -> Float, () -> Float> {
         smooth[0] += (lightAngle(x, y) - smooth[0]) * 0.18f
         // Steps too small to see are not worth a new picture.
         if (abs(smooth[0] - angle.floatValue) >= 0.75f) angle.floatValue = smooth[0]
-        if (scope.moves()) water[0] += (smooth[0] - water[0]) * 0.07f
+        // Water has weight: it runs past the place it wants to go to, and swings back.
+        if (scope.moves()) {
+            water[1] = water[1] * 0.90f + (smooth[0] - water[0]) * 0.022f
+            water[0] += water[1]
+        }
         if (abs(water[0] - slow.floatValue) >= 0.75f) slow.floatValue = water[0]
     }
     return remember { Pair({ angle.floatValue }, { slow.floatValue }) }

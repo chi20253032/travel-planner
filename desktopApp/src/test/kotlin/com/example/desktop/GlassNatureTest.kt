@@ -29,6 +29,9 @@ import com.example.core.uikit.BudgetBreakdownBar
 import com.example.core.uikit.GlassSky
 import com.example.core.uikit.LiquidGlassCard
 import com.example.core.uikit.LocalGlassSky
+import com.example.core.uikit.LocalFlowingLight
+import com.example.core.uikit.LocalGlassLight
+import com.example.core.uikit.slosh
 import com.example.core.uikit.TabScreens
 import com.example.core.uikit.TabWay
 import com.example.data.prefs.ExpressiveThemeId
@@ -246,6 +249,51 @@ class GlassNatureTest {
             val again = checkNotNull(word("カード 8"))
             assertEquals("home is where it was", card.top, again.top, 1f)
             assertTrue("and looks as before", changed(home, shots.last()) < 400)
+        }
+    }
+
+    @Test
+    fun rainRunsDownTheWindowBehindTheCards() {
+        for (dark in listOf(false, true)) film(if (dark) "rain_dark" else "rain", 411, 860, dark, GlassSky.of(720, 63), {
+            Column(Modifier.fillMaxSize().padding(16.dp), Arrangement.spacedBy(220.dp)) {
+                LiquidGlassCard { Text("首里城へ行く"); Text("10:00 出発") }
+                LiquidGlassCard(glowAccent = true) { Text("雨のときは水族館"); Text("傘を忘れずに") }
+            }
+        }) {
+            run(60)
+            run(1, 1)
+            val before = shots.last()
+            val words = checkNotNull(word("首里城"))
+            run(75, every = 15)
+            run(1, 1)
+            assertTrue("drops have moved", changed(before, shots.last()) > 400)
+            assertEquals("nothing is painted anew on a card", 0, changed(before, shots.last()) { x, y -> x.toFloat() in words.left..words.right && y.toFloat() in words.top..words.bottom })
+        }
+    }
+
+    @Test
+    fun aTiltSetsTheWaterAslantUntilItHasFoundItsLevel() {
+        assertEquals(0f, slosh(45f, 45f))
+        assertEquals("too little to see", 0f, slosh(46f, 45f))
+        assertTrue(slosh(70f, 45f) > 0.8f && slosh(20f, 45f) < -0.8f)
+        var light by mutableStateOf(45f)
+        var water by mutableStateOf(45f)
+        film("tilt", 330, 420, content = {
+            CompositionLocalProvider(LocalGlassLight provides { light }, LocalFlowingLight provides { water }) {
+                Column(Modifier.padding(16.dp)) { LiquidGlassCard { repeat(7) { Text("傾けると水が寄る") } } }
+            }
+        }) {
+            run(80)
+            run(1, 1)
+            val level = shots.last()
+            light = 72f
+            run(4)
+            run(1, 1)
+            assertTrue("aslant", changed(level, shots.last()) > 1_500)
+            light = 45f
+            run(4)
+            run(1, 1)
+            assertEquals("level again", 0, changed(level, shots.last()))
         }
     }
 

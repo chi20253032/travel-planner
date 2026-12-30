@@ -117,6 +117,7 @@ internal fun GlassWallpaper(still: Boolean = false, phase: () -> Float) {
     val tones = remember(tokens) { tones(tokens) }
     val dark = tokens.isDark
     val sky = LocalGlassSky.current
+    val runs = rainRuns()
     // The phone keeps the layer it lies in. Elsewhere what stands still is painted once, beside the work of the
     // screen and only when the window has its size, and is just copied from then on.
     val kept = remember { mutableStateOf<KeptPaper?>(null) }
@@ -139,7 +140,7 @@ internal fun GlassWallpaper(still: Boolean = false, phase: () -> Float) {
             )
             val clip = Path()
             val rim = 1.2.dp.toPx()
-            val wash = skyWash(sky, tokens)
+            val wash = skyWash(sky, tokens, drops = sky.rain && !runs)
             val paint: DrawScope.(Path) -> Unit = paint@{ clip ->
                 drawRect(ground)
                 if (size.width < 2f || size.height < 2f) return@paint
