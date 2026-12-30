@@ -432,7 +432,7 @@ abstract class PlannerAssistant(application: Application) : PlannerTrips(applica
                 val budgetTotal = (state.budget?.let {
                     it.transportCost + it.accommodationCost + it.foodCost + it.souvenirCost + it.otherCost
                 } ?: 0L)
-                val spentTotal = state.expenses.sumOf { it.amount }
+                val spentTotal = com.example.domain.Settlement.costs(state.expenses).sumOf { it.amount }
                 val packedDone = state.checklist.count { it.isChecked }
                 val alertsText = state.healthReport.alerts.take(4).joinToString(" | ") { it.title }
                 val contextText = buildString {

@@ -2,6 +2,20 @@ package com.example.core.i18n
 
 /** One sentence a line, Japanese => English, with {} for what changes. */
 internal const val SAID = """
+何日目 => Which day
+記録した出費を直す => Change the expense
+日付（例：2027-05-02） => Date (such as 2027-05-02)
+種類 => Kind
+食事の予定を直す => Change the meal
+行きたい場所を直す => Change the place
+持ち物を直す => Change the item
+持ち物の名前 => Name of the item
+決めない => Nobody yet
+メンバーを直す => Change the member
+続柄 => Who they are
+渡した => Paid back
+{}の分 => For {}
+精算を記録しました。下の一覧から取り消せます => Noted as paid back. You can undo it in the list below
 旅行中モード ON — おまかせ・{} => Trip Mode ON — Auto · {}
 旅行中モード ON — {} => Trip Mode ON — {}
 旅行中モード（スマホ全体＋アプリ統合） => Trip Mode (whole phone + app)

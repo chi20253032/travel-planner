@@ -1116,7 +1116,7 @@ object PlanScriptEngine {
 
         val totalForTarget: Long = when (target) {
             "budget" -> snapshot.budget?.let { totalBudget(it) } ?: 0L
-            "expense" -> snapshot.expenses.sumOf { it.amount }
+            "expense" -> com.example.domain.Settlement.costs(snapshot.expenses).sumOf { it.amount }
             "food" -> snapshot.foodPlans.sumOf { it.cost }
             else -> countForTarget()
         }

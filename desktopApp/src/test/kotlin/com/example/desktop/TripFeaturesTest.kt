@@ -209,6 +209,14 @@ class TripFeaturesTest {
     }
 
     @Test
+    fun aTimeIsReadHoweverItIsTyped() {
+        mapOf(
+            "9:00" to "09:00", "９：３０" to "09:30", "930" to "09:30", "1845" to "18:45", "10" to "10:00", "9時半" to "09:30", "午後3時" to "15:00",
+            "夜7時15分" to "19:15", "3 pm" to "15:00", "25:10" to "25:10", "" to "", "昼ごろ" to "昼ごろ", "99:99" to "99:99"
+        ).forEach { (typed, time) -> assertEquals(typed, time, TripAnalyticsEngine.tidyTime(typed)) }
+    }
+
+    @Test
     fun aShareCodeIsFoundInAMessage() {
         val bundle = ShioriPortableBundle(plan = plan)
         val code = CloudShareCodeManager.encodeToShareString(bundle)

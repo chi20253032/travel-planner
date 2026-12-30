@@ -52,6 +52,14 @@ abstract class PlannerRecords(application: Application) : PlannerSettings(applic
         }
     }
 
+    override fun saveMember(member: Member) {
+        viewModelScope.launch {
+            repo.dao.insertMember(member)
+            ShioriSyncBridge.notifyAppRevision()
+            scheduleFullCloudAutoBackup()
+        }
+    }
+
     override fun deleteMember(member: Member) {
         viewModelScope.launch {
             repo.dao.deleteOnsenPlansForMember(member.code)

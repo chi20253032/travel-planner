@@ -21,6 +21,7 @@ import com.example.ui.features.DeviceCheck
 import com.example.ui.features.DeviceCheckModal
 import com.example.ui.features.TodayModeModal
 import com.example.ui.screens.FoodAndShoppingScreen
+import com.example.ui.screens.WalletAndMemoriesScreen
 import com.example.ui.screens.ItineraryScreen
 import java.io.File
 import java.nio.file.Files
@@ -160,6 +161,67 @@ class TripFeatureScreensTest {
             screen.stage.close()
         }
         DeviceCheck.answers.clear()
+    }
+
+    @Test
+    fun whatWasEnteredCanBePutRight() {
+        val controller = planner()
+        controller.addMember("パパ", "パパ", "avatar_fox", "#3B82F6")
+        controller.addMember("ママ", "ママ", "avatar_bear", "#EC4899")
+        fun state() = controller.uiState.value
+        controller.addExpense("ひるごはん", 300L, "パパ", "全員", "飲食")
+        listOf("LIQUID", "M3E").forEach { style ->
+            val wallet = on(style, 1300) { WalletAndMemoriesScreen(bottomPadding = 0.dp, controller = controller, onOpenModal = {}) }
+            wallet.tap("expense_edit_${state().expenses.single().id}")
+            wallet.type("edit_expense_amount", "3000")
+            wallet.picture("edit_expense_$style")
+            wallet.tap("edit_category_観光")
+            wallet.tap("edit_row_save")
+            assertEquals(listOf<Any>("ひるごはん", 3000L, "パパ", "全員", "観光"), state().expenses.single().let { listOf(it.title, it.amount, it.paidByMember, it.splitForMembers, it.category) })
+            assertTrue(!wallet.has("edit_row_dialog"))
+            wallet.stage.close()
+        }
+        // Mum pays her half back: both are even, and the trip did not get dearer.
+        val wallet = on("LIQUID", 1300) { WalletAndMemoriesScreen(bottomPadding = 0.dp, controller = controller, onOpenModal = {}) }
+        wallet.picture("settle_before")
+        wallet.tap("settled_ママ")
+        assertTrue(state().settlementSummary.payments.toString(), state().settlementSummary.payments.isEmpty())
+        assertEquals(3000L, state().settlementSummary.totalExpense)
+        assertTrue(!wallet.has("settled_ママ"))
+        wallet.picture("settle_after")
+        wallet.stage.close()
+
+        controller.addFoodPlan(1, "夕食", "寿司屋", "18時半", false, "", 0L)
+        controller.addChecklistItem("ぼうし")
+        controller.assignChecklistItem(state().checklist.single(), "ママ")
+        assertEquals("18:30", state().foodPlans.single().time)
+        val food = on("LIQUID", 1300) { FoodAndShoppingScreen(bottomPadding = 0.dp, controller = controller, onOpenModal = {}) }
+        food.picture("food_form")
+        food.tap("food_edit_${state().foodPlans.single().id}")
+        food.type("edit_food_name", "回転寿司")
+        food.type("edit_food_time", "1900")
+        food.tap("edit_food_day_2")
+        food.picture("edit_food")
+        food.tap("edit_row_save")
+        assertEquals(listOf<Any>("回転寿司", 2, "19:00", "夕食"), state().foodPlans.single().let { listOf(it.restaurantName, it.day, it.time, it.mealType) })
+        food.tapWords("持ち物")
+        food.tap("packing_edit_${state().checklist.single().id}")
+        food.type("edit_packing_name", "帽子")
+        food.picture("edit_packing")
+        food.tap("edit_row_save")
+        assertEquals("帽子" to "ママ", state().checklist.single().let { it.name to it.assignee })
+        food.stage.close()
+
+        controller.addRoomAllocation("301", "和室", "パパ、ママ", "")
+        controller.updateMember(state().members.single { it.name == "ママ" }, "はな", "ママ")
+        assertEquals("はな", state().checklist.single().assignee)
+        assertEquals("パパ、はな", state().roomAllocations.single().members)
+        assertTrue(state().expenses.toString(), state().expenses.none { "ママ" in it.paidByMember } && state().expenses.any { it.paidByMember == "はな" })
+        assertTrue(state().settlementSummary.payments.isEmpty())
+
+        // The same thing twice is said, not swallowed.
+        controller.addChecklistItem("帽子")
+        assertEquals(1, state().checklist.size)
     }
 
     @Test

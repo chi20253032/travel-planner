@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -88,6 +89,9 @@ import com.example.core.i18n.AppStrings
 import com.example.core.i18n.SaidText
 import com.example.domain.PhotoGroup
 import com.example.domain.PhotoPlaces
+import com.example.domain.Settlement
+import com.example.ui.features.EXPENSE_CATEGORIES
+import com.example.ui.features.EditRowDialog
 import com.example.domain.TripDay
 import com.example.ui.navigation.ModalFeature
 import com.example.ui.state.TravelPlannerController
@@ -115,6 +119,8 @@ fun WalletAndMemoriesScreen(
 
     // Expense inputs
     var expTitle by remember { mutableStateOf("") }
+    var editingExpense by remember(state.activePlan?.id) { mutableStateOf<ExpenseRecord?>(null) }
+    editingExpense?.let { EditRowDialog(it, state, controller) { editingExpense = null } }
     var expAmount by remember { mutableStateOf("") }
     var paidBy by remember {
         mutableStateOf(
@@ -379,7 +385,7 @@ fun WalletAndMemoriesScreen(
                                 }
                                 Spacer(Modifier.height(6.dp))
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    listOf("飲食", "交通", "宿泊", "観光", "お土産").forEach { cat ->
+                                    EXPENSE_CATEGORIES.forEach { cat ->
                                         ExpressiveBadgeChip(
                                             text = strings.localizeExpenseCategory(cat),
                                             selected = expCategory == cat,
@@ -437,12 +443,20 @@ fun WalletAndMemoriesScreen(
                                         Text(strings.wallet.settlementRouteLabel, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                     }
                                     state.settlementSummary.payments.forEach { p ->
-                                        ExpressiveBadgeChip(
-                                            text = strings.extra.walletSettlementArrowFmt.fmt(p.fromMember, p.toMember, p.amount.formatGrouped()),
-                                            color = tokens.successColor,
-                                            selected = true,
-                                            modifier = Modifier.padding(top = 6.dp)
-                                        )
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
+                                            itemVerticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)
+                                        ) {
+                                            ExpressiveBadgeChip(
+                                                text = strings.extra.walletSettlementArrowFmt.fmt(p.fromMember, p.toMember, p.amount.formatGrouped()),
+                                                color = tokens.successColor,
+                                                selected = true
+                                            )
+                                            ExpressiveTonalButton(
+                                                text = said("渡した", strings.language), onClick = { controller.settlePayment(p) },
+                                                modifier = Modifier.testTag("settled_${p.fromMember}")
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -462,14 +476,14 @@ fun WalletAndMemoriesScreen(
                             items(state.expenses.chunked(2), key = { pair -> pair.joinToString("_") { "ex_${it.id}" } }) { pair ->
                                 Row(modifier = Modifier.fillMaxWidth().then(styledItem()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     pair.forEach { exp ->
-                                        ExpenseItemCard(exp = exp, onDelete = { controller.deleteExpense(exp) }, modifier = Modifier.weight(1f))
+                                        ExpenseItemCard(exp = exp, onEdit = { editingExpense = exp }, onDelete = { controller.deleteExpense(exp) }, modifier = Modifier.weight(1f))
                                     }
                                     if (pair.size == 1) Spacer(Modifier.weight(1f))
                                 }
                             }
                         } else {
                             items(state.expenses, key = { "exp_${it.id}" }) { exp ->
-                                ExpenseItemCard(exp = exp, onDelete = { controller.deleteExpense(exp) }, modifier = styledItem())
+                                ExpenseItemCard(exp = exp, onEdit = { editingExpense = exp }, onDelete = { controller.deleteExpense(exp) }, modifier = styledItem())
                             }
                         }
                             }
@@ -829,6 +843,7 @@ fun WalletAndMemoriesScreen(
 @Composable
 private fun ExpenseItemCard(
     exp: ExpenseRecord,
+    onEdit: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -837,7 +852,8 @@ private fun ExpenseItemCard(
     LiquidGlassCard(
         cornerRadius = 22.dp,
         contentPadding = PaddingValues(14.dp),
-        modifier = modifier
+        modifier = modifier.testTag("expense_${exp.id}"),
+        onClick = onEdit
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -847,6 +863,12 @@ private fun ExpenseItemCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text("${exp.title} (${strings.localizeExpenseCategory(exp.category)})", style = MaterialTheme.typography.titleSmall)
                 Text(strings.wallet.paidByFmt.fmt(exp.paidByMember, exp.amount), style = MaterialTheme.typography.bodySmall)
+                val people = Settlement.namesOf(exp.splitForMembers)
+                val rest = listOfNotNull(exp.date.trim().ifEmpty { null }, people.takeIf { it.isNotEmpty() && !Settlement.isRepayment(exp) }?.let { said("${it.joinToString("・")}の分", strings.language) })
+                if (rest.isNotEmpty()) Text(rest.joinToString("  "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            ExpressiveGlassIconButton(onClick = onEdit, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp).testTag("expense_edit_${exp.id}")) {
+                Icon(Icons.Default.Edit, contentDescription = strings.extra.homeEditBtn, tint = MaterialTheme.colorScheme.primary)
             }
             ExpressiveGlassIconButton(onClick = onDelete, bursts = Bursts.CARD, tint = tokens.dangerColor, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Default.Delete, contentDescription = strings.wallet.deleteExpenseDesc, tint = tokens.dangerColor)

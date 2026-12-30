@@ -29,6 +29,7 @@ object TripRecap {
         expenses: List<ExpenseRecord>,
         daysBetween: ((String, String) -> Long?)? = null
     ): TripRecapData {
+        @Suppress("NAME_SHADOWING") val expenses = Settlement.costs(expenses)
         val ticked = timeline.filter { it.isDone }.map { it.day }.toSet()
         // On a day where nothing was ticked off, the plan itself is the best that is known.
         val visited = TripAnalyticsEngine.sortTimelineForDisplay(timeline.filter { it.isDone || it.day !in ticked })

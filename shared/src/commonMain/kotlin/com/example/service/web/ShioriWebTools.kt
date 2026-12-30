@@ -128,7 +128,7 @@ object ShioriWebTools {
         val totalBudget = budget?.let {
             it.transportCost + it.accommodationCost + it.foodCost + it.souvenirCost + it.otherCost
         } ?: 0L
-        val actualExpenseTotal = state.expenses.sumOf { it.amount }
+        val actualExpenseTotal = com.example.domain.Settlement.costs(state.expenses).sumOf { it.amount }
         val budgetSegments = TripAnalyticsEngine.buildBudgetSegments(budget, state.language)
         val budgetBarHtml = if (budgetSegments.isNotEmpty()) {
             val segDivs = budgetSegments.joinToString("") { seg ->

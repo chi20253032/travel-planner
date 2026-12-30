@@ -797,7 +797,7 @@ object ShioriPrintBookletEngine {
             }
             """<div style="margin-top:8px;"><strong style="font-size:0.86em;">${esc(strings.extra.walletSettlementRouteTitle)} (¥${settlement.totalExpense.formatGrouped()})</strong><table class="table-clean"><tbody>$rows</tbody></table></div>"""
         } else if (expenses.isNotEmpty()) {
-            """<p style="margin:6px 0 0 0;font-size:0.86em;color:#475569;">${esc(strings.extra.webExpenseTitle)}: ${expenses.size} (¥${expenses.sumOf { it.amount }.formatGrouped()})</p>"""
+            """<p style="margin:6px 0 0 0;font-size:0.86em;color:#475569;">${esc(strings.extra.webExpenseTitle)}: ${com.example.domain.Settlement.costs(expenses).size} (¥${com.example.domain.Settlement.costs(expenses).sumOf { it.amount }.formatGrouped()})</p>"""
         } else ""
 
         return """

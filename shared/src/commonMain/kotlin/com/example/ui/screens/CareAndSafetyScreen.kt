@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LocalHospital
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Timer
@@ -79,6 +80,8 @@ import com.example.core.platform.PlatformLazyVerticalScrollbar
 import com.example.core.platform.fmt
 import com.example.core.platform.platformCallEmergencyPhone
 import com.example.core.platform.platformPlayHaptic
+import com.example.ui.features.EditMemberDialog
+import com.example.ui.features.MEMBER_ROLES
 import com.example.ui.navigation.ModalFeature
 import com.example.ui.state.TravelPlannerController
 import kotlinx.coroutines.delay
@@ -96,6 +99,8 @@ fun CareAndSafetyScreen(
     val strings = LocalAppStrings.current
 
     var newMemberName by remember { mutableStateOf("") }
+    var editingMember by remember { mutableStateOf<com.example.data.models.Member?>(null) }
+    editingMember?.let { EditMemberDialog(it, controller) { editingMember = null } }
     var newMemberRole by remember { mutableStateOf("子ども") }
     var newBathTypeName by remember { mutableStateOf("") }
     var bathTimerRunning by remember { mutableStateOf(false) }
@@ -528,7 +533,7 @@ fun CareAndSafetyScreen(
                     }
                     Spacer(Modifier.height(8.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("パパ", "ママ", "子ども", "祖父母", "友人").forEach { r ->
+                        MEMBER_ROLES.forEach { r ->
                             ExpressiveBadgeChip(strings.localizeRole(r), selected = newMemberRole == r, onClick = { newMemberRole = r })
                         }
                     }
@@ -546,9 +551,12 @@ fun CareAndSafetyScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
                                 CustomGlyphIcon(glyph = m.avatar, size = 20.dp)
                                 Text("${m.name} (${strings.localizeRole(m.role)})", style = MaterialTheme.typography.bodyLarge)
+                            }
+                            ExpressiveGlassIconButton(onClick = { editingMember = m }, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp).testTag("member_edit_${m.code}")) {
+                                Icon(Icons.Default.Edit, contentDescription = "${strings.extra.homeEditBtn} ${m.name}", tint = MaterialTheme.colorScheme.primary)
                             }
                             ExpressiveGlassIconButton(onClick = { controller.deleteMember(m) }, bursts = Bursts.ROW, tint = tokens.dangerColor, modifier = Modifier.size(48.dp)) {
                                 Icon(Icons.Default.Delete, contentDescription = strings.care.deleteMemberDesc, tint = tokens.dangerColor)

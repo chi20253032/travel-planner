@@ -132,7 +132,7 @@ object TripDay {
     ): DailyBudget? {
         val planned = budget?.let { it.foodCost + it.souvenirCost + it.otherCost } ?: 0L
         if (planned <= 0L) return null
-        val daily = expenses.filterNot { it.category.contains("交通") || it.category.contains("宿泊") }
+        val daily = Settlement.costs(expenses).filterNot { it.category.contains("交通") || it.category.contains("宿泊") }
         val spentToday = daily.filter { it.date.trim() == todayIso }.sumOf { it.amount }
         val left = planned - daily.sumOf { it.amount }
         val daysLeft = (status.totalDays - status.day + 1).coerceAtLeast(1)

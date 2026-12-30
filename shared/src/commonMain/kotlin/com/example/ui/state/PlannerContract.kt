@@ -260,6 +260,8 @@ interface TravelPlannerController {
 
     fun addMember(name: String, role: String, avatar: String, colorHex: String)
     fun deleteMember(member: Member)
+    /** Changes who someone is. What was entered under the old name goes with them. */
+    fun updateMember(member: Member, name: String, role: String)
     fun adjustOnsenCount(memberCode: String, bathType: String, delta: Int)
     fun addBathType(rawName: String)
     fun deleteBathType(bathType: String)
@@ -269,19 +271,25 @@ interface TravelPlannerController {
     /** [person] sees to it from now on; empty for nobody in particular. */
     fun assignChecklistItem(item: ChecklistItem, person: String)
     fun deleteChecklistItem(item: ChecklistItem)
+    fun updateChecklistItem(original: ChecklistItem, updated: ChecklistItem)
     fun generateSmartChecklistTemplate(preset: String)
 
     fun updateBudget(budget: TravelBudget)
     fun addExpense(title: String, amount: Long, paidBy: String, splitFor: String, category: String)
     fun deleteExpense(record: ExpenseRecord)
+    fun updateExpense(original: ExpenseRecord, updated: ExpenseRecord)
+    /** Notes that [payment] of the settlement was made. */
+    fun settlePayment(payment: com.example.data.models.SettlementPayment)
 
     fun addFoodPlan(day: Int, mealType: String, restaurant: String, time: String, reserved: Boolean, note: String, cost: Long)
     fun toggleFoodReserved(food: FoodPlan)
     fun deleteFoodPlan(food: FoodPlan)
+    fun updateFoodPlan(original: FoodPlan, updated: FoodPlan)
 
     fun addWishPlace(name: String, category: String, area: String, priority: Int, note: String)
     fun toggleWishVisited(place: WishPlace)
     fun deleteWishPlace(place: WishPlace)
+    fun updateWishPlace(original: WishPlace, updated: WishPlace)
 
     fun addStickyNote(author: String, content: String, colorHex: String, emoji: String)
     fun deleteStickyNote(note: StickyNote)

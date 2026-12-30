@@ -890,6 +890,8 @@ class DesktopPlannerController(
         showToast(currentStrings().services.toastMemberAddedFmt.fmt(m.name))
     }
 
+    override fun saveMember(member: Member) = mutate { it.copy(members = it.members.map { m -> if (m.code == member.code) member else m }) }
+
     override fun deleteMember(member: Member) = mutate { it.copy(members = it.members.filterNot { m -> m.code == member.code }) }
 
     override fun addBathType(rawName: String) {

@@ -1,6 +1,8 @@
 package com.example.domain
 
 import com.example.data.models.ChecklistItem
+import com.example.data.models.ExpenseRecord
+import com.example.data.models.RoomAllocation
 
 /** Who sees to what: "切符はパパ". Pure. */
 object TripRoles {
@@ -28,4 +30,13 @@ object TripRoles {
         checklist.filter { it.assignee.isNotBlank() }.groupBy { it.assignee.trim() }
             .map { (person, things) -> person to things.sortedBy { it.isChecked } }
             .sortedByDescending { (_, things) -> things.count { !it.isChecked } }
+
+    /** [names], such as "パパ、ママ", with [to] in the place of [from]. Names that only contain it stay as they are. */
+    private fun renamed(names: String, from: String, to: String): String =
+        names.replace(Regex("(?<=^|[,、・/&＆\\s])" + Regex.escape(from) + "(?=$|[,、・/&＆\\s])"), Regex.escapeReplacement(to))
+
+    fun renamed(it: ExpenseRecord, from: String, to: String) =
+        it.copy(paidByMember = renamed(it.paidByMember, from, to), splitForMembers = renamed(it.splitForMembers, from, to))
+    fun renamed(it: ChecklistItem, from: String, to: String) = it.copy(assignee = renamed(it.assignee, from, to))
+    fun renamed(it: RoomAllocation, from: String, to: String) = it.copy(members = renamed(it.members, from, to))
 }

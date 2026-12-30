@@ -17,6 +17,22 @@ object Settlement {
         return trimmed.isEmpty() || trimmed.lowercase() in SPLIT_ALL_TOKENS
     }
 
+    /** What one of the family gave another to be even. It is no cost of the trip. */
+    const val REPAYMENT = "精算"
+
+    fun isRepayment(expense: ExpenseRecord): Boolean = expense.category.trim() == REPAYMENT
+
+    /** [expenses] without what only went from one purse of the family to another. */
+    fun costs(expenses: List<ExpenseRecord>): List<ExpenseRecord> = expenses.filterNot(::isRepayment)
+
+    fun repayment(travelId: Int, payment: SettlementPayment, date: String) = ExpenseRecord(
+        travelId = travelId, title = "${payment.fromMember} → ${payment.toMember}", amount = payment.amount,
+        paidByMember = payment.fromMember, splitForMembers = payment.toMember, category = REPAYMENT, date = date
+    )
+
+    /** Who an expense was for, or nobody when it was for everyone. */
+    fun namesOf(text: String): List<String> = if (isForEveryone(text)) emptyList() else names(text)
+
     private fun names(text: String): List<String> = text.split(',', '、').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
 
     fun compute(
@@ -42,7 +58,7 @@ object Settlement {
 
         expenses.forEach { exp ->
             if (exp.amount <= 0L) return@forEach
-            total += exp.amount
+            if (!isRepayment(exp)) total += exp.amount
             val payer = exp.paidByMember.trim().ifEmpty { participantNames.first() }
             paidMap[payer] = (paidMap[payer] ?: 0L) + exp.amount
 
@@ -77,6 +93,13 @@ object Settlement {
         val payments = mutableListOf<SettlementPayment>()
         var dIdx = 0
         var cIdx = 0
+        // Someone who owes exactly what another is owed pays them, and both are done.
+        debtors.toList().forEach { debtor ->
+            val creditor = creditors.firstOrNull { it.second == debtor.second } ?: return@forEach
+            payments.add(SettlementPayment(debtor.first, creditor.first, debtor.second))
+            debtors.remove(debtor)
+            creditors.remove(creditor)
+        }
         while (dIdx < debtors.size && cIdx < creditors.size) {
             val (debtorName, debtAmt) = debtors[dIdx]
             val (creditorName, creditAmt) = creditors[cIdx]

@@ -132,6 +132,8 @@ import com.example.core.platform.platformIsPromotedLiveUpdatesSupported
 import com.example.core.platform.platformOpenExternalUrl
 import com.example.core.platform.platformOpenPromotedNotificationSettings
 import com.example.domain.TripDay
+import com.example.ui.features.WISH_CATEGORIES
+import com.example.ui.features.WishEdit
 import com.example.service.AppUpdateUiState
 import com.example.service.ShizukuConnectionState
 import com.example.ui.navigation.MainTab
@@ -214,6 +216,8 @@ fun HomeDashboardScreen(
     val strings = LocalAppStrings.current
 
     var newWishName by remember { mutableStateOf("") }
+    var editingWish by remember { mutableStateOf<com.example.data.models.WishPlace?>(null) }
+    editingWish?.let { WishEdit(it, controller) { editingWish = null } }
     var moreOpen by rememberSaveable { mutableStateOf(false) }
     var newWishCat by remember { mutableStateOf("観光") }
     var jpyInput by remember { mutableStateOf("10000") }
@@ -1130,7 +1134,7 @@ fun HomeDashboardScreen(
                         )
                     }
                     Spacer(Modifier.height(8.dp))
-                    val wishCategories = listOf("観光", "グルメ", "温泉", "体験")
+                    val wishCategories = WISH_CATEGORIES
                     ExpressiveSegmentedGroup(
                         options = wishCategories.map { strings.localizeWishCategory(it) },
                         selectedIndex = wishCategories.indexOf(newWishCat).coerceAtLeast(0),
@@ -1157,6 +1161,7 @@ fun HomeDashboardScreen(
                                             dangerColor = tokens.dangerColor,
                                             modifier = Modifier.weight(1f),
                                             onToggle = { controller.toggleWishVisited(wish) },
+                                            onEdit = { editingWish = wish },
                                             onDelete = { controller.deleteWishPlace(wish) }
                                         )
                                     }
@@ -1174,7 +1179,8 @@ fun HomeDashboardScreen(
                                     dangerColor = tokens.dangerColor,
                                     modifier = Modifier.fillMaxWidth(),
                                     onToggle = { controller.toggleWishVisited(wish) },
-                                    onDelete = { controller.deleteWishPlace(wish) }
+                                    onEdit = { editingWish = wish },
+                                            onDelete = { controller.deleteWishPlace(wish) }
                                 )
                             }
                         }
@@ -1205,6 +1211,7 @@ private fun WishPlaceCard(
     dangerColor: Color,
     modifier: Modifier,
     onToggle: () -> Unit,
+    onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
     LiquidGlassCard(
@@ -1231,6 +1238,9 @@ private fun WishPlaceCard(
                         Text(wish.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+            }
+            ExpressiveGlassIconButton(onClick = onEdit, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp).testTag("wish_edit_${wish.id}")) {
+                Icon(Icons.Default.Edit, contentDescription = strings.extra.homeEditBtn, tint = MaterialTheme.colorScheme.primary)
             }
             ExpressiveGlassIconButton(onClick = onDelete, bursts = Bursts.CARD, tint = dangerColor, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Default.Delete, contentDescription = strings.home.deleteDesc, tint = dangerColor)

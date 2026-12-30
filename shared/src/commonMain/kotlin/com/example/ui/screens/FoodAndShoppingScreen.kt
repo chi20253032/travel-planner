@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Search
@@ -79,6 +80,11 @@ import com.example.core.platform.fmt
 import com.example.core.platform.formatGrouped
 import com.example.data.models.ChecklistItem
 import com.example.data.models.FoodPlan
+import com.example.data.models.TripRow
+import com.example.domain.MealGuard
+import com.example.ui.features.DayChips
+import com.example.ui.features.EditRowDialog
+import com.example.ui.features.MEAL_TYPES
 import com.example.domain.TripDay
 import com.example.ui.navigation.ModalFeature
 import com.example.domain.TripRoles
@@ -99,9 +105,13 @@ fun FoodAndShoppingScreen(
 
     var subTab by remember { mutableIntStateOf(0) } // 0=Meals & Delivery, 1=Ekiben & Souvenirs, 2=Smart Packing
     val today = TripDay.current(state.activePlan, state.timeline) ?: 1
+    var mealDay by remember(state.activePlan?.id, today) { mutableStateOf(today) }
+    var editing by remember(state.activePlan?.id) { mutableStateOf<TripRow?>(null) }
+    editing?.let { EditRowDialog(it, state, controller) { editing = null } }
     var restaurantInput by remember { mutableStateOf("") }
     var mealType by remember { mutableStateOf("昼食") }
     var foodNote by remember { mutableStateOf("") }
+    var mealTime by remember { mutableStateOf(MealGuard.usualTime(mealType)) }
 
     val selectedAllergens = remember { mutableStateListOf<String>() }
     val sevenAllergens = listOf("卵", "乳", "小麦", "そば", "落花生", "えび", "かに")
@@ -201,7 +211,7 @@ fun FoodAndShoppingScreen(
                                                         append(strings.food.mealAllergyPrefixFmt.fmt(localizedAl))
                                                     }
                                                 }
-                                                controller.addFoodPlan(today, mealType, restaurantInput, "12:00", false, noteWithAllergen, 0L)
+                                                controller.addFoodPlan(mealDay, mealType, restaurantInput, mealTime, false, noteWithAllergen, 0L)
                                                 restaurantInput = ""
                                                 foodNote = ""
                                             } else {
@@ -212,22 +222,37 @@ fun FoodAndShoppingScreen(
                                     )
                                 }
                                 Spacer(Modifier.height(8.dp))
-                                val mealTypes = listOf("朝食", "昼食", "夕食", "おやつ")
                                 ExpressiveSegmentedGroup(
-                                    options = mealTypes.map { strings.localizeMealType(it) },
-                                    selectedIndex = mealTypes.indexOf(mealType).coerceAtLeast(0),
-                                    onSelect = { mealType = mealTypes[it] },
+                                    options = MEAL_TYPES.map { strings.localizeMealType(it) },
+                                    selectedIndex = MEAL_TYPES.indexOf(mealType).coerceAtLeast(0),
+                                    onSelect = {
+                                        // The usual hour goes with the meal, unless another one was typed.
+                                        if (mealTime == MealGuard.usualTime(mealType)) mealTime = MealGuard.usualTime(MEAL_TYPES[it])
+                                        mealType = MEAL_TYPES[it]
+                                    },
                                     scrollable = false
                                 )
                                 Spacer(Modifier.height(8.dp))
-                                ExpressiveGlassTextField(
-                                    value = foodNote,
-                                    onValueChange = { foodNote = it },
-                                    label = { Text(strings.food.mealMenuHint) },
-                                    singleLine = true,
-                                    shape = styleShape(18.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                )
+                                DayChips(state, mealDay, "food_day") { mealDay = it }
+                                Spacer(Modifier.height(8.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    ExpressiveGlassTextField(
+                                        value = mealTime,
+                                        onValueChange = { mealTime = it },
+                                        label = { Text(strings.itinerary.scheduleTimeLabel) },
+                                        singleLine = true,
+                                        shape = styleShape(18.dp),
+                                        modifier = Modifier.weight(1f).testTag("food_time_input")
+                                    )
+                                    ExpressiveGlassTextField(
+                                        value = foodNote,
+                                        onValueChange = { foodNote = it },
+                                        label = { Text(strings.food.mealMenuHint) },
+                                        singleLine = true,
+                                        shape = styleShape(18.dp),
+                                        modifier = Modifier.weight(1.6f)
+                                    )
+                                }
                             }
                         }
 
@@ -276,7 +301,7 @@ fun FoodAndShoppingScreen(
                                                 Text(poi.addressOrNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                             ExpressiveActionChip(strings.extra.foodAddToScheduleShort, glyph = "pin", onClick = {
-                                                controller.addFoodPlan(today, mealType, poi.name, "12:30", false, poi.addressOrNote, 0L)
+                                                controller.addFoodPlan(mealDay, mealType, poi.name, mealTime, false, poi.addressOrNote, 0L)
                                                 controller.showToast(strings.services.toastSpotSavedFmt.fmt(poi.name))
                                             })
                                         }
@@ -303,6 +328,7 @@ fun FoodAndShoppingScreen(
                                             food = food,
                                             strings = strings,
                                             onToggle = { controller.toggleFoodReserved(food) },
+                                            onEdit = { editing = food },
                                             onDelete = { controller.deleteFoodPlan(food) },
                                             modifier = Modifier.weight(1f)
                                         )
@@ -316,6 +342,7 @@ fun FoodAndShoppingScreen(
                                     food = food,
                                     strings = strings,
                                     onToggle = { controller.toggleFoodReserved(food) },
+                                    onEdit = { editing = food },
                                     onDelete = { controller.deleteFoodPlan(food) },
                                     modifier = styledItem()
                                 )
@@ -517,6 +544,7 @@ fun FoodAndShoppingScreen(
                                             onAssign = { controller.assignChecklistItem(item, it) },
                                             strings = strings,
                                             onToggle = { controller.toggleChecklistItem(item) },
+                                            onEdit = { editing = item },
                                             onDelete = { controller.deleteChecklistItem(item) },
                                             modifier = Modifier.weight(1f)
                                         )
@@ -532,6 +560,7 @@ fun FoodAndShoppingScreen(
                                     onAssign = { controller.assignChecklistItem(item, it) },
                                     strings = strings,
                                     onToggle = { controller.toggleChecklistItem(item) },
+                                    onEdit = { editing = item },
                                     onDelete = { controller.deleteChecklistItem(item) },
                                     modifier = styledItem()
                                 )
@@ -555,6 +584,7 @@ private fun FoodPlanItemCard(
     food: FoodPlan,
     strings: AppStrings,
     onToggle: () -> Unit,
+    onEdit: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -571,8 +601,8 @@ private fun FoodPlanItemCard(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ExpressiveBadgeChip("${strings.extra.itDayPickerFmt.fmt(food.day)} ${strings.localizeMealType(food.mealType)}", selected = true)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    ExpressiveBadgeChip("${strings.extra.itDayPickerFmt.fmt(food.day)} ${strings.localizeMealType(food.mealType)} ${food.time}".trim(), selected = true)
                     ExpressiveBadgeChip(
                         if (food.isReserved) strings.extra.foodReservedChip else strings.extra.foodUnreservedChip,
                         color = if (food.isReserved) tokens.successColor else tokens.warningColor
@@ -583,6 +613,9 @@ private fun FoodPlanItemCard(
                 if (food.note.isNotBlank()) {
                     Text(food.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+            }
+            ExpressiveGlassIconButton(onClick = onEdit, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp).testTag("food_edit_${food.id}")) {
+                Icon(Icons.Default.Edit, contentDescription = strings.extra.homeEditBtn, tint = MaterialTheme.colorScheme.primary)
             }
             ExpressiveGlassIconButton(onClick = onDelete, bursts = Bursts.CARD, tint = tokens.dangerColor, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Default.Delete, contentDescription = strings.food.deleteMealDesc, tint = tokens.dangerColor)
@@ -636,6 +669,7 @@ private fun ChecklistItemCard(
     strings: AppStrings,
     onAssign: (String) -> Unit,
     onToggle: () -> Unit,
+    onEdit: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -658,12 +692,12 @@ private fun ChecklistItemCard(
                     tint = if (item.isChecked) tokens.successColor else MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = item.name,
                     style = MaterialTheme.typography.bodyLarge,
                     textDecoration = if (item.isChecked) TextDecoration.LineThrough else null,
-                    color = if (item.isChecked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f)
+                    color = if (item.isChecked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
                 )
                 if (people.size > 1 || item.assignee.isNotBlank()) {
                     // Each tap goes to the next person, and after the last one back to nobody.
@@ -673,6 +707,10 @@ private fun ChecklistItemCard(
                         onClick = { onAssign(next) }, modifier = Modifier.testTag("packing_assign_${item.id}")
                     )
                 }
+                }
+            }
+            ExpressiveGlassIconButton(onClick = onEdit, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp).testTag("packing_edit_${item.id}")) {
+                Icon(Icons.Default.Edit, contentDescription = strings.extra.homeEditBtn, tint = MaterialTheme.colorScheme.primary)
             }
             ExpressiveGlassIconButton(onClick = onDelete, bursts = Bursts.CARD, tint = tokens.dangerColor, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Default.Delete, contentDescription = strings.home.deleteDesc, tint = tokens.dangerColor)

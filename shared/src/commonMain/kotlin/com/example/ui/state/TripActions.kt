@@ -16,6 +16,9 @@ import com.example.data.models.ChecklistItem
 import com.example.data.models.ExpenseRecord
 import com.example.data.models.FoodPlan
 import com.example.data.models.GroupChatMessage
+import com.example.data.models.Member
+import com.example.data.models.SettlementPayment
+import com.example.domain.Settlement
 import com.example.data.models.OnsenPlan
 import com.example.data.models.RoomAllocation
 import com.example.data.models.StickyNote
@@ -120,6 +123,17 @@ interface TripActions : TravelPlannerController {
             true
         }
 
+    private fun <T : TripRow> rewrite(kind: TripRows<T>, original: T, updated: T) = desk.edit(original.travelId, feel = "SUCCESS") {
+        // Removed by the family while it was being edited: what the user just wrote is kept.
+        val id = current(kind, original)?.id ?: 0
+        put(with(kind) { updated.withIds(id, original.travelId) })
+        true
+    }
+
+    /** Adds a row, and says so when the trip has it already. */
+    private suspend fun TripStore.addOrSay(name: String, add: suspend TripStore.() -> Boolean): Boolean =
+        add().also { if (!it) showToast(strings.services.toastAiDuplicateSingleFmt.fmt(name.trim())) }
+
     // Itinerary
 
     override fun addTimelineItem(day: Int, time: String, activity: String, note: String) {
@@ -128,10 +142,10 @@ interface TripActions : TravelPlannerController {
         desk.edit(travelId) {
             val before = rows(TripRows.TIMELINE, travelId)
             val item = TimelineItem(
-                travelId = travelId, day = day.coerceIn(1, 99), time = time.ifBlank { "10:00" },
+                travelId = travelId, day = day.coerceIn(1, 99), time = TripAnalyticsEngine.tidyTime(time).ifEmpty { "10:00" },
                 activity = activity.trim(), note = note.trim()
             )
-            TripDuplicates.add(this, item).also { if (it) desk.rememberForUndo(travelId, before) }
+            addOrSay(activity) { TripDuplicates.add(this, item) }.also { if (it) desk.rememberForUndo(travelId, before) }
         }
     }
 
@@ -142,7 +156,7 @@ interface TripActions : TravelPlannerController {
         desk.edit(travelId) {
             val before = rows(TripRows.TIMELINE, travelId)
             val fixed = updated.copy(
-                travelId = travelId, day = updated.day.coerceIn(1, 99), time = updated.time.ifBlank { "10:00" },
+                travelId = travelId, day = updated.day.coerceIn(1, 99), time = TripAnalyticsEngine.tidyTime(updated.time),
                 activity = updated.activity.trim(), note = updated.note.trim()
             )
             val saved = current(TripRows.TIMELINE, fixed)
@@ -368,9 +382,11 @@ interface TripActions : TravelPlannerController {
         val travelId = activeTripOrToast() ?: return
         val (thing, person) = TripRoles.split(name, uiState.value.members.map { it.name })
         desk.edit(travelId) {
-            TripDuplicates.add(this, ChecklistItem(travelId = travelId, name = thing, assignee = person))
+            addOrSay(thing) { TripDuplicates.add(this, ChecklistItem(travelId = travelId, name = thing, assignee = person)) }
         }
     }
+
+    override fun updateChecklistItem(original: ChecklistItem, updated: ChecklistItem) = rewrite(TripRows.CHECKLIST, original, updated)
 
     override fun assignChecklistItem(item: ChecklistItem, person: String) =
         change(TripRows.CHECKLIST, item) { it.copy(assignee = person.trim()) }
@@ -449,6 +465,16 @@ interface TripActions : TravelPlannerController {
     }
 
     override fun deleteExpense(record: ExpenseRecord) = remove(TripRows.EXPENSES, record)
+    override fun updateExpense(original: ExpenseRecord, updated: ExpenseRecord) = rewrite(TripRows.EXPENSES, original, updated)
+
+    override fun settlePayment(payment: SettlementPayment) {
+        val travelId = desk.activeTripId() ?: return
+        desk.edit(travelId, feel = "SUCCESS") {
+            put(Settlement.repayment(travelId, payment, platformCurrentDateIso()))
+            showToast(com.example.core.i18n.SaidText.say("精算を記録しました。下の一覧から取り消せます", language))
+            true
+        }
+    }
 
     // Meals and places to go
 
@@ -456,15 +482,20 @@ interface TripActions : TravelPlannerController {
         if (restaurant.isBlank()) return showToast(strings.food.toastEnterVenue)
         val travelId = activeTripOrToast() ?: return
         desk.edit(travelId) {
-            TripDuplicates.add(
-                this,
-                FoodPlan(
-                    travelId = travelId, day = day.coerceIn(1, 99), mealType = mealType, restaurantName = restaurant.trim(),
-                    time = time, isReserved = reserved, note = note, cost = cost
+            addOrSay(restaurant) {
+                TripDuplicates.add(
+                    this,
+                    FoodPlan(
+                        travelId = travelId, day = day.coerceIn(1, 99), mealType = mealType, restaurantName = restaurant.trim(),
+                        time = TripAnalyticsEngine.tidyTime(time), isReserved = reserved, note = note, cost = cost
+                    )
                 )
-            )
+            }
         }
     }
+
+    override fun updateFoodPlan(original: FoodPlan, updated: FoodPlan) =
+        rewrite(TripRows.FOOD, original, updated.copy(day = updated.day.coerceIn(1, 99), time = TripAnalyticsEngine.tidyTime(updated.time)))
 
     override fun toggleFoodReserved(food: FoodPlan) = change(TripRows.FOOD, food) { it.copy(isReserved = !food.isReserved) }
     override fun deleteFoodPlan(food: FoodPlan) = remove(TripRows.FOOD, food)
@@ -473,12 +504,16 @@ interface TripActions : TravelPlannerController {
         if (name.isBlank()) return showToast(strings.wallet.toastEnterStampSpot)
         val travelId = activeTripOrToast() ?: return
         desk.edit(travelId) {
-            TripDuplicates.add(
-                this,
-                WishPlace(travelId = travelId, name = name.trim(), category = category, area = area, priority = priority, note = note)
-            )
+            addOrSay(name) {
+                TripDuplicates.add(
+                    this,
+                    WishPlace(travelId = travelId, name = name.trim(), category = category, area = area, priority = priority, note = note)
+                )
+            }
         }
     }
+
+    override fun updateWishPlace(original: WishPlace, updated: WishPlace) = rewrite(TripRows.WISHES, original, updated)
 
     override fun toggleWishVisited(place: WishPlace) = change(TripRows.WISHES, place) { it.copy(isVisited = !place.isVisited) }
     override fun deleteWishPlace(place: WishPlace) = remove(TripRows.WISHES, place)
@@ -505,6 +540,25 @@ interface TripActions : TravelPlannerController {
     }
 
     // Family
+
+    /** Keeps [member], who is on the list already. */
+    fun saveMember(member: Member)
+
+    override fun updateMember(member: Member, name: String, role: String) {
+        val from = member.name.trim()
+        val to = name.trim()
+        if (to.isEmpty()) return showToast(strings.care.toastEnterMemberName)
+        saveMember(member.copy(name = to, role = role))
+        if (from == to || from.isEmpty() || uiState.value.members.any { it.code != member.code && it.name.trim() == from }) return
+        uiState.value.plans.forEach { plan ->
+            desk.edit(plan.id, feel = null) {
+                val expenses = rows(TripRows.EXPENSES, plan.id).map { it to TripRoles.renamed(it, from, to) }
+                val things = rows(TripRows.CHECKLIST, plan.id).map { it to TripRoles.renamed(it, from, to) }
+                val rooms = rows(TripRows.ROOMS, plan.id).map { it to TripRoles.renamed(it, from, to) }
+                (expenses + things + rooms).filter { (old, new) -> old != new }.onEach { (_, new) -> put(new) }.isNotEmpty()
+            }
+        }
+    }
 
     override fun addStickyNote(author: String, content: String, colorHex: String, emoji: String) {
         if (content.isBlank()) return showToast(strings.collab.toastEnterSticky)

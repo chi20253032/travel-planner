@@ -11,7 +11,7 @@ jobs:
       fail-fast: false
       matrix:
         part:
-          - {name: logic, run: "TripFeaturesTest TripCopiesTest DesktopAppTest YokohamaTripTest DesktopCloudSyncTest SyncTortureTest"}
+          - {name: logic, run: "TripFeatureScreensTest TripFeaturesTest TripCopiesTest DesktopAppTest YokohamaTripTest DesktopCloudSyncTest SyncTortureTest"}
     runs-on: ubuntu-latest
     timeout-minutes: 70
     steps:

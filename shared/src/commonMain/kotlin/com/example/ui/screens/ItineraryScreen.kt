@@ -810,7 +810,7 @@ fun ItineraryScreen(
                         controller.updateTimelineItem(
                             item.copy(
                                 day = (editDay.toIntOrNull() ?: item.day).coerceIn(1, 99),
-                                time = editTime.ifBlank { item.time },
+                                time = editTime,
                                 activity = editActivity,
                                 note = editNote,
                                 bookingNo = editBooking.trim(),

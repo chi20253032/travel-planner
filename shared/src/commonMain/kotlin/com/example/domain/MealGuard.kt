@@ -57,6 +57,14 @@ object MealGuard {
     private val SNACK = Regex("食べ歩き|おやつ|カフェ|スイーツ|ソフトクリーム|アイス|かき氷|たこ焼き|屋台|喫茶|cafe|snack", RegexOption.IGNORE_CASE)
     private val MEAL = Regex("朝食|昼食|夕食|朝ごはん|昼ごはん|夜ごはん|晩ごはん|ランチ|ディナー|レストラン|会席|食事|breakfast|lunch|dinner", RegexOption.IGNORE_CASE)
 
+    /** When one usually has [mealType], as the first guess for a new plan. */
+    fun usualTime(mealType: String): String = when (mealType.trim()) {
+        "朝食" -> "08:00"
+        "夕食" -> "18:30"
+        "おやつ" -> "15:00"
+        else -> "12:00"
+    }
+
     fun decode(raw: String): List<MealEntry> =
         if (raw.isBlank()) emptyList()
         else runCatching { json.decodeFromString(ListSerializer(MealEntry.serializer()), raw) }.getOrDefault(emptyList())

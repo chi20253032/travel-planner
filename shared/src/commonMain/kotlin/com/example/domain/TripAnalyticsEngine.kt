@@ -85,6 +85,17 @@ object TripAnalyticsEngine {
         return h * 60 + min
     }
 
+    /** A time as it was typed ("9時半", "930", "９：３０", "3 pm") in the one way the app reads it. Anything else stays. */
+    fun tidyTime(raw: String): String {
+        val text = raw.map { if (it in '０'..'９') '0' + (it - '０') else it }.joinToString("").trim()
+        if (text.isEmpty()) return ""
+        if (Regex("\\d{1,2}\\s*[:：]\\s*\\d{2}").matches(text)) return parseTimeMinutes(text)?.let(::formatTimeMinutes) ?: text
+        if (Regex("\\d{3,4}").matches(text)) return parseTimeMinutes(text.dropLast(2) + ":" + text.takeLast(2))?.let(::formatTimeMinutes) ?: text
+        if (Regex("\\d{1,2}").matches(text)) return parseTimeMinutes("$text:00")?.let(::formatTimeMinutes) ?: text
+        // The words of a time, with a stop to go with them.
+        return SpokenPlan.parse("$text、予定")?.takeIf { it.day == null && it.activity == "予定" }?.time ?: text
+    }
+
     fun effectiveSortOrder(sortOrder: Int): Int =
         if (sortOrder > 0) sortOrder else Int.MAX_VALUE
 
@@ -252,7 +263,7 @@ object TripAnalyticsEngine {
         val plannedBudgetTotal = budget?.let {
             it.transportCost + it.accommodationCost + it.foodCost + it.souvenirCost + it.otherCost
         } ?: 0L
-        val actualExpenseTotal = expenses.sumOf { it.amount }
+        val actualExpenseTotal = Settlement.costs(expenses).sumOf { it.amount }
         val budgetBurnRatio = if (plannedBudgetTotal > 0L) {
             actualExpenseTotal.toFloat() / plannedBudgetTotal.toFloat()
         } else 0f

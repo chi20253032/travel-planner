@@ -715,6 +715,17 @@ fun AppStrings.localizeExpenseCategory(raw: String): String = when (raw.trim()) 
     "宿泊" -> wallet.expCatLodging
     "観光" -> wallet.expCatSightseeing
     "お土産" -> wallet.expCatSouvenir
+    "精算" -> when (AppLanguage.resolveEffective(language)) {
+        AppLanguage.JA -> "精算"
+        AppLanguage.ZH_CN -> "结清"
+        AppLanguage.ZH_TW -> "結清"
+        AppLanguage.KO -> "정산"
+        AppLanguage.ES -> "Liquidación"
+        AppLanguage.FR -> "Remboursement"
+        AppLanguage.DE -> "Ausgleich"
+        AppLanguage.PT -> "Acerto"
+        else -> "Settled up"
+    }
     "その他" -> when (AppLanguage.resolveEffective(language)) {
         AppLanguage.JA -> "その他"
         AppLanguage.EN -> "Other"
