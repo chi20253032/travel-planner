@@ -14,13 +14,14 @@ import kotlin.math.roundToInt
 
 /** Asks the open map for places around a point, and makes a list out of the answer that a family can read. Pure. */
 object NearbyPlaces {
-    private const val RADIUS_METRES = 2500
+    /** In a city there are a thousand restaurants within the wide ring: then the narrow one already has enough, and the nearest. */
+    val RINGS_METRES = listOf(700, 2500)
     private const val ASKED = 400
     const val SHOWN = 20
 
     /** The map answers in no particular order, so it is asked for more than is shown: the nearest have to be among them. */
-    fun question(category: String, lat: Double, lon: Double): String {
-        val around = "(around:$RADIUS_METRES,$lat,$lon)"
+    fun question(category: String, lat: Double, lon: Double, metres: Int): String {
+        val around = "(around:$metres,$lat,$lon)"
         val kinds = when (category) {
             "food" -> listOf("nwr[\"amenity\"~\"^(restaurant|cafe|fast_food|food_court|ice_cream)$\"][\"name\"]$around;")
             "care" -> listOf(

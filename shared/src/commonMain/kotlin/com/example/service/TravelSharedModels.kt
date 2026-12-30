@@ -658,14 +658,19 @@ object SharedTravelApisService {
     ): Result<List<OsmPoiResult>> {
         val strings = AppLocalization.stringsFor(language)
         return NetworkResilience.retryWithBackoff(maxAttempts = 2, initialDelayMs = 400L, operationName = "overpass_$categoryFilter") {
-            val (code, body) = platformHttpGetText(
-                "https://overpass-api.de/api/interpreter?data=${platformUrlEncode(NearbyPlaces.question(categoryFilter, lat, lon))}",
-                "FamilyTravelPlanner/${AppBuildInfo.APP_VERSION_NAME}"
-            ).getOrThrow()
-            if (code !in 200..299) error(strings.extra.osmApiErrorFmt.fmt(code))
-            NearbyPlaces.read(jsonParser.parseToJsonElement(body).jsonObject, lat, lon, language).also {
-                AppDiagnosticsLog.info(DiagnosticCategory.API, "Overpass POI success: ${it.size} ($categoryFilter)")
+            var found = emptyList<OsmPoiResult>()
+            for (metres in NearbyPlaces.RINGS_METRES) {
+                val (code, body) = platformHttpGetText(
+                    "https://overpass-api.de/api/interpreter?data=${platformUrlEncode(NearbyPlaces.question(categoryFilter, lat, lon, metres))}",
+                    "FamilyTravelPlanner/${AppBuildInfo.APP_VERSION_NAME}"
+                ).getOrThrow()
+                // What the narrow ring gave is better than nothing.
+                if (code !in 200..299) { if (found.isEmpty()) error(strings.extra.osmApiErrorFmt.fmt(code)) else break }
+                found = NearbyPlaces.read(jsonParser.parseToJsonElement(body).jsonObject, lat, lon, language)
+                if (found.size >= NearbyPlaces.SHOWN) break
             }
+            AppDiagnosticsLog.info(DiagnosticCategory.API, "Overpass POI success: ${found.size} ($categoryFilter)")
+            found
         }
     }
 

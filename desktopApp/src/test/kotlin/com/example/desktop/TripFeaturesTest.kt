@@ -589,7 +589,7 @@ class TripFeaturesTest {
         assertEquals("1.1km", com.example.domain.NearbyPlaces.away(found[2].metres))
         assertEquals("Sushizanmai", com.example.domain.NearbyPlaces.read(answer, 35.4600, 139.63, com.example.core.i18n.AppLanguage.EN)[1].name)
         listOf("food", "care", "all").forEach { kind ->
-            val question = com.example.domain.NearbyPlaces.question(kind, 35.46, 139.63)
+            val question = com.example.domain.NearbyPlaces.question(kind, 35.46, 139.63, 700)
             assertEquals(question, question.count { it == '(' }, question.count { it == ')' })
         }
     }
