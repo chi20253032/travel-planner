@@ -328,6 +328,7 @@ AIが書いたもの（そのまま貼れます） => PlanScript JSON (tags are 
 次の予定「{}」（{}）は見送りましょう => Better skip the next one, "{}" ({})
 次の予定「{}」（{}）は早すぎます。{}以降にずらすか、量を減らしましょう => The next one, "{}" ({}), is too early. Move it to after {} or eat less
 UIスタイル => UI style
+AIには、予定・食事・持ち物・予算・天気を伝えます。予約番号や健康のメモは伝えません => The AI is told the itinerary, meals, packing, budget and weather, but no booking numbers or health notes
 距離を入れると、料金の目安が出ます => Type the distance to see a rough fare
 入っています => Installed
 Webで開きます => Opens the website

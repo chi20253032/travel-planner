@@ -1135,18 +1135,16 @@ class DesktopPlannerController(
         sendAiPrompt(last.first, last.second)
     }
 
+    private fun tripBrief(): String = _uiState.value.run {
+        com.example.domain.TripBrief.of(activePlan, timeline, checklist, foodPlans, wishPlaces, budget, expenses, members, _tripForecast.value)
+    }
+
     override fun requestStructuredItineraryPlan(daysCount: Int, styleHint: String) {
         val lang = currentLanguage()
         val s = AppLocalization.stringsFor(lang)
         if (_isAiThinking.value) return showToast(s.services.toastAiBusy)
         if (store.prefs.aiKillSwitchActive) return showToast(s.services.toastAiKillSwitch)
-        val plan = _uiState.value.activePlan
-        val contextText = buildString {
-            if (plan != null) {
-                appendLine("Trip: ${plan.title}, Destination: ${plan.destinations}, Duration: ${plan.days}, Transport: ${plan.transport}, Lodging: ${plan.accommodation}, Start: ${plan.startDateString}")
-            }
-            appendLine("Members: ${store.members.joinToString { "${it.name}(${it.role})" }}")
-        }
+        val contextText = tripBrief()
         _aiErrorMessage.value = null
         _aiStreamingText.value = V70Translations.forLanguage(lang).aiStreamingBadge
         _isAiThinking.value = true
@@ -1233,7 +1231,7 @@ class DesktopPlannerController(
             try {
                 val reply = DesktopAiAndUpdateService.chatWithConcierge(
                     prompt = clean,
-                    activePlan = _uiState.value.activePlan,
+                    tripBrief = tripBrief(),
                     persona = store.prefs.aiPersona,
                     temperature = store.prefs.aiTemperature,
                     memories = store.agentMemories,

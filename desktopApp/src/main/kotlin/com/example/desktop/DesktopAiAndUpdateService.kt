@@ -54,6 +54,7 @@ object DesktopAiAndUpdateService {
     private const val PRIMARY_MODEL = AiPresetsCatalog.DEFAULT_MODEL
     private const val PRIMARY_TIMEOUT_MS = 25_000L
     private const val FALLBACK_TIMEOUT_MS = 35_000L
+    private const val WHOLE_ANSWER_MS = 300_000L
 
     private val jsonParser = Json { ignoreUnknownKeys = true }
 
@@ -118,7 +119,8 @@ object DesktopAiAndUpdateService {
         val resolvedPrimary = AiPresetsCatalog.normalizeModelName(primaryModel)
         val alternateModel = AiPresetsCatalog.alternateModelFor(resolvedPrimary)
         try {
-            return withTimeout(PRIMARY_TIMEOUT_MS) {
+            // The answer may take as long as it takes, as long as it keeps coming: a whole booklet is minutes of writing.
+            return withTimeout(WHOLE_ANSWER_MS) {
                 block(resolvedPrimary, "LOW", PRIMARY_TIMEOUT_MS)
             }
         } catch (e: TimeoutCancellationException) {
@@ -130,14 +132,14 @@ object DesktopAiAndUpdateService {
             if (!isTransientFailure(e)) throw e
             AppDiagnosticsLog.warn(DiagnosticCategory.AI, "Desktop primary $resolvedPrimary transient error; failing over to $alternateModel")
         }
-        return withTimeout(FALLBACK_TIMEOUT_MS) {
+        return withTimeout(WHOLE_ANSWER_MS) {
             block(alternateModel, "LOW", FALLBACK_TIMEOUT_MS)
         }
     }
 
     suspend fun chatWithConcierge(
         prompt: String,
-        activePlan: TravelPlan?,
+        tripBrief: String,
         persona: String,
         temperature: Float,
         memories: List<AiAgentMemory>,
@@ -163,9 +165,8 @@ object DesktopAiAndUpdateService {
         val systemText = buildString {
             appendLine("You are Tabi-Navi ($persona), a warm family travel planner AI.")
             appendLine("Respond concisely in ${eff.nativeLabel}.")
-            if (activePlan != null) {
-                appendLine("Active Trip: ${activePlan.title} -> ${activePlan.destinations} (${activePlan.days})")
-            }
+            appendLine("What is known about the trip:")
+            appendLine(tripBrief)
             if (memories.isNotEmpty()) {
                 appendLine("Family notes: ${memories.joinToString { "${it.memoryKey}:${it.memoryValue}" }}")
             }
@@ -313,6 +314,7 @@ object DesktopAiAndUpdateService {
                                 add(buildJsonObject {
                                     put("text", """
                                         Create a ${daysCount.coerceIn(1, 7)}-day family travel itinerary in ${eff.nativeLabel}.
+                                        Fill the gaps of what is already planned and never repeat a stop that is there.
                                         Context: $tripContext
                                         Memories: $memText
                                         Style: ${styleHint.ifBlank { "Balanced family sightseeing & rest stops" }}
@@ -323,7 +325,7 @@ object DesktopAiAndUpdateService {
                     })
                     put("generationConfig", buildJsonObject {
                         put("temperature", 0.65)
-                        put("maxOutputTokens", 4096)
+                        put("maxOutputTokens", 16384)
                         put("responseMimeType", "application/json")
                         put("responseSchema", schema)
                         put("thinkingConfig", buildJsonObject { put("thinkingLevel", thinkingLevel) })
@@ -406,7 +408,7 @@ object DesktopAiAndUpdateService {
                     })
                     put("generationConfig", buildJsonObject {
                         put("temperature", 0.2)
-                        put("maxOutputTokens", 4096)
+                        put("maxOutputTokens", 16384)
                         put("responseMimeType", "application/json")
                         put("responseSchema", schema)
                         put("thinkingConfig", buildJsonObject { put("thinkingLevel", thinkingLevel) })
@@ -583,7 +585,7 @@ object DesktopAiAndUpdateService {
                     })
                     put("generationConfig", buildJsonObject {
                         put("temperature", temperature.toDouble().coerceIn(0.05, 0.9))
-                        put("maxOutputTokens", 8192)
+                        put("maxOutputTokens", 32768)
                         put("thinkingConfig", buildJsonObject { put("thinkingLevel", thinkingLevel) })
                     })
                 }.toString()
@@ -657,7 +659,7 @@ object DesktopAiAndUpdateService {
                 appendLine("Instruction: ${cleanInst.take(600)}")
                 appendLine("Trip: ${snapshot.plan.title} (${snapshot.plan.destinations}, ${snapshot.plan.days})")
                 appendLine("Current HTML:")
-                appendLine(baseHtml.take(28_000))
+                appendLine(baseHtml.take(200_000))
             }
             val liveResult = runCatching {
                 val rawOut = runWithFailover(primaryModel = modelName) { model, thinkingLevel, timeoutMs ->
@@ -670,7 +672,7 @@ object DesktopAiAndUpdateService {
                         })
                         put("generationConfig", buildJsonObject {
                             put("temperature", 0.5)
-                            put("maxOutputTokens", 8192)
+                            put("maxOutputTokens", 32768)
                             put("thinkingConfig", buildJsonObject { put("thinkingLevel", thinkingLevel) })
                         })
                     }.toString()

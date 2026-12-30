@@ -528,13 +528,14 @@ object ShioriWebApiHandler {
         val checklist = if (travelId > 0) req.dao.getChecklistForTravel(travelId).first() else emptyList()
         val memories = req.dao.getAllAgentMemories().first()
 
-        val planContext = buildString {
-            if (plan != null) {
-                appendLine("Trip: ${plan.title}, Destination: ${plan.destinations}, Duration: ${plan.days}, Transport: ${plan.transport}, Lodging: ${plan.accommodation}")
-            }
-            appendLine("Members: ${members.joinToString { "${it.name}(${it.role})" }}")
-            appendLine("Timeline items: ${timeline.size}, Packing items: ${checklist.size}")
-        }
+        val planContext = com.example.domain.TripBrief.of(
+            plan, timeline, checklist,
+            meals = if (travelId > 0) req.dao.getFoodPlansForTravel(travelId).first() else emptyList(),
+            wishes = if (travelId > 0) req.dao.getWishPlacesForTravel(travelId).first() else emptyList(),
+            budget = if (travelId > 0) req.dao.getBudgetForTravel(travelId).first() else null,
+            expenses = if (travelId > 0) req.dao.getExpensesForTravel(travelId).first() else emptyList(),
+            members = members
+        )
 
         val reply = GeminiService.chatWithTravelAgent(
             userMessage = prompt.ifBlank { req.web.errAiPhotoDefaultPrompt },

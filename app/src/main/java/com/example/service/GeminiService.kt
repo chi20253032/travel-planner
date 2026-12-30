@@ -36,6 +36,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.flow.timeout
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -56,16 +58,18 @@ private data class RawActionProposalDto(
 
 /**
  * Cloud Gemini agent service backed by Firebase AI Logic (`Firebase.ai`) and App Check.
- * Uses `gemini-helium` by default (ThinkingLevel.LOW, 25s) and lets users switch back to
- * `gemini-4-hydrogen` (ThinkingLevel.LOW, 25s), paired with automatic transient failover
+ * Uses `gemini-helium` by default (ThinkingLevel.LOW) and lets users switch back to
+ * `gemini-4-hydrogen` (ThinkingLevel.LOW), paired with automatic transient failover
  * between Helium and Hydrogen, single forced App Check token refresh retry on attestation errors,
  * token streaming, structured JSON schema generation, and multimodal receipt OCR.
  */
+@OptIn(kotlinx.coroutines.FlowPreview::class)
 object GeminiService {
 
     private const val TAG = "GeminiService"
-    private const val PRIMARY_TIMEOUT_MS = 25_000L
-    private const val FALLBACK_TIMEOUT_MS = 35_000L
+    // The answer may take as long as it takes, as long as it keeps coming: a whole booklet is minutes of writing.
+    private const val SILENCE_MS = 30_000L
+    private const val WHOLE_ANSWER_MS = 300_000L
     private const val MAX_INLINE_IMAGE_BYTES = 18 * 1024 * 1024
     private const val MAX_DECODED_IMAGE_DIM = 1600
 
@@ -207,10 +211,10 @@ object GeminiService {
         val fallback by lazy(fallbackFactory)
         var didRefreshAppCheck = false
         try {
-            return withTimeout(PRIMARY_TIMEOUT_MS) { block(primary) }
+            return withTimeout(WHOLE_ANSWER_MS) { block(primary) }
         } catch (e: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
-            Log.w(TAG, "Primary model $resolvedPrimary timed out after ${PRIMARY_TIMEOUT_MS}ms; failing over to $fallbackModel", e)
+            Log.w(TAG, "Primary model $resolvedPrimary fell silent for ${SILENCE_MS}ms; failing over to $fallbackModel", e)
             AppDiagnosticsLog.warn(DiagnosticCategory.AI, "Primary $resolvedPrimary timed out; failing over to $fallbackModel")
         } catch (e: CancellationException) {
             throw e
@@ -221,7 +225,7 @@ object GeminiService {
                 AppDiagnosticsLog.warn(DiagnosticCategory.AI, "App Check error; retrying once after forced token refresh")
                 val refreshed = refreshAppCheckTokenOrNull(forceRefresh = true)
                 if (refreshed != null) {
-                    return withTimeout(PRIMARY_TIMEOUT_MS) { block(primary) }
+                    return withTimeout(WHOLE_ANSWER_MS) { block(primary) }
                 }
                 throw e
             }
@@ -231,7 +235,7 @@ object GeminiService {
             Log.w(TAG, "Primary model $resolvedPrimary hit transient error; failing over to $fallbackModel", e)
             AppDiagnosticsLog.warn(DiagnosticCategory.AI, "Transient failure on $resolvedPrimary; failing over to $fallbackModel")
         }
-        return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallback) }
+        return withTimeout(WHOLE_ANSWER_MS) { block(fallback) }
     }
 
     private fun buildGenerativeModel(
@@ -301,6 +305,7 @@ object GeminiService {
             Guidance:
             - $responseLanguageInstruction
             - Prioritize family safety, kid/elderly accessibility, realistic transit buffers, and practical weather contingencies.
+            - The trip context above is what the family has really planned. Answer from it, never repeat a stop that is already there, and say so when something is not planned.
             - Remember previous conversation turns in this session and refine recommendations collaboratively.
             - Whenever you can suggest concrete database additions (itinerary stops, packing items, meals, wish spots, expenses, or family preferences),
               append ONE valid JSON array inside <db_actions>...</db_actions> at the very end of your reply:
@@ -407,7 +412,7 @@ object GeminiService {
                 } else {
                     model.generateContentStream(inputContent)
                 }
-                stream.collect { chunk ->
+                stream.timeout(SILENCE_MS.milliseconds).collect { chunk ->
                     val piece = chunk.text.orEmpty()
                     if (piece.isNotEmpty()) {
                         accumulated.append(piece)
@@ -470,6 +475,7 @@ object GeminiService {
         val systemInstruction = """
             You are Tabi-Navi, an expert family travel itinerary architect.
             Generate a practical ${daysCount.coerceIn(1, 7)}-day family trip plan in ${effLang.nativeLabel}.
+            Fill the gaps of what is already planned and never repeat a stop that is there.
             Keep transit realistic, include child/senior rest breaks, meals, packing essentials, and budget estimates.
         """.trimIndent()
         val memSummary = memories.joinToString("; ") { "${it.memoryKey}=${it.memoryValue}" }.ifBlank { "None" }
@@ -494,7 +500,7 @@ object GeminiService {
                         level = thinkingLevelFor(resolvedModel),
                         systemInstructionText = systemInstruction,
                         temperature = 0.65f,
-                        maxOutputTokens = 4096,
+                        maxOutputTokens = 16384,
                         responseSchema = structuredItinerarySchema
                     )
                 },
@@ -505,13 +511,13 @@ object GeminiService {
                         level = thinkingLevelFor(altModel),
                         systemInstructionText = systemInstruction,
                         temperature = 0.65f,
-                        maxOutputTokens = 4096,
+                        maxOutputTokens = 16384,
                         responseSchema = structuredItinerarySchema
                     )
                 }
             ) { model ->
                 val buffer = StringBuilder()
-                model.generateContentStream(userPrompt).collect { chunk ->
+                model.generateContentStream(userPrompt).timeout(SILENCE_MS.milliseconds).collect { chunk ->
                     buffer.append(chunk.text.orEmpty())
                 }
                 buffer.toString()
@@ -564,7 +570,7 @@ object GeminiService {
                         modelName = resolvedModel,
                         level = thinkingLevelFor(resolvedModel),
                         temperature = 0.2f,
-                        maxOutputTokens = 4096,
+                        maxOutputTokens = 16384,
                         responseSchema = receiptOcrSchema
                     )
                 },
@@ -574,13 +580,13 @@ object GeminiService {
                         modelName = altModel,
                         level = thinkingLevelFor(altModel),
                         temperature = 0.2f,
-                        maxOutputTokens = 4096,
+                        maxOutputTokens = 16384,
                         responseSchema = receiptOcrSchema
                     )
                 }
             ) { model ->
                 val buffer = StringBuilder()
-                model.generateContentStream(promptContent).collect { chunk ->
+                model.generateContentStream(promptContent).timeout(SILENCE_MS.milliseconds).collect { chunk ->
                     buffer.append(chunk.text.orEmpty())
                 }
                 buffer.toString()
@@ -692,7 +698,7 @@ object GeminiService {
                         modelName = resolvedModel,
                         level = thinkingLevelFor(resolvedModel),
                         temperature = temperature.coerceIn(0.05f, 0.9f),
-                        maxOutputTokens = 8192
+                        maxOutputTokens = 32768
                     )
                 },
                 fallbackFactory = {
@@ -701,12 +707,12 @@ object GeminiService {
                         modelName = altModel,
                         level = thinkingLevelFor(altModel),
                         temperature = temperature.coerceIn(0.05f, 0.9f),
-                        maxOutputTokens = 8192
+                        maxOutputTokens = 32768
                     )
                 }
             ) { model ->
                 val buf = StringBuilder()
-                model.generateContentStream(prompt).collect { chunk ->
+                model.generateContentStream(prompt).timeout(SILENCE_MS.milliseconds).collect { chunk ->
                     buf.append(chunk.text.orEmpty())
                 }
                 buf.toString()
@@ -782,7 +788,7 @@ object GeminiService {
         val strings = AppLocalization.stringsFor(language)
         val htmlLang = strings.bcp47Locale().toLanguageTag()
         val targetLangName = strings.language.nativeLabel
-        val trimmedCurrent = currentHtml.take(26000)
+        val trimmedCurrent = currentHtml.take(200_000)
 
         val systemInstruction = """
             You are an expert print designer and HTML/CSS/SVG engineer.
@@ -835,7 +841,7 @@ object GeminiService {
                         level = thinkingLevelFor(resolvedModel),
                         systemInstructionText = systemInstruction,
                         temperature = temperature.coerceIn(0.1f, 1.2f),
-                        maxOutputTokens = 8192
+                        maxOutputTokens = 32768
                     )
                 },
                 fallbackFactory = {
@@ -845,12 +851,12 @@ object GeminiService {
                         level = thinkingLevelFor(altModel),
                         systemInstructionText = systemInstruction,
                         temperature = temperature.coerceIn(0.1f, 1.2f),
-                        maxOutputTokens = 8192
+                        maxOutputTokens = 32768
                     )
                 }
             ) { model ->
                 val buf = StringBuilder()
-                model.generateContentStream(userPrompt).collect { chunk ->
+                model.generateContentStream(userPrompt).timeout(SILENCE_MS.milliseconds).collect { chunk ->
                     buf.append(chunk.text.orEmpty())
                 }
                 buf.toString()

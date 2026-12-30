@@ -593,4 +593,21 @@ class TripFeaturesTest {
             assertEquals(question, question.count { it == '(' }, question.count { it == ')' })
         }
     }
+
+    /** The AI was told how many stops there are, but not one of them. */
+    @Test
+    fun theAiKnowsTheTripButNotTheTickets() {
+        val plan = com.example.data.models.TravelPlan(id = 1, title = "横浜 花博", destinations = "横浜", year = "2027", days = "1泊2日", transport = "新幹線", accommodation = "みなとみらい", reservationStatus = "予約済み", memo = "", startDateString = "2027-08-06", homeLocation = "大阪")
+        val stops = listOf(
+            com.example.data.models.TimelineItem(id = 1, travelId = 1, day = 1, time = "10:00", activity = "赤レンガ倉庫", isDone = true),
+            com.example.data.models.TimelineItem(id = 2, travelId = 1, day = 2, time = "09:30", activity = "GREEN×EXPO", bookingNo = "SECRET-1", ticketCode = "SECRET-2", rainPlan = "技術館")
+        )
+        val brief = com.example.domain.TripBrief.of(
+            plan, stops, listOf(com.example.data.models.ChecklistItem(id = 1, travelId = 1, name = "帽子")), emptyList(), emptyList(), null,
+            listOf(com.example.data.models.ExpenseRecord(id = 1, travelId = 1, title = "昼", amount = 3200)), emptyList(),
+            com.example.domain.TripForecast("横浜", listOf(com.example.domain.DayForecast("2027-08-07", 61, 31.0, 25.0, 70))), "2027-08-06", 14 * 60 + 5
+        )
+        listOf("Now: 2027-08-06 14:05", "right now, on day 1", "10:00 赤レンガ倉庫 [done]", "Day 2 (2027-08-07) - forecast: ", "rain 70%", "09:30 GREEN×EXPO [if it rains: 技術館]", "Still to pack: 帽子", "3200").forEach { assertTrue("$it in\n$brief", it in brief) }
+        assertTrue("no booking numbers", "SECRET" !in brief)
+    }
 }

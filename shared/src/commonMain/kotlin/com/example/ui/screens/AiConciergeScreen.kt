@@ -172,6 +172,12 @@ fun AiConciergeScreen(
 
                     if (showSettingsAndMemory) {
                         Spacer(Modifier.height(10.dp))
+                        Text(
+                            com.example.core.i18n.said("AIには、予定・食事・持ち物・予算・天気を伝えます。予約番号や健康のメモは伝えません"),
+                            modifier = Modifier.padding(bottom = 8.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,

@@ -296,6 +296,10 @@ abstract class PlannerAssistant(application: Application) : PlannerTrips(applica
         sendAiPrompt(last.first, last.second)
     }
 
+    private fun tripBrief(): String = uiState.value.run {
+        com.example.domain.TripBrief.of(activePlan, timeline, checklist, foodPlans, wishPlaces, budget, expenses, members, tripForecast.value)
+    }
+
     override fun requestStructuredItineraryPlan(daysCount: Int, styleHint: String) {
         val state = uiState.value
         val lang = AppLanguage.fromCode(state.prefs.appLanguageCode)
@@ -308,12 +312,7 @@ abstract class PlannerAssistant(application: Application) : PlannerTrips(applica
             showToast(s.services.toastAiKillSwitch)
             return
         }
-        val contextText = buildString {
-            state.activePlan?.let { plan ->
-                appendLine("Trip: ${plan.title}, Destination: ${plan.destinations}, Duration: ${plan.days}, Transport: ${plan.transport}, Lodging: ${plan.accommodation}, Start: ${plan.startDateString}")
-            }
-            appendLine("Members: ${state.members.joinToString { "${it.name}(${it.role})" }}")
-        }
+        val contextText = tripBrief()
         _aiErrorMessage.value = null
         _aiStreamingText.value = V70Translations.forLanguage(lang).aiStreamingBadge
         _isAiThinking.value = true
@@ -428,21 +427,7 @@ abstract class PlannerAssistant(application: Application) : PlannerTrips(applica
 
         viewModelScope.launch {
             try {
-                val plan = state.activePlan
-                val budgetTotal = (state.budget?.let {
-                    it.transportCost + it.accommodationCost + it.foodCost + it.souvenirCost + it.otherCost
-                } ?: 0L)
-                val spentTotal = com.example.domain.Settlement.costs(state.expenses).sumOf { it.amount }
-                val packedDone = state.checklist.count { it.isChecked }
-                val alertsText = state.healthReport.alerts.take(4).joinToString(" | ") { it.title }
-                val contextText = buildString {
-                    if (plan != null) {
-                        appendLine("Trip: ${plan.title}, Destination: ${plan.destinations}, Duration: ${plan.days}, Transport: ${plan.transport}, Lodging: ${plan.accommodation}, Start: ${plan.startDateString}")
-                    }
-                    appendLine("Members: ${state.members.joinToString { "${it.name}(${it.role})" }}")
-                    appendLine("Stats: timeline=${state.timeline.size}, packing=$packedDone/${state.checklist.size}, meals=${state.foodPlans.size}, budget=$budgetTotal, spent=$spentTotal")
-                    appendLine("Readiness: ${state.healthReport.readinessScore}/100 (Rank ${state.healthReport.readinessGrade}), Alerts=[$alertsText]")
-                }
+                val contextText = tripBrief()
 
                 val reply = GeminiService.chatWithTravelAgentStream(
                     userMessage = prompt.ifBlank { "Analyze this photo for family travel tips, accessibility, and suggested itinerary stops." },
