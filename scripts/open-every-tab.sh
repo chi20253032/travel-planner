@@ -72,7 +72,8 @@ open_tabs() {
         echo "$found"; echo "::error::The app crashed or stopped answering at x=$x in $name $round."; exit 1
       fi
       if [ "$round" = 1 ]; then
-        mark="$(words | md5sum | cut -c1-8)"
+        words > "$PICTURES/${name}_x${x}.txt"
+        mark="$(md5sum < "$PICTURES/${name}_x${x}.txt" | cut -c1-8)"
         echo "$mark" >> "$seen"; echo "$name x=$x words $mark"
       fi
     done
