@@ -79,6 +79,17 @@ object TripDay {
         return timed(timeline).firstOrNull { (at, item) -> at > now && !item.isDone }?.second
     }
 
+    /** What comes next at this moment: the first stop of a trip that is not under way, and null once all is over. */
+    fun upcoming(
+        plan: TravelPlan?,
+        timeline: List<TimelineItem>,
+        nowMinutes: Int = nowMinutes(),
+        daysUntil: (String) -> Long? = ::platformDaysBetweenIsoDate
+    ): TimelineItem? = when (val today = current(plan, timeline, daysUntil)) {
+        null -> TripAnalyticsEngine.sortTimelineChronologically(timeline).firstOrNull()
+        else -> nextStop(timeline, today, nowMinutes)
+    }
+
     fun status(
         plan: TravelPlan?,
         timeline: List<TimelineItem>,

@@ -27,6 +27,7 @@ import com.example.domain.TripReminders
 import com.example.domain.TripSnapshotBundle
 import com.example.domain.TripThreeWayMerge
 import com.example.receiver.TripReminderReceiver
+import com.example.service.LiveUpdatesManager
 import com.example.ui.features.TripDayCard
 import com.example.ui.viewmodel.TravelViewModel
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -68,6 +69,27 @@ class TripDayTest {
 
     private fun on(day: Int, minutes: Int, items: List<TimelineItem> = timeline) =
         TripDay.status(plan, items, minutes) { (1 - day).toLong() }
+
+    @Test
+    fun theNoticeThatStaysNamesWhatComesNextAndIsFoundAgain() {
+        fun next(day: Int, minutes: Int) = TripDay.upcoming(plan, timeline, minutes) { (1 - day).toLong() }?.id
+        assertEquals("before the trip", 1, TripDay.upcoming(plan, timeline, 600) { 5L }?.id)
+        assertEquals(2, next(1, 11 * 60))
+        assertEquals(5, next(2, 10 * 60))
+        assertNull("all is over", next(3, 12 * 60))
+
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        org.robolectric.Shadows.shadowOf(context).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        assertNull(LiveUpdatesManager.shownTripId(context))
+        val today = plan.copy(startDateString = LocalDate.now().minusDays(1).toString())
+        assertTrue(LiveUpdatesManager.publishTrip(context, today, listOf(stop(1, 1, "22:30", "夜行バス"), stop(2, 3, "09:00", "朝市")), emptyList(), com.example.core.i18n.AppLanguage.JA))
+        assertEquals(1, LiveUpdatesManager.shownTripId(context))
+        val shown = context.getSystemService(android.app.NotificationManager::class.java).activeNotifications.single().notification
+        val text = shown.extras.keySet().map { shown.extras.get(it).toString() }
+        assertTrue(text.toString(), text.any { "朝市" in it } && text.none { "夜行バス" in it })
+        LiveUpdatesManager.cancelTripLiveUpdate(context)
+        assertNull(LiveUpdatesManager.shownTripId(context))
+    }
 
     @Test
     fun theSecondDayShowsItsOwnPlan() {

@@ -54,7 +54,7 @@ internal object I18nPacksTools {
         astroStargazingScore = "観測コンディション",
         vrTitle = "360°の景色を見回す",
         vrResetBtn = "視点リセット",
-        vrAzimuthFmt = "方位角 %.0f°",
+        vrAzimuthFmt = "向き %.0f°",
         vrSensorBadge = "センサー連動ON",
         vrSensorWaiting = "スワイプ操作OK",
         vrSceneFuji = "富士山・河口湖 朝焼け",

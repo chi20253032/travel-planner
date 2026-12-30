@@ -37,6 +37,7 @@ import com.example.core.i18n.LocalAppStrings
 import com.example.core.platform.fmt
 import com.example.service.TravelGeoMath
 import com.example.core.platform.formatDecimal
+import com.example.domain.TripDay
 import com.example.ui.state.TravelPlannerController
 
 @Composable
@@ -52,7 +53,7 @@ fun TaxiDispatchModal(
     // What was typed stays, also when the phone finds out where it is only after that.
     var typedOrigin by remember { mutableStateOf<String?>(null) }
     val origin = typedOrigin ?: userLoc.addressName.takeIf { userLoc.isLiveGps && it.isNotBlank() } ?: strings.extra.modalMapCenterBtn
-    val nextStop = remember { state.healthReport.nextEvent?.takeIf { it.latitude != null && it.longitude != null } }
+    val nextStop = remember { TripDay.upcoming(state.activePlan, state.timeline)?.takeIf { it.latitude != null && it.longitude != null } }
     var destination by remember { mutableStateOf(nextStop?.activity ?: state.activePlan?.destinations ?: strings.services.defaultPlanDest) }
     LaunchedEffect(strings.language) {
         if (destination.isBlank()) destination = strings.services.defaultPlanDest

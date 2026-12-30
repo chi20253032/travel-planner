@@ -50,7 +50,7 @@ enum class ShioriBookletTemplate(
     WA_MODERN(
         id = "wa_modern",
         title = "和モダン旅館パンフ",
-        subtitle = "青海波SVG紋様・温泉＆美食向け",
+        subtitle = "青い波の和柄・温泉やごちそうの旅に",
         defaultAccentHex = "#9F1239",
         badgeGlyph = "travel_onsen"
     ),

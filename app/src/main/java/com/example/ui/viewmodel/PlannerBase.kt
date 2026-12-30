@@ -273,30 +273,7 @@ abstract class PlannerBase(application: Application) : AndroidViewModel(applicat
         if (!forcePublish && !LiveUpdatesManager.isLiveUpdateActive.value) return false
         val plan = uiState.value.activePlan ?: return false
         val lang = languageOverride ?: currentLanguage()
-        val s = currentStrings(lang)
-        val checklist = repo.getChecklist(plan.id).first()
-        val timeline = repo.getTimeline(plan.id).first()
-        val totalChecklist = checklist.size.coerceAtLeast(1)
-        val pct = if (checklist.isEmpty()) 0 else (checklist.count { it.isChecked } * 100) / totalChecklist
-        val today = TripDay.current(plan, timeline)
-        val firstEvent = if (today == null) timeline.firstOrNull() else TripDay.nextStop(timeline, today, TripDay.nowMinutes())
-        val nextItem = firstEvent?.let { "${it.time} ${it.activity}".trim() } ?: s.services.liveWaitingTimeline
-        val chipText = firstEvent?.time?.trim()?.takeIf { it.isNotEmpty() && it.length <= 6 } ?: "${pct}%"
-        val milestones = if (timeline.size >= 2) {
-            val step = 100 / (timeline.size + 1)
-            (1..timeline.size.coerceAtMost(5)).map { idx -> (idx * step).coerceIn(5, 95) }
-        } else {
-            emptyList()
-        }
-        return LiveUpdatesManager.publishTripLiveUpdate(
-            context = appContext,
-            tripTitle = plan.title,
-            nextActivity = nextItem,
-            progressPercent = pct,
-            shortChipText = chipText,
-            milestonePositions = milestones,
-            language = lang
-        )
+        return LiveUpdatesManager.publishTrip(appContext, plan, repo.getTimeline(plan.id).first(), repo.getChecklist(plan.id).first(), lang)
     }
 
     protected fun currentLanguage(): AppLanguage =

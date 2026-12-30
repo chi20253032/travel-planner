@@ -248,13 +248,10 @@ object TripAnalyticsEngine {
         language: AppLanguage = AppLanguage.JA
     ): TripHealthReport {
         val strings = AppLocalization.stringsFor(language)
-        val sortedTimeline = sortTimelineChronologically(timeline)
         val isSorted = isTimelineChronologicallySorted(timeline)
         val issues = detectTimelineIssues(timeline)
         val daysCovered = timeline.map { it.day }.distinct().size
-        val today = TripDay.current(activePlan, timeline)
-        val nextEvent = if (today == null) sortedTimeline.firstOrNull()
-        else TripDay.nextStop(timeline, today, TripDay.nowMinutes())
+        val nextEvent = TripDay.upcoming(activePlan, timeline)
 
         val packingTotal = checklist.size
         val packingDone = checklist.count { it.isChecked }

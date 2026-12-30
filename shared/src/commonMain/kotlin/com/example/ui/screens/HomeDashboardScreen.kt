@@ -981,7 +981,9 @@ fun HomeDashboardScreen(
                         },
                         second = { cardMod ->
                             TripHealthDiagnosticsCard(
-                                report = state.healthReport,
+                                report = remember(state.healthReport, activePlan, state.timeline, clock) {
+                                    state.healthReport.copy(nextEvent = TripDay.upcoming(activePlan, state.timeline, clock.minutes))
+                                },
                                 onAlertClick = { alert ->
                                     if (alert.targetTabRoute == "shiori_studio") {
                                         onOpenModal(ModalFeature.ShioriStudio(initialAiMode = false))

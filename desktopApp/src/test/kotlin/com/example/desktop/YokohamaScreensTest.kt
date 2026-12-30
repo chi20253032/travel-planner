@@ -160,6 +160,18 @@ class YokohamaScreensTest {
         assertEquals(7, controller.uiState.value.timeline.size)
     }
 
+    /** Nothing about the trip has changed since the evening before; only the time has. */
+    @Test
+    fun theDriversScreenNamesTheNextStopOfTheMoment() {
+        val controller = trip()
+        listOf("2027-08-07T12:20" to "18:00 ホテルにチェックイン", "2027-08-08T08:20" to "10:00 カップヌードルミュージアム").forEach { (moment, next) ->
+            open(moment, controller, modal = ModalFeature.DriverHud) {
+                assertTrue(next, says(next))
+                assertTrue("the bus of the evening before is over", !says("22:30 夜行バス 大阪駅発"))
+            }
+        }
+    }
+
     private fun words(node: SemanticsNode): String? =
         node.config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text } ?: node.children.firstNotNullOfOrNull(::words)
 

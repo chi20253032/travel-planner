@@ -335,7 +335,7 @@ internal object I18nPacksExtra {
         searchTypeSticky = "付箋",
         searchTypeExpense = "支出",
         searchTypeShiori = "保存しおり",
-        searchTypeAction = "クイック実行",
+        searchTypeAction = "すぐ使う",
         searchCmdNewPlan = "新しい旅行を作る",
         searchCmdShioriPrint = "旅のしおりを印刷する",
         searchCmdShioriAi = "AIにしおりを作ってもらう",

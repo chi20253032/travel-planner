@@ -20,6 +20,10 @@ import com.example.core.foundation.DiagnosticCategory
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.AppLocalization
 import com.example.core.i18n.ServiceStrings
+import com.example.data.models.ChecklistItem
+import com.example.data.models.TimelineItem
+import com.example.data.models.TravelPlan
+import com.example.domain.TripDay
 import com.example.receiver.LiveUpdateDismissReceiver
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -92,6 +96,7 @@ object AppNotificationHelper {
 }
 
 object LiveUpdatesManager {
+    private const val EXTRA_TRIP_ID = "trip_id"
     private val _isLiveUpdateActive = MutableStateFlow(false)
     val isLiveUpdateActive: StateFlow<Boolean> = _isLiveUpdateActive.asStateFlow()
 
@@ -143,6 +148,35 @@ object LiveUpdatesManager {
         }
     }
 
+    /** The trip that the notice on screen is about, also one that was left there by an earlier run of the app; null when there is none. */
+    fun shownTripId(context: Context): Int? = runCatching {
+        context.getSystemService(NotificationManager::class.java).activeNotifications
+            .firstOrNull { it.id == AppNotificationHelper.LIVE_NOTIFICATION_ID }
+            ?.notification?.extras?.getInt(EXTRA_TRIP_ID, -1)?.takeIf { it > 0 }
+    }.getOrNull()
+
+    /** The notice outlives the app, so a fresh start has to find out that it is still there. */
+    fun noticeWhatIsShown(context: Context) {
+        if (shownTripId(context) != null) _isLiveUpdateActive.value = true
+    }
+
+    /** Shows what comes next on [plan] at this moment. */
+    fun publishTrip(context: Context, plan: TravelPlan, timeline: List<TimelineItem>, checklist: List<ChecklistItem>, language: AppLanguage): Boolean {
+        val pct = if (checklist.isEmpty()) 0 else (checklist.count { it.isChecked } * 100) / checklist.size
+        val next = TripDay.upcoming(plan, timeline)
+        val step = 100 / (timeline.size + 1)
+        return publishTripLiveUpdate(
+            context = context,
+            tripTitle = plan.title,
+            nextActivity = next?.let { "${it.time} ${it.activity}".trim() }.orEmpty(),
+            progressPercent = pct,
+            shortChipText = next?.time?.trim()?.takeIf { it.isNotEmpty() && it.length <= 6 } ?: "${pct}%",
+            milestonePositions = if (timeline.size >= 2) (1..timeline.size.coerceAtMost(5)).map { (it * step).coerceIn(5, 95) } else emptyList(),
+            language = language,
+            tripId = plan.id
+        )
+    }
+
     /**
      * Publishes an Android 16 promoted Live Update (Notification.ProgressStyle + status chip)
      * on API 36+, and gracefully falls back to a standard ongoing progress notification on API 33-35.
@@ -154,7 +188,8 @@ object LiveUpdatesManager {
         progressPercent: Int,
         shortChipText: String = "",
         milestonePositions: List<Int> = emptyList(),
-        language: AppLanguage = AppLanguage.JA
+        language: AppLanguage = AppLanguage.JA,
+        tripId: Int = 0
     ): Boolean {
         if (!AppNotificationHelper.hasNotificationPermission(context)) {
             _isLiveUpdateActive.value = false
@@ -208,6 +243,7 @@ object LiveUpdatesManager {
                 )
             }
 
+            notification.extras.putInt(EXTRA_TRIP_ID, tripId)
             nm.notify(AppNotificationHelper.LIVE_NOTIFICATION_ID, notification)
             _isLiveUpdateActive.value = true
             val canPromoteNow = canPostPromotedLiveUpdates(context)

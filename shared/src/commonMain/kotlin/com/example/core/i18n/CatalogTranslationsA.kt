@@ -293,7 +293,7 @@ object CatalogTranslations {
                 else -> "Scrapbook style with ticket-stub borders"
             }
             "wa_modern" -> when (eff) {
-                AppLanguage.JA -> "青海波SVG紋様・温泉＆美食向け"
+                AppLanguage.JA -> "青い波の和柄・温泉やごちそうの旅に"
                 AppLanguage.EN -> "Seigaiha SVG motif · ideal for hot springs & dining"
                 AppLanguage.ZH_CN -> "青海波SVG纹样 · 适合温泉与美食"
                 AppLanguage.ZH_TW -> "青海波SVG紋樣 · 適合溫泉與美食"

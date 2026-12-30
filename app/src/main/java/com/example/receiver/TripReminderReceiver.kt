@@ -18,7 +18,9 @@ import com.example.domain.TripForecast
 import com.example.domain.TripReminder
 import com.example.ui.viewmodel.savedForecast
 import com.example.domain.TripReminders
+import com.example.domain.TripAnalyticsEngine
 import com.example.service.AppNotificationHelper
+import com.example.service.LiveUpdatesManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -61,6 +63,11 @@ class TripReminderReceiver : BroadcastReceiver() {
                 AppNotificationHelper.showCareAlert(context, it.title, it.body, AppLanguage.fromCode(prefs.appLanguageCode))
                 delay(20) // showCareAlert numbers its notices by the clock
             }
+        }
+        // The notice that stays on screen would otherwise go on naming a stop that has passed.
+        LiveUpdatesManager.shownTripId(context)?.let { id -> plans.find { it.id == id } }?.let { plan ->
+            val stops = TripAnalyticsEngine.sortTimelineForDisplay(timeline.filter { it.travelId == plan.id })
+            LiveUpdatesManager.publishTrip(context, plan, stops, dao.getChecklistForTravel(plan.id).first(), AppLanguage.fromCode(prefs.appLanguageCode))
         }
         schedule(context, plans, timeline, prefs.tripReminders)
     }

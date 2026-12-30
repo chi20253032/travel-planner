@@ -97,7 +97,7 @@ fun TelemetryAstronomyModal(
                         Text(strings.toolsGames.astroDeviceSection, style = MaterialTheme.typography.titleMedium)
                     }
                     ExpressiveBadgeChip(
-                        if (telemetry.isCharging) "LIVE · AC" else "LIVE",
+                        com.example.core.i18n.said(if (telemetry.isCharging) "充電中" else "今の様子"),
                         selected = true
                     )
                 }
@@ -114,7 +114,7 @@ fun TelemetryAstronomyModal(
                     style = MaterialTheme.typography.bodySmall
                 )
                 Text(
-                    "RAM: ${strings.extra.modalAstroMemoryFmt.fmt(telemetry.jvmUsedMb, telemetry.jvmMaxMb)} | Native: ${telemetry.nativeHeapMb.formatDecimal(1)} MB",
+                    "${com.example.core.i18n.said("アプリが使うメモリー")}: ${strings.extra.modalAstroMemoryFmt.fmt(telemetry.jvmUsedMb, telemetry.jvmMaxMb)}",
                     style = MaterialTheme.typography.bodySmall
                 )
                 Text(

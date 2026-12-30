@@ -40,6 +40,7 @@ import com.example.core.platform.fmt
 import com.example.core.platform.rememberPlatformTtsPlayer
 import com.example.service.SharedTravelApisService
 import com.example.service.TravelGeoMath
+import com.example.domain.TripDay
 import com.example.ui.state.TravelPlannerController
 import kotlin.math.roundToInt
 
@@ -70,7 +71,9 @@ fun DriverHudModal(
         }
     }
 
-    val nextEvent = state.healthReport.nextEvent
+    // Worked out here and not taken from the report, which is as old as the last change to the trip.
+    val clock = rememberTripClock()
+    val nextEvent = remember(state.activePlan, state.timeline, clock) { TripDay.upcoming(state.activePlan, state.timeline, clock.minutes) }
     // One drives to the next stop, where it is known, and only else to the town.
     val stop = nextEvent?.takeIf { it.latitude != null && it.longitude != null }
     val lat = stop?.latitude ?: destLat

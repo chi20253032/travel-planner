@@ -18,6 +18,7 @@ import com.example.service.web.ShioriSyncBridge
 import com.example.ui.state.AiChatBubble
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.Dispatchers
+import com.example.domain.TripDay
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -139,6 +140,19 @@ class TravelViewModel(application: Application) : PlannerTripMode(application) {
                         AppUpdateManager.maybeAutoCheckForUpdates(appContext, resolvedLang)
                     }
                 }
+            }
+        }
+        // What comes next also changes when nobody touches anything: with the clock.
+        viewModelScope.launch(Dispatchers.Default) {
+            LiveUpdatesManager.noticeWhatIsShown(appContext)
+            var shown: String? = null
+            while (true) {
+                if (LiveUpdatesManager.isLiveUpdateActive.value) {
+                    val state = uiState.value
+                    val next = TripDay.upcoming(state.activePlan, state.timeline).let { "${state.activePlan?.id}:${it?.id}" }
+                    if (next != shown && refreshLiveNotificationIfActive()) shown = next
+                }
+                delay(60_000L)
             }
         }
         viewModelScope.launch {

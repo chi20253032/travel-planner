@@ -503,7 +503,7 @@ object TravelCatalogs {
             category = "総合案内",
             latitude = 35.6812,
             longitude = 139.7671,
-            note = "迷子センターや救護室に近い定番の集合目印。到着後に現在地GPSを「保存」して実測座標へ更新できます。",
+            note = "迷子センターや救護室に近く、目印にしやすい所です。着いたら「今いる所をここに登録する」を押すと、正しい場所になります。",
             iconEmoji = "pin"
         ),
         RendezvousSpot(
@@ -512,16 +512,16 @@ object TravelCatalogs {
             category = "駅改札",
             latitude = 35.6818,
             longitude = 139.7661,
-            note = "駅構内・改札付近は人が滞留し電波も混み合うため、改札を出て少し離れた目印付近を合流先に推奨。",
+            note = "改札の前は人が多く、電波もつながりにくくなります。改札を出て少し離れた目印の前がおすすめです。",
             iconEmoji = "travel_train"
         ),
         RendezvousSpot(
             id = "crowd_detour_station",
-            name = "ひと駅隣の迂回駅・別出口",
+            name = "ひと駅となりの駅・別の出口",
             category = "迂回ルート",
             latitude = 35.6845,
             longitude = 139.7745,
-            note = "メイン駅が入場規制された際に使う分散退場ルート。ベビーカーや小さいお子さま連れでも安全に移動しやすい経路。",
+            note = "近い駅が混んで入れない時に使います。ベビーカーや小さい子どもがいても歩きやすい道です。",
             iconEmoji = "travel_shinkansen"
         ),
         RendezvousSpot(
@@ -530,7 +530,7 @@ object TravelCatalogs {
             category = "送迎・駐車",
             latitude = 35.6780,
             longitude = 139.7640,
-            note = "マイカーやタクシー合流時の目印。交通規制エリアの外側に設定しておくとスムーズに合流できます。",
+            note = "車やタクシーで待ち合わせる所です。通行止めになる所の外側に決めておくと、すぐ会えます。",
             iconEmoji = "travel_car"
         ),
         RendezvousSpot(
@@ -539,7 +539,7 @@ object TravelCatalogs {
             category = "ランドマーク",
             latitude = 35.6801,
             longitude = 139.7695,
-            note = "人混みの中でも遠くから視認しやすい高い建物や看板の下。圏外時はSOS光合図と併用して合流。",
+            note = "人が多くても遠くから見える、高い建物や看板の下です。圏外の時は、SOSの光も使って知らせます。",
             iconEmoji = "shield"
         )
     )
