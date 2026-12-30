@@ -42,7 +42,6 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.onSizeChanged
@@ -176,7 +175,8 @@ fun TripMap(
                             map.drag(pan)
                             val factor = event.calculateZoom()
                             if (factor != 1f && middle != Offset.Unspecified) map.zoom(log2(factor.toDouble()), middle)
-                            event.changes.forEach { if (it.positionChanged()) it.consume() }
+                            // Also a finger that rests: the list around this would take it over.
+                            event.changes.forEach { it.consume() }
                         }
                         event.changes.firstOrNull { it.id == down.id }?.let { speed.addPointerInputChange(it) }
                     } while (event.changes.any { it.pressed })

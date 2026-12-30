@@ -38,7 +38,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -133,15 +132,19 @@ private fun Nearer(isShown: Boolean, onNear: (Boolean) -> Unit, content: @Compos
             .pointerInput(Unit) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
+                    var way = 0f
                     do {
                         val event = awaitPointerEvent()
                         val fingers = event.changes.count { it.pressed }
-                        if (fingers > 1 || (fingers == 1 && zoom.value > 1.01f)) {
+                        val pan = event.calculatePan()
+                        way += pan.getDistance()
+                        // A finger that only trembles is still tapping: two taps bring the whole photo back.
+                        if (fingers > 1 || (fingers == 1 && zoom.value > 1.01f && way > viewConfiguration.touchSlop)) {
                             val factor = event.calculateZoom()
-                            val pan = event.calculatePan()
                             val middle = event.calculateCentroid()
                             if (middle != Offset.Unspecified) scope.launch { come(factor, middle, pan, size) }
-                            event.changes.forEach { if (it.positionChanged()) it.consume() }
+                            // Also a finger that rests, or what lies around this would take it over.
+                            event.changes.forEach { it.consume() }
                         }
                     } while (event.changes.any { it.pressed })
                 }
