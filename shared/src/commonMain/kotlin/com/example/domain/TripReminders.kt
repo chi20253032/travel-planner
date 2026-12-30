@@ -27,7 +27,9 @@ object TripReminders {
             val open = byDay[day].orEmpty().filterNot { it.isDone }
             val timed = open.mapNotNull { item -> TripAnalyticsEngine.parseTimeMinutes(item.time)?.let { it to item } }
             // An early departure moves the morning notice forward instead of arriving on the way.
-            val morning = minOf(MORNING, (timed.minOfOrNull { it.first } ?: MORNING) - 60).coerceAtLeast(0)
+            // On a night bus everyone is asleep, so it comes just before one gets off.
+            val asleep = day > 1 && TripRide.nightRide(timeline, day - 1) != null
+            val morning = minOf(MORNING, (timed.minOfOrNull { it.first } ?: MORNING) - if (asleep) LEAD_MINUTES else 60).coerceAtLeast(0)
             if (open.isNotEmpty()) {
                 val checkout = if (day > 1 && day == length) "\n出発前に、部屋の忘れ物も確認しましょう" else ""
                 result += TripReminder(start + morning, "おはようございます。今日は${day}日目です", preview(open) + checkout)
@@ -54,7 +56,10 @@ object TripReminders {
             }
             val tomorrow = byDay[day + 1].orEmpty().filterNot { it.isDone }
             if (day < length && tomorrow.isNotEmpty()) {
-                result += TripReminder(start + EVENING, "明日（${day + 1}日目）の予定", preview(tomorrow) + "\n充電と荷物の準備をして、早めに休みましょう")
+                val ride = TripRide.nightRide(timeline, day)?.takeUnless { it.isDone }
+                val advice = if (ride != null) "今夜は${ride.time.trim()}に「${ride.activity.trim()}」です。充電と忘れ物を確かめておきましょう"
+                else "充電と荷物の準備をして、早めに休みましょう"
+                result += TripReminder(start + EVENING, "明日（${day + 1}日目）の予定", preview(tomorrow) + "\n$advice")
             }
         }
         return result.sortedBy { it.minute }

@@ -224,11 +224,13 @@ private class Unstretched(private val of: Backdrop, private val layerBlock: Grap
 
 /**
  * The water in a card. At rest it cannot be seen; a scroll throws it against the wall, and it swings back late and
- * more than once. Cards that are further from the finger are behind in their swing.
+ * more than once. A tilt of the phone sets it aslant until it has found its level again. Cards that are further from the finger are behind in their swing.
  */
 @Composable
 private fun BoxScope.CardWater(lies: GlassPlace, host: OverlayHostState?) {
     val sway = LocalScrollSway.current
+    val light = LocalGlassLight.current
+    val flow = LocalFlowingLight.current
     val dark = LocalLiquidGlassTokens.current.isDark
     val sky = LocalGlassSky.current
     Box(
@@ -239,14 +241,16 @@ private fun BoxScope.CardWater(lies: GlassPlace, host: OverlayHostState?) {
             val high = minOf(size.height * 0.46f, 120.dp.toPx())
             onDrawBehind {
                 val by = sway()
-                val much = abs(by).coerceAtMost(1f)
+                val aslant = slosh(light(), flow())
+                val much = maxOf(abs(by), abs(aslant)).coerceAtMost(1f)
                 if (much < 0.012f || size.width < 2f) return@onDrawBehind
                 val far = if (host == null) 0f else (lies.middle(host.origin) - host.finger.y) / 300.dp.toPx()
                 val top = size.height - high * (0.62f + 0.38f * by)
-                val wave = minOf(size.height * 0.10f, 13.dp.toPx()) * by
+                val wave = minOf(size.height * 0.10f, 13.dp.toPx()) * (by + 0.35f * aslant)
+                val slope = minOf(high * 0.62f, size.width * 0.16f) * aslant
                 fun at(x: Float): Float {
                     val t = x / size.width
-                    return top + wave * (sin(t * 5.4f + far * 1.7f + by * 2.6f) + 0.45f * sin(t * 11f - far - by * 4f)) + wave * 1.4f * (t - 0.5f)
+                    return top + wave * (sin(t * 5.4f + far * 1.7f + by * 2.6f) + 0.45f * sin(t * 11f - far - by * 4f)) + (wave * 1.4f + slope) * (t - 0.5f)
                 }
                 surface.rewind()
                 surface.moveTo(0f, at(0f))
@@ -255,7 +259,7 @@ private fun BoxScope.CardWater(lies: GlassPlace, host: OverlayHostState?) {
                 surface.lineTo(size.width, size.height)
                 surface.lineTo(0f, size.height)
                 surface.close()
-                drawPath(surface, Brush.verticalGradient(*fading(white.copy(alpha = (if (dark) 0.055f else 0.34f) * much)), startY = top - abs(wave), endY = size.height + 1f))
+                drawPath(surface, Brush.verticalGradient(*fading(white.copy(alpha = (if (dark) 0.055f else 0.34f) * much)), startY = top - abs(wave) - abs(slope) * 0.5f, endY = size.height + 1f))
             }
         }
     )
@@ -394,8 +398,12 @@ internal fun glassTint(color: Color, ink: Color, floating: Boolean = false): Col
 internal fun rememberGlassPalette(): List<Color> {
     val tokens = LocalLiquidGlassTokens.current
     val picture = LocalOnPicture.current && LocalUiStyle.current.pureLiquid
-    return remember(tokens, picture) { if (picture) listOf(gray(0.02f), gray(0.55f)) else glassPalette(tokens) }
+    val map = LocalOnMap.current
+    return remember(tokens, picture, map) { if (map) listOf(gray(0.30f), gray(0.93f)) else if (picture) listOf(gray(0.02f), gray(0.55f)) else glassPalette(tokens) }
 }
+
+/** True for glass that lies on a map, which is as light by night as it is by day. */
+internal val LocalOnMap = staticCompositionLocalOf { false }
 
 /** The least that a card is tinted with: just enough to stand out as a piece of its own. */
 private const val CLEAR = 0.16f

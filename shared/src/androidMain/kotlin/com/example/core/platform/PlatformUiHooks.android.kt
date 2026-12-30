@@ -38,6 +38,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -64,7 +65,6 @@ object PlatformAndroidUiBridge {
     var imagePickerProvider: (@Composable (Int, Boolean, (List<PickedMediaResult>) -> Unit) -> () -> Unit)? = null
     var voiceInputProvider: (@Composable (onHeard: (String) -> Unit, onUnavailable: () -> Unit) -> () -> Unit)? = null
     var photoImageProvider: (@Composable (String, String?, Modifier) -> Unit)? = null
-    var osmTileImageProvider: (@Composable (Int, Int, Int, String, Modifier) -> Unit)? = null
     var jsonExporterProvider: (@Composable ((Boolean, String?) -> Unit) -> (String, String) -> Unit)? = null
     var jsonImporterProvider: (@Composable ((String) -> Unit, (String) -> Unit) -> () -> Unit)? = null
     var bluetoothSectionProvider: (@Composable (TravelPlannerController, List<Int>, Modifier) -> Unit)? = null
@@ -75,6 +75,7 @@ object PlatformAndroidUiBridge {
     var shareShioriHandler: ((Context, String, String, AppLanguage, (String) -> Unit) -> Unit)? = null
     var isPromotedLiveUpdatesSupportedProvider: (() -> Boolean)? = null
     var openPromotedNotificationSettingsHandler: ((Context) -> Unit)? = null
+    var pinTripWidgetHandler: ((Context) -> Boolean)? = null
     var genericFileExporterProvider: (@Composable (mimeType: String, onResult: (Boolean, String?) -> Unit) -> (String, String) -> Unit)? = null
     var genericFileImporterProvider: (@Composable (onLoaded: (String, String?, String?) -> Unit, onError: (String) -> Unit) -> () -> Unit)? = null
 }
@@ -121,6 +122,9 @@ actual fun PlatformPhotoImage(
     }
 }
 
+/** Not in the cache of the system, which is emptied just when storage is short, as on a trip full of photos. */
+private val mapTiles by lazy { PlatformAndroidBridge.contextOrNull()?.let { MapTiles(java.io.File(it.noBackupFilesDir, "map_tiles")) } }
+
 @Composable
 actual fun PlatformOsmTileImage(
     x: Int,
@@ -129,12 +133,7 @@ actual fun PlatformOsmTileImage(
     contentDescription: String,
     modifier: Modifier
 ) {
-    val renderer = PlatformAndroidUiBridge.osmTileImageProvider
-    if (renderer != null) {
-        renderer(x, y, z, contentDescription, modifier)
-    } else {
-        Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant))
-    }
+    StoredTile(mapTiles, x, y, z, contentDescription, modifier) { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
 }
 
 @Composable
@@ -568,6 +567,14 @@ actual fun platformOpenPromotedNotificationSettings() {
     val ctx = PlatformAndroidBridge.contextOrNull() ?: return
     PlatformAndroidUiBridge.openPromotedNotificationSettingsHandler?.invoke(ctx)
 }
+
+actual fun platformPinTripWidget(): Boolean {
+    val ctx = PlatformAndroidBridge.contextOrNull() ?: return false
+    return runCatching { PlatformAndroidUiBridge.pinTripWidgetHandler?.invoke(ctx) }.getOrNull() ?: false
+}
+
+actual fun platformDeviceName(): String =
+    "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} / Android ${android.os.Build.VERSION.RELEASE}"
 
 @Composable
 actual fun Modifier.platformClickableCursor(enabled: Boolean): Modifier = this

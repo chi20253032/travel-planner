@@ -261,6 +261,12 @@ actual fun PlatformPhotoImage(
     }
 }
 
+private val mapTiles by lazy {
+    val home = System.getenv("LOCALAPPDATA")?.takeIf { it.isNotBlank() }?.let { File(it, "FamilyTravelPlanner") }
+        ?: File(System.getProperty("user.home", "."), ".family_travel_planner")
+    MapTiles(File(home, "map_tiles"))
+}
+
 @Composable
 actual fun PlatformOsmTileImage(
     x: Int,
@@ -269,8 +275,7 @@ actual fun PlatformOsmTileImage(
     contentDescription: String,
     modifier: Modifier
 ) {
-    val tileUrl = "https://tile.openstreetmap.org/$z/$x/$y.png"
-    PlatformPhotoImage(uriString = tileUrl, contentDescription = contentDescription, modifier = modifier)
+    StoredTile(mapTiles, x, y, z, contentDescription, modifier) { SkiaImage.makeFromEncoded(it).toComposeImageBitmap() }
 }
 
 @Composable
@@ -695,6 +700,10 @@ actual fun platformIsPromotedLiveUpdatesSupported(): Boolean = false
 actual fun platformOpenPromotedNotificationSettings() {
     // Promoted Live Updates are Android 16+ specific.
 }
+
+actual fun platformPinTripWidget(): Boolean = false
+
+actual fun platformDeviceName(): String = "${System.getProperty("os.name")} ${System.getProperty("os.version")}"
 
 @Composable
 actual fun Modifier.platformClickableCursor(enabled: Boolean): Modifier {

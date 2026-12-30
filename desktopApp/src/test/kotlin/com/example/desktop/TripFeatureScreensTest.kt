@@ -17,6 +17,8 @@ import com.example.data.prefs.UiStyle
 import com.example.domain.TripDay
 import com.example.ui.features.BookingsModal
 import com.example.ui.features.EarlierTripModal
+import com.example.ui.features.DeviceCheck
+import com.example.ui.features.DeviceCheckModal
 import com.example.ui.features.TodayModeModal
 import com.example.ui.screens.FoodAndShoppingScreen
 import com.example.ui.screens.ItineraryScreen
@@ -136,6 +138,28 @@ class TripFeatureScreensTest {
         list.tap("timeline_rain_${beach.id}")
         assertTrue(controller.uiState.value.timeline.any { it.activity == "水族館" })
         list.stage.close()
+    }
+
+    @Test
+    fun theDeviceCheckGoesThroughItsStepsAndSumsThemUp() {
+        listOf("LIQUID", "M3E").forEach { style ->
+            DeviceCheck.answers.clear()
+            val screen = on(style, 1300) { DeviceCheckModal {} }
+            assertTrue("no home screen on a computer", !screen.has("check_widget"))
+            screen.tap("check_code_run")
+            assertTrue(screen.has("check_code") && !screen.has("check_code_run"))
+            screen.tap("check_code_yes")
+            screen.tap("check_voice_no")
+            assertTrue(screen.says("2件まで確かめました"))
+            DeviceCheck.answers[DeviceCheck.Step.SMOOTH] = true
+            screen.wait()
+            assertTrue(screen.says("うまくいかないものが1件あります"))
+            screen.picture("device_check_$style")
+            val report = DeviceCheck.report("Test 1")
+            assertTrue(report, "音声：うまくいかない" in report && "QRコード：よい" in report && "Test 1" in report)
+            screen.stage.close()
+        }
+        DeviceCheck.answers.clear()
     }
 
     @Test

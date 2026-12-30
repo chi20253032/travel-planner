@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -140,5 +141,15 @@ internal fun MapDrop(at: () -> Offset, color: Color, map: Backdrop, place: Int =
             highlight = null,
             shadow = null
         )
+    )
+}
+
+/** Glass that lies on the [map] itself and bends its streets, not the wallpaper far behind it. */
+@Composable
+internal fun GlassOnMap(map: StageLayer?, content: @Composable () -> Unit) {
+    if (map == null) return content()
+    CompositionLocalProvider(
+        LocalGlassBackdrop provides map, LocalOnMap provides true, LocalInGlass provides false, LocalInOverlay provides false,
+        LocalWallpaperLight provides null, LocalFrost provides null, content = content
     )
 }

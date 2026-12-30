@@ -702,6 +702,7 @@ fun MainShellScreen(
                             else -> com.example.ui.features.DelayDayModal(controller, status, onDismiss = { activeModal = null })
                         }
                     }
+                    ModalFeature.DeviceCheck -> com.example.ui.features.DeviceCheckModal(onDismiss = { activeModal = null })
                     ModalFeature.Bookings -> com.example.ui.features.BookingsModal(controller, onDismiss = { activeModal = null })
                     ModalFeature.EarlierTrip -> com.example.ui.features.EarlierTripModal(
                         controller, onNewTrip = { activeModal = ModalFeature.TripEditor(isEditExisting = false) }, onDismiss = { activeModal = null }

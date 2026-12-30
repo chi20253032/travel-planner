@@ -737,6 +737,7 @@ fun FeatureCatalogModal(
             QuickEntry("headphones", strings.toolsGames.wikiTitle, strings.extra.homeToolWikiLabel, { currentOpenModal(ModalFeature.WikipediaAudioGuide) }),
             QuickEntry("telescope", strings.toolsGames.astroTitle, strings.home.tileAstroTitle, { currentOpenModal(ModalFeature.TelemetryAstronomy) }),
             QuickEntry("gamepad", strings.toolsGames.gamesHubTitle, strings.extra.homeToolGamesLabel, { currentOpenModal(ModalFeature.MiniGamesHub) }),
+            QuickEntry("settings", com.example.core.i18n.SaidText.say("実機チェック", strings.language), com.example.core.i18n.SaidText.say("動きを順に確かめる", strings.language), { currentOpenModal(ModalFeature.DeviceCheck) }),
             QuickEntry("settings", strings.settingsTitle, strings.openSettings, { currentOpenModal(ModalFeature.ThemeSettings) })
         )
     }

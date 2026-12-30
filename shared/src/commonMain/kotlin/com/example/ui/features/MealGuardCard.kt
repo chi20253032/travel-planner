@@ -63,7 +63,7 @@ fun MealGuardCard(
         MealGuard.status(prefs.mealLogJson, prefs.mealStartedAtMs, nowMs)
     }
     val stops = remember(state.foodPlans, state.timeline) { MealGuard.stops(state.foodPlans, state.timeline) }
-    val day = state.activePlan?.takeIf { TripAutoMode.ongoingTrip(listOf(it)) != null }?.let { TripAutoMode.dayNumber(it) }
+    val day = state.activePlan?.takeIf { TripAutoMode.ongoingTrip(listOf(it), state.timeline) != null }?.let { TripAutoMode.dayNumber(it) }
     val nextWarning = MealGuard.nextStopWarning(status, stops, day, nowMs)
     val planWarnings = remember(stops, showPlanWarnings) { if (showPlanWarnings) MealGuard.planWarnings(stops) else emptyList() }
     val eating = status.level == MealLevel.EATING

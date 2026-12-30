@@ -1,5 +1,6 @@
 package com.example.ui.features
 
+import com.example.core.uikit.GlassOnMap
 import com.example.core.uikit.MapDrop
 import com.example.core.uikit.rememberStageLayer
 import com.example.core.uikit.stageLayer
@@ -70,6 +71,7 @@ import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.i18n.LocalAppStrings
 import com.example.core.i18n.V70Translations
 import com.example.core.i18n.localizeOsmCategory
+import com.example.core.i18n.said
 import com.example.core.platform.PlatformOsmTileImage
 import com.example.core.platform.fmt
 import com.example.core.platform.platformIsDesktopTarget
@@ -275,33 +277,35 @@ fun InteractiveMapModal(
                     if (lat != null && lon != null) MapDrop({ onMap(lat, lon, whole) }, Color(0xFFEC4899), ground, sortedGeocodedStops.size, large = true)
                 }
 
-                ExpressiveBadgeChip(
-                    text = "${if (userLoc.isLiveGps) strings.extra.modalHudGpsPermGranted else strings.extra.modalMapCenterBtn} · Z$safeZoom",
-                    glyph = if (userLoc.isLiveGps) "sync" else "pin",
-                    color = if (userLoc.isLiveGps) tokens.successColor else tokens.warningColor,
-                    selected = true,
-                    modifier = Modifier.align(Alignment.TopStart).padding(10.dp)
-                )
+                GlassOnMap(ground.takeIf { drops }) {
+                    ExpressiveBadgeChip(
+                        text = "${if (userLoc.isLiveGps) strings.extra.modalHudGpsPermGranted else strings.extra.modalMapCenterBtn} · Z$safeZoom",
+                        glyph = if (userLoc.isLiveGps) "sync" else "pin",
+                        color = if (userLoc.isLiveGps) tokens.successColor else tokens.warningColor,
+                        selected = true,
+                        modifier = Modifier.align(Alignment.TopStart).padding(10.dp)
+                    )
 
-                Column(
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    ExpressiveGlassIconButton(
-                        onClick = { zoom = (zoom + 1).coerceAtMost(17) },
-                        enabled = safeZoom < 17,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(48.dp).testTag("map_zoom_in_button")
+                    Column(
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Icon(Icons.Default.ZoomIn, contentDescription = v70.mapZoomInDesc, tint = MaterialTheme.colorScheme.primary)
-                    }
-                    ExpressiveGlassIconButton(
-                        onClick = { zoom = (zoom - 1).coerceAtLeast(11) },
-                        enabled = safeZoom > 11,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(48.dp).testTag("map_zoom_out_button")
-                    ) {
-                        Icon(Icons.Default.ZoomOut, contentDescription = v70.mapZoomOutDesc, tint = MaterialTheme.colorScheme.primary)
+                        ExpressiveGlassIconButton(
+                            onClick = { zoom = (zoom + 1).coerceAtMost(17) },
+                            enabled = safeZoom < 17,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(48.dp).testTag("map_zoom_in_button")
+                        ) {
+                            Icon(Icons.Default.ZoomIn, contentDescription = v70.mapZoomInDesc, tint = MaterialTheme.colorScheme.primary)
+                        }
+                        ExpressiveGlassIconButton(
+                            onClick = { zoom = (zoom - 1).coerceAtLeast(11) },
+                            enabled = safeZoom > 11,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(48.dp).testTag("map_zoom_out_button")
+                        ) {
+                            Icon(Icons.Default.ZoomOut, contentDescription = v70.mapZoomOutDesc, tint = MaterialTheme.colorScheme.primary)
+                        }
                     }
                 }
             }
@@ -324,6 +328,11 @@ fun InteractiveMapModal(
                 }
                 Text(
                     strings.extra.modalMapOsmAttribution,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    said("一度見た場所は、圏外でも表示できます"),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

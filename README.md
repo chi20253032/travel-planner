@@ -5,7 +5,7 @@
 [![Android CI](https://github.com/chi20253032/travel-planner/actions/workflows/android-ci.yml/badge.svg)](https://github.com/chi20253032/travel-planner/actions/workflows/android-ci.yml)
 [![Windows CI](https://github.com/chi20253032/travel-planner/actions/workflows/windows-ci.yml/badge.svg)](https://github.com/chi20253032/travel-planner/actions/workflows/windows-ci.yml)
 
-A modern, family-first **Android & Windows Desktop** travel planning suite—bringing itinerary design, live trip readiness analytics, split-expense settlement, printable travel booklets ("Shiori"), multi-turn Gemini AI assistance, bidirectional Wi-Fi LAN sync, and Shizuku power tools together in one cohesive ecosystem.
+A family-first **Android & Windows Desktop** travel planning suite—bringing itinerary design, live trip readiness analytics, split-expense settlement, printable travel booklets ("Shiori"), multi-turn Gemini AI assistance, bidirectional Wi-Fi LAN sync, and Shizuku power tools together in one cohesive ecosystem.
 
 - **Latest Signed Android APK**: [`travel-planner.apk` on GitHub Releases](https://github.com/chi20253032/travel-planner/releases/latest)
 - **Latest Windows Installer**: [`FamilyTravelPlanner-Setup.exe` & Portable ZIP on GitHub Releases](https://github.com/chi20253032/travel-planner/releases/latest)
@@ -22,13 +22,29 @@ A modern, family-first **Android & Windows Desktop** travel planning suite—bri
 
 ---
 
-## What's New in v14.0.0
+## What's New in v28.0.0
 
-### Major Cross-Platform Feature Release (`v14.0.0`, `versionCode = 14`)
-- **AI Streaming, Failover & Structured Planning**: Upgraded Gemini concierge to `gemini-helium` (default, switchable back to `gemini-4-hydrogen`) with automatic Helium/Hydrogen transient failover streaming, transparent error/retry banners, structured JSON itinerary generation, multimodal receipt OCR, and sandboxed AI plan script execution & verification.
-- **Drag-Reorder Itinerary, Delay Shift & Route Map**: Added long-press drag reorder, arrow controls, `+15m`/`+30m` delay shifting, interactive OSM zoom/pan map with ordered route overlay, and POI quick-add.
-- **Live Family Check-Ins, Notifications & 3-Way Merge**: Real-time family check-in statuses (`Safe`, `Moving`, `Resting`, `Arrived`, `Need Help`), live alerts feed + native Android/Tray alerts, and non-destructive 3-way conflict merge.
-- **PC Desktop Pro Suite**: Detachable multi-window Mode (Route Map, Shiori Preview, Family Chat), SystemTray menu & notifications, AWT file drag-and-drop (`.json`/`.ics`/images), and native HTML/ICS/JSON dialogs.
+**A whole trip, played through.** Two adults and a child, a night bus out, a flower expo, a bullet train back: the trip was planned, travelled and looked back on in tests from the first screen to the last, and what got in the way was fixed.
+
+- **A night bus stays the current stop until it arrives**, the morning's notice waits until just before getting off, and the evening's one says when the bus leaves.
+- **Honest ways**: no walking time is made up after a ride or between places more than 200 km apart; the plan's own times count there.
+- **A trip lasts as long as its stops do**, even past the number of days in its label.
+- **Liquid Glass** (with the style set to Liquid Glass only): rain runs down the window when it rains where you are going, water leans when the phone is tilted, and the map wears clear glass. No heavier than 24.0.0.
+- **Phone check**, one card after the other: how smoothly a list runs (with the dropped frames counted), the widget, reading aloud and listening, and a QR code. The result can be copied.
+- **Maps without a connection**: what was looked at once on the map is there again without a network.
+- **A word before the budget is gone**: when spending heads over the budget, the day's card and the next expense say by how much, and what each day from tomorrow may cost.
+
+### Since 14.0.0
+
+| Version | What came |
+|---|---|
+| 27 | Glass that follows the hour and the weather; a family sync that keeps deletions |
+| 26 | Bookings, plans for rain, roles, trips made from earlier trips, two small widgets |
+| 25 | "Go back to yesterday" without a network; a sync that loses nothing on a bad connection |
+| 24 | Water wherever the app is touched, written in or finished |
+| 23 | Today at a glance, what follows a delay, photos by place, looking back, receipts that are split |
+| 22 | Material and the app's own style as a real mix, all texts in the other languages too |
+| 18-21 | Liquid Glass: clear, refracting, merging; a lighter start and lighter frames |
 
 ---
 
@@ -71,7 +87,7 @@ scripts/check-updates.py    # libraries, plugins and Gradle versions that have a
   ```
 - **Windows standalone `.exe` Installer build** *(requires JDK 25 + Gradle 9.9.4 + built-in Windows .NET 4 `csc.exe`, zero Inno Setup required)*:
   ```powershell
-  .\desktop\scripts\build-windows-installer.ps1 -Version "19.0.0"
+  .\desktop\scripts\build-windows-installer.ps1 -Version "28.0.0"
   ```
   Outputs `dist\FamilyTravelPlanner-Setup.exe`, `dist\FamilyTravelPlanner-Windows-Portable.zip`, and `.sha256` checksums.
 

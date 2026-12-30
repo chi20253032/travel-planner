@@ -36,10 +36,14 @@ data class TripDayStatus(
 
 data class DailyBudget(val leftTotal: Long, val perDay: Long, val spentToday: Long, val daysLeft: Int)
 
+/** Where the money is heading: [over] too much at the end if it goes on like this. [perDay] from tomorrow on keeps it within the budget. */
+data class BudgetOutlook(val over: Long, val perDay: Long)
+
 /** Works out where a trip stands right now. Pure, so every date and time can be tested. */
 object TripDay {
     private const val MINUTES_PER_DAY = 24 * 60
     private const val LATE_NIGHT_MINUTES = 3 * 60
+    private const val MEANINGFUL_PERCENT = 25
     const val CHECKOUT_PREFIX = "退室前："
     val CHECKOUT_ITEMS = listOf(
         "充電器・ケーブル（コンセント）", "スマホ・財布・きっぷ", "冷蔵庫の中", "金庫・引き出し",
@@ -87,8 +91,14 @@ object TripDay {
         val stops = timed(timeline)
         val next = nextStop(timeline, day, nowMinutes)
         // Late-night stops such as "25:00" belong to the evening before, so yesterday's last stop may still be on.
+        // So may a night bus, until it arrives at the first stop of the morning.
+        val nightRide = TripRide.nightRide(timeline, day - 1)
         val current = stops.lastOrNull { (at, item) ->
-            at <= now && !item.isDone && (item.day == day || (at >= (day - 1) * MINUTES_PER_DAY && now - at <= LATE_NIGHT_MINUTES))
+            at <= now && !item.isDone && (
+                item.day == day ||
+                    (at >= (day - 1) * MINUTES_PER_DAY && now - at <= LATE_NIGHT_MINUTES) ||
+                    (item.id == nightRide?.id && now - at <= TripRide.MAX_NIGHT_RIDE_MINUTES)
+                )
         }?.second
         // Someone who never ticks anything off has not missed everything.
         val tickedDays = timeline.filter { it.isDone }.map { it.day }.toSet()
@@ -129,6 +139,26 @@ object TripDay {
         // Counted from this morning, so that lunch does not shrink what today was allowed to cost.
         val perDay = ((left + spentToday) / daysLeft).coerceAtLeast(0L)
         return DailyBudget(left, perDay, spentToday, daysLeft)
+    }
+
+    /**
+     * A word in time: null while the money lasts, and also once it is gone, which is said elsewhere. A trip is judged
+     * by its days so far, and only when enough was spent for that to mean something.
+     */
+    fun budgetOutlook(budget: TravelBudget?, money: DailyBudget?, status: TripDayStatus): BudgetOutlook? {
+        val planned = budget?.let { it.foodCost + it.souvenirCost + it.otherCost } ?: return null
+        if (money == null || planned <= 0L || money.leftTotal < 0L || status.isLastDay) return null
+        val spent = planned - money.leftTotal
+        if (spent * 100 < planned * MEANINGFUL_PERCENT) return null
+        val before = spent - money.spentToday
+        val usual = if (status.day > 1) before / (status.day - 1) else 0L
+        // Today is not over: it will cost at least what the days before it did.
+        val soFar = before + maxOf(money.spentToday, usual)
+        val later = status.totalDays - status.day
+        val end = soFar + soFar / status.day * later
+        // Close to the budget is within it.
+        if (end * 100 <= planned * 105) return null
+        return BudgetOutlook(over = end - planned, perDay = ((planned - soFar) / later).coerceAtLeast(0L))
     }
 
     fun checkoutItems(checklist: List<ChecklistItem>): List<ChecklistItem> =

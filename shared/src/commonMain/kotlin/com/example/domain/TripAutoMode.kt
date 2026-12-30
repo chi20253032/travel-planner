@@ -52,14 +52,16 @@ object TripAutoMode {
 
     fun isDecided(plan: TravelPlan): Boolean = plan.reservationStatus != UNDECIDED_STATUS
 
+    /** [timeline] may hold the stops of any trip. A trip lasts as long as its stops do, even past its label. */
     fun ongoingTrip(
         plans: List<TravelPlan>,
+        timeline: List<TimelineItem> = emptyList(),
         daysUntil: (String) -> Long? = ::platformDaysBetweenIsoDate
     ): TravelPlan? = plans
         .filter { plan ->
             val until = daysUntil(plan.startDateString)
             isDecided(plan) &&
-                until != null && -until in 0L until tripLengthDays(plan.days).toLong()
+                until != null && -until in 0L until TripDay.length(plan, timeline.filter { it.travelId == plan.id }).toLong()
         }
         .minByOrNull { tripKey(it) }
 
@@ -68,11 +70,12 @@ object TripAutoMode {
         plans: List<TravelPlan>,
         phoneReachable: Boolean,
         smartPreset: TripModePreset? = null,
+        timeline: List<TimelineItem> = emptyList(),
         daysUntil: (String) -> Long? = ::platformDaysBetweenIsoDate
     ): TripAutoAction {
         if (!prefs.tripAutoMode && !prefs.tripSmartMode) return TripAutoAction.None
         val byDate = prefs.tripAutoMode
-        val trip = ongoingTrip(plans, daysUntil)
+        val trip = ongoingTrip(plans, timeline, daysUntil)
         val key = trip?.let { tripKey(it) }
         return when {
             byDate && prefs.tripModeEnabled && key == null && prefs.tripAutoActiveKey.isNotBlank() -> TripAutoAction.TurnOff
@@ -143,7 +146,7 @@ object TripAutoMode {
         nowMinutes: Int,
         daysUntil: (String) -> Long? = ::platformDaysBetweenIsoDate
     ): String? {
-        if (plan == null || ongoingTrip(listOf(plan), daysUntil) == null) return null
+        if (plan == null || ongoingTrip(listOf(plan), timeline, daysUntil) == null) return null
         val day = dayNumber(plan, daysUntil) ?: return null
         val now = (day - 1) * MINUTES_PER_DAY + nowMinutes
         val next = timedStops(timeline).firstOrNull { it.first > now }?.second
@@ -152,7 +155,7 @@ object TripAutoMode {
             next.day == day -> "次 ${next.time} ${next.activity}"
             else -> "次 ${next.day}日目 ${next.time} ${next.activity}"
         }
-        return "${day}日目／全${tripLengthDays(plan.days)}日 ・ $nextText"
+        return "${day}日目／全${TripDay.length(plan, timeline)}日 ・ $nextText"
     }
 
     /** Preset used when trip mode starts by itself: the last one the user picked, else the gentlest. */

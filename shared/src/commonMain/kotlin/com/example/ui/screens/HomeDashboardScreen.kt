@@ -229,7 +229,7 @@ fun HomeDashboardScreen(
     val mealsMatter = remember(state.meals, state.plans, clock) {
         state.meals.tripMode ||
         com.example.domain.MealGuard.isEating(state.meals.startedAtMs, com.example.core.platform.platformCurrentTimeMillis()) ||
-        com.example.domain.TripAutoMode.ongoingTrip(state.plans) != null ||
+        com.example.domain.TripAutoMode.ongoingTrip(state.plans, state.timeline) != null ||
         com.example.domain.MealGuard.decode(state.meals.log).isNotEmpty()
     }
     val checklistDone by remember(state) { derivedStateOf { state.checklist.count { it.isChecked } } }
