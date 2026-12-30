@@ -102,13 +102,7 @@ data class AppPreferencesState(
     val timeCapsules: List<TimeCapsuleEntry> = emptyList(),
     val bingoItems: List<BingoCellItem> = TravelCatalogs.cleanBingoItems,
     val customRendezvousSpots: List<RendezvousSpot> = emptyList(),
-    val enabledExtensions: Set<String> = setOf(
-        "ext_currency",
-        "ext_packing_auto",
-        "ext_weather_cache",
-        "ext_calendar_sync",
-        "ext_yodogawa_offline"
-    ),
+    val enabledExtensions: Set<String> = setOf("tools"), // Never empty, or a tool taken out again would not reach the other devices.
     val customStickers: List<String> = listOf(
         "packing",
         "travel_onsen",

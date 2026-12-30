@@ -356,7 +356,6 @@ data class CollabStrings(
     val telemetryAstroBtn: String,
     val statPlansFmt: String,
     val statShiorisFmt: String,
-    val statExtensionsFmt: String,
     val statReadinessFmt: String,
     val diagnosticsTitle: String,
     val diagnosticsSub: String,
@@ -371,8 +370,6 @@ data class CollabStrings(
     val customStickerTitle: String,
     val customStickerHint: String,
     val toastEnterSticker: String,
-    val extensionsTitle: String,
-    val extensionsSub: String
 )
 
 @Immutable

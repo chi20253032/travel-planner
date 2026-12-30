@@ -1,7 +1,8 @@
 package com.example.service.web
 
+import com.example.core.i18n.SaidText
+import com.example.data.catalog.TripTool
 import com.example.core.i18n.CatalogTranslations
-import com.example.core.i18n.CatalogTranslationsC
 import com.example.core.i18n.localizeInvitePermission
 import com.example.core.i18n.localizeInviteStatus
 import com.example.core.i18n.localizeRole
@@ -90,17 +91,16 @@ internal object ShioriWebToolsCollab {
             """<option value="${t.name}"$sel>${esc(name)} - ${esc(tagline)}</option>"""
         }
 
-        val extensionsHtml = CatalogTranslationsC.localizedExtensionModules(state.language).joinToString("") { ext ->
-            val enabled = state.prefsState.enabledExtensions.contains(ext.id)
+        val extensionsHtml = TripTool.entries.joinToString("") { tool ->
+            val enabled = tool.shown(state.prefsState.enabledExtensions)
             val btnCls = if (enabled) "chip-btn active" else "chip-btn"
             val label = if (enabled) s.extra.collabExtensionActive else s.extra.collabExtensionInactive
             """
             <div class="glass-row">
                 <div class="row-body">
-                    <div class="row-title">${svgIcon(ext.emoji, 16)} ${esc(ext.name)} <small>[${esc(ext.category)}]</small></div>
-                    <div class="row-note">${esc(ext.summary)}</div>
+                    <div class="row-title">${svgIcon(tool.glyph, 16)} ${esc(tool.title(s))}</div>
                 </div>
-                <a class="$btnCls ajax-action" href="/api/toggle-extension?id=${esc(ext.id)}">${esc(label)}</a>
+                <a class="$btnCls ajax-action" href="/api/toggle-extension?id=${esc(tool.away)}">${esc(label)}</a>
             </div>
             """.trimIndent()
         }
@@ -207,7 +207,7 @@ internal object ShioriWebToolsCollab {
                 </section>
 
                 <section class="glass-card">
-                    <div class="sec-head"><h2>${medallionIcon("layers", 32)} ${esc(s.collab.extensionsTitle)}</h2></div>
+                    <div class="sec-head"><h2>${medallionIcon("layers", 32)} ${esc(SaidText.say("使う道具", state.language))}</h2></div>
                     $extensionsHtml
                     <div class="chips">$stickersPreview</div>
                     <form class="add-form ajax-form" action="/api/add-sticker" method="post">

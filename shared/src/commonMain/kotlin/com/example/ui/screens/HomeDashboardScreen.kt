@@ -141,6 +141,7 @@ import com.example.ui.navigation.ModalFeature
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
+import com.example.data.catalog.TripTool
 import com.example.data.prefs.AppPreferencesState
 import com.example.ui.state.TravelUiState
 import com.example.ui.state.TravelPlannerController
@@ -833,7 +834,7 @@ fun HomeDashboardScreen(
                                 ) {
                                     Icon(Icons.Default.Print, contentDescription = strings.home.tilePrintShioriTitle, tint = MaterialTheme.colorScheme.primary)
                                 }
-                                ExpressiveGlassIconButton(
+                                if (TripTool.TAXI.shown(state.prefs.enabledExtensions)) ExpressiveGlassIconButton(
                                     onClick = { onOpenModal(ModalFeature.TaxiDispatch) },
                                     tint = MaterialTheme.colorScheme.secondary,
                                     modifier = Modifier.size(48.dp)
@@ -882,7 +883,7 @@ fun HomeDashboardScreen(
                             onClick = { onOpenModal(ModalFeature.InteractiveMap) },
                             modifier = Modifier.testTag("home_open_map_btn")
                         )
-                        ToolButton(
+                        if (TripTool.TAXI.shown(state.prefs.enabledExtensions)) ToolButton(
                             text = strings.home.tileTaxiTitle,
                             icon = Icons.Default.LocalTaxi,
                             onClick = { onOpenModal(ModalFeature.TaxiDispatch) }
@@ -893,27 +894,27 @@ fun HomeDashboardScreen(
                             tint = tokens.dangerColor,
                             onClick = { onOpenModal(ModalFeature.CrowdGuardian) }
                         )
-                        ToolButton(
+                        if (TripTool.HUD.shown(state.prefs.enabledExtensions)) ToolButton(
                             text = strings.home.tileHudTitle,
                             icon = Icons.Default.DirectionsCar,
                             onClick = { onOpenModal(ModalFeature.DriverHud) }
                         )
-                        ToolButton(
+                        if (TripTool.VR.shown(state.prefs.enabledExtensions)) ToolButton(
                             text = strings.home.tileVrTitle,
                             icon = Icons.Default.ViewInAr,
                             onClick = { onOpenModal(ModalFeature.VrPanorama) }
                         )
-                        ToolButton(
+                        if (TripTool.WIKI.shown(state.prefs.enabledExtensions)) ToolButton(
                             text = strings.home.tileWikiTitle,
                             icon = Icons.Default.Headphones,
                             onClick = { onOpenModal(ModalFeature.WikipediaAudioGuide) }
                         )
-                        ToolButton(
+                        if (TripTool.ASTRO.shown(state.prefs.enabledExtensions)) ToolButton(
                             text = strings.home.tileAstroTitle,
                             icon = Icons.Default.Public,
                             onClick = { onOpenModal(ModalFeature.TelemetryAstronomy) }
                         )
-                        ToolButton(
+                        if (TripTool.GAMES.shown(state.prefs.enabledExtensions)) ToolButton(
                             text = strings.home.tileGamesTitle,
                             icon = Icons.Default.SportsEsports,
                             onClick = { onOpenModal(ModalFeature.MiniGamesHub) }

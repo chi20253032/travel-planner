@@ -2,7 +2,6 @@ package com.example.core.i18n
 
 import com.example.data.catalog.AttractionHeightRule
 import com.example.data.catalog.BingoCellItem
-import com.example.data.catalog.ExtensionModule
 import com.example.data.catalog.PediatricTriageGuide
 import com.example.data.catalog.RegionalSouvenirGourmet
 import com.example.data.catalog.RendezvousSpot
@@ -597,50 +596,6 @@ object CatalogTranslationsC {
                     else -> s.copy(name = "Torre do Relógio / Monumento da Praça", category = "Marco", note = "Fácil de avistar de longe em multidões; combine com o sinal SOS.")
                 }
                 else -> s
-            }
-        }
-    }
-
-    fun localizedExtensionModules(language: AppLanguage): List<ExtensionModule> {
-        val eff = AppLanguage.resolveEffective(language)
-        if (eff == AppLanguage.JA) return TravelCatalogs.extensionModules
-        return TravelCatalogs.extensionModules.map { m ->
-            when (m.id) {
-                "ext_currency" -> m.copy(
-                    name = mapCell(eff, "Live FX Converter", "实时汇率换算", "即時匯率換算", "실시간 환율 변환", "Conversor de Divisas", "Convertisseur Devises", "Live-Währungsrechner", "Conversor de Câmbio"),
-                    category = mapCell(eff, "Finance", "旅行・财务", "旅行・財務", "여행·예산", "Finanzas", "Finances", "Finanzen", "Finanças"),
-                    summary = mapCell(eff, "Real-time exchange rates via Frankfurter API", "通过 Frankfurter API 实时获取多币种汇率", "透過 Frankfurter API 即時取得各國匯率", "Frankfurter API로 주요 통화 환율 실시간 조회", "Tipos de cambio reales vía Frankfurter API", "Taux de change en direct via Frankfurter API", "Live-Wechselkurse über die Frankfurter API", "Taxas de câmbio em tempo real via Frankfurter API")
-                )
-                "ext_packing_auto" -> m.copy(
-                    name = mapCell(eff, "Smart Packing Generator", "智能行李清单一键生成", "智慧行李清單產生器", "스마트 준비물 자동 생성", "Generador de Equipaje", "Générateur de Bagages", "Smarte Packliste", "Gerador de Bagagem"),
-                    category = mapCell(eff, "Prep", "准备・整理", "準備・整理", "준비·정리", "Preparación", "Préparation", "Vorbereitung", "Preparo"),
-                    summary = mapCell(eff, "Tailored packing items by season, destination & kids", "根据目的地、季节与儿童年龄智能推荐行李", "依目的地、季節與孩童年齡推薦必備清單", "목적지·계절·아이 연령별 맞춤 준비물 추천", "Sugerencias automáticas según destino y clima", "Liste adaptée à la destination, saison et enfants", "Packvorschläge nach Ziel, Saison und Alter", "Sugestões automáticas por destino e clima")
-                )
-                "ext_weather_cache" -> m.copy(
-                    name = mapCell(eff, "Offline Weather Cache", "离线气象缓存", "離線天氣快取", "오프라인 날씨 캐시", "Caché Meteorológica", "Cache Météo Hors-ligne", "Offline-Wettercache", "Cache Climático Offline"),
-                    category = mapCell(eff, "Weather", "气象・防灾", "氣象・防災", "날씨·방재", "Clima", "Météo", "Wetter", "Clima"),
-                    summary = mapCell(eff, "Persists Open-Meteo forecasts for offline use", "本地保存 Open-Meteo 预报，无信号也能看", "本地留存 Open-Meteo 預報，無訊號仍可檢視", "Open-Meteo 예보를 로컬 저장해 오프라인 확인", "Guarda pronósticos Open-Meteo para modo offline", "Conserve les prévisions Open-Meteo hors-ligne", "Speichert Open-Meteo-Daten für Offline-Zugriff", "Salva previsões do Open-Meteo para uso offline")
-                )
-                "ext_calendar_sync" -> m.copy(
-                    name = mapCell(eff, "Google Calendar Bridge", "日历日程一键同步", "行事曆一鍵同步", "구글 캘린더 연동", "Enlace Google Calendar", "Synchro Google Agenda", "Google Kalender-Sync", "Sincronizar Agenda"),
-                    category = mapCell(eff, "Integration", "外部联动", "外部連動", "외부 연동", "Integración", "Intégration", "Integration", "Integração"),
-                    summary = mapCell(eff, "Push trip dates directly into Android Calendar", "一键将旅行行程导入系统日历应用", "一鍵將行程匯入系統日曆 App", "여행 일정을 기본 캘린더 앱에 즉시 등록", "Envía fechas del viaje al calendario del teléfono", "Ajoute les dates dans l'agenda Android", "Trägt Reisetermine direkt in den Kalender ein", "Envia datas da viagem ao calendário Android")
-                )
-                "ext_yodogawa_offline" -> m.copy(
-                    name = mapCell(eff, "Crowd Guardian (Offline Radar)", "防走失拥挤雷达", "防走失人潮雷達", "혼잡 방어 오프라인 레이더", "Radar Antipedidos Offline", "Radar Foule Hors-ligne", "Offline-Schutzradar", "Radar Offline Antiperdidos"),
-                    category = mapCell(eff, "Safety", "安全・防灾", "安全・防災", "안전·방재", "Seguridad", "Sécurité", "Sicherheit", "Segurança"),
-                    summary = mapCell(eff, "Compass, GPS meetup radar & SOS whistle for zero-signal venues", "弱网人潮专用：磁力指南针、合流点与SOS求救哨", "弱網人潮專用：磁羅盤、會合座標與SOS求救哨", "무통신·혼잡 구역용 나침반, 합류 레이더 & SOS 호루라기", "Brújula, GPS de encuentro y silbato SOS sin cobertura", "Boussole, ralliement GPS et sifflet SOS hors-ligne", "Kompass, GPS-Treffpunkt und SOS-Pfeife ohne Netz", "Bússola, encontro GPS e apito SOS sem internet")
-                )
-                "ext_tts_guide" -> m.copy(
-                    name = mapCell(eff, "AI Voice Tour Guide", "AI语音景点导览", "AI語音景點導覽", "AI 음성 투어 가이드", "Audioguía IA por Voz", "Audioguide IA Vocal", "KI-Sprachtourführer", "Audioguia por Voz IA"),
-                    category = mapCell(eff, "Audio", "观光・语音", "觀光・語音", "관광·음성", "Audio", "Audio", "Audio", "Áudio"),
-                    summary = mapCell(eff, "Reads Wikipedia landmarks aloud via Android TTS", "调用系统语音引擎朗读沿途Wikipedia百科解说", "透過系統語音朗讀 Wikipedia 景點知識", "안드로이드 TTS로 위키백과 명소 해설 낭독", "Lee resúmenes de Wikipedia en voz alta con TTS", "Lit les fiches Wikipédia à voix haute via TTS", "Liest Wikipedia-Sehenswürdigkeiten per TTS vor", "Lê atrações da Wikipédia em voz alta via TTS")
-                )
-                else -> m.copy(
-                    name = mapCell(eff, "Stargazing & Moon Monitor", "星空与月相监测", "星空與月相監測", "별자리 & 달 위상 모니터", "Monitor Lunar y Estrellas", "Moniteur Lune & Étoiles", "Sternenhimmel & Mondphase", "Monitor Lunar e Estrelas"),
-                    category = mapCell(eff, "Astronomy", "自然・天文", "自然・天文", "자연·천문", "Astronomía", "Astronomie", "Astronomie", "Astronomia"),
-                    summary = mapCell(eff, "Julian-date moon phase + Open-Meteo sunrise/sunset", "儒略日计算精确月龄并结合日出日落时间", "儒略日精算月齡並結合日出日落時間", "율리우스일 기반 월령 계산과 일출/일몰 정보", "Fase lunar juliana y amanecer/atardecer Open-Meteo", "Phase lunaire julienne + lever/coucher du soleil", "Mondphase & Sonnenauf-/untergang über Open-Meteo", "Fase lunar juliana e nascer/pôr do sol")
-                )
             }
         }
     }

@@ -1117,7 +1117,6 @@ class FamilyTravelPlannerTest {
         assertEquals(TravelCatalogs.triageGuides.size, TravelCatalogs.triageGuides.map { it.id }.distinct().size)
         assertEquals(TravelCatalogs.defaultCapsules.size, TravelCatalogs.defaultCapsules.map { it.id }.distinct().size)
         assertEquals(TravelCatalogs.defaultCrowdRendezvousSpots.size, TravelCatalogs.defaultCrowdRendezvousSpots.map { it.id }.distinct().size)
-        assertEquals(TravelCatalogs.extensionModules.size, TravelCatalogs.extensionModules.map { it.id }.distinct().size)
 
         val lottieResult = LottieCompositionFactory.fromRawResSync(context, R.raw.splash_animation)
         assertNotNull(lottieResult.value)

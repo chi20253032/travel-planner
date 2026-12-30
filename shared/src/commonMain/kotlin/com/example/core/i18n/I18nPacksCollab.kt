@@ -112,7 +112,6 @@ internal object I18nPacksCollab {
         telemetryAstroBtn = "実機診断＆天体・月齢",
         statPlansFmt = "旅行プラン: %d件",
         statShiorisFmt = "保存しおり: %d冊",
-        statExtensionsFmt = "有効拡張: %d個",
         statReadinessFmt = "準備度 Rank %s (%d%%)",
         diagnosticsTitle = "アプリの記録",
         diagnosticsSub = "通信・同期・しおり作りの記録です。秘密の値は隠して残します",
@@ -127,8 +126,6 @@ internal object I18nPacksCollab {
         customStickerTitle = "カスタムステッカー工房",
         customStickerHint = "好きなアイコンラベル・メモステッカーを追加",
         toastEnterSticker = "ステッカーを入力してください",
-        extensionsTitle = "拡張機能モジュールストア",
-        extensionsSub = "使う機能だけを入れたり切ったりできます"
     )
 
     private val enCollab = CollabStrings(
@@ -229,7 +226,6 @@ internal object I18nPacksCollab {
         telemetryAstroBtn = "Telemetry & Astronomy",
         statPlansFmt = "Plans: %d",
         statShiorisFmt = "Booklets: %d",
-        statExtensionsFmt = "Extensions: %d",
         statReadinessFmt = "Readiness Rank %s (%d%%)",
         diagnosticsTitle = "System Health & Live Diagnostics",
         diagnosticsSub = "Redacted audit trail of API retries, sync & booklet renders",
@@ -244,8 +240,6 @@ internal object I18nPacksCollab {
         customStickerTitle = "Custom Sticker Studio",
         customStickerHint = "Add custom icon tags or memo stickers",
         toastEnterSticker = "Enter sticker text",
-        extensionsTitle = "Extension Modules Store",
-        extensionsSub = "Toggle optional tools and travel enhancements in one tap"
     )
 
     private val zhCnCollab = CollabStrings(
@@ -346,7 +340,6 @@ internal object I18nPacksCollab {
         telemetryAstroBtn = "设备诊断与观星月相",
         statPlansFmt = "旅行计划: %d 份",
         statShiorisFmt = "保存手册: %d 册",
-        statExtensionsFmt = "已启用扩展: %d 个",
         statReadinessFmt = "准备度 %s 级 (%d%%)",
         diagnosticsTitle = "系统健康与实时诊断日志",
         diagnosticsSub = "自动脱敏记录 API 重试、云同步与手册渲染事件",
@@ -361,7 +354,5 @@ internal object I18nPacksCollab {
         customStickerTitle = "自定义贴纸工坊",
         customStickerHint = "添加喜欢的标签或便签贴纸",
         toastEnterSticker = "请输入贴纸名称",
-        extensionsTitle = "扩展功能模块商店",
-        extensionsSub = "一键启用或停用旅途增强工具"
     )
 }

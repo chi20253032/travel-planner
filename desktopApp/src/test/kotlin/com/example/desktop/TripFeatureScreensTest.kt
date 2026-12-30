@@ -14,6 +14,10 @@ import androidx.compose.ui.unit.dp
 import com.example.core.designsystem.AuroraFlowBackground
 import com.example.core.designsystem.FamilyTravelExpressiveTheme
 import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.AppLocalization
+import com.example.data.catalog.TripTool
+import com.example.ui.screens.CollabAndToolsScreen
+import com.example.ui.screens.HomeDashboardScreen
 import com.example.data.models.TimelineItem
 import com.example.data.prefs.ExpressiveThemeId
 import com.example.data.prefs.UiStyle
@@ -277,6 +281,27 @@ class TripFeatureScreensTest {
         val twins = setOf(CustomGlyphId.TRAVEL_TRAIN, CustomGlyphId.MOON_FULL)
         val same = glyphs.filterNot { it in twins }.groupBy { drawn(it) }.values.filter { it.size > 1 }
         assertEquals(emptyList<List<CustomGlyphId>>(), same)
+    }
+
+    @Test
+    fun theDeviceHidesAToolThatWasPutAway() {
+        val controller = planner()
+        val screen = on("LIQUID", 6000) { HomeDashboardScreen(bottomPadding = 0.dp, controller = controller, onNavigateTab = {}, onOpenModal = {}) }
+        val games = AppLocalization.stringsFor(AppLanguage.JA).home.tileGamesTitle
+        assertTrue("the tool is there: $games", screen.says(games))
+        controller.toggleExtension(TripTool.GAMES.away)
+        screen.wait()
+        assertTrue("the tool is gone", !screen.says(games))
+        controller.toggleExtension(TripTool.GAMES.away)
+        screen.wait()
+        assertTrue("the tool is back", screen.says(games))
+        screen.stage.close()
+        val family = on("LIQUID", 1400) { CollabAndToolsScreen(bottomPadding = 0.dp, controller = controller, onOpenModal = {}) }
+        family.tapWords(AppLocalization.stringsFor(AppLanguage.JA).collab.subTabLab)
+        family.tap("lab_more")
+        family.bring("tools_shown")
+        family.picture("tools_shown")
+        family.stage.close()
     }
 
     @Test

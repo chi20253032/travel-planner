@@ -599,4 +599,6 @@ QRコード => QR code
 予約のQRコードと同じ描き方で出します => Shows a code drawn the same way as those of your bookings
 ほかのスマホのカメラで読んで「TABI 2027」と出ましたか？ => Did the camera of another phone read "TABI 2027"?
 QRコードを出す => Show the QR code
+使う道具 => Tools to show
+切った道具は、ホームや予定の画面から消えます。「さがす」からはいつでも開けます => A tool you switch off leaves the home and plan screens. The search still opens it
 """

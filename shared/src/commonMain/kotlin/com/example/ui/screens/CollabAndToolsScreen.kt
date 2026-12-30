@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import androidx.compose.runtime.saveable.rememberSaveable
+import com.example.core.i18n.said
+import com.example.data.catalog.TripTool
 import com.example.core.uikit.FoldCard
 import com.example.core.uikit.secondaryGlow
 import com.example.core.uikit.Bursts
@@ -86,7 +88,6 @@ import com.example.core.designsystem.ExpressiveTonalButton
 import com.example.core.designsystem.LiquidGlassCard
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.i18n.CatalogTranslations
-import com.example.core.i18n.CatalogTranslationsC
 import com.example.core.i18n.LocalAppStrings
 import com.example.core.i18n.V61Translations
 import com.example.core.i18n.V70Translations
@@ -1037,20 +1038,20 @@ fun CollabAndToolsScreen(
                                         icon = Icons.Default.Palette,
                                         onClick = { onOpenModal(ModalFeature.ThemeSettings) }
                                     )
-                                    ExpressiveTonalButton(
+                                    if (TripTool.GAMES.shown(state.prefs.enabledExtensions)) ExpressiveTonalButton(
                                         text = strings.collab.miniGamesBtn,
                                         icon = Icons.Default.Games,
                                         onClick = { onOpenModal(ModalFeature.MiniGamesHub) }
                                     )
-                                    ExpressiveTonalButton(
+                                    if (TripTool.VR.shown(state.prefs.enabledExtensions)) ExpressiveTonalButton(
                                         text = strings.collab.vrPanoramaBtn,
                                         onClick = { onOpenModal(ModalFeature.VrPanorama) }
                                     )
-                                    ExpressiveTonalButton(
+                                    if (TripTool.HUD.shown(state.prefs.enabledExtensions)) ExpressiveTonalButton(
                                         text = strings.collab.driverHudBtn,
                                         onClick = { onOpenModal(ModalFeature.DriverHud) }
                                     )
-                                    ExpressiveTonalButton(
+                                    if (TripTool.WIKI.shown(state.prefs.enabledExtensions)) ExpressiveTonalButton(
                                         text = strings.collab.wikiAudioBtn,
                                         onClick = { onOpenModal(ModalFeature.WikipediaAudioGuide) }
                                     )
@@ -1059,7 +1060,7 @@ fun CollabAndToolsScreen(
                                         icon = Icons.Default.Print,
                                         onClick = { onOpenModal(ModalFeature.ShioriStudio(initialAiMode = false)) }
                                     )
-                                    ExpressiveTonalButton(
+                                    if (TripTool.ASTRO.shown(state.prefs.enabledExtensions)) ExpressiveTonalButton(
                                         text = strings.collab.telemetryAstroBtn,
                                         onClick = { onOpenModal(ModalFeature.TelemetryAstronomy) }
                                     )
@@ -1068,7 +1069,6 @@ fun CollabAndToolsScreen(
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     ExpressiveBadgeChip(strings.collab.statPlansFmt.fmt(state.plans.size), glyph = "travel_plane")
                                     ExpressiveBadgeChip(strings.collab.statShiorisFmt.fmt(state.prefs.savedShioriEditions.size), glyph = "book_open")
-                                    ExpressiveBadgeChip(strings.collab.statExtensionsFmt.fmt(state.prefs.enabledExtensions.size), glyph = "check_shield")
                                     ExpressiveBadgeChip(
                                         strings.collab.statReadinessFmt.fmt(state.healthReport.readinessGrade, state.healthReport.readinessScore),
                                         glyph = "sparkles",
@@ -1096,7 +1096,7 @@ fun CollabAndToolsScreen(
                         item(key = "lab_more") {
                             FoldCard(
                                 title = "くわしい設定と診断",
-                                names = "${strings.collab.diagnosticsTitle}・${strings.collab.customStickerTitle}・${strings.collab.extensionsTitle}",
+                                names = "${strings.collab.diagnosticsTitle}・${strings.collab.customStickerTitle}・${said("使う道具")}",
                                 open = moreOpen,
                                 modifier = styledItem().testTag("lab_more"),
                                 onToggle = { moreOpen = !moreOpen }
@@ -1237,20 +1237,17 @@ fun CollabAndToolsScreen(
                                 }
                             }
 
-                            // Extension Modules Store
+                            // The tools that stand on the screens
                             item {
-                                val localizedExtensions = remember(strings.language) {
-                                    CatalogTranslationsC.localizedExtensionModules(strings.language)
-                                }
-                                LiquidGlassCard(cornerRadius = 28.dp) {
+                                LiquidGlassCard(cornerRadius = 28.dp, modifier = Modifier.testTag("tools_shown")) {
                                     ExpressiveSectionHeader(
-                                        title = strings.collab.extensionsTitle,
-                                        subtitle = strings.collab.extensionsSub,
+                                        title = said("使う道具"),
+                                        subtitle = said("切った道具は、ホームや予定の画面から消えます。「さがす」からはいつでも開けます"),
                                         emoji = "puzzle"
                                     )
                                     Spacer(Modifier.height(8.dp))
-                                    localizedExtensions.forEach { ext ->
-                                        val enabled = state.prefs.enabledExtensions.contains(ext.id)
+                                    TripTool.entries.forEach { tool ->
+                                        val enabled = tool.shown(state.prefs.enabledExtensions)
                                         Row(
                                             modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                                             verticalAlignment = Alignment.CenterVertically,
@@ -1261,15 +1258,13 @@ fun CollabAndToolsScreen(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                                             ) {
-                                                CustomGlyphIcon(glyph = ext.emoji, size = 24.dp)
-                                                Column {
-                                                    Text("${ext.name} [${ext.category}]", style = MaterialTheme.typography.titleSmall)
-                                                    Text(ext.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                }
+                                                CustomGlyphIcon(glyph = tool.glyph, size = 24.dp)
+                                                Text(tool.title(strings), style = MaterialTheme.typography.titleSmall)
                                             }
                                             ExpressiveGlassSwitch(
                                                 checked = enabled,
-                                                onCheckedChange = { controller.toggleExtension(ext.id) }
+                                                onCheckedChange = { controller.toggleExtension(tool.away) },
+                                                modifier = Modifier.testTag("tool_${tool.name}")
                                             )
                                         }
                                     }

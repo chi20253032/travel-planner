@@ -85,6 +85,7 @@ import com.example.core.i18n.V70Translations
 import com.example.core.platform.PlatformLazyVerticalScrollbar
 import com.example.core.platform.fmt
 import com.example.core.platform.platformClickableCursor
+import com.example.data.catalog.TripTool
 import com.example.data.models.TimelineItem
 import com.example.domain.TripAnalyticsEngine
 import com.example.domain.GlobalSearchEngine
@@ -235,12 +236,12 @@ fun ItineraryScreen(
                             icon = Icons.Default.Map,
                             onClick = { onOpenModal(ModalFeature.InteractiveMap) }
                         )
-                        ExpressiveTonalButton(
+                        if (TripTool.TAXI.shown(state.prefs.enabledExtensions)) ExpressiveTonalButton(
                             text = strings.extra.itTaxiBtn,
                             icon = Icons.Default.LocalTaxi,
                             onClick = { onOpenModal(ModalFeature.TaxiDispatch) }
                         )
-                        ExpressiveTonalButton(
+                        if (TripTool.HUD.shown(state.prefs.enabledExtensions)) ExpressiveTonalButton(
                             text = strings.extra.itHudBtn,
                             icon = Icons.Default.DirectionsCar,
                             onClick = { onOpenModal(ModalFeature.DriverHud) }

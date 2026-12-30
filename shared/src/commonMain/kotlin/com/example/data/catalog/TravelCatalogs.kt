@@ -132,17 +132,6 @@ data class RendezvousSpot(
     val iconEmoji: String
 )
 
-@Serializable
-@Immutable
-data class ExtensionModule(
-    val id: String,
-    val name: String,
-    val category: String,
-    val emoji: String,
-    val summary: String,
-    val isCore: Boolean = false
-)
-
 private const val ODD_CAR = "トイレと洗面所のある車両"
 private const val EVEN_CAR = "トイレは前後の奇数の号車にあります"
 
@@ -553,15 +542,5 @@ object TravelCatalogs {
             note = "人混みの中でも遠くから視認しやすい高い建物や看板の下。圏外時はSOS光合図と併用して合流。",
             iconEmoji = "shield"
         )
-    )
-
-    val extensionModules = listOf(
-        ExtensionModule("ext_currency", "リアルタイム為替換算", "旅行・会計", "currency", "Frankfurter API で主要外貨レートをリアルタイム取得", isCore = true),
-        ExtensionModule("ext_packing_auto", "スマート持ち物自動生成", "準備・整理", "packing", "旅行先・季節・子ども年齢に応じた持ち物を自動提案", isCore = true),
-        ExtensionModule("ext_weather_cache", "オフライン気象キャッシュ", "天気・防災", "weather_partly", "Open-Meteo取得結果をローカル永続化し圏外でも参照"),
-        ExtensionModule("ext_calendar_sync", "Googleカレンダー連携", "外部連携", "calendar", "予定をAndroid標準カレンダーIntentへ即登録"),
-        ExtensionModule("ext_yodogawa_offline", "混雑時モード（オフライン防衛）", "安全・防災", "shield", "圏外・混雑エリア向け磁気コンパス＆GPS合流・SOSホイッスル機能"),
-        ExtensionModule("ext_tts_guide", "AI音声ツアーガイド", "観光・音声", "audio", "Android標準TextToSpeechでWikipedia豆知識を朗読"),
-        ExtensionModule("ext_astronomy", "星空＆月齢モニター", "自然・天文", "moon_crescent", "ユリウス日計算による月齢とOpen-Meteo日の出/日の入")
     )
 }

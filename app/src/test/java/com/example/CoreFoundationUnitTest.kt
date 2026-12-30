@@ -568,14 +568,12 @@ class CoreFoundationUnitTest {
             val gourmets = CatalogTranslationsC.localizedRegionalGourmets(lang)
             val triage = CatalogTranslationsC.localizedTriageGuides(lang)
             val bingo = CatalogTranslationsC.localizedBingoItems(TravelCatalogs.cleanBingoItems, lang)
-            val extensions = CatalogTranslationsC.localizedExtensionModules(lang)
             assertEquals(TravelCatalogs.tripBlueprints.size, blueprints.size)
             assertEquals(TravelCatalogs.shinkansenCars.size, cars.size)
             assertEquals(TravelCatalogs.attractions.size, attractions.size)
             assertEquals(TravelCatalogs.regionalGourmets.size, gourmets.size)
             assertEquals(TravelCatalogs.triageGuides.size, triage.size)
             assertEquals(TravelCatalogs.cleanBingoItems.size, bingo.size)
-            assertEquals(TravelCatalogs.extensionModules.size, extensions.size)
 
             val searchHits = GlobalSearchEngine.search(
                 query = "",

@@ -100,7 +100,6 @@ internal object I18nPacksCollab2 {
         telemetryAstroBtn = "實機診斷＆天體月相",
         statPlansFmt = "旅行計畫: %d 份",
         statShiorisFmt = "已存手冊: %d 冊",
-        statExtensionsFmt = "啟用擴充: %d 項",
         statReadinessFmt = "準備度 %s 級 (%d%%)",
         diagnosticsTitle = "系統基礎健康＆即時診斷日誌",
         diagnosticsSub = "自動遮罩敏感資訊並記錄 API 重試、同步與製本事件",
@@ -115,8 +114,6 @@ internal object I18nPacksCollab2 {
         customStickerTitle = "自訂貼紙工坊",
         customStickerHint = "新增喜愛的圖示標籤或備忘貼紙",
         toastEnterSticker = "請輸入貼紙名稱",
-        extensionsTitle = "擴充功能模組商店",
-        extensionsSub = "一鍵開啟或關閉所需的實用旅行擴充模組"
     )
 
     val koCollab = CollabStrings(
@@ -217,7 +214,6 @@ internal object I18nPacksCollab2 {
         telemetryAstroBtn = "기기 진단 & 천체・달 나이",
         statPlansFmt = "여행 플랜: %d건",
         statShiorisFmt = "저장 북릿: %d권",
-        statExtensionsFmt = "활성 확장: %d개",
         statReadinessFmt = "준비도 %s등급 (%d%%)",
         diagnosticsTitle = "시스템 헬스 & 실시간 진단 로그",
         diagnosticsSub = "API 재시도・동기화・북릿 생성 이벤트를 마스킹하여 실시간 기록",
@@ -232,8 +228,6 @@ internal object I18nPacksCollab2 {
         customStickerTitle = "커스텀 스티커 공방",
         customStickerHint = "원하는 아이콘 라벨・메모 스티커 추가",
         toastEnterSticker = "스티커를 입력하세요",
-        extensionsTitle = "확장 기능 모듈 스토어",
-        extensionsSub = "필요한 기능을 원탭으로 켜고 끌 수 있습니다"
     )
 
     val esCollab = CollabStrings(
@@ -334,7 +328,6 @@ internal object I18nPacksCollab2 {
         telemetryAstroBtn = "Diagnóstico y Astronomía",
         statPlansFmt = "Planes: %d",
         statShiorisFmt = "Folletos: %d",
-        statExtensionsFmt = "Extensiones: %d",
         statReadinessFmt = "Preparación %s (%d%%)",
         diagnosticsTitle = "Salud del Sistema y Registro en Vivo",
         diagnosticsSub = "Registro enmascarado de reintentos API, sincronización y folletos",
@@ -349,8 +342,6 @@ internal object I18nPacksCollab2 {
         customStickerTitle = "Taller de Pegatinas",
         customStickerHint = "Añade etiquetas o pegatinas de notas",
         toastEnterSticker = "Escribe una pegatina",
-        extensionsTitle = "Tienda de Módulos Extra",
-        extensionsSub = "Activa o desactiva herramientas adicionales en un toque"
     )
 
     val frCollab = CollabStrings(
@@ -451,7 +442,6 @@ internal object I18nPacksCollab2 {
         telemetryAstroBtn = "Capteurs & Astronomie",
         statPlansFmt = "Voyages : %d",
         statShiorisFmt = "Livrets : %d",
-        statExtensionsFmt = "Extensions : %d",
         statReadinessFmt = "Score %s (%d%%)",
         diagnosticsTitle = "Santé Système & Journal Direct",
         diagnosticsSub = "Journal masqué des tentatives API, synchro et livrets",
@@ -466,8 +456,6 @@ internal object I18nPacksCollab2 {
         customStickerTitle = "Atelier Stickers Perso",
         customStickerHint = "Ajouter une étiquette ou sticker mémo",
         toastEnterSticker = "Saisissez un sticker",
-        extensionsTitle = "Boutique de Modules",
-        extensionsSub = "Activez ou coupez des outils complémentaires en un geste"
     )
 
     val deCollab = CollabStrings(
@@ -568,7 +556,6 @@ internal object I18nPacksCollab2 {
         telemetryAstroBtn = "Diagnose & Astronomie",
         statPlansFmt = "Pläne: %d",
         statShiorisFmt = "Hefte: %d",
-        statExtensionsFmt = "Module: %d",
         statReadinessFmt = "Status %s (%d%%)",
         diagnosticsTitle = "Systemzustand & Live-Diagnose",
         diagnosticsSub = "Maskiertes Protokoll zu API-Retries, Sync & Heft-Renders",
@@ -583,8 +570,6 @@ internal object I18nPacksCollab2 {
         customStickerTitle = "Eigene Sticker-Werkstatt",
         customStickerHint = "Eigenen Sticker oder Tag hinzufügen",
         toastEnterSticker = "Bitte Sticker eingeben",
-        extensionsTitle = "Erweiterungs-Store",
-        extensionsSub = "Optionale Reise-Tools mit einem Tipp aktivieren"
     )
 
     val ptCollab = CollabStrings(
@@ -685,7 +670,6 @@ internal object I18nPacksCollab2 {
         telemetryAstroBtn = "Sensores e Astronomia",
         statPlansFmt = "Viagens: %d",
         statShiorisFmt = "Livretos: %d",
-        statExtensionsFmt = "Extensões: %d",
         statReadinessFmt = "Nível %s (%d%%)",
         diagnosticsTitle = "Saúde do Sistema e Logs ao Vivo",
         diagnosticsSub = "Registro mascarado de tentativas API, sync e livretos",
@@ -700,7 +684,5 @@ internal object I18nPacksCollab2 {
         customStickerTitle = "Estúdio de Adesivos",
         customStickerHint = "Adicione etiquetas ou adesivos personalizados",
         toastEnterSticker = "Digite um adesivo",
-        extensionsTitle = "Loja de Módulos Extras",
-        extensionsSub = "Ative ou desative recursos extras com um toque"
     )
 }
