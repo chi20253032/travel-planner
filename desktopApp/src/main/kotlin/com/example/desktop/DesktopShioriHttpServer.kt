@@ -153,7 +153,8 @@ internal class DesktopShioriHttpServer(
                 languageOverride = lang
             )
         } else {
-            "<!doctype html><html><body><h2>Family Travel Planner Web Shiori</h2><p>No active plan yet.</p></body></html>"
+            val text = if (AppLanguage.resolveEffective(lang) == AppLanguage.JA) "まだ旅行がありません。アプリで旅行を作ると、ここに出ます。" else "There is no trip yet. Once one is made in the app, it shows here."
+            "<!doctype html><html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><body style=\"font-family:sans-serif;max-width:28em;margin:18vh auto;padding:0 1.5em\"><p>$text</p></body></html>"
         }
         sendText(exchange, 200, "text/html; charset=utf-8", html)
     }
