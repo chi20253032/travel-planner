@@ -4,6 +4,8 @@ internal object ShioriWebScriptsPart1 {
     fun build(initialRev: Int, i18nJson: String): String = """
         (function() {
             var I18N = $i18nJson;
+            // Over the Wi-Fi the page comes without encryption, and browsers then tell no page where the phone is.
+            if (!window.isSecureContext) document.documentElement.classList.add('no-place');
             var MY_CLIENT_ID = '';
             try { MY_CLIENT_ID = localStorage.getItem('shiori_browser_client_id') || ''; } catch (e) {}
             if (!MY_CLIENT_ID) {
@@ -76,7 +78,18 @@ internal object ShioriWebScriptsPart1 {
                 if (navigator.clipboard && navigator.clipboard.writeText) {
                     navigator.clipboard.writeText(txt).then(function() { showToast(I18N.copiedPrefix + txt); });
                 } else {
-                    showToast(I18N.codePrefix + txt);
+                    // The only way to copy on a page that comes over the Wi-Fi.
+                    var held = document.createElement('textarea');
+                    held.value = txt;
+                    held.setAttribute('readonly', '');
+                    held.style.cssText = 'position:fixed;top:0;opacity:0';
+                    document.body.appendChild(held);
+                    held.select();
+                    held.setSelectionRange(0, txt.length);
+                    var done = false;
+                    try { done = document.execCommand('copy'); } catch (e) {}
+                    document.body.removeChild(held);
+                    showToast((done ? I18N.copiedPrefix : I18N.codePrefix) + txt);
                 }
             };
 

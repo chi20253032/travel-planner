@@ -516,7 +516,7 @@ internal object ShioriWebSectionsTrips {
                 <section class="glass-card">
                     <div class="sec-head">
                         <h2>${medallionIcon("compass", 32)} ${esc(s.toolsGames.crowdTitle)}</h2>
-                        <button type="button" class="chip-btn" onclick="startCrowdRadar()">${esc(s.toolsGames.crowdLiveGpsBtn)}</button>
+                        <button type="button" class="chip-btn with-place" onclick="startCrowdRadar()">${esc(s.toolsGames.crowdLiveGpsBtn)}</button>
                     </div>
                     <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
                         <button type="button" id="sosWhistleBtn" class="danger-btn" onclick="toggleSosWhistle()">${svgIcon("bell", 15)} ${esc(s.care.whistleBtn)}</button>

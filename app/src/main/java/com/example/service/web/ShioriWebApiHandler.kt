@@ -393,11 +393,12 @@ object ShioriWebApiHandler {
         return when (req.actionPath) {
             "/api/live-weather" -> {
                 val plan = if (travelId > 0) dao.getTravelPlanById(travelId).first() else null
-                val fallbackCity = if (AppLanguage.resolveEffective(req.language) == AppLanguage.JA) "東京" else "Tokyo"
-                val homeName = params["home"]?.ifBlank { null } ?: plan?.homeLocation?.ifBlank { fallbackCity } ?: fallbackCity
-                val destName = params["dest"]?.ifBlank { null } ?: plan?.destinations?.ifBlank { fallbackCity } ?: fallbackCity
-                val homeRes = WeatherService.fetchWeatherForLocation(context, homeName, language = req.language).getOrNull()
-                val destRes = WeatherService.fetchWeatherForLocation(context, destName, language = req.language).getOrNull()
+                // Without a place there is no weather: that of Tokyo would pass for that of the trip.
+                suspend fun of(asked: String?, planned: String?) = (asked?.ifBlank { null } ?: planned?.ifBlank { null })?.let {
+                    WeatherService.fetchWeatherForLocation(context, it, language = req.language).getOrNull()
+                }
+                val homeRes = of(params["home"], plan?.homeLocation)
+                val destRes = of(params["dest"], plan?.destinations)
                 fun wJson(w: com.example.service.WeatherForecastData?): Any = if (w == null) JSONObject.NULL else JSONObject()
                     .put("locationName", w.locationName)
                     .put("tempC", w.temperatureCelsius)
@@ -426,9 +427,10 @@ object ShioriWebApiHandler {
                 val plan = if (travelId > 0) dao.getTravelPlanById(travelId).first() else null
                 val query = params["query"]?.ifBlank { null } ?: plan?.destinations.orEmpty()
                 val coords = if (latParam != null && lonParam != null) latParam to lonParam
-                else if (query.isNotBlank()) OfficialTravelApisService.geocodePlaceNominatim(query, req.language).getOrNull() ?: (35.6812 to 139.7671)
+                else if (query.isNotBlank()) OfficialTravelApisService.geocodePlaceNominatim(query, req.language).getOrNull() ?: return jsonError(req.web.errPoiSearch)
                 else {
                     val loc = LocationService.getCurrentLocation(context, req.language)
+                    if (!loc.isKnown) return jsonError(req.web.errPoiSearch)
                     loc.latitude to loc.longitude
                 }
                 OfficialTravelApisService.searchNearbyPoisOverpass(coords.first, coords.second, category, req.language).fold(
@@ -461,8 +463,11 @@ object ShioriWebApiHandler {
                 )
             }
             "/api/live-sky" -> {
-                val lat = params["lat"]?.toDoubleOrNull() ?: 35.6812
-                val lon = params["lon"]?.toDoubleOrNull() ?: 139.7671
+                val plan = if (travelId > 0) dao.getTravelPlanById(travelId).first() else null
+                val asked = params["lat"]?.toDoubleOrNull()?.let { lat -> params["lon"]?.toDoubleOrNull()?.let { lat to it } }
+                val (lat, lon) = asked
+                    ?: plan?.destinations?.ifBlank { null }?.let { OfficialTravelApisService.geocodePlaceNominatim(it, req.language).getOrNull() }
+                    ?: return jsonError(req.web.errNoPlan)
                 val sky = DeviceTelemetryAndAstronomyEngine.fetchSkyReport(lat, lon, req.language)
                 val telemetry = runCatching { DeviceTelemetryAndAstronomyEngine.collectDeviceTelemetry(context, req.language) }.getOrNull()
                 val obj = JSONObject()

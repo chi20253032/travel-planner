@@ -158,7 +158,7 @@ object ShioriWebScripts {
                     var elC = document.getElementById('hudCoords');
                     if (elS) elS.textContent = String(spd);
                     if (elC) elC.textContent = I18N.latLabel + ' ' + pos.coords.latitude.toFixed(4) + ' / ' + I18N.lonLabel + ' ' + pos.coords.longitude.toFixed(4);
-                });
+                }, function() { showToast(I18N.hudNoGps); }, { enableHighAccuracy: true });
             };
             window.loadLiveSky = function() {
                 var box = document.getElementById('liveSkyBox');
@@ -166,7 +166,8 @@ object ShioriWebScripts {
                 fetch('/api/live-sky')
                     .then(function(r) { return r.json(); })
                     .then(function(res) {
-                        if (!box || !res.ok) return;
+                        if (!box) return;
+                        if (!res.ok) { box.textContent = res.error || I18N.weatherEmpty; return; }
                         box.innerHTML = '<div class="chips">' +
                             '<span class="chip">' + escapeHtml(I18N.moonAgeLabel) + ' ' + Number(res.moonAgeDays || 0).toFixed(1) + escapeHtml(I18N.dayUnit) + ' (' + escapeHtml(res.phaseName) + ')</span>' +
                             '<span class="chip">' + escapeHtml(I18N.illumLabel) + ' ' + Number(res.illuminationPercent || 0) + '%</span>' +
@@ -174,7 +175,8 @@ object ShioriWebScripts {
                             '<span class="chip">' + escapeHtml(I18N.sunriseLabel) + ' ' + escapeHtml(res.sunrise) + ' / ' + escapeHtml(I18N.sunsetLabel) + ' ' + escapeHtml(res.sunset) + '</span>' +
                             (res.batteryPercent !== undefined ? '<span class="chip">' + escapeHtml(I18N.batteryLabel) + ' ' + Number(res.batteryPercent) + '% (' + escapeHtml(res.networkLabel) + ')</span>' : '') +
                             '</div>';
-                    });
+                    })
+                    .catch(function() { if (box) box.textContent = I18N.aiNetErr; });
             };
 
             // Playable Mini-Games Hub

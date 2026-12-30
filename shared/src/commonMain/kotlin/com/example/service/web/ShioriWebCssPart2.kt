@@ -249,6 +249,7 @@ internal object ShioriWebCssPart2 {
         .settle-table .amt { text-align: right; font-weight: 800; color: #10b981; }
         .day-heading { margin: 12px 0 6px 0; color: var(--accent); font-size: 0.96rem; display:flex; align-items:center; gap:6px; }
         .empty { color: var(--muted); font-size: 0.88rem; }
+        .no-place .with-place, html:not(.no-place) .without-place { display: none !important; }
         .urgent-red { border-left: 5px solid #ef4444; }
         .urgent-amber { border-left: 5px solid #f59e0b; }
         .urgent-green { border-left: 5px solid #10b981; }

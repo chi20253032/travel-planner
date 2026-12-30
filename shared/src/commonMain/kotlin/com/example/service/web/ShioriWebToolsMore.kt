@@ -104,7 +104,7 @@ internal object ShioriWebToolsMore {
                 <button type="button" class="subtab-btn active" data-sub="games_sub" onclick="switchSubTab('tools','games_sub',this)">${svgIcon("gamepad", 14)} ${esc(s.toolsGames.gamesHubTitle)}</button>
                 <button type="button" class="subtab-btn" data-sub="wiki_sub" onclick="switchSubTab('tools','wiki_sub',this)">${svgIcon("audio", 14)} ${esc(s.toolsGames.wikiTitle)}</button>
                 <button type="button" class="subtab-btn" data-sub="vr_sub" onclick="switchSubTab('tools','vr_sub',this)">${svgIcon("vr", 14)} ${esc(s.toolsGames.vrTitle)}</button>
-                <button type="button" class="subtab-btn" data-sub="hud_sub" onclick="switchSubTab('tools','hud_sub',this)">${svgIcon("car", 14)} ${esc(s.toolsGames.hudTitle)}</button>
+                <button type="button" class="subtab-btn" data-sub="hud_sub" onclick="switchSubTab('tools','hud_sub',this)">${svgIcon("car", 14)} <span class="with-place">${esc(s.toolsGames.hudTitle)}</span><span class="without-place">${esc(s.toolsGames.astroTitle)}</span></button>
             </div>
 
             <div id="sub-games_sub" class="subtab-panel active">
@@ -199,7 +199,7 @@ internal object ShioriWebToolsMore {
 
             <div id="sub-hud_sub" class="subtab-panel">
                 <div class="bento-grid">
-                    <section class="glass-card">
+                    <section class="glass-card with-place">
                         <div class="sec-head">
                             <h2>${medallionIcon("car", 32)} ${esc(s.toolsGames.hudTitle)}</h2>
                             <button type="button" class="primary-btn" onclick="startDriverHud()">${esc(w.toolsHudStart)}</button>
