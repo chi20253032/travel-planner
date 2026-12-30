@@ -82,6 +82,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -388,7 +389,8 @@ fun HomeDashboardScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(175.dp)
+                            // Large letters need more of the picture.
+                            .height(175.dp * (LocalDensity.current.fontScale * state.prefs.fontScale).coerceIn(1f, 2f))
                     ) { OverPicture({
                         PlatformHeroBannerImage(
                             contentDescription = strings.appTitle,
