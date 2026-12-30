@@ -2,6 +2,7 @@ package com.example.domain
 
 import com.example.data.models.TimelineItem
 import com.example.data.models.TravelPlan
+import kotlin.math.roundToInt
 
 /** [minute] counts from midnight of trip day 1. */
 data class TripReminder(val minute: Int, val title: String, val body: String)
@@ -18,7 +19,7 @@ object TripReminders {
     /** A notice that could not be shown in time is dropped after this long. */
     const val MAX_LATE_MINUTES = 12
 
-    fun forTrip(plan: TravelPlan, timeline: List<TimelineItem>): List<TripReminder> {
+    fun forTrip(plan: TravelPlan, timeline: List<TimelineItem>, forecast: TripForecast? = null): List<TripReminder> {
         val length = TripDay.length(plan, timeline)
         val byDay = timeline.groupBy { it.day }.mapValues { TripAnalyticsEngine.sortTimelineForDisplay(it.value) }
         val result = mutableListOf<TripReminder>()
@@ -32,7 +33,7 @@ object TripReminders {
             val morning = minOf(MORNING, (timed.minOfOrNull { it.first } ?: MORNING) - if (asleep) LEAD_MINUTES else 60).coerceAtLeast(0)
             if (open.isNotEmpty()) {
                 val checkout = if (day > 1 && day == length) "\n出発前に、部屋の忘れ物も確認しましょう" else ""
-                result += TripReminder(start + morning, "おはようございます。今日は${day}日目です", preview(open) + checkout)
+                result += TripReminder(start + morning, "おはようございます。今日は${day}日目です", preview(open) + weather(plan, forecast, day) + checkout)
             }
             timed.forEach { (at, item) ->
                 // What is done counts as well: that is where one is.
@@ -59,10 +60,18 @@ object TripReminders {
                 val ride = TripRide.nightRide(timeline, day)?.takeUnless { it.isDone }
                 val advice = if (ride != null) "今夜は${ride.time.trim()}に「${ride.activity.trim()}」です。充電と忘れ物を確かめておきましょう"
                 else "充電と荷物の準備をして、早めに休みましょう"
-                result += TripReminder(start + EVENING, "明日（${day + 1}日目）の予定", preview(tomorrow) + "\n$advice")
+                result += TripReminder(start + EVENING, "明日（${day + 1}日目）の予定", preview(tomorrow) + weather(plan, forecast, day + 1) + "\n$advice")
             }
         }
         return result.sortedBy { it.minute }
+    }
+
+    /** What the weather does on [day], where it has been fetched for this trip. */
+    private fun weather(plan: TravelPlan, forecast: TripForecast?, day: Int): String {
+        val at = forecast?.takeIf { it.place == plan.destinations.trim() }?.on(TripForecast.dateOf(TripDates.kept(plan.startDateString), day)) ?: return ""
+        val rain = TripForecast.rainSays(at)?.let { "。$it" }.orEmpty()
+        val umbrella = if (at.rainPercent >= 40) "。傘を忘れずに" else ""
+        return "\n最高${at.maxC.roundToInt()}°・最低${at.minC.roundToInt()}°・雨${at.rainPercent}%$rain$umbrella"
     }
 
     private fun preview(items: List<TimelineItem>): String =

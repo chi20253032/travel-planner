@@ -14,7 +14,9 @@ import com.example.data.models.TimelineItem
 import com.example.data.models.TravelPlan
 import com.example.data.prefs.AppSettingsDataStore
 import com.example.domain.TripAutoMode
+import com.example.domain.TripForecast
 import com.example.domain.TripReminder
+import com.example.ui.viewmodel.savedForecast
 import com.example.domain.TripReminders
 import com.example.service.AppNotificationHelper
 import kotlinx.coroutines.CoroutineScope
@@ -53,7 +55,7 @@ class TripReminderReceiver : BroadcastReceiver() {
         if (prefs.tripReminders) {
             val store = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
             val now = System.currentTimeMillis()
-            val notices = due(plans, timeline, now, store.getLong(KEY_HANDLED, 0L))
+            val notices = due(plans, timeline, now, store.getLong(KEY_HANDLED, 0L), forecast = savedForecast(context))
             store.edit().putLong(KEY_HANDLED, now).commit()
             notices.forEach {
                 AppNotificationHelper.showCareAlert(context, it.title, it.body, AppLanguage.fromCode(prefs.appLanguageCode))
@@ -76,10 +78,10 @@ class TripReminderReceiver : BroadcastReceiver() {
             Intent.ACTION_TIME_CHANGED
         )
 
-        private fun all(plans: List<TravelPlan>, timeline: List<TimelineItem>, zone: ZoneId): List<Pair<Long, TripReminder>> =
+        private fun all(plans: List<TravelPlan>, timeline: List<TimelineItem>, zone: ZoneId, forecast: TripForecast? = null): List<Pair<Long, TripReminder>> =
             plans.filter(TripAutoMode::isDecided).flatMap { plan ->
                 val start = runCatching { LocalDate.parse(com.example.domain.TripDates.kept(plan.startDateString)) }.getOrNull() ?: return@flatMap emptyList()
-                TripReminders.forTrip(plan, timeline.filter { it.travelId == plan.id }).map { reminder ->
+                TripReminders.forTrip(plan, timeline.filter { it.travelId == plan.id }, forecast).map { reminder ->
                     val at: ZonedDateTime = start.plusDays(reminder.minute / 1440L)
                         .atTime(reminder.minute % 1440 / 60, reminder.minute % 60).atZone(zone)
                     at.toInstant().toEpochMilli() to reminder
@@ -91,8 +93,9 @@ class TripReminderReceiver : BroadcastReceiver() {
             timeline: List<TimelineItem>,
             nowMs: Long,
             handledMs: Long,
-            zone: ZoneId = ZoneId.systemDefault()
-        ): List<TripReminder> = all(plans, timeline, zone)
+            zone: ZoneId = ZoneId.systemDefault(),
+            forecast: TripForecast? = null
+        ): List<TripReminder> = all(plans, timeline, zone, forecast)
             .filter { (at, _) -> at in (nowMs - TripReminders.MAX_LATE_MINUTES * 60_000L)..nowMs && at > handledMs }
             .map { it.second }
 

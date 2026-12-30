@@ -34,6 +34,11 @@ import kotlinx.serialization.json.Json
 private const val KEY_RATES = "currency_rates"
 private const val KEY_FORECAST = "trip_forecast"
 
+/** The days that were forecast last, also for the notices, which come with the app closed. */
+internal fun savedForecast(context: android.content.Context): TripForecast? =
+    context.getSharedPreferences("offline_copies", android.content.Context.MODE_PRIVATE).getString(KEY_FORECAST, null)
+        ?.let { text -> runCatching { Json.decodeFromString<TripForecast>(text) }.getOrNull() }
+
 /** Trips themselves, and what is known about where they go. */
 abstract class PlannerTrips(application: Application) : PlannerFamily(application) {
     private val _homeWeather = MutableStateFlow<WeatherForecastData?>(null)
@@ -95,8 +100,7 @@ abstract class PlannerTrips(application: Application) : PlannerFamily(applicatio
     private fun refreshForecast(place: String, language: AppLanguage) {
         val query = place.trim()
         if (_tripForecast.value?.place != query) {
-            _tripForecast.value = offlineStore.getString(KEY_FORECAST, null)
-                ?.let { text -> runCatching { Json.decodeFromString<TripForecast>(text) }.getOrNull() }?.takeIf { it.place == query }
+            _tripForecast.value = savedForecast(appContext)?.takeIf { it.place == query }
         }
         if (query.isEmpty()) return
         viewModelScope.launch {

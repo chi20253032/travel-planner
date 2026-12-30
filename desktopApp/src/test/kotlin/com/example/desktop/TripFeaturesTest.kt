@@ -21,6 +21,7 @@ import com.example.domain.TripQuiz
 import com.example.domain.MeetingPlaces
 import com.example.data.catalog.TravelCatalogs
 import com.example.domain.TripDates
+import com.example.domain.DayForecast
 import com.example.domain.TripForecast
 import com.example.domain.TripDayStatus
 import com.example.domain.TripIcs
@@ -511,6 +512,10 @@ class TripFeaturesTest {
         assertTrue(leave.body, "14:00の「美ら海」" in leave.body)
         assertTrue("near stops keep the short notice", notices.any { it.title == "まもなく 16:00 すぐ隣" })
         assertFalse("one notice a stop", notices.any { it.title.startsWith("まもなく 14:00") })
+        val wet = DayForecast(TripForecast.dateOf(plan.startDateString, 1)!!, 61, 24.4, 17.6, 80, List(24) { if (it in 15..18) 80 else 10 })
+        fun morning(place: String) = TripReminders.forTrip(plan, stops, TripForecast(place, listOf(wet))).first().body
+        assertTrue(morning(plan.destinations), "最高24°・最低18°・雨80%。15時から19時ごろ、雨になりそうです。傘を忘れずに" in morning(plan.destinations))
+        assertFalse("the weather of another trip", "雨" in morning("札幌"))
     }
 
     @Test

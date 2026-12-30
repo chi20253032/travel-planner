@@ -842,7 +842,7 @@ class DesktopPlannerController(
         val clock = platformCurrentTimeMillis() / 60_000L
         val handled = (now - (clock - remindedUntilMinute)).toInt()
         val due = if (!store.prefs.tripReminders) emptyList()
-        else TripReminders.due(TripReminders.forTrip(trip, store.timeline.filter { it.travelId == trip.id }), now, handled)
+        else TripReminders.due(TripReminders.forTrip(trip, store.timeline.filter { it.travelId == trip.id }, _tripForecast.value), now, handled)
         remindedUntilMinute = clock
         due.forEach {
             showToast(it.title)
