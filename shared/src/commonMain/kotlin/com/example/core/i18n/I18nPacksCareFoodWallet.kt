@@ -13,7 +13,7 @@ internal object I18nPacksCareFoodWallet {
             roleGrandparent = "祖父母",
             roleFriend = "友人",
             toastEnterMemberName = "メンバー名を入力してください",
-            allergyPassportTitle = "子ども健康パスポート＆かかりつけメモ",
+            allergyPassportTitle = "子どもの健康メモとかかりつけ",
             allergyPassportSub = "旅先で急な発熱・迷子時にすぐ見せられる緊急カード",
             passportAllergyHint = "アレルギー・持病・かかりつけ",
             deleteMemberDesc = "メンバー削除",
@@ -24,7 +24,7 @@ internal object I18nPacksCareFoodWallet {
             flashOff = "ライト消灯",
             flashOn = "ライト点灯",
             whistleBtn = "高音ホイッスル",
-            crowdGuardianBtn = "迷子対策・合流レーダー",
+            crowdGuardianBtn = "はぐれた時の集合場所",
             sirenActiveBadge = "SOS緊急サイレン鳴動中！",
             triageTitle = "医師受診目安・応急ケアガイド",
             onsenTitle = "温泉・入浴回数ファミリーカウンター",
@@ -307,11 +307,11 @@ internal object I18nPacksCareFoodWallet {
             emptyMealsSub = "子連れOKのお店や予約時間をメモしておくと当日の行列・迷いを防げます",
             mealAllergyPrefixFmt = "配慮: %s",
             deleteMealDesc = "食事削除",
-            localGourmetTitle = "ご当地グルメ＆子連れ推し図鑑",
-            localGourmetSub = "地域ごとの定番グルメをワンタップで食事予定に追加",
+            localGourmetTitle = "ご当地グルメ",
+            localGourmetSub = "その土地の名物を、そのまま食事の予定に入れられます",
             gourmetKidsSafe = "子連れ安心",
             addToMealBtn = "食事予定へ追加",
-            currencyTitle = "リアルタイム為替換算ツール",
+            currencyTitle = "お金の換算（今の為替）",
             jpyAmountHint = "日本円 (JPY)"
             )
 

@@ -26,7 +26,7 @@ internal object I18nPacksItinerary {
             scheduleEditDesc = "予定を編集",
             scheduleDeleteDesc = "予定を削除",
             toastEnterScheduleTitle = "予定タイトルを入力してください",
-            packingTitle = "スマート持ち物チェックリスト",
+            packingTitle = "持ち物チェックリスト",
             packingCompletedFmt = "完了 %d/%d",
             packingPresetLabel = "シーン別プリセット自動追加:",
             presetBasic = "基本セット",

@@ -878,7 +878,7 @@ class FamilyTravelPlannerTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("新幹線ファミリー席").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("身長＆ライド判定").performClick()
+        composeRule.onNodeWithText("身長と乗り物").performClick()
         composeRule.waitForIdle()
 
         // Food & shopping sub-tabs
@@ -886,7 +886,7 @@ class FamilyTravelPlannerTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("駅弁・SA・銘菓図鑑").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("スマート持ち物").performClick()
+        composeRule.onNodeWithText("持ち物リスト").performClick()
         composeRule.waitForIdle()
 
         // Wallet & memories sub-tabs
@@ -1076,7 +1076,7 @@ class FamilyTravelPlannerTest {
 
         openTab(MainTab.FOOD_GOODS)
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("スマート持ち物").performClick()
+        composeRule.onNodeWithText("持ち物リスト").performClick()
         composeRule.waitForIdle()
 
         val target = vm.uiState.value.checklist.firstOrNull()
@@ -1822,7 +1822,7 @@ class FamilyTravelPlannerTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("AIコードしおり").performClick()
+        composeRule.onNodeWithText("AIのしおり").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("プレビュー・保存庫").performScrollTo().performClick()
         composeRule.waitForIdle()
