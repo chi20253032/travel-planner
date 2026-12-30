@@ -25,7 +25,8 @@ object ShioriWebUiHelpers {
                 "bell", "rain", "compass", "layers", "settings", "home", "arrow_right",
                 "dot_green", "dot_amber", "dot_red", "currency", "water", "sword", "brain",
                 "puzzle", "dice", "stamp", "capsule", "users", "lock",
-                "printer", "book_open", "code_spark", "compass_rose", "check_shield"
+                "printer", "book_open", "code_spark", "compass_rose", "check_shield",
+                "apps", "expand", "menu", "menu_open", "globe", "refresh", "warn"
             )
         ) return t
 

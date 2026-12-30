@@ -165,10 +165,10 @@ object ShioriWebSections {
                     <div class="island-title-stack">
                         <div class="island-title-line">
                             <span class="island-title-text">${esc(state.plan.title.ifBlank { state.customTitle })}</span>
-                            $islandDaysPill
                             $healthPill
                         </div>
                         <div class="island-subline">
+                            $islandDaysPill
                             <span>${svgIcon("pin", 12)} $islandSubline</span>
                         </div>
                     </div>

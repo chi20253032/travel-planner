@@ -169,7 +169,10 @@ internal object ShioriWebCssPart2 {
         .glass-row { display: flex; align-items: center; gap: 10px; background: var(--row-bg); padding: 10px 13px; border-radius: 18px; margin-bottom: 8px; border: 1px solid var(--card-border); flex-wrap: wrap; }
         .time-pill { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; padding: 4px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 800; white-space: nowrap; }
         .row-body { flex: 1; min-width: 140px; }
-        .row-title { font-weight: 700; word-break: break-word; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+        .row-title { font-weight: 700; word-break: break-word; display:flex; align-items:center; gap:6px; }
+        .row-title > svg { flex-shrink: 0; }
+        .row-title small { white-space: nowrap; }
+        .health-alert-row .chip { white-space: nowrap; flex-shrink: 0; }
         .row-title.done { text-decoration: line-through; opacity: 0.55; }
         .row-note { font-size: 0.82rem; color: var(--muted); margin-top: 2px; word-break: break-word; }
         .del-btn { color: #ef4444; text-decoration: none; font-size: 0.78rem; font-weight: 800; padding: 5px 9px; border-radius: 10px; background: rgba(239,68,68,0.12); white-space: nowrap; border:none; cursor:pointer; }
@@ -183,6 +186,14 @@ internal object ShioriWebCssPart2 {
             .wide-only, .health-grade-pill.in-bar { display: none !important; }
             .topbar.dynamic-island:not(.expanded) .phone-later { display: none; }
             .island-icon-act { width: 40px; }
+            .subtab-bar { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+            .subtab-bar::-webkit-scrollbar { display: none; }
+            .subtab-btn { flex: 0 0 auto; }
+            /* All eight at once: what lies beyond the edge is not found. */
+            .bottom-dock { gap: 1px; justify-content: space-between; padding: 6px; }
+            .dock-tab { min-width: 34px; padding: 8px 8px; background: transparent; }
+            .dock-tab.active { padding: 8px 12px; }
+            .dock-tab.active .dock-label { max-width: 76px; margin-left: 4px; }
         }
         .inline-edit { background: var(--row-bg); padding: 10px; border-radius: 16px; border: 1px solid var(--card-border); margin-top: 6px; }
         .add-form input, .add-form textarea, .add-form select, .select-input, .text-input {

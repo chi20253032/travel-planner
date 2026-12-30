@@ -641,4 +641,15 @@ class TripFeaturesTest {
         assertEquals(12, com.example.service.web.WebDoor.newKey().length)
         assertTrue(com.example.service.web.WebDoor.newKey() != com.example.service.web.WebDoor.newKey())
     }
+
+    @Test
+    fun everyPictureOnThePageIsTheOneThatIsMeant() {
+        val stars = com.example.service.web.ShioriWebUiHelpers.svgIcon("sparkles")
+        listOf("apps", "expand", "menu", "menu_open", "globe", "refresh", "warn", "print", "users", "family", "travel_onsen", "food_bento", "travel_car").forEach {
+            assertTrue(it, com.example.service.web.ShioriWebUiHelpers.svgIcon(it) != stars)
+        }
+        assertEquals("温泉", com.example.service.web.ShioriWebUiHelpers.stickerWord("travel_onsen 温泉"))
+        assertEquals("", com.example.service.web.ShioriWebUiHelpers.stickerWord("sparkles"))
+        assertEquals("夏の思い出", com.example.service.web.ShioriWebUiHelpers.stickerWord("夏の思い出"))
+    }
 }
