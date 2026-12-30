@@ -71,8 +71,10 @@ fun DriverHudModal(
     }
 
     val nextEvent = state.healthReport.nextEvent
-    val lat = destLat
-    val lon = destLon
+    // One drives to the next stop, where it is known, and only else to the town.
+    val stop = nextEvent?.takeIf { it.latitude != null && it.longitude != null }
+    val lat = stop?.latitude ?: destLat
+    val lon = stop?.longitude ?: destLon
     val distKm = if (lat != null && lon != null) {
         TravelGeoMath.calculateDistanceKm(userLoc.latitude, userLoc.longitude, lat, lon)
     } else null
@@ -140,7 +142,7 @@ fun DriverHudModal(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     CustomGlyphIcon(glyph = "bingo", size = 16.dp)
                     Text(
-                        text = "${strings.extra.printMetaDest}: ${state.activePlan?.destinations ?: strings.services.defaultPlanUnset}" +
+                        text = "${strings.extra.printMetaDest}: ${stop?.activity ?: state.activePlan?.destinations ?: strings.services.defaultPlanUnset}" +
                             (distKm?.let { " (${strings.extra.modalHudDistanceKmFmt.fmt(it)})" } ?: ""),
                         color = Color(0xFFCBD5E1),
                         style = MaterialTheme.typography.bodySmall
@@ -186,7 +188,7 @@ fun DriverHudModal(
                 text = strings.toolsGames.hudOpenNavBtn,
                 icon = Icons.Default.Navigation,
                 onClick = {
-                    val destQuery = state.activePlan?.destinations ?: strings.extra.modalWikiDefaultQuery
+                    val destQuery = if (stop != null) "" else state.activePlan?.destinations ?: strings.extra.modalWikiDefaultQuery
                     if (!controller.launchExternalMapNavigation(lat ?: 0.0, lon ?: 0.0, destQuery, turnByTurn = true)) {
                         controller.showToast(strings.toolsGames.hudNoNavApp)
                     }

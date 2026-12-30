@@ -181,7 +181,7 @@ fun InteractiveMapModal(
                     ExpressiveTonalButton(
                         text = said("ここまでの道を調べる"), icon = Icons.Default.Navigation, modifier = Modifier.padding(top = 8.dp).testTag("map_stop_way"),
                         onClick = {
-                            if (!controller.launchExternalMapNavigation(stop.latitude!!, stop.longitude!!, stop.activity, turnByTurn = false)) controller.showToast(strings.toolsGames.hudNoNavApp)
+                            if (!controller.launchExternalMapNavigation(stop.latitude!!, stop.longitude!!, "", turnByTurn = false)) controller.showToast(strings.toolsGames.hudNoNavApp)
                         }
                     )
                 }

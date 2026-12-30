@@ -35,6 +35,8 @@ import com.example.core.designsystem.LiquidGlassCard
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.i18n.LocalAppStrings
 import com.example.core.platform.fmt
+import com.example.service.TravelGeoMath
+import com.example.core.platform.formatDecimal
 import com.example.ui.state.TravelPlannerController
 
 @Composable
@@ -48,12 +50,17 @@ fun TaxiDispatchModal(
     val strings = LocalAppStrings.current
 
     var origin by remember { mutableStateOf(userLoc.addressName.ifBlank { strings.extra.modalMapCenterBtn }) }
-    var destination by remember { mutableStateOf(state.activePlan?.destinations ?: strings.services.defaultPlanDest) }
+    val nextStop = remember { state.healthReport.nextEvent?.takeIf { it.latitude != null && it.longitude != null } }
+    var destination by remember { mutableStateOf(nextStop?.activity ?: state.activePlan?.destinations ?: strings.services.defaultPlanDest) }
     LaunchedEffect(strings.language) {
         if (origin.isBlank()) origin = strings.extra.modalMapCenterBtn
         if (destination.isBlank()) destination = strings.services.defaultPlanDest
     }
-    var distanceText by remember { mutableStateOf("4.5") }
+    // By road it is about a third longer than straight across.
+    val straight = remember(userLoc) {
+        nextStop?.takeIf { userLoc.isLiveGps }?.let { TravelGeoMath.calculateDistanceKm(userLoc.latitude, userLoc.longitude, it.latitude!!, it.longitude!!) }
+    }
+    var distanceText by remember(straight) { mutableStateOf(straight?.let { (it * 1.3).coerceAtLeast(0.5).formatDecimal(1) } ?: "4.5") }
     var hasChildSeat by remember { mutableStateOf(true) }
 
     val quotes = remember(origin, destination, distanceText, hasChildSeat, strings.language) {
