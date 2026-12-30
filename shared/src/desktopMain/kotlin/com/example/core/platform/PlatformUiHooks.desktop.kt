@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Print
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -621,8 +622,8 @@ actual fun PlatformBluetoothSyncSection(
     val strings = LocalAppStrings.current
     LiquidGlassCard(cornerRadius = 24.dp, strong = true, modifier = modifier) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CustomGlyphIcon(glyph = "bluetooth", size = 20.dp)
-            Text(strings.modals.btTabNearby, style = MaterialTheme.typography.titleMedium)
+            CustomGlyphIcon(glyph = "globe", size = 20.dp)
+            Text(strings.collab.lanServerTitle, style = MaterialTheme.typography.titleMedium)
         }
         Spacer(Modifier.height(6.dp))
         Text(
@@ -632,7 +633,7 @@ actual fun PlatformBluetoothSyncSection(
         )
         Spacer(Modifier.height(8.dp))
         ExpressiveTonalButton(
-            text = strings.collab.startServerBtn,
+            text = if (controller.isShioriServerRunning.collectAsState().value) strings.collab.stopServerBtn else strings.collab.startServerBtn,
             onClick = { controller.toggleShioriServer() },
             modifier = Modifier.fillMaxWidth()
         )

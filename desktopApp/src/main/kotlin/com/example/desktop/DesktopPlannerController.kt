@@ -1573,7 +1573,7 @@ class DesktopPlannerController(
             return
         }
         val groupCode = _activeFamilyGroup.value?.inviteCode ?: store.prefs.activeFamilyGroupCode
-        val grp = remoteGroupsByCode[groupCode] ?: return
+        val grp = remoteGroupsByCode[groupCode] ?: return showToast(currentStrings().services.toastNeedAuthAndGroup)
         scope.launch {
             _isFamilySyncBusy.value = true
             var count = 0
