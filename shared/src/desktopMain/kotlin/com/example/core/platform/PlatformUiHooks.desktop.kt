@@ -453,20 +453,16 @@ actual fun PlatformEmergencyToneEffect(active: Boolean) {
         if (active) {
             bgThread = thread(isDaemon = true, name = "sos-tone-desktop") {
                 runCatching {
-                    val sampleRate = 22050f
-                    val format = AudioFormat(sampleRate, 8, 1, true, false)
+                    val format = AudioFormat(com.example.domain.Whistle.RATE.toFloat(), 16, 1, true, false)
                     val line = AudioSystem.getSourceDataLine(format)
-                    line.open(format)
+                    line.open(format, 8_192)
                     line.start()
-                    val buf = ByteArray(1024)
-                    var phase = 0.0
+                    val sound = com.example.domain.Whistle.samples().let { heard -> ByteArray(heard.size * 2) { i -> (heard[i / 2].toInt() shr (8 * (i % 2))).toByte() } }
+                    var at = 0
                     while (running.get()) {
-                        for (i in buf.indices) {
-                            val freq = if ((System.currentTimeMillis() / 350L) % 2L == 0L) 1900.0 else 1450.0
-                            phase += 2.0 * Math.PI * freq / sampleRate
-                            buf[i] = (sin(phase) * 90.0).toInt().toByte()
-                        }
-                        line.write(buf, 0, buf.size)
+                        val piece = minOf(2_048, sound.size - at)
+                        line.write(sound, at, piece)
+                        at = (at + piece) % sound.size
                     }
                     line.stop()
                     line.close()

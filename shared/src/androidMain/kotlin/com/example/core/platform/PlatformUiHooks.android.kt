@@ -7,8 +7,9 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
-import android.media.AudioManager
-import android.media.ToneGenerator
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.TrafficStats
@@ -378,18 +379,33 @@ actual fun rememberPlatformRotationSensor(highRate: Boolean): Pair<Pair<Float, F
 @Composable
 actual fun PlatformEmergencyToneEffect(active: Boolean) {
     DisposableEffect(active) {
-        var tone: ToneGenerator? = null
-        if (active) {
-            tone = runCatching { ToneGenerator(AudioManager.STREAM_ALARM, 100) }.getOrNull()
-            tone?.startTone(ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK, 4500)
-        }
+        val sound = if (active) runCatching(::whistle).getOrNull() else null
         onDispose {
             runCatching {
-                tone?.stopTone()
-                tone?.release()
+                sound?.stop()
+                sound?.release()
             }
         }
     }
+}
+
+/** Goes on until it is stopped. The tone of the system that was used before fell silent after four and a half seconds. */
+private fun whistle(): AudioTrack {
+    val samples = com.example.domain.Whistle.samples()
+    return AudioTrack.Builder()
+        // As an alarm it is heard with the phone on silent too.
+        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+        .setAudioFormat(
+            AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(com.example.domain.Whistle.RATE)
+                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()
+        )
+        .setBufferSizeInBytes(samples.size * 2)
+        .setTransferMode(AudioTrack.MODE_STATIC)
+        .build().apply {
+            write(samples, 0, samples.size)
+            setLoopPoints(0, samples.size, -1)
+            play()
+        }
 }
 
 actual fun platformCheckNetworkStatus(language: AppLanguage): Triple<String, String, String> {

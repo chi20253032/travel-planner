@@ -669,4 +669,17 @@ class TripFeaturesTest {
         assertEquals("a small file goes as it is", 3, com.example.core.platform.pictureToRead(file)!!.size)
         file.delete()
     }
+
+    @Test
+    fun theWhistleIsLoudAndBlowsThreeTimes() {
+        val sound = com.example.domain.Whistle.samples()
+        val slice = com.example.domain.Whistle.RATE / 50
+        val loud = sound.toList().chunked(slice).map { part -> part.maxOf { kotlin.math.abs(it.toInt()) } > 8_000 }
+        assertEquals("three blasts", 3, loud.zipWithNext().count { (a, b) -> !a && b } + if (loud.first()) 1 else 0)
+        assertTrue("ends in silence, so that it can start over without a crack", sound.takeLast(slice).all { it.toInt() == 0 })
+        // Crossings of zero tell the height of the note.
+        val blast = sound.toList().subList(slice, slice * 26)
+        val hertz = blast.zipWithNext().count { (a, b) -> a < 0 && b >= 0 } * com.example.domain.Whistle.RATE / blast.size
+        assertTrue("$hertz Hz", hertz in 2_700..3_300)
+    }
 }
