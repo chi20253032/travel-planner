@@ -341,10 +341,10 @@ class TripFeaturesTest {
         assertEquals(null, slid.pressed(1))
         assertTrue(slid.pressed(8)!!.isSolved)
 
-        // 3 carries two on, 12 one back, and who is home does not throw again.
+        // 3 carries one on, 12 one back, and who is home does not throw again.
         var game = TripBoard(listOf("父", "子"))
         game = game.land(3).settle()
-        assertEquals(listOf(5, 0) to 1, game.at to game.turn)
+        assertEquals(listOf(4, 0) to 1, game.at to game.turn)
         game = game.copy(at = listOf(23, 10)).land(2).settle()
         assertEquals(listOf(23, 11), game.at)
         game = game.land(4).settle()
