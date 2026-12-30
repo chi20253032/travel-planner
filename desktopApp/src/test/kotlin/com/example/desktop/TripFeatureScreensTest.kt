@@ -281,7 +281,7 @@ class TripFeatureScreensTest {
             screen.picture("games_$style")
             screen.tap("game_board")
             screen.picture("game_board_$style")
-            repeat(3) { screen.tap("dice_roll_button"); repeat(12) { Thread.sleep(60); screen.wait(20) } }
+            repeat(2) { screen.tap("dice_roll_button"); repeat(16) { Thread.sleep(180); screen.wait(1) } }
             screen.picture("game_board_played_$style")
             screen.tap("dice_back_button")
             screen.tap("game_quiz_trip")
@@ -302,10 +302,10 @@ class TripFeatureScreensTest {
         listOf("LIQUID", "M3E").forEach { style ->
             val screen = on(style, 1000) { InteractiveMapModal(controller, onDismiss = {}) }
             fun number(text: String) = checkNotNull(screen.all().firstOrNull { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text } }) { "no $text" }.boundsInRoot.center
-            screen.wait(20)
+            screen.wait()
             assertTrue(screen.says("3"))
             screen.tap("map_day_1")
-            screen.wait(20)
+            screen.wait()
             assertTrue("two stops on the first day", screen.all().none { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "3" } })
             repeat(5) { Thread.sleep(300); screen.wait(2) }
             screen.picture("map_$style")
@@ -329,7 +329,6 @@ class TripFeatureScreensTest {
             screen.wait()
             assertTrue("$style: the stop that was pressed", screen.has("map_stop") && screen.says("10:00"))
             screen.tap("map_zoom_in_button")
-            screen.wait(10)
             screen.picture("map_stop_$style")
             screen.stage.close()
         }
