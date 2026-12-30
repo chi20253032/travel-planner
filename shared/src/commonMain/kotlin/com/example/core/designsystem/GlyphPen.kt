@@ -233,6 +233,32 @@ private fun GlyphPen.make(id: CustomGlyphId): Boolean {
             fill(box(0.18f, 0.74f, 0.82f, 0.88f, 0.05f), Color(0xFF475569))
             fill(bar(0.5f, 0.08f, 0.5f, 0.2f, 0.07f) + bar(0.18f, 0.2f, 0.26f, 0.29f, 0.07f) + bar(0.82f, 0.2f, 0.74f, 0.29f, 0.07f), GOLD)
         }
+        CustomGlyphId.AVATAR_PANDA -> {
+            val ink = Color(0xFF1E293B)
+            val face = dot(0.5f, 0.56f, 0.34f)
+            val marks = dot(0.36f, 0.52f, 0.09f) + dot(0.64f, 0.52f, 0.09f) + dot(0.5f, 0.66f, 0.045f)
+            fill(dot(0.24f, 0.26f, 0.11f) + dot(0.76f, 0.26f, 0.11f), ink)
+            fill(face, marks, Color.White, ink)
+            extra(dot(0.37f, 0.51f, 0.03f) + dot(0.63f, 0.51f, 0.03f), Color.White)
+        }
+        CustomGlyphId.MEDICAL -> {
+            val cross = box(0.42f, 0.28f, 0.58f, 0.72f) + box(0.28f, 0.42f, 0.72f, 0.58f)
+            fill(box(0.18f, 0.18f, 0.82f, 0.82f, 0.12f), cross, Color.White, RED)
+        }
+        CustomGlyphId.ALERT_RED -> fill(dot(0.5f, 0.5f, 0.37f), bar(0.36f, 0.36f, 0.64f, 0.64f, 0.1f) + bar(0.64f, 0.36f, 0.36f, 0.64f, 0.1f), RED)
+        CustomGlyphId.CHECK_GREEN -> fill(dot(0.5f, 0.5f, 0.37f), bar(0.32f, 0.52f, 0.45f, 0.65f, 0.1f) + bar(0.45f, 0.65f, 0.69f, 0.37f, 0.1f), GREEN)
+        CustomGlyphId.WARN_AMBER -> fill(poly(0.5f, 0.14f, 0.88f, 0.82f, 0.12f, 0.82f), bar(0.5f, 0.41f, 0.5f, 0.59f, 0.085f) + dot(0.5f, 0.72f, 0.045f), GOLD)
+        CustomGlyphId.CHECK_SHIELD -> fill(
+            poly(0.5f, 0.1f, 0.84f, 0.24f, 0.78f, 0.64f, 0.5f, 0.88f, 0.22f, 0.64f, 0.16f, 0.24f),
+            bar(0.35f, 0.49f, 0.46f, 0.6f, 0.095f) + bar(0.46f, 0.6f, 0.66f, 0.36f, 0.095f), GREEN
+        )
+        CustomGlyphId.COIN -> {
+            fill(
+                dot(0.5f, 0.5f, 0.39f),
+                bar(0.37f, 0.29f, 0.5f, 0.48f, 0.085f) + bar(0.63f, 0.29f, 0.5f, 0.48f, 0.085f) + bar(0.5f, 0.48f, 0.5f, 0.72f, 0.085f) +
+                    bar(0.38f, 0.51f, 0.62f, 0.51f, 0.06f) + bar(0.38f, 0.62f, 0.62f, 0.62f, 0.06f), GOLD
+            )
+        }
         else -> return false
     }
     return true

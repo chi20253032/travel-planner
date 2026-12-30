@@ -58,17 +58,6 @@ internal fun DrawScope.drawCustomGlyph(id: CustomGlyphId, tintOverride: Color?) 
             drawCircle(Color(0xFF334155), radius = r * 0.08f, center = Offset(w * 0.62f, h * 0.56f))
             drawCircle(pink, radius = r * 0.09f, center = Offset(c.x, h * 0.67f))
         }
-        CustomGlyphId.AVATAR_PANDA -> {
-            val ink = tintOverride ?: Color(0xFF1E293B)
-            drawCircle(ink, radius = r * 0.22f, center = Offset(w * 0.24f, h * 0.26f))
-            drawCircle(ink, radius = r * 0.22f, center = Offset(w * 0.76f, h * 0.26f))
-            drawCircle(Color.White, radius = r * 0.68f, center = Offset(c.x, h * 0.56f))
-            drawCircle(ink, radius = r * 0.18f, center = Offset(w * 0.36f, h * 0.52f))
-            drawCircle(ink, radius = r * 0.18f, center = Offset(w * 0.64f, h * 0.52f))
-            drawCircle(Color.White, radius = r * 0.06f, center = Offset(w * 0.37f, h * 0.51f))
-            drawCircle(Color.White, radius = r * 0.06f, center = Offset(w * 0.63f, h * 0.51f))
-            drawCircle(ink, radius = r * 0.09f, center = Offset(c.x, h * 0.66f))
-        }
         CustomGlyphId.AVATAR_LION -> {
             val mane = tintOverride ?: Color(0xFFD97706)
             drawCircle(mane, radius = r * 0.86f, center = Offset(c.x, h * 0.54f))
@@ -348,12 +337,6 @@ internal fun DrawScope.drawCustomGlyph(id: CustomGlyphId, tintOverride: Color?) 
                 lineTo(w * 0.22f, h * 0.64f); lineTo(w * 0.16f, h * 0.26f); close()
             }, col)
         }
-        CustomGlyphId.MEDICAL -> {
-            val red = tintOverride ?: Color(0xFFEF4444)
-            drawRoundRect(Color.White, Offset(w * 0.18f, h * 0.18f), Size(w * 0.64f, h * 0.64f), CornerRadius(r * 0.24f))
-            drawRect(red, Offset(w * 0.42f, h * 0.28f), Size(w * 0.16f, h * 0.44f))
-            drawRect(red, Offset(w * 0.28f, h * 0.42f), Size(w * 0.44f, h * 0.16f))
-        }
         CustomGlyphId.WATER -> {
             val cyan = tintOverride ?: Color(0xFF06B6D4)
             drawPath(Path().apply {
@@ -362,35 +345,6 @@ internal fun DrawScope.drawCustomGlyph(id: CustomGlyphId, tintOverride: Color?) 
                 cubicTo(w * 0.18f, h * 0.86f, w * 0.18f, h * 0.48f, w * 0.50f, h * 0.12f)
                 close()
             }, cyan)
-        }
-        CustomGlyphId.ALERT_RED -> {
-            val red = tintOverride ?: Color(0xFFEF4444)
-            drawCircle(red, radius = r * 0.72f, center = c)
-            drawLine(Color.White, Offset(w * 0.34f, h * 0.34f), Offset(w * 0.66f, h * 0.66f), strokeWidth = stroke * 1.1f, cap = StrokeCap.Round)
-            drawLine(Color.White, Offset(w * 0.66f, h * 0.34f), Offset(w * 0.34f, h * 0.66f), strokeWidth = stroke * 1.1f, cap = StrokeCap.Round)
-        }
-        CustomGlyphId.CHECK_GREEN -> {
-            val green = tintOverride ?: Color(0xFF10B981)
-            drawCircle(green, radius = r * 0.74f, center = c)
-            drawPath(Path().apply {
-                moveTo(w * 0.30f, h * 0.52f); lineTo(w * 0.45f, h * 0.68f); lineTo(w * 0.72f, h * 0.34f)
-            }, Color.White, style = Stroke(stroke * 1.2f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        }
-        CustomGlyphId.WARN_AMBER -> {
-            val amber = tintOverride ?: Color(0xFFF59E0B)
-            drawPath(Path().apply {
-                moveTo(w * 0.50f, h * 0.14f); lineTo(w * 0.88f, h * 0.82f); lineTo(w * 0.12f, h * 0.82f); close()
-            }, amber)
-            drawLine(Color.White, Offset(c.x, h * 0.38f), Offset(c.x, h * 0.60f), strokeWidth = stroke, cap = StrokeCap.Round)
-            drawCircle(Color.White, radius = r * 0.08f, center = Offset(c.x, h * 0.72f))
-        }
-        CustomGlyphId.COIN -> {
-            val gold = tintOverride ?: Color(0xFFF59E0B)
-            drawCircle(gold, radius = r * 0.74f, center = c)
-            drawCircle(Color(0xFFFDE68A), radius = r * 0.54f, center = c, style = Stroke(stroke * 0.8f))
-            drawLine(Color.White, Offset(w * 0.36f, h * 0.34f), Offset(w * 0.50f, h * 0.52f), strokeWidth = stroke, cap = StrokeCap.Round)
-            drawLine(Color.White, Offset(w * 0.64f, h * 0.34f), Offset(w * 0.50f, h * 0.52f), strokeWidth = stroke, cap = StrokeCap.Round)
-            drawLine(Color.White, Offset(w * 0.50f, h * 0.52f), Offset(w * 0.50f, h * 0.72f), strokeWidth = stroke, cap = StrokeCap.Round)
         }
         CustomGlyphId.CAMERA -> {
             val cam = tintOverride ?: Color(0xFF4F46E5)
@@ -493,17 +447,6 @@ internal fun DrawScope.drawCustomGlyph(id: CustomGlyphId, tintOverride: Color?) 
                 moveTo(c.x, h * 0.18f); lineTo(w * 0.58f, c.y); lineTo(w * 0.42f, c.y); close()
             }, col)
             drawCircle(Color.White, radius = r * 0.11f, center = c)
-        }
-        CustomGlyphId.CHECK_SHIELD -> {
-            val col = tintOverride ?: Color(0xFF10B981)
-            drawPath(Path().apply {
-                moveTo(w * 0.50f, h * 0.10f); lineTo(w * 0.84f, h * 0.24f)
-                lineTo(w * 0.78f, h * 0.64f); lineTo(w * 0.50f, h * 0.88f)
-                lineTo(w * 0.22f, h * 0.64f); lineTo(w * 0.16f, h * 0.24f); close()
-            }, col)
-            drawPath(Path().apply {
-                moveTo(w * 0.34f, h * 0.50f); lineTo(w * 0.46f, h * 0.62f); lineTo(w * 0.68f, h * 0.36f)
-            }, Color.White, style = Stroke(stroke * 1.15f, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
         else -> {
             val accent = tintOverride ?: Color(0xFF6366F1)
