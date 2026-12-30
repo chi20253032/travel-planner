@@ -60,36 +60,53 @@ sleep "$((WAIT * 2))"
 PID="$(device pidof "$APP" || true)"
 [ -n "$PID" ] || { problems; echo "::error::The app did not start."; exit 1; }
 
-# open_tabs NAME ROUNDS: the seven tabs of the bar, starting in the middle so that each tap changes the tab.
+# Where a tab of the bar is: "x y", or nothing while it is not there. The chosen tab is wider than the others, so
+# every tap moves the rest; the bar is the lowest thing on the screen that has the name.
+tab() {
+  device cat /sdcard/words.xml 2>/dev/null | tr '>' '\n' | grep -F -e "text=\"$1\"" -e "content-desc=\"$1\"" |
+    sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p' |
+    awk '{y=int(($2+$4)/2); if (y > 1950 && y >= low) {low=y; at=int(($1+$3)/2) " " y}} END {print at}' || true
+}
+TABS=("Wallet &amp; Log" "Home" "Itinerary" "Family &amp; Safety" "Food &amp; Gear" "Share &amp; Lab" "AI Agent")
+
+# open_tabs NAME ROUNDS: the seven tabs of the bar, each found by its name. The first is not the one already open.
 open_tabs() {
-  local name="$1" rounds="$2" seen round x now found mark different last="" try
-  seen="$(mktemp)"
+  local name="$1" rounds="$2" seen round number at now found mark different last="" try file
   for round in $(seq "$rounds"); do
-    for x in 685 257 399 542 827 970 114; do
-      device input tap "$x" 2175
+    seen="$(mktemp)"
+    words > /dev/null
+    for number in "${!TABS[@]}"; do
+      at=""
+      for try in 1 2 3 4 5; do
+        at="$(tab "${TABS[$number]}")"
+        [ -z "$at" ] || break
+        sleep 2; words > /dev/null
+      done
+      [ -n "$at" ] || { echo "::error::The tab ${TABS[$number]} is not on the screen in $name $round."; exit 1; }
+      # shellcheck disable=SC2086
+      device input tap $at
       sleep "$WAIT"
+      file="$PICTURES/${name}${round}_tab$((number + 1))"
       now="$(device pidof "$APP" || true)"
-      "$ADB" exec-out screencap -p > "$PICTURES/${name}${round}_x${x}.png" || true
+      "$ADB" exec-out screencap -p > "$file.png" || true
       found="$(problems)"
       if [ "$now" != "$PID" ] || [ -n "$found" ]; then
-        echo "$found"; echo "::error::The app crashed or stopped answering at x=$x in $name $round."; exit 1
+        echo "$found"; echo "::error::The app crashed or stopped answering at ${TABS[$number]} in $name $round."; exit 1
       fi
-      if [ "$round" = 1 ]; then
-        # A slow emulator may still show the tab before.
-        for try in 1 2 3; do
-          words > "$PICTURES/${name}_x${x}.txt"
-          mark="$(md5sum < "$PICTURES/${name}_x${x}.txt" | cut -c1-8)"
-          [ "$mark" = "$last" ] || break
-          sleep "$WAIT"
-        done
-        last="$mark"
-        echo "$mark" >> "$seen"; echo "$name x=$x words $mark"
-      fi
+      # A slow emulator may still show the tab before.
+      for try in 1 2 3; do
+        words > "$file.txt"
+        mark="$(md5sum < "$file.txt" | cut -c1-8)"
+        [ "$mark" = "$last" ] || break
+        sleep "$WAIT"
+      done
+      last="$mark"
+      echo "$mark" >> "$seen"; echo "$name $round, ${TABS[$number]} at $at: words $mark"
     done
+    different="$(sort -u "$seen" | wc -l)"
+    echo "$name $round: $different different screens, no crash"
+    [ "$different" -eq 7 ] || { echo "::error::Only $different of 7 tabs opened in $name $round."; exit 1; }
   done
-  different="$(sort -u "$seen" | wc -l)"
-  echo "$name: $different different screens, no crash"
-  [ "$different" -eq 7 ] || { echo "::error::Only $different of 7 tabs opened in $name."; exit 1; }
 }
 
 open_tabs round 2
