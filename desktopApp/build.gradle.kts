@@ -32,6 +32,12 @@ val parsedAppVersionName = Regex("""(?m)^\s*versionName\s*=\s*"([^"]+)"""")
     .find(appBuildGradleText)?.groupValues?.get(1)?.trim()
     ?: error("Could not parse versionName from app/build.gradle.kts")
 
+tasks.test {
+    // The screens are drawn by the processor, one core for each class of tests.
+    maxParallelForks = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 4)
+    maxHeapSize = "2g"
+}
+
 compose.desktop {
     application {
         mainClass = "com.example.desktop.MainKt"
