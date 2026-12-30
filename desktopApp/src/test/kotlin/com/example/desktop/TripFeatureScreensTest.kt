@@ -74,7 +74,9 @@ class TripFeatureScreensTest {
         }
 
         fun tapWords(words: String) {
-            var node: SemanticsNode? = checkNotNull(all().firstOrNull { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { words in it.text } }) { "no $words" }
+            fun with(fits: (String) -> Boolean) = all().firstOrNull { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { fits(it.text) } }
+            // The very words first, then a longer text they are part of.
+            var node: SemanticsNode? = checkNotNull(with { it == words } ?: with { words in it }) { "no $words" }
             while (node != null && node.config.getOrNull(SemanticsActions.OnClick) == null) node = node.parent
             checkNotNull(node) { "$words cannot be tapped" }.config[SemanticsActions.OnClick].action!!.invoke()
             wait()
@@ -251,8 +253,9 @@ class TripFeatureScreensTest {
         })
         listOf("LIQUID", "M3E").forEach { style ->
             val list = on(style, 1700) { ItineraryScreen(bottomPadding = 0.dp, controller = controller, onOpenModal = {}) }
-            assertTrue(style, list.has("day_head_1") && list.has("day_weather_1") && list.has("day_head_2"))
+            list.tapWords("すべて")
             list.picture("days_$style")
+            assertTrue(style, list.has("day_head_1") && list.has("day_weather_1") && list.has("day_head_2"))
             list.stage.close()
         }
         val plan = controller.uiState.value.activePlan!!
@@ -302,8 +305,10 @@ class TripFeatureScreensTest {
         listOf("LIQUID", "M3E").forEach { style ->
             val screen = on(style, 1000) { InteractiveMapModal(controller, onDismiss = {}) }
             fun number(text: String) = checkNotNull(screen.all().firstOrNull { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text } }) { "no $text" }.boundsInRoot.center
+            // On the way it opens on today, which is the first day.
+            screen.tap("map_day_0")
             screen.wait()
-            assertTrue(screen.says("3"))
+            assertTrue("$style: the stop of the second day", screen.all().any { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "3" } })
             screen.tap("map_day_1")
             screen.wait()
             assertTrue("two stops on the first day", screen.all().none { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "3" } })

@@ -20,7 +20,7 @@ internal object I18nPacksItinerary {
             emptyTimelineSub = "上のフォームから予定を追加するか、下の「雛形」からワンタップ生成できます",
             editScheduleDialogTitle = "スケジュールを編集",
             scheduleDayLabel = "日目",
-            scheduleTimeLabel = "時刻 (HH:MM)",
+            scheduleTimeLabel = "時刻",
             scheduleTitleLabel = "予定タイトル",
             scheduleNoteLabel = "メモ",
             scheduleEditDesc = "予定を編集",
