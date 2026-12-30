@@ -30,7 +30,7 @@ class SaidTextTest {
         val root = listOf(File("../shared"), File("shared")).first { it.isDirectory }.resolve("src/commonMain/kotlin/com/example/ui/features")
         val cards = listOf("TripModeControlCenterCard", "UnifiedUpdateCenterCard", "TripDayCard", "MealGuardCard", "UiStyleCard", "PlanScriptStudioModal", "QuickDataUpdateUi", "TodayModeModal", "TripRecapModal", "BookingsModal", "EarlierTripModal", "SavedCopiesCard", "DeviceCheckModal")
         val plain = Regex("\"([^\"\\\\$]*[ぁ-んァ-ヶ一-龠][^\"\\\\$]*)\"")
-        val samples = setOf("2日目", "出発", "配信", " 未取得")
+        val samples = setOf("2日目", "出発", "配信", " 未取得", "新幹線")
         val missing = cards.flatMap { card ->
             val source = root.resolve("$card.kt").readLines().filterNot { it.trim().startsWith("//") }.joinToString("\n")
             // The pieces of longer sentences are put together before they are shown.
