@@ -270,7 +270,7 @@ object V61Translations {
 
     fun progressStripAiFixBtn(lang: AppLanguage): String = pick(
         lang,
-        ja = "AI自動改善",
+        ja = "AIに整えてもらう",
         en = "AI Quick Fix",
         zhCn = "AI 一键优化",
         zhTw = "AI 一鍵最佳化",
