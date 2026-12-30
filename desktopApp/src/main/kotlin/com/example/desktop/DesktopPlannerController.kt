@@ -56,7 +56,6 @@ import com.example.domain.TripThreeWayMerge
 import com.example.domain.TripModeEngine
 import com.example.domain.TripLook
 import com.example.domain.TripModePreset
-import java.time.LocalTime
 import com.example.domain.TripSnapshotBundle
 import com.example.service.AiActionProposal
 import com.example.service.AiCodedShioriResult
@@ -2301,7 +2300,7 @@ class DesktopPlannerController(
             it.copy(
                 prefs = it.prefs.copy(
                     dataRevision = outcome.appliedRevision,
-                    lastDataUpdateAt = if (checked) System.currentTimeMillis() else it.prefs.lastDataUpdateAt,
+                    lastDataUpdateAt = if (checked) com.example.core.platform.platformCurrentTimeMillis() else it.prefs.lastDataUpdateAt,
                     lastDataUpdateBytes = outcome.appliedSizeBytes,
                     dataUpdateNotice = outcome.appliedNotice,
                     dataUpdateSduiJson = outcome.appliedSduiThemeJson,
@@ -2515,7 +2514,7 @@ class DesktopPlannerController(
             current = TripModePreset.fromCode(store.prefs.tripModePreset),
             day = trip?.let { TripAutoMode.dayNumber(it) },
             timeline = trip?.let { plan -> store.timeline.filter { it.travelId == plan.id } }.orEmpty(),
-            nowMinutes = LocalTime.now().let { it.hour * 60 + it.minute },
+            nowMinutes = com.example.core.platform.DesktopClock.now().let { it.hour * 60 + it.minute },
             batteryPercent = -1,
             charging = false
         )

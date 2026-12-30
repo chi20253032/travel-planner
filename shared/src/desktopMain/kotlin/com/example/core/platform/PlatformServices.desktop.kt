@@ -27,22 +27,29 @@ import java.util.zip.GZIPOutputStream
 
 actual val isDesktopPlatform: Boolean = true
 
-actual fun platformCurrentTimeMillis(): Long = System.currentTimeMillis()
+/** The time the app goes by; a test sets it to live through a trip. */
+object DesktopClock {
+    @Volatile
+    var millis: () -> Long = System::currentTimeMillis
+    fun now(): java.time.LocalDateTime = java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(millis()), java.time.ZoneId.systemDefault())
+}
+
+actual fun platformCurrentTimeMillis(): Long = DesktopClock.millis()
 
 actual fun platformUuid(): String = UUID.randomUUID().toString()
 
 actual fun platformDefaultLanguageTag(): String = Locale.getDefault().toLanguageTag()
 
-actual fun platformCurrentYear(): Int = LocalDate.now().year
+actual fun platformCurrentYear(): Int = DesktopClock.now().toLocalDate().year
 
-actual fun platformCurrentDateIso(): String = LocalDate.now().toString()
+actual fun platformCurrentDateIso(): String = DesktopClock.now().toLocalDate().toString()
 
-actual fun platformAddDaysIsoDate(daysToAdd: Long): String = LocalDate.now().plusDays(daysToAdd).toString()
+actual fun platformAddDaysIsoDate(daysToAdd: Long): String = DesktopClock.now().toLocalDate().plusDays(daysToAdd).toString()
 
 actual fun platformDaysBetweenIsoDate(startDateIso: String): Long? = runCatching {
     if (startDateIso.isBlank()) return@runCatching null
     val start = LocalDate.parse(startDateIso.trim())
-    ChronoUnit.DAYS.between(LocalDate.now(), start)
+    ChronoUnit.DAYS.between(DesktopClock.now().toLocalDate(), start)
 }.getOrNull()
 
 actual fun platformFormatDateYmdHm(timestampMs: Long): String =

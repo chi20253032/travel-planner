@@ -1,0 +1,148 @@
+package com.example.desktop
+
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.unit.Density
+import com.example.core.designsystem.FamilyTravelExpressiveTheme
+import com.example.core.i18n.AppLanguage
+import com.example.core.platform.DesktopClock
+import com.example.data.models.TravelBudget
+import com.example.data.prefs.ExpressiveThemeId
+import com.example.data.prefs.UiStyle
+import com.example.ui.navigation.MainTab
+import com.example.ui.screens.MainShellScreen
+import com.example.ui.state.PlannerWidthClass
+import java.io.File
+import java.nio.file.Files
+import java.time.LocalDateTime
+import java.time.ZoneId
+import org.jetbrains.skia.EncodedImageFormat
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The whole app on the way: out by night bus, one night in Yokohama, back by Shinkansen. Pictures are in build/ui-trip. */
+class YokohamaScreensTest {
+    private val out = File("build/ui-trip").apply { mkdirs() }
+
+    @After
+    fun theRealTimeAgain() {
+        DesktopClock.millis = System::currentTimeMillis
+    }
+
+    private fun at(moment: String) = LocalDateTime.parse(moment).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    /** The app opened at [moment]; its time goes on with the frames. */
+    private inner class App(moment: String, controller: DesktopPlannerController, style: String, tab: MainTab, high: Int, dark: Boolean) {
+        private val opened = at(moment)
+        private var now = 0L
+
+        init {
+            DesktopClock.millis = { opened + now / 1_000_000 }
+        }
+
+        val stage = Stage(411 * 2, high * 2, Density(2f)) {
+            FamilyTravelExpressiveTheme(
+                themeId = ExpressiveThemeId.SAKURA_INDIGO, isDark = dark, oledBlack = false, fontScale = 1f,
+                uiStyle = UiStyle.fromCode(style), appLanguage = AppLanguage.JA
+            ) { MainShellScreen(controller, PlannerWidthClass.COMPACT, startTab = tab) }
+        }
+
+        fun wait(frames: Int = 10, millis: Long = 200) = repeat(frames) { now += millis * 1_000_000; stage.render(now).close() }
+
+        fun all(): List<SemanticsNode> = stage.semanticsOwners.flatMap { owner ->
+            fun under(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::under)
+            under(owner.unmergedRootSemanticsNode)
+        }
+
+        fun says(text: String) = all().any { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text in it.text } }
+        fun has(tag: String) = all().any { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
+
+        fun tap(words: String) {
+            var node: SemanticsNode? = checkNotNull(all().lastOrNull { n ->
+                n.config.getOrNull(SemanticsProperties.TestTag) == words || n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == words }
+            }) { "no $words" }
+            fun within(it: SemanticsNode): List<SemanticsNode> = listOf(it) + it.children.flatMap(::within)
+            val inside = within(node!!).firstOrNull { it.config.getOrNull(SemanticsActions.OnClick) != null }
+            while (inside == null && node != null && node.config.getOrNull(SemanticsActions.OnClick) == null) node = node.parent
+            checkNotNull(inside ?: node) { "$words cannot be tapped" }.config[SemanticsActions.OnClick].action!!.invoke()
+            wait()
+        }
+
+        fun picture(name: String) {
+            now += 200_000_000L
+            val image = stage.render(now)
+            File(out, "$name.png").writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
+            image.close()
+        }
+    }
+
+    private fun open(
+        moment: String, controller: DesktopPlannerController, style: String = "LIQUID", tab: MainTab = MainTab.HOME,
+        high: Int = 1300, dark: Boolean = false, then: App.() -> Unit
+    ) = App(moment, controller, style, tab, high, dark).run {
+        try {
+            wait()
+            then()
+        } finally {
+            stage.close()
+        }
+    }
+
+    private fun trip(): DesktopPlannerController {
+        DesktopClock.millis = { at("2027-07-01T20:00") }
+        val dir = Files.createTempDirectory("ftp_trip")
+        return DesktopPlannerController(dir.resolve("s.json"), DesktopFirebaseSyncService(dir.resolve("a.json"))).apply {
+            createTravelPlan("横浜 花博", "横浜", "1泊2日", "夜行バス・新幹線", "みなとみらいのホテル", "予約済み", "2027-08-06", "大阪", "")
+            addMember("パパ", "パパ", "avatar_fox", "#3B82F6")
+            addMember("ママ", "ママ", "avatar_bear", "#EC4899")
+            addMember("こども", "子", "avatar_rabbit", "#22C55E")
+            listOf(
+                Triple(1, "22:30", "夜行バス 大阪駅発"), Triple(2, "06:40", "横浜駅に到着・朝ごはん"), Triple(2, "09:30", "GREEN×EXPO 2027"),
+                Triple(2, "18:00", "ホテルにチェックイン"), Triple(3, "10:00", "カップヌードルミュージアム"), Triple(3, "17:30", "新幹線 新横浜発"),
+                Triple(3, "19:45", "新大阪に到着")
+            ).forEach { (day, time, name) -> addTimelineItem(day, time, name, "") }
+            uiState.value.timeline.single { "EXPO" in it.activity }.let { updateTimelineItem(it.copy(rainPlan = "三菱みなとみらい技術館")) }
+            uiState.value.timeline.single { "ホテル" in it.activity }.let { updateTimelineItem(it.copy(bookingNo = "YK-2027", checkIn = "15:00")) }
+            listOf("切符はパパ", "薬はママ", "アイマスク", "帽子").forEach(::addChecklistItem)
+            updateBudget(TravelBudget(travelId = uiState.value.activePlan!!.id, transportCost = 60_000, accommodationCost = 30_000, foodCost = 20_000, otherCost = 10_000))
+            addExpense("夜行バス", 21_000, "パパ", "全員", "交通")
+        }
+    }
+
+    @Test
+    fun theHomeScreenFromTheEveningBeforeUntilTheDayAfter() {
+        val controller = trip()
+        listOf(
+            Triple("1_day_before", "2027-08-05T21:00", "1日"), Triple("2_before_the_bus", "2027-08-06T21:40", "夜行バス 大阪駅発"),
+            Triple("3_on_the_bus", "2027-08-07T02:10", "夜行バス 大阪駅発"), Triple("4_morning", "2027-08-07T07:00", "横浜駅に到着・朝ごはん"),
+            Triple("5_expo", "2027-08-07T13:00", "GREEN×EXPO 2027"), Triple("6_hotel", "2027-08-07T21:30", "ホテルにチェックイン"),
+            Triple("7_second_day", "2027-08-08T08:20", "カップヌードルミュージアム"), Triple("8_train_home", "2027-08-08T17:10", "新幹線 新横浜発"),
+            Triple("9_home_again", "2027-08-08T21:30", "横浜 花博"), Triple("10_day_after", "2027-08-09T10:00", "横浜 花博")
+        ).forEach { (name, moment, words) ->
+            open(moment, controller, dark = name.startsWith("3") || name.startsWith("6")) {
+                picture(name)
+                assertTrue("$name: $words", says(words))
+            }
+        }
+    }
+
+    @Test
+    fun aDayInYokohamaByFinger() {
+        val controller = trip()
+        // The screen left open: the bus arrives without anyone touching it.
+        open("2027-08-07T06:38", controller) {
+            wait(frames = 75, millis = 2_000)
+            picture("arrives")
+            assertTrue(says("横浜駅に到着・朝ごはん"))
+        }
+        open("2027-08-07T09:40", controller, tab = MainTab.ITINERARY, high = 1500) { picture("itinerary_day2") }
+        open("2027-08-07T18:20", controller, tab = MainTab.WALLET_LOG, high = 1500) { picture("wallet_day2") }
+        open("2027-08-07T12:20", controller, tab = MainTab.FOOD_GOODS, high = 1500) { picture("food_day2") }
+        open("2027-08-07T12:20", controller, tab = MainTab.CARE, high = 1500) { picture("care_day2") }
+        assertEquals(7, controller.uiState.value.timeline.size)
+    }
+}

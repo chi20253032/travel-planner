@@ -15,7 +15,7 @@ jobs:
           - {name: glass, run: "GlassNatureTest GlassMotionTest"}
           - {name: app, run: "DesktopAppTest DesktopCloudSyncTest SyncTortureTest TripCopiesTest"}
           - {name: screens, run: "TripFeatureScreensTest TripFeaturesTest MapTilesTest"}
-          - {name: yokohama, run: "YokohamaTripTest"}
+          - {name: yokohama, run: "YokohamaTripTest YokohamaScreensTest"}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
