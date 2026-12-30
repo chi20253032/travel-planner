@@ -168,6 +168,20 @@ actual fun PlatformHeroBannerImage(
     }
 }
 
+/** A picture for the AI to read: as it is while it is small, else drawn smaller, still sharp enough for small print. */
+fun pictureToRead(file: File): ByteArray? = runCatching {
+    if (file.length() <= 4L * 1024L * 1024L) return file.readBytes()
+    val picture = javax.imageio.ImageIO.read(file) ?: return if (file.length() <= 12L * 1024L * 1024L) file.readBytes() else null
+    val k = minOf(1.0, 2600.0 / maxOf(picture.width, picture.height))
+    val small = java.awt.image.BufferedImage((picture.width * k).toInt().coerceAtLeast(1), (picture.height * k).toInt().coerceAtLeast(1), java.awt.image.BufferedImage.TYPE_INT_RGB)
+    small.createGraphics().run {
+        setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC)
+        drawImage(picture, 0, 0, small.width, small.height, java.awt.Color.WHITE, null)
+        dispose()
+    }
+    java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(small, "jpg", it) }.toByteArray()
+}.getOrNull()
+
 @Composable
 actual fun rememberPlatformImagePicker(
     maxItems: Int,
@@ -188,9 +202,8 @@ actual fun rememberPlatformImagePicker(
                         isVisible = true
                     }
                     dialog.files.take(maxItems).mapNotNull { file ->
-                        if (file.length() > 8L * 1024L * 1024L) return@mapNotNull null
                         val b64 = if (includeBase64) {
-                            runCatching { Base64.getEncoder().encodeToString(file.readBytes()) }.getOrNull()
+                            pictureToRead(file)?.let { Base64.getEncoder().encodeToString(it) }
                         } else null
                         PickedMediaResult(file.toURI().toString(), b64)
                     }
@@ -812,10 +825,9 @@ actual fun rememberPlatformGenericFileImporter(
                     val file = File(dialog.directory, chosen)
                     val lower = chosen.lowercase()
                     if (lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".webp")) {
-                        require(file.length() <= 6L * 1024L * 1024L) { "Image exceeds 6MB limit" }
-                        val bytes = file.readBytes()
+                        val bytes = requireNotNull(pictureToRead(file)) { "この写真は開けませんでした。別の写真で試してください" }
                         val b64 = Base64.getEncoder().encodeToString(bytes)
-                        val prefix = if (lower.endsWith(".png")) "data:image/png;base64," else "data:image/jpeg;base64,"
+                        val prefix = if (bytes[0] == 0x89.toByte()) "data:image/png;base64," else "data:image/jpeg;base64,"
                         Triple(chosen, null, "$prefix$b64")
                     } else {
                         require(file.length() <= 4L * 1024L * 1024L) { "Text file exceeds 4MB limit" }

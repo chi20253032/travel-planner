@@ -179,7 +179,7 @@ fun WalletAndMemoriesScreen(
             receiptAsked = true
             controller.scanReceiptAndProposeExpense(picture)
         } else if (picked.isNotEmpty()) {
-            controller.showToast(said("この写真は大きすぎて読めません。レシートだけを撮り直すか、金額を手で入れてください", strings.language))
+            controller.showToast(said("この写真は開けませんでした。別の写真で試してください", strings.language))
         }
     }
     // What was read goes into the form, so that it can be looked over and shared out before it counts.

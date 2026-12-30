@@ -323,13 +323,7 @@ class MainActivity : ComponentActivity() {
                         scope.launch {
                             val b64 = if (includeBase64) {
                                 withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        ctx.contentResolver.openInputStream(uri)?.use { stream ->
-                                            readBoundedBytes(stream, 6 * 1024 * 1024)?.let { bytes ->
-                                                Base64.encodeToString(bytes, Base64.NO_WRAP)
-                                            }
-                                        }
-                                    }.getOrNull()
+                                    com.example.service.PictureToRead.jpeg(ctx, uri)?.let { Base64.encodeToString(it, Base64.NO_WRAP) }
                                 }
                             } else null
                             currentOnPicked(listOf(PickedMediaResult(uri.toString(), b64)))
@@ -490,12 +484,8 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                                 if (mime.startsWith("image/") || displayName.lowercase().let { it.endsWith(".png") || it.endsWith(".jpg") || it.endsWith(".jpeg") || it.endsWith(".webp") }) {
-                                    val bytes = ctx.contentResolver.openInputStream(uri)?.use { stream ->
-                                        readBoundedBytes(stream, 6 * 1024 * 1024) ?: error("Image exceeds 6 MB limit")
-                                    } ?: ByteArray(0)
-                                    val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
-                                    val prefix = if (mime.contains("png") || displayName.endsWith(".png", true)) "data:image/png;base64," else "data:image/jpeg;base64,"
-                                    Triple(displayName, null as String?, "$prefix$b64")
+                                    val bytes = com.example.service.PictureToRead.jpeg(ctx, uri) ?: error("この写真は開けませんでした。別の写真で試してください")
+                                    Triple(displayName, null as String?, "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP))
                                 } else {
                                     val bytes = ctx.contentResolver.openInputStream(uri)?.use { stream ->
                                         readBoundedBytes(stream, 8 * 1024 * 1024) ?: error("File exceeds 8 MB limit")

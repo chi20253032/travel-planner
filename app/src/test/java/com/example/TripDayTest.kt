@@ -96,6 +96,20 @@ class TripDayTest {
         assertNull(LiveUpdatesManager.shownTripId(context))
     }
 
+    /** Photos of 5 to 15 MB, as every camera makes them, were turned away: no receipt could be read from them. */
+    @Test
+    fun aPhotoStraightFromTheCameraIsReadInItsTrueShape() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val file = java.io.File(context.cacheDir, "receipt.png")
+        file.outputStream().use { android.graphics.Bitmap.createBitmap(3900, 1300, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        val read = com.example.service.PictureToRead.jpeg(context, android.net.Uri.fromFile(file))!!
+        assertEquals("a JPEG", 0xFF.toByte() to 0xD8.toByte(), read[0] to read[1])
+        val size = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { android.graphics.BitmapFactory.decodeByteArray(read, 0, read.size, it) }
+        assertEquals(2600 to 866, size.outWidth to size.outHeight)
+        file.writeText("no picture")
+        assertNull(com.example.service.PictureToRead.jpeg(context, android.net.Uri.fromFile(file)))
+    }
+
     /** The speed, the arrow to the meeting place and the dot on the map stood still from the moment the app was opened. */
     @Test
     fun whereThePhoneIsMovesAlongAndYesterdayIsNotHere() = runBlocking {

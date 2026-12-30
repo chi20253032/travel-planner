@@ -652,4 +652,21 @@ class TripFeaturesTest {
         assertEquals("", com.example.service.web.ShioriWebUiHelpers.stickerWord("sparkles"))
         assertEquals("夏の思い出", com.example.service.web.ShioriWebUiHelpers.stickerWord("夏の思い出"))
     }
+
+    @Test
+    fun aPhotoStraightFromTheCameraCanBeRead() {
+        val file = java.io.File.createTempFile("receipt", ".png")
+        val chance = java.util.Random(7)
+        val photo = java.awt.image.BufferedImage(4000, 3000, java.awt.image.BufferedImage.TYPE_INT_RGB)
+        for (y in 0 until 3000) for (x in 0 until 4000) photo.setRGB(x, y, if (x % 5 == 0) chance.nextInt(0xFFFFFF) else 0xFFFFFF)
+        javax.imageio.ImageIO.write(photo, "png", file)
+        assertTrue("${file.length()}", file.length() > 6L * 1024 * 1024)
+        val read = com.example.core.platform.pictureToRead(file)!!
+        val seen = javax.imageio.ImageIO.read(read.inputStream())
+        assertEquals(2600, seen.width)
+        assertEquals(1950, seen.height)
+        file.writeBytes(byteArrayOf(1, 2, 3))
+        assertEquals("a small file goes as it is", 3, com.example.core.platform.pictureToRead(file)!!.size)
+        file.delete()
+    }
 }

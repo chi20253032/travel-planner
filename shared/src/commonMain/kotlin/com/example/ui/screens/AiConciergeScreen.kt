@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.i18n.said
 import com.example.core.uikit.secondaryGlow
 import com.example.core.uikit.Bursts
 import com.example.core.uikit.contentTop
@@ -118,7 +119,7 @@ fun AiConciergeScreen(
             attachedImageBase64 = b64
             controller.showToast(strings.aiPhotoAttachedBadge)
         } else if (first != null) {
-            controller.showToast(strings.uiKit.shizukuErrorPrefix + " < 6 MB")
+            controller.showToast(said("この写真は開けませんでした。別の写真で試してください", strings.language))
         }
     }
 
@@ -131,7 +132,7 @@ fun AiConciergeScreen(
         if (!b64.isNullOrBlank()) {
             controller.scanReceiptAndProposeExpense(b64)
         } else if (first != null) {
-            controller.showToast(strings.uiKit.shizukuErrorPrefix + " < 6 MB")
+            controller.showToast(said("この写真は開けませんでした。別の写真で試してください", strings.language))
         }
     }
 
