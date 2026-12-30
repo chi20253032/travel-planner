@@ -14,19 +14,10 @@ import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.AppLocalization
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import org.json.JSONObject
 import java.time.LocalDate
-import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
 object DeviceTelemetryAndAstronomyEngine {
-
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(7, TimeUnit.SECONDS)
-        .readTimeout(7, TimeUnit.SECONDS)
-        .build()
 
     fun collectDeviceTelemetry(
         context: Context,
@@ -108,61 +99,5 @@ object DeviceTelemetryAndAstronomyEngine {
         lat: Double,
         lon: Double,
         language: AppLanguage = AppLanguage.JA
-    ): MoonAndSkyReport = withContext(Dispatchers.IO) {
-        val strings = AppLocalization.stringsFor(language)
-        val (age, illum) = calculateMoonPhase()
-        val (name, emoji) = describeMoonPhase(age, language)
-
-        val apiResult = runCatching {
-            val url = "https://api.open-meteo.com/v1/forecast" +
-                "?latitude=$lat&longitude=$lon" +
-                "&current=cloud_cover" +
-                "&daily=sunrise,sunset" +
-                "&timezone=auto&forecast_days=1"
-            val req = Request.Builder().url(url).header("User-Agent", "FamilyTravelPlanner/6.0").build()
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) error(strings.extra.weatherHttpErrorFmt.format(resp.code))
-                val json = JSONObject(resp.body.string().ifBlank { "{}" })
-                val cloud = json.optJSONObject("current")?.optInt("cloud_cover", 40)
-                val daily = json.optJSONObject("daily")
-                val sunrise = daily?.optJSONArray("sunrise")?.optString(0, "")?.substringAfter("T") ?: "--:--"
-                val sunset = daily?.optJSONArray("sunset")?.optString(0, "")?.substringAfter("T") ?: "--:--"
-                Triple(sunrise, sunset, cloud)
-            }
-        }.getOrNull()
-
-        if (apiResult != null) {
-            val cloud = apiResult.third
-            val score = when {
-                cloud == null -> strings.services.stargazeFair
-                cloud <= 25 && illum <= 40 -> strings.services.stargazeExcellent
-                cloud <= 35 -> strings.services.stargazeGood
-                cloud <= 70 -> strings.services.stargazeFair
-                else -> strings.services.stargazeCloudy
-            }
-            MoonAndSkyReport(
-                moonAgeDays = age,
-                illuminationPercent = illum,
-                phaseName = name,
-                phaseEmoji = emoji,
-                sunriseTime = apiResult.first,
-                sunsetTime = apiResult.second,
-                cloudCoverPercent = cloud,
-                stargazingScore = score,
-                isFromNetwork = true
-            )
-        } else {
-            MoonAndSkyReport(
-                moonAgeDays = age,
-                illuminationPercent = illum,
-                phaseName = name,
-                phaseEmoji = emoji,
-                sunriseTime = strings.services.networkOffline,
-                sunsetTime = strings.services.networkOffline,
-                cloudCoverPercent = null,
-                stargazingScore = strings.services.networkOffline,
-                isFromNetwork = false
-            )
-        }
-    }
+    ): MoonAndSkyReport = withContext(Dispatchers.IO) { SharedAstronomyEngine.fetchSkyReport(lat, lon, language) }
 }

@@ -470,7 +470,7 @@ actual fun platformCheckNetworkStatus(language: AppLanguage): Triple<String, Str
     val strings = AppLocalization.stringsFor(language)
     val online = runCatching { InetAddress.getByName("open-meteo.com") != null }.getOrDefault(true)
     return if (online) {
-        Triple(strings.extra.netEthernetChip, "check_green", "success")
+        Triple(strings.extra.netOtherChip, "check_green", "success")
     } else {
         Triple(strings.extra.netOfflineChip, "alert_red", "danger")
     }
@@ -484,11 +484,12 @@ actual fun platformCollectDeviceTelemetry(language: AppLanguage): RealDeviceTele
     val homeDir = File(System.getProperty("user.home", "."))
     val freeGb = (homeDir.usableSpace.toDouble() / (1024.0 * 1024.0 * 1024.0)).toFloat()
     return RealDeviceTelemetry(
-        batteryPercent = 100,
-        isCharging = true,
-        batteryTempCelsius = 36.0f,
-        networkLabel = strings.extra.netEthernetChip,
-        networkDownstreamMbps = 100f,
+        // Not known here, and therefore not shown.
+        batteryPercent = -1,
+        isCharging = false,
+        batteryTempCelsius = 0f,
+        networkLabel = strings.extra.netOtherChip,
+        networkDownstreamMbps = 0f,
         jvmUsedMb = usedMb,
         jvmMaxMb = maxMb,
         nativeHeapMb = 0f,

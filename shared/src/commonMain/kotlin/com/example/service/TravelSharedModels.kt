@@ -768,13 +768,15 @@ object SharedAstronomyEngine {
         val apiResult = runCatching {
             val url = "https://api.open-meteo.com/v1/forecast" +
                 "?latitude=$lat&longitude=$lon" +
-                "&current=cloud_cover" +
+                "&hourly=cloud_cover" +
                 "&daily=sunrise,sunset" +
                 "&timezone=auto&forecast_days=1"
             val (code, body) = platformHttpGetText(url, "FamilyTravelPlanner/${AppBuildInfo.APP_VERSION_NAME}").getOrThrow()
             if (code !in 200..299) error(strings.extra.weatherHttpErrorFmt.fmt(code))
             val json = jsonParser.parseToJsonElement(body).jsonObject
-            val cloud = json["current"]?.jsonObject?.get("cloud_cover")?.jsonPrimitive?.intOrNull
+            // The stars come out in the evening: the clouds of the afternoon say nothing about them.
+            val cloud = json["hourly"]?.jsonObject?.get("cloud_cover")?.jsonArray?.drop(20)?.take(4)
+                ?.mapNotNull { it.jsonPrimitive.intOrNull }?.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
             val daily = json["daily"]?.jsonObject
             val sunrise = daily?.get("sunrise")?.jsonArray?.firstOrNull()?.jsonPrimitive?.content?.substringAfter("T") ?: "--:--"
             val sunset = daily?.get("sunset")?.jsonArray?.firstOrNull()?.jsonPrimitive?.content?.substringAfter("T") ?: "--:--"

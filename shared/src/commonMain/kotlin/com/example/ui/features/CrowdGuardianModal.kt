@@ -65,6 +65,8 @@ import com.example.core.i18n.LocalAppStrings
 import com.example.core.platform.PlatformEmergencyToneEffect
 import com.example.core.platform.fmt
 import com.example.core.platform.platformCheckNetworkStatus
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.example.core.platform.platformPlayHaptic
 import com.example.core.platform.rememberPlatformRotationSensor
 import com.example.data.catalog.TravelCatalogs
@@ -102,7 +104,7 @@ fun CrowdGuardianModal(
     var netGlyph by remember { mutableStateOf("sync") }
     var netColor by remember { mutableStateOf(tokens.warningColor) }
     LaunchedEffect(strings.language) {
-        val (label, glyph, statusKey) = platformCheckNetworkStatus(strings.language)
+        val (label, glyph, statusKey) = withContext(Dispatchers.Default) { platformCheckNetworkStatus(strings.language) }
         netLabel = label
         netGlyph = glyph
         netColor = when (statusKey) {

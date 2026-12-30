@@ -20,7 +20,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,13 +35,18 @@ import com.example.core.designsystem.LiquidGlassCard
 import com.example.core.i18n.LocalAppStrings
 import com.example.core.platform.fmt
 import com.example.core.platform.formatDecimal
+import com.example.core.i18n.said
+import com.example.core.platform.platformCheckNetworkStatus
 import com.example.core.platform.platformCollectDeviceTelemetry
 import com.example.service.MoonAndSkyReport
 import com.example.service.SharedAstronomyEngine
+import com.example.service.SharedTravelApisService
 import com.example.domain.MeetingPlaces
 import com.example.domain.TripDay
 import com.example.ui.state.TravelPlannerController
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 @Composable
 fun TelemetryAstronomyModal(
@@ -52,21 +56,38 @@ fun TelemetryAstronomyModal(
     val state by controller.uiState.collectAsState()
     val userLoc by controller.userLocation.collectAsState()
     val strings = LocalAppStrings.current
-    val scope = rememberCoroutineScope()
 
     var telemetry by remember(strings.language) {
         mutableStateOf(platformCollectDeviceTelemetry(strings.language))
     }
     var skyReport by remember { mutableStateOf<MoonAndSkyReport?>(null) }
 
-    // Without a position it is the sky over the trip.
-    val place = if (userLoc.isLiveGps) null else MeetingPlaces.ofTrip(state.timeline, TripDay.current(state.activePlan, state.timeline)).firstOrNull()
-    val lat = place?.latitude ?: userLoc.latitude
-    val lon = place?.longitude ?: userLoc.longitude
-    LaunchedEffect(lat, lon, strings.language) {
-        skyReport = SharedAstronomyEngine.fetchSkyReport(lat, lon, strings.language)
+    // Without a position it is the sky over the trip: over its next stop, or else over the town it goes to.
+    val stop = if (userLoc.isLiveGps) null else MeetingPlaces.ofTrip(state.timeline, TripDay.current(state.activePlan, state.timeline)).firstOrNull()
+    val town = state.activePlan?.destinations?.trim().orEmpty()
+    var asked by remember { mutableStateOf(0) }
+    LaunchedEffect(userLoc.isLiveGps, (userLoc.latitude * 20).toInt(), (userLoc.longitude * 20).toInt(), stop, town, strings.language, asked) {
+        val over = when {
+            userLoc.isLiveGps -> userLoc.latitude to userLoc.longitude
+            stop != null -> stop.latitude to stop.longitude
+            else -> town.takeIf { it.isNotEmpty() }?.let { SharedTravelApisService.quickGeocodeOrNull(it, strings.language) }
+                ?: (userLoc.latitude to userLoc.longitude).takeIf { userLoc.isKnown }
+        }
+        // The moon is the same everywhere; clouds and the sunset are not told for a place that is not known.
+        skyReport = SharedAstronomyEngine.fetchSkyReport(over?.first ?: Double.NaN, over?.second ?: Double.NaN, strings.language)
+    }
+    var network by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(strings.language, asked) {
+        network = withContext(Dispatchers.Default) { platformCheckNetworkStatus(strings.language).first }
+    }
+    LaunchedEffect(strings.language) {
+        while (true) {
+            delay(5_000)
+            telemetry = platformCollectDeviceTelemetry(strings.language)
+        }
     }
 
+    val hasBattery = telemetry.batteryPercent >= 0
     ExpressiveDialogShell(
         wide = true,
         title = strings.toolsGames.astroTitle,
@@ -87,41 +108,45 @@ fun TelemetryAstronomyModal(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        ExpressiveCircularWavyProgress(
-                            progress = (telemetry.batteryPercent / 100f).coerceIn(0f, 1f),
-                            size = 44.dp
-                        )
-                        Spacer(Modifier.width(10.dp))
+                        if (hasBattery) {
+                            ExpressiveCircularWavyProgress(
+                                progress = (telemetry.batteryPercent / 100f).coerceIn(0f, 1f),
+                                size = 44.dp
+                            )
+                            Spacer(Modifier.width(10.dp))
+                        }
                         CustomGlyphIcon(glyph = "device", size = 20.dp)
                         Spacer(Modifier.width(6.dp))
                         Text(strings.toolsGames.astroDeviceSection, style = MaterialTheme.typography.titleMedium)
                     }
                     ExpressiveBadgeChip(
-                        com.example.core.i18n.said(if (telemetry.isCharging) "充電中" else "今の様子"),
+                        said(if (telemetry.isCharging) "充電中" else "今の様子"),
                         selected = true
                     )
                 }
                 Spacer(Modifier.height(8.dp))
+                if (hasBattery) {
+                    Text(
+                        "${strings.toolsGames.astroBatteryFmt.fmt(telemetry.batteryPercent)} | ${strings.extra.modalAstroTempFmt.fmt(telemetry.batteryTempCelsius)}",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    ExpressiveWaveProgressBar(progress = (telemetry.batteryPercent / 100f).coerceIn(0f, 1f), height = 12.dp)
+                    Spacer(Modifier.height(8.dp))
+                }
                 Text(
-                    "${strings.toolsGames.astroBatteryFmt.fmt(telemetry.batteryPercent)} | ${strings.extra.modalAstroTempFmt.fmt(telemetry.batteryTempCelsius)}",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Spacer(Modifier.height(6.dp))
-                ExpressiveWaveProgressBar(progress = (telemetry.batteryPercent / 100f).coerceIn(0f, 1f), height = 12.dp)
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "${strings.toolsGames.astroNetworkLabel}: ${telemetry.networkLabel} (${telemetry.networkDownstreamMbps.formatDecimal(1)} Mbps)",
+                    "${strings.toolsGames.astroNetworkLabel}: ${network ?: telemetry.networkLabel}" + (if (telemetry.networkDownstreamMbps > 0f) " (${telemetry.networkDownstreamMbps.formatDecimal(1)} Mbps)" else ""),
                     style = MaterialTheme.typography.bodySmall
                 )
                 Text(
-                    "${com.example.core.i18n.said("アプリが使うメモリー")}: ${strings.extra.modalAstroMemoryFmt.fmt(telemetry.jvmUsedMb, telemetry.jvmMaxMb)}",
+                    "${said("アプリが使うメモリー")}: ${strings.extra.modalAstroMemoryFmt.fmt(telemetry.jvmUsedMb, telemetry.jvmMaxMb)}",
                     style = MaterialTheme.typography.bodySmall
                 )
                 Text(
                     strings.extra.modalAstroStorageFmt.fmt(telemetry.internalFreeGb),
                     style = MaterialTheme.typography.bodySmall
                 )
-                Text(
+                if (telemetry.rxTotalMb + telemetry.txTotalMb > 0f) Text(
                     strings.extra.modalAstroTrafficFmt.fmt(telemetry.rxTotalMb, telemetry.txTotalMb),
                     style = MaterialTheme.typography.bodySmall
                 )
@@ -158,13 +183,11 @@ fun TelemetryAstronomyModal(
             }
 
             ExpressiveTonalButton(
-                text = strings.collab.diagnosticsTitle,
+                text = said("もう一度調べる"),
                 icon = Icons.Default.Refresh,
                 onClick = {
                     telemetry = platformCollectDeviceTelemetry(strings.language)
-                    scope.launch {
-                        skyReport = SharedAstronomyEngine.fetchSkyReport(lat, lon, strings.language)
-                    }
+                    asked++
                 },
                 modifier = Modifier.fillMaxWidth()
             )
