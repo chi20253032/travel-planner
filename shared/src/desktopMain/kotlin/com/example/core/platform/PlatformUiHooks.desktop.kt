@@ -81,7 +81,6 @@ import java.util.Locale
 import javax.sound.sampled.AudioFormat
 import javax.sound.sampled.AudioSystem
 import kotlin.concurrent.thread
-import kotlin.math.sin
 
 private object DesktopResourceHelper
 

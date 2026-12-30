@@ -114,7 +114,7 @@ fun CareAndSafetyScreen(
 
     LaunchedEffect(bathAlarmActive) {
         if (bathAlarmActive) {
-            delay(850L)
+            delay(2_700L) // one round of three blasts; less is easily missed
             bathAlarmActive = false
         }
     }
