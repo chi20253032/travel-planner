@@ -1,5 +1,7 @@
 package com.example.core.uikit
 
+import android.bluetooth.BluetoothAdapter
+import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -16,12 +18,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.example.core.i18n.SaidText
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.designsystem.CustomGlyphIcon
 import com.example.core.designsystem.ExpressiveBadgeChip
@@ -60,13 +65,23 @@ fun BluetoothSyncSectionUi(
         onDispose { btManager.release() }
     }
 
+    var afterAllowed by remember { mutableStateOf<(() -> Unit)?>(null) }
     val btPermLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { granted ->
-        if (granted.values.all { it }) {
-            btManager.loadBondedDevicesAndScan()
-        } else {
-            controller.showToast(strings.extra.modalBtPermissionMissing)
+        if (granted.values.all { it }) afterAllowed?.invoke() else controller.showToast(strings.extra.modalBtPermissionMissing)
+        afterAllowed = null
+    }
+    // Both questions are Android's own: whether to turn Bluetooth on, and whether others may find this phone for two minutes.
+    val turnOn = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { btManager.loadBondedDevicesAndScan() }
+    val beFound = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        scope.launch { btManager.listenForIncomingPayload() }
+    }
+    fun whenAllowed(then: () -> Unit) {
+        if (btManager.hasBluetoothPermissions()) then()
+        else {
+            afterAllowed = then
+            btPermLauncher.launch(btManager.requiredPermissions())
         }
     }
 
@@ -79,7 +94,7 @@ fun BluetoothSyncSectionUi(
         val statusText = when (val s = btStatus) {
             BtSyncStatus.Idle -> strings.modals.btBundleReadyFmt.fmt(selectedPlanIds.size)
             BtSyncStatus.Scanning -> strings.modals.btScanningLabel
-            BtSyncStatus.HostingServer -> strings.modals.btOpenAdvertiseBtn
+            BtSyncStatus.HostingServer -> SaidText.say("待っています。相手のスマホで「近くの端末を探す」を押し、このスマホを選んでもらってください", strings.language)
             is BtSyncStatus.Transferring -> "${s.peerName} — ${strings.services.syncInProgress}"
             is BtSyncStatus.Success -> s.message
             is BtSyncStatus.Error -> s.message
@@ -112,10 +127,9 @@ fun BluetoothSyncSectionUi(
                 text = strings.extra.modalBtScanBtn,
                 icon = Icons.Default.Bluetooth,
                 onClick = {
-                    if (btManager.hasBluetoothPermissions()) {
-                        btManager.loadBondedDevicesAndScan()
-                    } else {
-                        btPermLauncher.launch(btManager.requiredPermissions())
+                    whenAllowed {
+                        if (btManager.isBluetoothAvailableAndEnabled()) btManager.loadBondedDevicesAndScan()
+                        else runCatching { turnOn.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) }.onFailure { btManager.loadBondedDevicesAndScan() }
                     }
                 },
                 modifier = Modifier.weight(1f)
@@ -123,7 +137,15 @@ fun BluetoothSyncSectionUi(
             ExpressiveTonalButton(
                 text = strings.extra.modalBtListenBtn,
                 onClick = {
-                    scope.launch { btManager.listenForIncomingPayload() }
+                    whenAllowed {
+                        // Without this no phone that was never paired before could find this one.
+                        runCatching {
+                            beFound.launch(
+                                Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE)
+                                    .putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, BluetoothTravelSyncManager.WAIT_SECONDS)
+                            )
+                        }.onFailure { scope.launch { btManager.listenForIncomingPayload() } }
+                    }
                 },
                 modifier = Modifier.weight(1f)
             )
@@ -150,7 +172,8 @@ fun BluetoothSyncSectionUi(
                         "${peer.name}${if (peer.isBonded) " (${strings.extra.modalBtBondedChip})" else ""}",
                         style = MaterialTheme.typography.titleSmall
                     )
-                    Text(peer.address, style = MaterialTheme.typography.bodySmall)
+                    // Only where the name does not tell which one it is.
+                    if (peers.count { it.name == peer.name } > 1) Text(peer.address, style = MaterialTheme.typography.bodySmall)
                 }
                 ExpressiveBadgeChip("${strings.extra.modalBtSendChip} (${selectedPlanIds.size})", selected = true, onClick = {
                     scope.launch {

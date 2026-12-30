@@ -3,6 +3,7 @@ package com.example.service
 import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothClass
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothServerSocket
@@ -16,6 +17,9 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.AppLocalization
+import com.example.core.i18n.SaidText
+import com.example.core.foundation.AppDiagnosticsLog
+import com.example.core.foundation.DiagnosticCategory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +34,12 @@ class BluetoothTravelSyncManager(private val context: Context) {
     companion object {
         val SERVICE_UUID: UUID = UUID.fromString("8a9d2c10-4b7f-4e8a-9f1a-3d7e2b5c6a01")
         const val SERVICE_NAME = "FamilyTravelShioriSync"
+        /** Long enough to find the phone and to answer the question whether to pair. */
+        const val WAIT_SECONDS = 120
+        private val NOT_FOR_TRIPS = setOf(
+            BluetoothClass.Device.Major.AUDIO_VIDEO, BluetoothClass.Device.Major.PERIPHERAL, BluetoothClass.Device.Major.WEARABLE,
+            BluetoothClass.Device.Major.HEALTH, BluetoothClass.Device.Major.TOY, BluetoothClass.Device.Major.IMAGING
+        )
     }
 
     private val bluetoothManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
@@ -62,7 +72,7 @@ class BluetoothTravelSyncManager(private val context: Context) {
                         BluetoothDevice.EXTRA_DEVICE,
                         BluetoothDevice::class.java
                     )
-                    device?.let { dev ->
+                    device?.takeIf(::takesTrips)?.let { dev ->
                         val name = runCatching { dev.name }.getOrNull()?.takeIf { it.isNotBlank() }
                             ?: currentExtra().btDeviceDefaultName
                         val addr = dev.address ?: return
@@ -106,6 +116,11 @@ class BluetoothTravelSyncManager(private val context: Context) {
 
     fun isBluetoothAvailableAndEnabled(): Boolean = runCatching { adapter?.isEnabled == true }.getOrDefault(false)
 
+    /** Earphones, watches and keyboards cannot take a trip. */
+    @SuppressLint("MissingPermission")
+    private fun takesTrips(device: BluetoothDevice): Boolean =
+        runCatching { device.bluetoothClass?.majorDeviceClass }.getOrNull() !in NOT_FOR_TRIPS
+
     @SuppressLint("MissingPermission")
     fun loadBondedDevicesAndScan() {
         val extra = currentExtra()
@@ -124,7 +139,7 @@ class BluetoothTravelSyncManager(private val context: Context) {
         }
 
         val bonded = runCatching {
-            btAdapter.bondedDevices.orEmpty().map { dev ->
+            btAdapter.bondedDevices.orEmpty().filter(::takesTrips).map { dev ->
                 BtPeerDevice(
                     name = dev.name ?: extra.btBondedDefaultName,
                     address = dev.address,
@@ -169,17 +184,18 @@ class BluetoothTravelSyncManager(private val context: Context) {
             val device = btAdapter.getRemoteDevice(address)
             socket = device.createRfcommSocketToServiceRecord(SERVICE_UUID)
             socket.connect()
-            socket.outputStream.use { os ->
-                os.write((payload + "\n").toByteArray(Charsets.UTF_8))
-                os.flush()
+            socket.outputStream.run {
+                write((payload + "\n").toByteArray(Charsets.UTF_8))
+                flush()
             }
+            // Closed right away, the end of it could be lost on the way. The other phone hangs up once it has all of it.
+            runCatching { socket.inputStream.read() }
             _status.value = BtSyncStatus.Success(extra.btSendSuccessFmt.format(peerName))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            _status.value = BtSyncStatus.Error(
-                extra.btSendFailFmt.format(e.localizedMessage ?: "RFCOMM")
-            )
+            AppDiagnosticsLog.error(DiagnosticCategory.SYSTEM, "Bluetooth send: ${e.message}")
+            _status.value = BtSyncStatus.Error(SaidText.say("送れませんでした。相手のスマホで「相手を待つ」を押してから、もう一度送ってください", currentLanguage))
         } finally {
             runCatching { socket?.close() }
         }
@@ -198,7 +214,7 @@ class BluetoothTravelSyncManager(private val context: Context) {
         try {
             serverSocket?.close()
             serverSocket = btAdapter.listenUsingRfcommWithServiceRecord(SERVICE_NAME, SERVICE_UUID)
-            clientSocket = serverSocket?.accept(30_000)
+            clientSocket = serverSocket?.accept(WAIT_SECONDS * 1_000)
             val data = clientSocket?.inputStream?.let { stream ->
                 BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).readLine()
             }
@@ -213,7 +229,8 @@ class BluetoothTravelSyncManager(private val context: Context) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            _status.value = BtSyncStatus.Error(extra.btRecvFailFmt.format(e.localizedMessage ?: "Timeout"))
+            AppDiagnosticsLog.error(DiagnosticCategory.SYSTEM, "Bluetooth receive: ${e.message}")
+            _status.value = BtSyncStatus.Error(SaidText.say("2分待ちましたが、届きませんでした。もう一度待つときは、同じボタンを押してください", currentLanguage))
         } finally {
             runCatching { clientSocket?.close() }
             runCatching { serverSocket?.close() }
