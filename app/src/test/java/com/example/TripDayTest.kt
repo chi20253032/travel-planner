@@ -86,7 +86,8 @@ class TripDayTest {
         org.robolectric.Shadows.shadowOf(context).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         assertNull(LiveUpdatesManager.shownTripId(context))
         val today = plan.copy(startDateString = LocalDate.now().minusDays(1).toString())
-        assertTrue(LiveUpdatesManager.publishTrip(context, today, listOf(stop(1, 1, "22:30", "夜行バス"), stop(2, 3, "09:00", "朝市")), emptyList(), com.example.core.i18n.AppLanguage.JA))
+        val published = LiveUpdatesManager.publishTrip(context, today, listOf(stop(1, 1, "22:30", "夜行バス"), stop(2, 3, "09:00", "朝市")), emptyList(), com.example.core.i18n.AppLanguage.JA)
+        assertTrue(com.example.core.foundation.AppDiagnosticsLog.entries.value.toString().take(1500), published)
         assertEquals(1, LiveUpdatesManager.shownTripId(context))
         val shown = context.getSystemService(android.app.NotificationManager::class.java).activeNotifications.single().notification
         val text = shown.extras.keySet().map { shown.extras.get(it).toString() }

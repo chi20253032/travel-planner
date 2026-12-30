@@ -260,7 +260,10 @@ object LiveUpdatesManager {
                 "LiveUpdate updated (API ${Build.VERSION.SDK_INT}, progress=${clamped}%, promoted=${_isPromotedEligible.value})"
             )
             true
-        }.getOrDefault(false)
+        }.getOrElse {
+            AppDiagnosticsLog.error(DiagnosticCategory.SYSTEM, "LiveUpdate failed: $it")
+            false
+        }
     }
 
     @RequiresApi(36)
