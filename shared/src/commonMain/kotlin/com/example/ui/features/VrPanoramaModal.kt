@@ -149,7 +149,7 @@ fun VrPanoramaModal(onDismiss: () -> Unit) {
                     )
                     ExpressiveActionChip(
                         text = strings.toolsGames.vrResetBtn,
-                        onClick = { yawOffset = 0f; pitchOffset = 0f }
+                        onClick = { yawOffset = -sensorYaw; pitchOffset = -sensorPitch }
                     )
                 }
             }
