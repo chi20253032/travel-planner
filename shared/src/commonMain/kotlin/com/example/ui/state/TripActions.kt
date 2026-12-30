@@ -16,6 +16,7 @@ import com.example.data.models.ChecklistItem
 import com.example.data.models.ExpenseRecord
 import com.example.data.models.FoodPlan
 import com.example.data.models.GroupChatMessage
+import com.example.data.catalog.ChildHealthPassport
 import com.example.data.models.Member
 import com.example.data.models.SettlementPayment
 import com.example.domain.Settlement
@@ -47,6 +48,7 @@ import com.example.domain.TripCopies
 import com.example.domain.TripCopy
 import com.example.core.platform.platformFormatIntGrouped
 import com.example.domain.TripRoles
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -599,6 +601,24 @@ interface TripActions : TravelPlannerController {
         desk.edit(travelId, shared = false, feel = null) {
             put(GroupChatMessage(travelId = travelId, sender = sender.ifBlank { desk.actorName() }, messageText = text.trim()))
             true
+        }
+    }
+
+    // Children
+
+    fun keepChildPassports(change: (List<ChildHealthPassport>) -> List<ChildHealthPassport>)
+
+    override fun updateChildTemp(memberName: String, newTemp: Float) = keepChildPassports { all ->
+        val tenths = (newTemp * 10f).roundToInt().coerceIn(340, 425) / 10f
+        all.map { if (it.memberName == memberName) it.copy(latestTempC = tenths) else it }
+    }
+
+    override fun saveChildPassport(original: ChildHealthPassport?, updated: ChildHealthPassport?) = keepChildPassports { all ->
+        val at = all.indexOf(original)
+        when {
+            at < 0 -> all + listOfNotNull(updated)
+            updated == null -> all.filterIndexed { i, _ -> i != at }
+            else -> all.mapIndexed { i, old -> if (i == at) updated else old }
         }
     }
 

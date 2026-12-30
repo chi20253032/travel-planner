@@ -64,7 +64,7 @@ object CloudShareCodeManager {
         if (lines[0].any { !isCode(it) }) return prefix + rest.takeWhile(::isCode)
         // Only a line as long as mails break them goes on in the next one.
         var used = 1
-        while (used < lines.size && lines[used - 1].length >= 60 && lines[used].isNotEmpty() && lines[used].all(::isCode)) used++
+        while (used < lines.size && lines[used - 1].length in 60..100 && lines[used].isNotEmpty() && lines[used].all(::isCode)) used++
         return prefix + lines.take(used).joinToString("")
     }
 

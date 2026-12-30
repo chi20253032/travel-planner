@@ -20,6 +20,7 @@ import com.example.ui.features.EarlierTripModal
 import com.example.ui.features.DeviceCheck
 import com.example.ui.features.DeviceCheckModal
 import com.example.ui.features.TodayModeModal
+import com.example.ui.screens.CareAndSafetyScreen
 import com.example.ui.screens.FoodAndShoppingScreen
 import com.example.ui.screens.WalletAndMemoriesScreen
 import com.example.ui.screens.ItineraryScreen
@@ -62,6 +63,11 @@ class TripFeatureScreensTest {
             var node: SemanticsNode? = checkNotNull(all().firstOrNull { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { words in it.text } }) { "no $words" }
             while (node != null && node.config.getOrNull(SemanticsActions.OnClick) == null) node = node.parent
             checkNotNull(node) { "$words cannot be tapped" }.config[SemanticsActions.OnClick].action!!.invoke()
+            wait()
+        }
+
+        fun scroll(by: Float) {
+            all().mapNotNull { it.config.getOrNull(SemanticsActions.ScrollBy) }.forEach { it.action?.invoke(0f, by) }
             wait()
         }
 
@@ -218,6 +224,24 @@ class TripFeatureScreensTest {
         assertEquals("パパ、はな", state().roomAllocations.single().members)
         assertTrue(state().expenses.toString(), state().expenses.none { "ママ" in it.paidByMember } && state().expenses.any { it.paidByMember == "はな" })
         assertTrue(state().settlementSummary.payments.isEmpty())
+
+        val care = on("LIQUID", 1300) { CareAndSafetyScreen(bottomPadding = 0.dp, controller = controller, onOpenModal = {}) }
+        fun careTo(tag: String) { repeat(12) { if (!care.has(tag)) care.scroll(700f) } }
+        careTo("passport_add")
+        care.tap("passport_add")
+        care.type("passport_name", "そら")
+        care.type("passport_age", "8歳")
+        care.type("passport_weight", "25")
+        care.type("passport_allergies", "卵")
+        care.picture("edit_passport")
+        care.tap("edit_row_save")
+        careTo("passport_そら")
+        care.picture("passport")
+        val card = state().prefs.childPassports.single { it.memberName == "そら" }
+        assertEquals(listOf<Any>("8歳", 25f, 36.6f, "卵"), listOf(card.ageLabel, card.weightKg, card.latestTempC, card.allergiesNote))
+        repeat(3) { controller.updateChildTemp("そら", state().prefs.childPassports.single { it.memberName == "そら" }.latestTempC + 0.2f) }
+        assertEquals("37.2", state().prefs.childPassports.single { it.memberName == "そら" }.latestTempC.toString())
+        care.stage.close()
 
         // The same thing twice is said, not swallowed.
         controller.addChecklistItem("帽子")

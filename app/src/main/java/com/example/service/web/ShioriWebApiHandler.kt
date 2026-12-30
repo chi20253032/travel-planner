@@ -1072,7 +1072,7 @@ object ShioriWebApiHandler {
                 val updated = req.settings.stateFlow.first().childPassports.map {
                     if (it.memberName == name) {
                         val nextT = (exactTemp ?: (it.latestTempC + (delta ?: 0f))).coerceIn(34.0f, 42.5f)
-                        it.copy(latestTempC = (nextT * 10f).toInt() / 10f)
+                        it.copy(latestTempC = kotlin.math.round(nextT * 10f) / 10f)
                     } else it
                 }
                 req.settings.saveChildPassports(updated)

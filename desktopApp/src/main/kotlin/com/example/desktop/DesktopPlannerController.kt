@@ -1,5 +1,6 @@
 package com.example.desktop
 
+import com.example.data.catalog.ChildHealthPassport
 import com.example.data.prefs.UiStyle
 import com.example.core.foundation.AppDiagnosticsLog
 import com.example.core.foundation.DiagnosticCategory
@@ -1037,9 +1038,8 @@ class DesktopPlannerController(
     }
 
     override fun resetHydration() = setHydration { 0 }
-    override fun updateChildTemp(memberName: String, newTemp: Float) = mutate { st ->
-        st.copy(prefs = st.prefs.copy(childPassports = st.prefs.childPassports.map { if (it.memberName == memberName) it.copy(latestTempC = newTemp) else it }))
-    }
+    override fun keepChildPassports(change: (List<ChildHealthPassport>) -> List<ChildHealthPassport>) =
+        mutate { it.copy(prefs = it.prefs.copy(childPassports = change(it.prefs.childPassports))) }
 
     override fun addTimeCapsule(title: String, openYear: Int, author: String, message: String) {
         val entry = TimeCapsuleEntry(id = platformUuid(), title = title.ifBlank { currentStrings().services.defaultMilestoneTitle }, targetOpenYear = openYear, author = author.ifBlank { currentActorName() }, message = message, memorySummary = message.take(60), createdAt = platformCurrentDateIso())

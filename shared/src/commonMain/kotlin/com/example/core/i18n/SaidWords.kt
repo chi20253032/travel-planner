@@ -2,6 +2,17 @@ package com.example.core.i18n
 
 /** One sentence a line, Japanese => English, with {} for what changes. */
 internal const val SAID = """
+平熱 {}℃、いま {}℃ => Usually {}°C, now {}°C
+お子さまの健康メモを足す => Add a child's health card
+お子さまの健康メモを直す => Change the child's health card
+年齢（例：8歳） => Age (such as 8)
+体重（kg） => Weight (kg)
+ふだんの体温（℃） => Usual temperature (°C)
+飲んでいる薬 => Medicine taken
+アレルギー => Allergies
+乗り物に酔いやすい => Gets motion sick
+このメモを消す => Delete this card
+年齢や体重、アレルギーを入れておくと、病院ですぐ見せられます => Keep age, weight and allergies here, ready to show at a hospital
 何日目 => Which day
 記録した出費を直す => Change the expense
 日付（例：2027-05-02） => Date (such as 2027-05-02)

@@ -31,6 +31,8 @@ import com.example.core.i18n.localizeRole
 import com.example.core.i18n.localizeWishCategory
 import com.example.core.i18n.said
 import com.example.core.platform.fmt
+import com.example.core.platform.formatDecimal
+import com.example.data.catalog.ChildHealthPassport
 import com.example.data.models.ChecklistItem
 import com.example.data.models.ExpenseRecord
 import com.example.data.models.FoodPlan
@@ -203,5 +205,35 @@ fun EditMemberDialog(member: Member, controller: TravelPlannerController, onDone
     EditShell("メンバーを直す", "avatar_family", name.isNotBlank(), { controller.updateMember(member, name.trim(), role) }, onDone) {
         Field(name, strings.care.memberNameHint, "edit_member_name") { name = it }
         ChoiceChips("続柄", (MEMBER_ROLES + role).distinct().map { it to strings.localizeRole(it) }, { it == role }, "edit_member_role") { role = it }
+    }
+}
+
+/** What a doctor would ask about a child. A new one when there is no [passport]. */
+@Composable
+fun EditPassportDialog(passport: ChildHealthPassport?, controller: TravelPlannerController, onDone: () -> Unit) {
+    val strings = LocalAppStrings.current
+    var name by remember(passport) { mutableStateOf(passport?.memberName.orEmpty()) }
+    var age by remember(passport) { mutableStateOf(passport?.ageLabel.orEmpty()) }
+    var weight by remember(passport) { mutableStateOf(passport?.weightKg?.formatDecimal(1).orEmpty()) }
+    var normal by remember(passport) { mutableStateOf((passport?.normalTempC ?: 36.6f).formatDecimal(1)) }
+    var medicine by remember(passport) { mutableStateOf(passport?.regularMedications.orEmpty()) }
+    var allergies by remember(passport) { mutableStateOf(passport?.allergiesNote.orEmpty()) }
+    var sick by remember(passport) { mutableStateOf(passport?.motionSicknessProne ?: false) }
+    fun number(text: String) = text.map { if (it in '０'..'９') '0' + (it - '０') else if (it == '．' || it == ',') '.' else it }.joinToString("").toFloatOrNull()
+    EditShell(if (passport == null) "お子さまの健康メモを足す" else "お子さまの健康メモを直す", "baby", name.isNotBlank(), {
+        val usual = number(normal)?.coerceIn(34f, 42.5f) ?: 36.6f
+        controller.saveChildPassport(passport, ChildHealthPassport(
+            memberName = name.trim(), ageLabel = age.trim(), weightKg = number(weight)?.coerceIn(0f, 200f) ?: 0f, normalTempC = usual,
+            latestTempC = passport?.latestTempC ?: usual, regularMedications = medicine.trim(), allergiesNote = allergies.trim(), motionSicknessProne = sick
+        ))
+    }, onDone) {
+        Field(name, strings.care.memberNameHint, "passport_name") { name = it }
+        Field(age, said("年齢（例：8歳）"), "passport_age") { age = it }
+        Field(weight, said("体重（kg）"), "passport_weight") { weight = it }
+        Field(normal, said("ふだんの体温（℃）"), "passport_normal") { normal = it }
+        Field(medicine, said("飲んでいる薬"), "passport_medicine") { medicine = it }
+        Field(allergies, said("アレルギー"), "passport_allergies") { allergies = it }
+        ExpressiveBadgeChip(text = said("乗り物に酔いやすい"), selected = sick, onClick = { sick = !sick }, modifier = Modifier.testTag("passport_sick"))
+        if (passport != null) ExpressiveTonalButton(text = said("このメモを消す"), onClick = { controller.saveChildPassport(passport, null); onDone() }, modifier = Modifier.testTag("passport_delete"))
     }
 }

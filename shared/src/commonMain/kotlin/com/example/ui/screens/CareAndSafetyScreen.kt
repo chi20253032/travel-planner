@@ -100,6 +100,8 @@ fun CareAndSafetyScreen(
 
     var newMemberName by remember { mutableStateOf("") }
     var editingMember by remember { mutableStateOf<com.example.data.models.Member?>(null) }
+    var editingPassport by remember { mutableStateOf<Pair<com.example.data.catalog.ChildHealthPassport?, Boolean>?>(null) }
+    editingPassport?.let { (passport, _) -> com.example.ui.features.EditPassportDialog(passport, controller) { editingPassport = null } }
     editingMember?.let { EditMemberDialog(it, controller) { editingMember = null } }
     var newMemberRole by remember { mutableStateOf("子ども") }
     var newBathTypeName by remember { mutableStateOf("") }
@@ -457,22 +459,23 @@ fun CareAndSafetyScreen(
                     Spacer(Modifier.height(10.dp))
                     if (state.prefs.childPassports.isEmpty()) {
                         Text(
-                            text = strings.extra.careEmptyMembers,
+                            text = com.example.core.i18n.said("年齢や体重、アレルギーを入れておくと、病院ですぐ見せられます"),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     state.prefs.childPassports.forEach { p ->
-                        LiquidGlassCard(cornerRadius = 20.dp, strong = true, modifier = Modifier.padding(vertical = 4.dp)) {
+                        LiquidGlassCard(cornerRadius = 20.dp, strong = true, modifier = Modifier.padding(vertical = 4.dp).testTag("passport_${p.memberName}"), onClick = { editingPassport = p to true }) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("${p.memberName} (${p.ageLabel} / ${p.weightKg}kg)", style = MaterialTheme.typography.titleMedium)
-                                    Text("${strings.extra.careTempFmt.fmt(p.normalTempC)} | ${strings.extra.careTempFmt.fmt(p.latestTempC)}", style = MaterialTheme.typography.bodySmall)
-                                    Text(strings.extra.careMedsAllergyFmt.fmt("${p.regularMedications} / ${p.allergiesNote.ifBlank { strings.extra.careNoAllergy }}"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    val facts = listOfNotNull(p.ageLabel.ifBlank { null }, if (p.weightKg > 0f) "${p.weightKg.toString().removeSuffix(".0")}kg" else null, if (p.motionSicknessProne) com.example.core.i18n.said("乗り物に酔いやすい") else null)
+                                    Text(p.memberName + if (facts.isEmpty()) "" else facts.joinToString(" / ", " (", ")"), style = MaterialTheme.typography.titleMedium)
+                                    Text(com.example.core.i18n.said("平熱 ${"%.1f".fmt(p.normalTempC)}℃、いま ${"%.1f".fmt(p.latestTempC)}℃"), style = MaterialTheme.typography.bodySmall)
+                                    Text(strings.extra.careMedsAllergyFmt.fmt("${p.regularMedications.ifBlank { strings.extra.careNoAllergy }} / ${p.allergiesNote.ifBlank { strings.extra.careNoAllergy }}"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     ExpressiveActionChip("-0.2°", onClick = { controller.updateChildTemp(p.memberName, p.latestTempC - 0.2f) })
@@ -481,6 +484,10 @@ fun CareAndSafetyScreen(
                             }
                         }
                     }
+                    ExpressiveTonalButton(
+                        text = com.example.core.i18n.said("お子さまの健康メモを足す"), icon = Icons.Default.Add, onClick = { editingPassport = null to true },
+                        modifier = Modifier.padding(top = 6.dp).testTag("passport_add")
+                    )
                 }
             }
 

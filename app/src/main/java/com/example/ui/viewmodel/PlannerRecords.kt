@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.core.haptics.AppHapticsManager
 import com.example.core.haptics.HapticPattern
 import com.example.core.i18n.AppLanguage
+import com.example.data.catalog.ChildHealthPassport
 import com.example.data.catalog.RendezvousSpot
 import com.example.data.catalog.TimeCapsuleEntry
 import com.example.data.models.GroupShareInvite
@@ -305,12 +306,9 @@ abstract class PlannerRecords(application: Application) : PlannerSettings(applic
         }
     }
 
-    override fun updateChildTemp(memberName: String, newTemp: Float) {
+    override fun keepChildPassports(change: (List<ChildHealthPassport>) -> List<ChildHealthPassport>) {
         viewModelScope.launch {
-            val updated = uiState.value.prefs.childPassports.map {
-                if (it.memberName == memberName) it.copy(latestTempC = newTemp) else it
-            }
-            settings.saveChildPassports(updated)
+            settings.saveChildPassports(change(settings.stateFlow.first().childPassports))
             ShioriSyncBridge.notifyAppRevision()
             scheduleFullCloudAutoBackup()
         }

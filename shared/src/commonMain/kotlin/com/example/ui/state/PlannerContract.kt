@@ -1,5 +1,6 @@
 package com.example.ui.state
 
+import com.example.data.catalog.ChildHealthPassport
 import com.example.data.prefs.UiStyle
 import androidx.compose.runtime.Immutable
 import com.example.core.foundation.DiagnosticEntry
@@ -328,6 +329,8 @@ interface TravelPlannerController {
     /** Deletes meal log entries older than a day and starts the water count over on a new day. */
     fun pruneMealLog()
     fun updateChildTemp(memberName: String, newTemp: Float)
+    /** Adds [updated] when there is no [original], and takes the original away when there is no [updated]. */
+    fun saveChildPassport(original: ChildHealthPassport?, updated: ChildHealthPassport?)
 
     fun addTimeCapsule(title: String, openYear: Int, author: String, message: String)
     fun toggleBingoCell(index: Int)
