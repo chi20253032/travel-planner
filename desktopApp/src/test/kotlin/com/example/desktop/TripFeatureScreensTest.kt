@@ -51,7 +51,11 @@ class TripFeatureScreensTest {
 
         private fun within(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::within)
 
+        /** Scrolls until [tag] is there. */
+        fun bring(tag: String) = repeat(30) { if (!has(tag)) scroll(500f) }
+
         fun tap(tag: String) {
+            bring(tag)
             var node: SemanticsNode? = tagged(tag)
             val inside = within(node!!).firstNotNullOfOrNull { it.config.getOrNull(SemanticsActions.OnClick) }
             while (inside == null && node != null && node.config.getOrNull(SemanticsActions.OnClick) == null) node = node.parent
@@ -189,6 +193,7 @@ class TripFeatureScreensTest {
         }
         // Mum pays her half back: both are even, and the trip did not get dearer.
         val wallet = on("LIQUID", 1300) { WalletAndMemoriesScreen(bottomPadding = 0.dp, controller = controller, onOpenModal = {}) }
+        wallet.bring("settled_ママ")
         wallet.picture("settle_before")
         wallet.tap("settled_ママ")
         assertTrue(state().settlementSummary.payments.toString(), state().settlementSummary.payments.isEmpty())
@@ -226,8 +231,6 @@ class TripFeatureScreensTest {
         assertTrue(state().settlementSummary.payments.isEmpty())
 
         val care = on("LIQUID", 1300) { CareAndSafetyScreen(bottomPadding = 0.dp, controller = controller, onOpenModal = {}) }
-        fun careTo(tag: String) { repeat(12) { if (!care.has(tag)) care.scroll(700f) } }
-        careTo("passport_add")
         care.tap("passport_add")
         care.type("passport_name", "そら")
         care.type("passport_age", "8歳")
@@ -235,7 +238,7 @@ class TripFeatureScreensTest {
         care.type("passport_allergies", "卵")
         care.picture("edit_passport")
         care.tap("edit_row_save")
-        careTo("passport_そら")
+        care.bring("passport_そら")
         care.picture("passport")
         val card = state().prefs.childPassports.single { it.memberName == "そら" }
         assertEquals(listOf<Any>("8歳", 25f, 36.6f, "卵"), listOf(card.ageLabel, card.weightKg, card.latestTempC, card.allergiesNote))
