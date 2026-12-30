@@ -66,7 +66,7 @@ object TripBrief {
                 append("- ${stop.time.ifBlank { "no time" }} ${stop.activity}")
                 if (stop.checkIn.isNotBlank()) append(", check-in ${stop.checkIn}")
                 if (stop.note.isNotBlank()) append(" (${stop.note.take(120)})")
-                if (stop.rainPlan.isNotBlank()) append(" [if it rains: ${stop.rainPlan}]")
+                RainPlan.of(stop)?.takeIf { !it.isSunny }?.let { append(" [if it rains: ${it.activity}]") }
                 if (stop.isDone) append(" [done]")
                 appendLine()
             }
