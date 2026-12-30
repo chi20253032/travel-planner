@@ -108,6 +108,7 @@ fun FoodAndShoppingScreen(
     var mealDay by remember(state.activePlan?.id, today) { mutableStateOf(today) }
     var editing by remember(state.activePlan?.id) { mutableStateOf<TripRow?>(null) }
     editing?.let { EditRowDialog(it, state, controller) { editing = null } }
+    val meals = remember(state.foodPlans) { MealGuard.inOrder(state.foodPlans) }
     var restaurantInput by remember { mutableStateOf("") }
     var mealType by remember { mutableStateOf("昼食") }
     var foodNote by remember { mutableStateOf("") }
@@ -321,7 +322,7 @@ fun FoodAndShoppingScreen(
                                 )
                             }
                         } else if (isWide) {
-                            items(state.foodPlans.chunked(2), key = { pair -> pair.joinToString("_") { "fd_${it.id}" } }) { pair ->
+                            items(meals.chunked(2), key = { pair -> pair.joinToString("_") { "fd_${it.id}" } }) { pair ->
                                 Row(modifier = Modifier.fillMaxWidth().then(styledItem()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     pair.forEach { food ->
                                         FoodPlanItemCard(
@@ -337,7 +338,7 @@ fun FoodAndShoppingScreen(
                                 }
                             }
                         } else {
-                            items(state.foodPlans, key = { "food_${it.id}" }) { food ->
+                            items(meals, key = { "food_${it.id}" }) { food ->
                                 FoodPlanItemCard(
                                     food = food,
                                     strings = strings,

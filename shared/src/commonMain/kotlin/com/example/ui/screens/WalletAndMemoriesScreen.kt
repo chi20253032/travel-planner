@@ -122,6 +122,8 @@ fun WalletAndMemoriesScreen(
     var expTitle by remember { mutableStateOf("") }
     var editingExpense by remember(state.activePlan?.id) { mutableStateOf<ExpenseRecord?>(null) }
     editingExpense?.let { EditRowDialog(it, state, controller) { editingExpense = null } }
+    // The newest first, by the day it was paid and not by when it was written down.
+    val spent = remember(state.expenses) { state.expenses.sortedWith(compareByDescending<ExpenseRecord> { it.date.trim() }.thenByDescending { it.id }) }
     var expAmount by remember { mutableStateOf("") }
     var paidBy by remember {
         mutableStateOf(
@@ -475,7 +477,7 @@ fun WalletAndMemoriesScreen(
                                 )
                             }
                         } else if (isWide) {
-                            items(state.expenses.chunked(2), key = { pair -> pair.joinToString("_") { "ex_${it.id}" } }) { pair ->
+                            items(spent.chunked(2), key = { pair -> pair.joinToString("_") { "ex_${it.id}" } }) { pair ->
                                 Row(modifier = Modifier.fillMaxWidth().then(styledItem()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     pair.forEach { exp ->
                                         ExpenseItemCard(exp = exp, onEdit = { editingExpense = exp }, onDelete = { controller.deleteExpense(exp) }, modifier = Modifier.weight(1f))
@@ -484,7 +486,7 @@ fun WalletAndMemoriesScreen(
                                 }
                             }
                         } else {
-                            items(state.expenses, key = { "exp_${it.id}" }) { exp ->
+                            items(spent, key = { "exp_${it.id}" }) { exp ->
                                 ExpenseItemCard(exp = exp, onEdit = { editingExpense = exp }, onDelete = { controller.deleteExpense(exp) }, modifier = styledItem())
                             }
                         }

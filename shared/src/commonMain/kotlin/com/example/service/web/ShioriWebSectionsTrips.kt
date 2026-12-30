@@ -218,7 +218,7 @@ internal object ShioriWebSectionsTrips {
     fun buildFoodTab(state: ShioriWebRenderState): String {
         val s = state.strings
         val w = state.web
-        val foodHtml = state.foodPlans.joinToString("") { food ->
+        val foodHtml = com.example.domain.MealGuard.inOrder(state.foodPlans).joinToString("") { food ->
             val resvLabel = if (food.isReserved) "${svgIcon("dot_green", 12)} ${esc(s.extra.foodReservedChip)}" else "${svgIcon("dot_amber", 12)} ${esc(s.extra.foodUnreservedChip)}"
             val mealLabel = s.localizeMealType(food.mealType)
             val searchText = esc("${food.restaurantName} ${food.mealType} $mealLabel ${food.note}".lowercase())

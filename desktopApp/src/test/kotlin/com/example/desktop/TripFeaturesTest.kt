@@ -252,6 +252,12 @@ class TripFeaturesTest {
     }
 
     @Test
+    fun mealsStandInTheOrderTheyAreEaten() {
+        fun meal(id: Int, day: Int, time: String) = com.example.data.models.FoodPlan(id = id, travelId = 1, day = day, mealType = "昼食", restaurantName = "$id", time = time)
+        assertEquals(listOf(3, 2, 1, 4), com.example.domain.MealGuard.inOrder(listOf(meal(1, 1, ""), meal(2, 1, "18:00"), meal(3, 1, "7:30"), meal(4, 2, "7:00"))).map { it.id })
+    }
+
+    @Test
     fun whoeverUsesTheAppIsOneOfTheFamily() {
         fun person(name: String, role: String) = com.example.data.models.Member(code = name, name = name, role = role)
         val me = com.example.data.models.UserAccount(id = "main_user", username = "あずも", familyRole = "パパ")

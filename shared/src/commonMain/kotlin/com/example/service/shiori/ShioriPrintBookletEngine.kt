@@ -235,7 +235,7 @@ object ShioriPrintBookletEngine {
         }
         if (snapshot.foodPlans.isNotEmpty()) {
             appendLine("\n[${strings.extra.printTocFood} (${snapshot.foodPlans.size})]")
-            snapshot.foodPlans.sortedBy { it.day }.forEach { f ->
+            com.example.domain.MealGuard.inOrder(snapshot.foodPlans).forEach { f ->
                 val resv = if (f.isReserved) strings.extra.foodReservedChip else strings.extra.foodUnreservedChip
                 appendLine("- ${strings.itinerary.dayLabelFmt.fmt(f.day)} [${strings.localizeMealType(f.mealType)}] ${f.restaurantName} ($resv)${if (f.note.isNotBlank()) " : ${f.note}" else ""}")
             }
@@ -723,7 +723,7 @@ object ShioriPrintBookletEngine {
         val foodHtml = if (foodPlans.isEmpty()) {
             """<p style="margin:0 0 8px 0;color:#64748b;">${esc(strings.extra.webNoItems)}</p>"""
         } else {
-            val rows = foodPlans.sortedBy { it.day }.joinToString("") { f ->
+            val rows = com.example.domain.MealGuard.inOrder(foodPlans).joinToString("") { f ->
                 val status = if (f.isReserved) strings.extra.foodReservedChip else strings.extra.foodUnreservedChip
                 """<tr><td>${esc(strings.itinerary.dayLabelFmt.fmt(f.day))} ${esc(strings.localizeMealType(f.mealType))}</td><td><strong>${esc(f.restaurantName)}</strong>${if (f.note.isNotBlank()) "<br><small>${esc(f.note)}</small>" else ""}</td><td>${esc(status)}</td></tr>"""
             }
