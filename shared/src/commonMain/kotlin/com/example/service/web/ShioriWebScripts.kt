@@ -171,7 +171,7 @@ object ShioriWebScripts {
                         box.innerHTML = '<div class="chips">' +
                             '<span class="chip">' + escapeHtml(I18N.moonAgeLabel) + ' ' + Number(res.moonAgeDays || 0).toFixed(1) + escapeHtml(I18N.dayUnit) + ' (' + escapeHtml(res.phaseName) + ')</span>' +
                             '<span class="chip">' + escapeHtml(I18N.illumLabel) + ' ' + Number(res.illuminationPercent || 0) + '%</span>' +
-                            '<span class="chip">' + escapeHtml(I18N.skyScoreLabel) + ' ' + Number(res.stargazingScore || 0) + '/100</span>' +
+                            '<span class="chip">' + escapeHtml(I18N.skyScoreLabel) + ' ' + escapeHtml(res.stargazingScore) + '</span>' +
                             '<span class="chip">' + escapeHtml(I18N.sunriseLabel) + ' ' + escapeHtml(res.sunrise) + ' / ' + escapeHtml(I18N.sunsetLabel) + ' ' + escapeHtml(res.sunset) + '</span>' +
                             (res.batteryPercent !== undefined ? '<span class="chip">' + escapeHtml(I18N.batteryLabel) + ' ' + Number(res.batteryPercent) + '% (' + escapeHtml(res.networkLabel) + ')</span>' : '') +
                             '</div>';

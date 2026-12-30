@@ -412,6 +412,59 @@ class DesktopAppTest {
     }
 
     @Test
+    fun theButtonsOfThePageOnTheWifiWorkWhenAComputerServesIt() {
+        val dir = Files.createTempDirectory("ftp_desktop_page")
+        val controller = DesktopPlannerController(dir.resolve("state.json"), DesktopFirebaseSyncService(dir.resolve("auth_session.json")))
+        controller.toggleShioriServer()
+        try {
+            val address = controller.shioriServerUrl.value
+            val bare = address.substringBefore("/?")
+            val cookie = "tabi_key=" + address.substringAfter("k=")
+            fun ask(path: String, form: Map<String, String>? = null): Pair<Int, String> {
+                val line = (java.net.URI(bare + path).toURL().openConnection() as java.net.HttpURLConnection)
+                line.setRequestProperty("Cookie", cookie)
+                if (form != null) {
+                    line.requestMethod = "POST"
+                    line.doOutput = true
+                    line.setRequestProperty("Content-Type", "application/json")
+                    line.outputStream.use { it.write((form.entries.joinToString(",", "{", "}") { (k, v) -> "\"$k\":\"$v\"" }).toByteArray()) }
+                }
+                return line.responseCode to (if (line.responseCode < 400) line.inputStream else line.errorStream).bufferedReader().readText()
+            }
+            fun now() = controller.uiState.value
+            val page = ask("/").second
+            val before = Regex("\"version\":(\\d+)").find(ask("/api/version").second)!!.groupValues[1].toInt()
+
+            assertEquals(200, ask("/api/add-checklist", mapOf("name" to "水族館の前売り券")).first)
+            val thing = now().checklist.single { it.name == "水族館の前売り券" }
+            ask("/api/toggle-checklist?id=${thing.id}")
+            assertTrue(now().checklist.single { it.id == thing.id }.isChecked)
+            ask("/api/add-timeline", mapOf("day" to "1", "time" to "09:40", "activity" to "観覧車"))
+            val stop = now().timeline.single { it.activity == "観覧車" }
+            assertEquals("09:40", stop.time)
+            ask("/api/edit-timeline", mapOf("id" to "${stop.id}", "time" to "10:20"))
+            assertEquals("10:20", now().timeline.single { it.id == stop.id }.time)
+            ask("/api/undo-timeline")
+            assertEquals("09:40", now().timeline.single { it.activity == "観覧車" }.time)
+            ask("/api/add-expense", mapOf("title" to "昼ごはん", "amount" to "3200"))
+            assertEquals(3200L, now().expenses.single { it.title == "昼ごはん" }.amount)
+            ask("/api/update-settings?darkMode=1")
+            assertTrue(now().prefs.darkMode)
+            assertTrue("open pages must hear of it", Regex("\"version\":(\\d+)").find(ask("/api/version").second)!!.groupValues[1].toInt() > before)
+            assertTrue("観覧車" in ask("/").second)
+            assertEquals(404, ask("/api/no-such-thing").first)
+
+            // Every other address that stands on the page is known. What asks the internet or takes the trip away is left out.
+            val left = Regex("/api/(live|ai-|import|delete-plan|desktop|health)")
+            val all = Regex("/api/[a-z-]+(\\.[a-z]+)?").findAll(page).map { it.value }.toSortedSet().filterNot { left.containsMatchIn(it) }
+            assertTrue("only ${all.size} addresses found", all.size > 50)
+            assertEquals(emptyList<String>(), all.filter { ask(it).first == 404 })
+        } finally {
+            controller.toggleShioriServer()
+        }
+    }
+
+    @Test
     fun boundedDesktopMembersJsonAlwaysProducesValidJson() {
         val huge = (1..80).map { idx ->
             com.example.service.FamilyGroupMemberUi(

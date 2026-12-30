@@ -1,5 +1,10 @@
 package com.example.desktop
 
+import java.net.URLDecoder
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import com.example.core.foundation.AppDiagnosticsLog
 import com.example.core.foundation.DiagnosticCategory
 import com.example.core.i18n.AppLanguage
@@ -19,6 +24,7 @@ import java.util.concurrent.Executors
 
 class DesktopShioriHttpServer(
     private val door: WebDoor = WebDoor(WebDoor.newKey()),
+    private val actions: () -> DesktopWebActions? = { null },
     private val stateProvider: () -> DesktopPlannerState
 ) {
     private var server: HttpServer? = null
@@ -46,6 +52,12 @@ class DesktopShioriHttpServer(
                             AppDiagnosticsLog.error(DiagnosticCategory.SYSTEM, "Desktop HTTP / error: ${err.message}")
                         }
                     }
+                    createContext("/api/") { exchange ->
+                        runCatching { if (letIn(exchange)) handleAction(exchange) }.onFailure { err ->
+                            runCatching { sendText(exchange, 500, "application/json; charset=utf-8", "{\"ok\":false,\"error\":\"Internal server error\"}") }
+                            AppDiagnosticsLog.error(DiagnosticCategory.SYSTEM, "Desktop HTTP action error: ${err.message}")
+                        }
+                    }
                     createContext("/api/desktop-snapshot") { exchange ->
                         runCatching { if (letIn(exchange)) handleSnapshot(exchange) }.onFailure { err ->
                             runCatching { sendText(exchange, 500, "application/json; charset=utf-8", "{\"ok\":false,\"error\":\"Snapshot error\"}") }
@@ -67,7 +79,7 @@ class DesktopShioriHttpServer(
                 server = created
                 executorService = candidatePool
                 boundPort = port
-                AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, "Desktop Web Shiori server started on ${currentUrl()}")
+                AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, "Desktop Web Shiori server started on port $port")
                 return currentUrl()
             }
         }
@@ -115,7 +127,7 @@ class DesktopShioriHttpServer(
                 customTitle = state.prefs.shioriCustomTitle,
                 stickersList = stickers,
                 sectionOrderList = listOf("timeline", "food", "packing", "budget", "notes"),
-                webServerDataRevision = 1,
+                webServerDataRevision = actions()?.revision() ?: 1,
                 stickyNotes = state.stickyNotes.filter { it.travelId == activePlan.id },
                 budget = budget,
                 foodPlans = food,
@@ -146,6 +158,30 @@ class DesktopShioriHttpServer(
         sendText(exchange, 200, "text/html; charset=utf-8", html)
     }
 
+    private fun handleAction(exchange: HttpExchange) {
+        val web = actions() ?: return sendText(exchange, 404, "application/json; charset=utf-8", "{\"ok\":false}")
+        val body = exchange.requestBody.readNBytes(MAX_BODY + 1)
+        if (body.size > MAX_BODY) return sendText(exchange, 413, "application/json; charset=utf-8", "{\"ok\":false,\"error\":\"Too large\"}")
+        val text = body.toString(StandardCharsets.UTF_8).trim()
+        val json = if (text.startsWith("{")) DesktopStorage.json.parseToJsonElement(text) as? JsonObject else null
+        val params = HashMap<String, String>()
+        fun take(query: String?) = query.orEmpty().split('&').filter { it.isNotEmpty() }.forEach { pair ->
+            fun plain(part: String) = URLDecoder.decode(part, StandardCharsets.UTF_8)
+            params[plain(pair.substringBefore('='))] = plain(pair.substringAfter('=', ""))
+        }
+        take(exchange.requestURI.rawQuery)
+        json?.forEach { (name, value) -> (value as? JsonPrimitive)?.contentOrNull?.let { params[name] = it } } ?: take(text)
+        val reply = runBlocking { web.answer(exchange.requestURI.path, params, json) }
+        reply.fileName?.let { exchange.responseHeaders.set("Content-Disposition", "attachment; filename=\"$it\"") }
+        // A form sent without the script of the page: back to the page, as a link would.
+        if (exchange.requestMethod == "POST" && json == null && params["ajax"] != "1" && reply.status == 200) {
+            exchange.responseHeaders.set("Location", "/")
+            exchange.sendResponseHeaders(303, -1L)
+            return exchange.close()
+        }
+        sendText(exchange, reply.status, reply.type, reply.body)
+    }
+
     private fun handleSnapshot(exchange: HttpExchange) {
         val state = stateProvider()
         val bundles = state.plans.map { plan ->
@@ -172,6 +208,10 @@ class DesktopShioriHttpServer(
         } else {
             exchange.close()
         }
+    }
+
+    private companion object {
+        const val MAX_BODY = 8 * 1024 * 1024
     }
 
     private fun resolveLocalIpv4(): String {

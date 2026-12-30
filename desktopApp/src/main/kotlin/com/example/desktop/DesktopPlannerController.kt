@@ -144,7 +144,8 @@ class DesktopPlannerController(
     private var store: DesktopPlannerState = DesktopStorage.loadOrCreate(storagePath)
     private val undoStacks = mutableMapOf<Int, ArrayDeque<List<TimelineItem>>>()
     private val redoStacks = mutableMapOf<Int, ArrayDeque<List<TimelineItem>>>()
-    private val httpServer = DesktopShioriHttpServer(WebDoor(keptKey())) { store }
+    private val httpServer = DesktopShioriHttpServer(WebDoor(keptKey()), { webActions }) { store }
+    private val webActions by lazy { DesktopWebActions(this) }
 
     /** The same key every time, so that a page the family has saved still opens. */
     private fun keptKey(): String {
@@ -644,15 +645,16 @@ class DesktopPlannerController(
         scope.launch {
             _isLoadingApis.value = true
             _weatherError.value = null
-            val homeQ = plan.homeLocation.ifBlank { "Tokyo" }
-            val destQ = plan.destinations.ifBlank { "Osaka" }
-            SharedTravelApisService.fetchWeatherForLocation(homeQ, eff)
+            val homeQ = plan.homeLocation
+            val destQ = plan.destinations
+            // Without a place there is no weather: that of Tokyo would pass for that of the trip.
+            if (homeQ.isBlank()) _homeWeather.value = null else SharedTravelApisService.fetchWeatherForLocation(homeQ, eff)
                 .onSuccess { _homeWeather.value = it }
                 .onFailure {
                     if (_homeWeather.value?.locationName != homeQ.trim()) _homeWeather.value = null
                     _weatherError.value = it.message ?: currentStrings().services.weatherOfflineError
                 }
-            SharedTravelApisService.fetchWeatherForLocation(destQ, eff)
+            if (destQ.isBlank()) _destWeather.value = null else SharedTravelApisService.fetchWeatherForLocation(destQ, eff)
                 .onSuccess { _destWeather.value = it }
                 .onFailure { if (_destWeather.value?.locationName != destQ.trim()) _destWeather.value = null }
             val place = plan.destinations.trim()
