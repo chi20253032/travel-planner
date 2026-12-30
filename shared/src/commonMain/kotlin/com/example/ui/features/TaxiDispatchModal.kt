@@ -137,7 +137,7 @@ fun TaxiDispatchModal(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(quote.displayName, style = MaterialTheme.typography.titleMedium)
                                 ExpressiveBadgeChip(
                                     text = if (quote.isAppInstalled) "APP" else "WEB",

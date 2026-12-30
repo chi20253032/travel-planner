@@ -387,12 +387,13 @@ fun ThemeSettingsModal(
             }
 
             LiquidGlassCard(cornerRadius = 24.dp, strong = true) {
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CustomGlyphIcon(glyph = "avatar_family", size = 22.dp)
                         Text(strings.modals.settingsAccountTitle, style = MaterialTheme.typography.titleMedium)
                     }

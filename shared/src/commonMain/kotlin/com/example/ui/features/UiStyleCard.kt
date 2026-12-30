@@ -135,7 +135,7 @@ private fun SettingRow(title: String, subtitle: String, control: @Composable () 
 @Composable
 private fun StylePreview(option: UiStyle, flowing: Boolean, selected: Boolean, onClick: () -> Unit) {
     val tokens = LocalLiquidGlassTokens.current
-    val name = UiStyleLayer.entries.filter { option.has(it) }.joinToString("＋") { com.example.core.i18n.said(it.label) }
+    val name = UiStyleLayer.entries.filter { option.has(it) }.map { com.example.core.i18n.said(it.label) }.joinToString("＋")
     Column(
         modifier = Modifier
             .width(168.dp)
