@@ -41,7 +41,8 @@ class TripAutoModeTest {
     fun tripLengthIsReadFromCommonLabels() {
         mapOf(
             "2泊3日" to 3, "1泊" to 2, "２日間" to 2, "日帰り" to 1, "3 days" to 3, "2 nights" to 3,
-            "2 nights / 3 days" to 3, "3天2晚" to 3, "2박 3일" to 3, "3 Tage" to 3, "3 jours" to 3, "4" to 4, "" to 1
+            "2 nights / 3 days" to 3, "3天2晚" to 3, "2박 3일" to 3, "3 Tage" to 3, "3 jours" to 3, "4" to 4, "" to 1,
+            "一泊二日" to 2, "三泊" to 4, "十日間" to 10, "二泊 三日" to 3
         ).forEach { (label, days) -> assertEquals(label, days, TripAutoMode.tripLengthDays(label)) }
     }
 

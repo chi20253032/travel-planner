@@ -439,18 +439,31 @@ object TripAnalyticsEngine {
         return "$hh:$mm"
     }
 
-    private val outdoorWords = listOf(
+    private val OUTDOOR_WORDS = listOf(
         "公園", "海", "山", "庭園", "ハイキング", "散策", "動物園", "屋外", "花火", "ビーチ",
-        "park", "beach", "sea", "mountain", "hike", "hiking", "outdoor", "zoo", "firework", "walk", "river", "garden",
-        "plage", "parc", "parque", "strand", "garten", "jardim",
         "공원", "해변", "산", "动物园", "海滩", "公园", "戶外", "海灘", "動物園"
     )
+    /** Whole words only: the sea is not in "search", nor the park in "parking". */
+    private val OUTDOOR_LATIN = Regex(
+        "\\b(?:parks?|beach(?:es)?|sea|seaside|mountains?|hikes?|hiking|outdoors?|zoo|fireworks?|walk(?:s|ing)?|river(?:side)?|gardens?|" +
+            "plages?|parcs?|parques?|playas?|praias?|strand|gärten|garten|jardins?|jardim|jardín)\\b", RegexOption.IGNORE_CASE
+    )
+    /** Names and dishes with the sea or a mountain in them, and places under a roof. */
+    private val NOT_OUTDOOR = Regex(
+        "\\S{1,8}駅|北海道|東海道?|南海|海遊館|海鮮|海老|海苔|海産|海外|上海|熱海|海軍|山手線?|山陽|山陰|和歌山|岡山|富山|松山|福山|郡山|" +
+            "山形|山口|山梨|山崎|山本|山田|山盛り|公園口|부산|울산|군산|마산|안산"
+    )
+
+    fun isOutdoor(item: TimelineItem): Boolean {
+        if (TripRide.isRide(item)) return false
+        val text = "${item.activity} ${item.note}".replace(NOT_OUTDOOR, " ")
+        return OUTDOOR_WORDS.any { it in text } || OUTDOOR_LATIN.containsMatchIn(text)
+    }
 
     /** Marks the stops in the open air, and says how many there were. */
     fun rerouteForRain(items: List<TimelineItem>, mark: String, noteMark: String): Pair<List<TimelineItem>, Int> {
         val rerouted = items.map { item ->
-            val text = "${item.activity} ${item.note}".lowercase()
-            if (item.activity.startsWith("[") || outdoorWords.none { it in text }) item
+            if (item.activity.startsWith("[") || !isOutdoor(item)) item
             else item.copy(activity = "[$mark] ${item.activity}", note = "${item.note} [$noteMark]".trim())
         }
         return rerouted to rerouted.indices.count { rerouted[it] !== items[it] }
@@ -507,90 +520,5 @@ object TripAnalyticsEngine {
             }
         }
         return result
-    }
-
-    fun parseIcsEventsToTimeline(
-        icsText: String,
-        travelId: Int
-    ): List<TimelineItem> {
-        val lines = icsText.replace("\r\n", "\n").replace("\r", "\n").lines()
-        val items = mutableListOf<TimelineItem>()
-        var inEvent = false
-        var summary = ""
-        var dtStart = ""
-        var location = ""
-        var description = ""
-        val dates = mutableListOf<Int?>()
-
-        fun flushEvent() {
-            val cleanTitle = summary.trim()
-            if (cleanTitle.isBlank()) return
-            val datePart = dtStart.substringBefore('T').filter { it.isDigit() }.take(8)
-            dates.add(if (datePart.length == 8) epochDay(datePart) else null)
-            val timeRaw = dtStart.substringAfter('T', "")
-            val timeStr = if (timeRaw.length >= 4 && timeRaw.take(4).all { it.isDigit() }) {
-                "${timeRaw.substring(0, 2)}:${timeRaw.substring(2, 4)}"
-            } else {
-                "10:00"
-            }
-            val noteStr = listOf(location.trim(), description.trim())
-                .filter { it.isNotBlank() }
-                .joinToString(" · ")
-                .take(220)
-            items.add(
-                TimelineItem(
-                    travelId = travelId,
-                    day = 1,
-                    time = timeStr,
-                    activity = cleanTitle.take(120),
-                    note = noteStr
-                )
-            )
-        }
-
-        for (rawLine in lines) {
-            val line = rawLine.trim()
-            when {
-                line.equals("BEGIN:VEVENT", ignoreCase = true) -> {
-                    inEvent = true
-                    summary = ""
-                    dtStart = ""
-                    location = ""
-                    description = ""
-                }
-                line.equals("END:VEVENT", ignoreCase = true) -> {
-                    if (inEvent) flushEvent()
-                    inEvent = false
-                }
-                inEvent -> {
-                    val colon = line.indexOf(':')
-                    if (colon > 0) {
-                        val key = line.substring(0, colon).substringBefore(';').uppercase()
-                        val value = line.substring(colon + 1)
-                            .replace("\\n", " ")
-                            .replace("\\,", ",")
-                        when (key) {
-                            "SUMMARY" -> summary = value
-                            "DTSTART" -> dtStart = value
-                            "LOCATION" -> location = value
-                            "DESCRIPTION" -> description = value
-                        }
-                    }
-                }
-            }
-        }
-        // Events may come in any order and skip days, so the day comes from the calendar date.
-        val firstDate = dates.filterNotNull().minOrNull() ?: 0
-        return sortTimelineChronologically(
-            items.zip(dates) { item, date -> item.copy(day = ((date ?: firstDate) - firstDate + 1).coerceIn(1, 99)) }
-        )
-    }
-
-    /** Days since 1970 of a yyyyMMdd date. */
-    private fun epochDay(yyyymmdd: String): Int {
-        val month = yyyymmdd.substring(4, 6).toInt()
-        val year = yyyymmdd.substring(0, 4).toInt() - if (month <= 2) 1 else 0
-        val dayOfYear = (153 * (month + if (month > 2) -3 else 9) + 2) / 5 + yyyymmdd.substring(6, 8).toInt() - 1
-        return year * 365 + year / 4 - year / 100 + year / 400 + dayOfYear - 719468
     }
 }

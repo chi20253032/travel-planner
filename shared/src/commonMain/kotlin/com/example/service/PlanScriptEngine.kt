@@ -136,7 +136,7 @@ object PlanScriptEngine {
 
     const val MAX_OPERATIONS = 200
     const val MAX_ASSERTIONS = 80
-    private val TIME_HH_MM_REGEX = Regex("^([01]?\\d|2[0-3]):[0-5]\\d$")
+    private val TIME_HH_MM_REGEX = Regex("^([01]?\\d|2\\d):[0-5]\\d$")
 
     val jsonCodec: Json = Json {
         ignoreUnknownKeys = true
@@ -474,8 +474,8 @@ object PlanScriptEngine {
                                 transitNote = transitNote
                             )
                             timeline.add(item)
-                            diffs.add(PlanScriptDiffEntry("timeline", "ADD", "Day$day $time $title", "", note))
-                            ok("タイムライン追加: Day$day $time $title")
+                            diffs.add(PlanScriptDiffEntry("timeline", "ADD", "${day}日目 $time $title", "", note))
+                            ok("タイムライン追加: ${day}日目 $time $title")
                         }
                         "update" -> {
                             val i = findIndex(timeline, rawOp, { it.id.toString() }, { "${it.activity} ${it.note} ${it.time}" })
@@ -500,14 +500,14 @@ object PlanScriptEngine {
                             )
                             if (next.activity.isBlank()) { fail("activity を空にできません。"); return@forEachIndexed }
                             timeline[i] = next
-                            diffs.add(PlanScriptDiffEntry("timeline", "UPDATE", next.activity, "Day${cur.day} ${cur.time} ${cur.activity}", "Day${next.day} ${next.time} ${next.activity}"))
+                            diffs.add(PlanScriptDiffEntry("timeline", "UPDATE", next.activity, "${cur.day}日目 ${cur.time} ${cur.activity}", "${next.day}日目 ${next.time} ${next.activity}"))
                             ok("タイムライン更新: ${next.activity}")
                         }
                         "delete" -> {
                             val i = findIndex(timeline, rawOp, { it.id.toString() }, { "${it.activity} ${it.note} ${it.time}" })
                             if (i < 0) { skip("削除対象のタイムライン項目が見つかりません。"); return@forEachIndexed }
                             val removed = timeline.removeAt(i)
-                            diffs.add(PlanScriptDiffEntry("timeline", "DELETE", removed.activity, "Day${removed.day} ${removed.time} ${removed.activity}", "(削除)"))
+                            diffs.add(PlanScriptDiffEntry("timeline", "DELETE", removed.activity, "${removed.day}日目 ${removed.time} ${removed.activity}", "(削除)"))
                             ok("タイムライン削除: ${removed.activity}")
                         }
                         "clear_day" -> {
@@ -516,9 +516,9 @@ object PlanScriptEngine {
                             val removed = timeline.filter { it.day == day }
                             timeline.removeAll { it.day == day }
                             if (removed.isNotEmpty()) {
-                                diffs.add(PlanScriptDiffEntry("timeline", "DELETE", "Day$day の予定を一括削除", "${removed.size}件", "0件"))
+                                diffs.add(PlanScriptDiffEntry("timeline", "DELETE", "${day}日目の予定を一括削除", "${removed.size}件", "0件"))
                             }
-                            ok("Day$day のタイムライン ${removed.size} 件を削除")
+                            ok("${day}日目のタイムライン ${removed.size} 件を削除")
                         }
                         "shift_day_minutes" -> {
                             val day = (rawOp.day ?: rawOp.fields["day"]?.toIntOrNull() ?: 1)
@@ -529,8 +529,8 @@ object PlanScriptEngine {
                                 if (item.day == day) {
                                     val mins = parseTimeMinutes(item.time)
                                     if (mins != null) {
-                                        val nextMins = (mins + delta).coerceIn(0, 23 * 60 + 59)
-                                        val nextTime = formatMinutes(nextMins)
+                                        val nextMins = (mins + delta).coerceIn(0, 29 * 60 + 59)
+                                        val nextTime = com.example.domain.TripAnalyticsEngine.formatTimeMinutes(nextMins)
                                         if (nextTime != item.time) {
                                             timeline[idxT] = item.copy(time = nextTime)
                                             changed++
@@ -539,9 +539,9 @@ object PlanScriptEngine {
                                 }
                             }
                             if (changed > 0) {
-                                diffs.add(PlanScriptDiffEntry("timeline", "UPDATE", "Day$day を ${if (delta >= 0) "+" else ""}${delta}分シフト", "${changed}件", "時刻更新済み"))
+                                diffs.add(PlanScriptDiffEntry("timeline", "UPDATE", "${day}日目を ${if (delta >= 0) "+" else ""}${delta}分シフト", "${changed}件", "時刻更新済み"))
                             }
-                            ok("Day$day の ${changed} 件を ${delta} 分シフト")
+                            ok("${day}日目の ${changed} 件を ${delta} 分シフト")
                         }
                         "sort" -> {
                             val sorted = com.example.domain.TripAnalyticsEngine.sortTimelineChronologically(timeline)
@@ -611,7 +611,7 @@ object PlanScriptEngine {
                                     isReserved = reserved, note = note, cost = cost
                                 )
                             )
-                            diffs.add(PlanScriptDiffEntry("food", "ADD", "Day$day $meal $name", "", "¥$cost"))
+                            diffs.add(PlanScriptDiffEntry("food", "ADD", "${day}日目 $meal $name", "", "¥$cost"))
                             ok("グルメ追加: $name")
                         }
                         "update", "toggle" -> {
@@ -996,7 +996,7 @@ object PlanScriptEngine {
         }
         val duplicateTimes = timeline.groupBy { it.day to it.time }.filter { it.key.second.isNotBlank() && it.value.size > 1 }
         duplicateTimes.forEach { (dayTime, items) ->
-            warnings.add("Day${dayTime.first} ${dayTime.second} に ${items.size} 件の予定が重複しています。")
+            warnings.add("${dayTime.first}日目 ${dayTime.second} に ${items.size} 件の予定が重複しています。")
         }
 
         val resultSnapshot = PlanScriptSnapshot(
@@ -1213,11 +1213,5 @@ object PlanScriptEngine {
         val h = parts.getOrNull(0)?.toIntOrNull() ?: return null
         val min = parts.getOrNull(1)?.toIntOrNull() ?: return null
         return h * 60 + min
-    }
-
-    private fun formatMinutes(total: Int): String {
-        val h = (total / 60).coerceIn(0, 23)
-        val m = (total % 60).coerceIn(0, 59)
-        return "${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}"
     }
 }

@@ -11,7 +11,6 @@ import com.example.core.i18n.AppStrings
 import com.example.core.i18n.CatalogTranslationsB
 import com.example.core.i18n.CatalogTranslationsC
 import com.example.core.i18n.V61Translations
-import com.example.core.i18n.bcp47Locale
 import com.example.core.i18n.localizeAllergen
 import com.example.data.catalog.ChildHealthPassport
 import com.example.data.catalog.RendezvousSpot
@@ -19,6 +18,7 @@ import com.example.data.catalog.TimeCapsuleEntry
 import com.example.data.catalog.TravelCatalogs
 import com.example.data.dao.TravelDao
 import com.example.domain.TripAnalyticsEngine
+import com.example.domain.TripIcs
 import com.example.data.models.AiAgentMemory
 import com.example.data.models.ChecklistItem
 import com.example.data.models.ExpenseRecord
@@ -63,7 +63,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLDecoder
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 data class WebApiResponse(
@@ -276,7 +275,7 @@ object ShioriWebApiHandler {
             "/api/export-calendar.ics" -> {
                 val plan = if (travelId > 0) dao.getTravelPlanById(travelId).first() else null
                 if (plan == null) return jsonError(req.web.errNoPlan, 404)
-                val ics = buildIcsCalendar(plan, dao.getTimelineForTravel(travelId).first(), req.language)
+                val ics = TripIcs.stops(plan, dao.getTimelineForTravel(travelId).first()) { "tl-${plan.id}-${it.id}@shiori" }
                 WebApiResponse(
                     statusCode = 200,
                     contentType = "text/calendar; charset=utf-8",
@@ -840,20 +839,9 @@ object ShioriWebApiHandler {
                 val current = dao.getTimelineForTravel(travelId).first()
                 if (current.isNotEmpty()) {
                     ShioriSyncBridge.pushUndoSnapshot(travelId, current)
-                    var changed = 0
-                    val backupTag = req.strings.itinerary.rainyRerouteBtn
-                    val indoorSuffix = req.strings.extra.itRainyRerouteBtn
-                    val updated = current.map { item ->
-                        val lower = (item.activity + " " + item.note).lowercase()
-                        val isOutdoor = OUTDOOR_KEYWORDS.any { lower.contains(it) }
-                        if (isOutdoor && !item.activity.startsWith("[")) {
-                            changed++
-                            item.copy(
-                                activity = "[$backupTag] ${item.activity}",
-                                note = "${item.note} [$indoorSuffix]".trim()
-                            )
-                        } else item
-                    }
+                    val (updated, changed) = TripAnalyticsEngine.rerouteForRain(
+                        current, req.strings.itinerary.rainyRerouteBtn, req.strings.extra.itRainyRerouteBtn
+                    )
                     req.repo.replaceTimelineForTravel(travelId, updated)
                     AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, "Web Companion rainy reroute ($changed updated)")
                     req.resultMessage = if (changed > 0) req.strings.services.toastRainyRerouteDoneFmt.format(changed) else req.strings.services.toastNoOutdoorSpots
@@ -1860,49 +1848,4 @@ object ShioriWebApiHandler {
             }
         }
     }
-
-    private fun buildIcsCalendar(plan: TravelPlan, timeline: List<TimelineItem>, language: AppLanguage): String {
-        val baseDate = runCatching {
-            if (plan.startDateString.isNotBlank()) LocalDate.parse(plan.startDateString)
-            else LocalDate.now()
-        }.getOrElse { LocalDate.now() }
-        val fmt = DateTimeFormatter.BASIC_ISO_DATE
-        val langTag = AppLocalization.stringsFor(language).bcp47Locale().toLanguageTag().uppercase()
-
-        return buildString {
-            appendLine("BEGIN:VCALENDAR")
-            appendLine("VERSION:2.0")
-            appendLine("PRODID:-//FamilyTravelPlanner//Shiori//$langTag")
-            if (timeline.isEmpty()) {
-                val d = baseDate.format(fmt)
-                appendLine("BEGIN:VEVENT")
-                appendLine("UID:plan-${plan.id}@shiori")
-                appendLine("DTSTART;VALUE=DATE:$d")
-                appendLine("SUMMARY:${plan.title.replace("\n", " ")}")
-                appendLine("LOCATION:${plan.destinations.replace("\n", " ")}")
-                appendLine("DESCRIPTION:${plan.memo.replace("\n", " ")}")
-                appendLine("END:VEVENT")
-            } else {
-                timeline.forEach { item ->
-                    val eventDate = baseDate.plusDays((item.day - 1).coerceAtLeast(0).toLong()).format(fmt)
-                    val hhmm = item.time.replace(":", "").filter { it.isDigit() }.padEnd(4, '0').take(4)
-                    appendLine("BEGIN:VEVENT")
-                    appendLine("UID:tl-${plan.id}-${item.id}@shiori")
-                    appendLine("DTSTART:${eventDate}T${hhmm}00")
-                    appendLine("SUMMARY:${item.activity.replace("\n", " ")}")
-                    appendLine("LOCATION:${plan.destinations.replace("\n", " ")}")
-                    appendLine("DESCRIPTION:${item.note.replace("\n", " ")}")
-                    appendLine("END:VEVENT")
-                }
-            }
-            appendLine("END:VCALENDAR")
-        }
-    }
-
-    private val OUTDOOR_KEYWORDS = listOf(
-        "公園", "海", "山", "ハイキング", "散策", "動物園", "屋外", "花火", "ビーチ",
-        "park", "beach", "sea", "mountain", "hike", "hiking", "outdoor", "zoo", "firework", "walk",
-        "plage", "parc", "parque", "strand", "garten", "jardim",
-        "공원", "해변", "산", "动物园", "海滩", "公园", "戶外", "海灘", "動物園"
-    )
 }

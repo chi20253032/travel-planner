@@ -69,6 +69,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.core.designsystem.CustomGlyphIcon
+import com.example.domain.TripIcs
 import com.example.core.designsystem.CustomGlyphId
 import com.example.core.designsystem.CustomGlyphs
 import com.example.core.designsystem.ExpressiveActionChip
@@ -982,8 +983,8 @@ fun CollabAndToolsScreen(
                                         icon = Icons.Default.Event,
                                         onClick = {
                                             val plan = state.activePlan
-                                            val ics = buildTripIcsCalendar(plan, state.timeline)
-                                            val baseName = (plan?.title ?: "travel-plan").replace(Regex("[^a-zA-Z0-9_-]"), "_")
+                                            val ics = TripIcs.stops(plan, state.timeline)
+                                            val baseName = TripIcs.fileName(plan?.title.orEmpty(), "travel-plan")
                                             icsExporter("$baseName.ics", ics)
                                         },
                                         modifier = Modifier.testTag("export_ics_file_button")
@@ -1564,41 +1565,3 @@ fun DetachedFamilyChatWindowContent(
         }
     }
 }
-
-internal fun buildTripIcsCalendar(
-    plan: com.example.data.models.TravelPlan?,
-    timeline: List<com.example.data.models.TimelineItem>
-): String {
-    val startBase = (plan?.startDateString?.takeIf { it.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) } ?: "2026-08-01")
-    val y = startBase.substring(0, 4).toIntOrNull() ?: 2026
-    val m = startBase.substring(5, 7).toIntOrNull() ?: 8
-    val d = startBase.substring(8, 10).toIntOrNull() ?: 1
-    fun formatDayYmd(dayOffset: Int): String {
-        val rawDay = d + dayOffset
-        val monthAdd = (rawDay - 1) / 28
-        val dayNum = ((rawDay - 1) % 28) + 1
-        val finalMonth = ((m - 1 + monthAdd) % 12) + 1
-        val finalYear = y + (m - 1 + monthAdd) / 12
-        return finalYear.toString().padStart(4, '0') +
-            finalMonth.toString().padStart(2, '0') +
-            dayNum.toString().padStart(2, '0')
-    }
-    return buildString {
-        appendLine("BEGIN:VCALENDAR")
-        appendLine("VERSION:2.0")
-        appendLine("PRODID:-//FamilyTravelPlanner//v7.0.0//EN")
-        timeline.forEach { item ->
-            val ymd = formatDayYmd((item.day - 1).coerceAtLeast(0))
-            val hhmm = item.time.replace(":", "").filter { it.isDigit() }.take(4).padStart(4, '0')
-            val cleanTitle = item.activity.replace("\n", " ").replace("\r", " ")
-            appendLine("BEGIN:VEVENT")
-            appendLine("UID:ftp-stop-${item.id}@familytravelplanner")
-            appendLine("DTSTART:${ymd}T${hhmm}00")
-            appendLine("SUMMARY:$cleanTitle")
-            if (item.note.isNotBlank()) appendLine("DESCRIPTION:${item.note.replace("\n", " ")}")
-            appendLine("END:VEVENT")
-        }
-        appendLine("END:VCALENDAR")
-    }
-}
-

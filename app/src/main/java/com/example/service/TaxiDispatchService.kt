@@ -8,7 +8,6 @@ import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.AppLocalization
 import com.example.data.models.TravelPlan
 import java.time.LocalDate
-import java.time.ZoneId
 
 object TaxiDispatchService {
 
@@ -63,22 +62,14 @@ object CalendarIntegrationHelper {
     fun launchAddToGoogleCalendar(
         context: Context,
         plan: TravelPlan,
+        days: Int,
         language: AppLanguage = AppLanguage.JA
     ): Boolean {
         val strings = AppLocalization.stringsFor(language)
-        val startMillis = runCatching {
-            if (plan.startDateString.isNotBlank()) {
-                LocalDate.parse(plan.startDateString)
-                    .atTime(9, 0)
-                    .atZone(ZoneId.systemDefault())
-                    .toInstant()
-                    .toEpochMilli()
-            } else {
-                System.currentTimeMillis() + 86_400_000L
-            }
-        }.getOrDefault(System.currentTimeMillis() + 86_400_000L)
-
-        val endMillis = startMillis + 8 * 3_600_000L
+        // All days of the trip. Calendars count whole days from midnight in world time.
+        val first = runCatching { LocalDate.parse(plan.startDateString.trim()) }.getOrElse { LocalDate.now().plusDays(1) }
+        val startMillis = first.toEpochDay() * 86_400_000L
+        val endMillis = startMillis + days * 86_400_000L
         return runCatching {
             val intent = Intent(Intent.ACTION_INSERT).apply {
                 data = CalendarContract.Events.CONTENT_URI
@@ -90,6 +81,7 @@ object CalendarIntegrationHelper {
                         "${strings.extra.printMetaLodging}: ${plan.accommodation}\n" +
                         "${strings.extra.shareMdMemo}: ${plan.memo}"
                 )
+                putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, true)
                 putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, startMillis)
                 putExtra(CalendarContract.EXTRA_EVENT_END_TIME, endMillis)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

@@ -10,12 +10,16 @@ import com.example.domain.EarlierTrip
 import com.example.domain.MailBooking
 import com.example.domain.RainPlan
 import com.example.domain.TicketCode
+import com.example.domain.TripAnalyticsEngine
 import com.example.domain.TripBookings
 import com.example.domain.TripCopy
 import com.example.domain.TripDayStatus
+import com.example.domain.TripIcs
 import com.example.domain.TripReminders
 import com.example.domain.TripRoles
 import com.example.domain.TripThreeWayMerge
+import com.example.service.CloudShareCodeManager
+import com.example.service.ShioriPortableBundle
 import java.awt.Color
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
@@ -102,6 +106,115 @@ class TripFeaturesTest {
             """.replace("4417.992", "4417992")
         )
         assertEquals(listOf("Harbor Inn Naha", "2027-05-02", 2, "15:00", "4417992"), listOf(m.title, m.dateIso, m.day, m.checkIn, m.bookingNo))
+    }
+
+    @Test
+    fun aHotelNameIsNoMonthAndAnHourMayStandAlone() {
+        val m = read(
+            """
+            Subject: Reservation confirmed
+            Hotel: Marriott 5 Marina
+            Marriott 5 Marina welcomes you
+            Reservation no. MB99120
+            Date: 3 May 2027
+            Dinner time: 7 PM (about 2 hours)
+            """
+        )
+        assertEquals(listOf("2027-05-03", 3, "19:00", "MB99120"), listOf(m.dateIso, m.day, m.time, m.bookingNo))
+        assertEquals("10:30", read("店名：海の家\n5月2日\n所要時間：2時間\n開始：10時30分").time)
+    }
+
+    // Calendar files
+
+    @Test
+    fun aTripAtTheEndOfAMonthKeepsItsDates() {
+        val late = plan.copy(startDateString = "2027-12-30", destinations = "那覇, 沖縄")
+        val stops = listOf(
+            stop(1, 1, "9:00", "空港"), stop(2, 2, "25:30", "夜の散歩; 星"), stop(3, 3, "", "お土産"),
+            stop(4, 1, "09:20", "とても長い名前の予定".repeat(8), 26.2, 127.7).copy(note = "一行目\n二行目")
+        )
+        val ics = TripIcs.stops(late, stops)
+        assertTrue(ics, ics.lines().all { it.trimEnd('\r').encodeToByteArray().size <= 75 })
+        listOf(
+            "DTSTART:20271230T090000", "DTEND:20271230T092000", "DTSTART:20280101T013000", "DTEND:20280101T023000",
+            "DTSTART;VALUE=DATE:20280101", "DTEND;VALUE=DATE:20280102", "SUMMARY:夜の散歩\\; 星", "LOCATION:那覇\\, 沖縄", "GEO:26.2;127.7"
+        ).forEach { assertTrue("$it in\n$ics", it in ics.lines().map { line -> line.trimEnd('\r') }) }
+        // What goes out comes back.
+        val back = TripIcs.read(ics, 1, "2027-12-30")
+        assertEquals(
+            listOf("1 09:00 空港", "1 09:20 " + "とても長い名前の予定".repeat(8), "3 01:30 夜の散歩; 星", "3  お土産"),
+            back.map { "${it.day} ${it.time} ${it.activity}" }
+        )
+        assertTrue(back.toString(), back[1].note == "那覇, 沖縄 · 一行目 二行目")
+        // The whole trip as one event ends the morning after its last day; a memo of several lines stays within its field.
+        val whole = TripIcs.wholeTrip(late.copy(memo = "上\n下"))
+        listOf("DTSTART;VALUE=DATE:20271230", "DTEND;VALUE=DATE:20280102", "DESCRIPTION:上\\n下").forEach { assertTrue(whole, it in whole) }
+        assertTrue(TripIcs.stops(plan.copy(startDateString = "2028-02-28"), listOf(stop(1, 2, "10:00", "A"), stop(2, 3, "10:00", "B"))).let { "20280229T10" in it && "20280301T10" in it })
+    }
+
+    @Test
+    fun aCalendarOfAnotherAppIsUnderstood() {
+        val here = java.util.TimeZone.getDefault()
+        java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Asia/Tokyo"))
+        try {
+            val google = """
+                BEGIN:VCALENDAR
+                BEGIN:VEVENT
+                DTSTART:20270502T010000Z
+                DTEND:20270502T020000Z
+                DESCRIPTION:駅で会う<br>10分前\, 改札
+                SUMMARY:水族館\, とても
+                  長い名前
+                BEGIN:VALARM
+                ACTION:DISPLAY
+                DESCRIPTION:This is an event reminder
+                SUMMARY:Alarm
+                END:VALARM
+                END:VEVENT
+                BEGIN:VEVENT
+                DTSTART;TZID="Asia/Tokyo:x":20270503T183000
+                SUMMARY:夕食
+                END:VEVENT
+                BEGIN:VEVENT
+                DTSTART:20270503T120000
+                STATUS:CANCELLED
+                SUMMARY:やめた予定
+                END:VEVENT
+                BEGIN:VEVENT
+                DTSTART;VALUE=DATE:20270503
+                SUMMARY:終日の予定
+                END:VEVENT
+                END:VCALENDAR
+            """.trimIndent()
+            // Counted from the first day of the trip, not from the first event.
+            assertEquals(
+                listOf("2 10:00 水族館, とても 長い名前", "3 18:30 夕食", "3  終日の予定"),
+                TripIcs.read(google, 1, plan.startDateString).map { "${it.day} ${it.time} ${it.activity}" }
+            )
+            assertEquals("駅で会う 10分前, 改札", TripIcs.read(google, 1).first().note)
+            assertEquals("before the trip: from the first event", listOf(1, 2, 2), TripIcs.read(google, 1, "2027-06-01").map { it.day })
+        } finally {
+            java.util.TimeZone.setDefault(here)
+        }
+        assertEquals("横浜旅行_2027", TripIcs.fileName("横浜旅行 / 2027", "trip"))
+        assertEquals("trip", TripIcs.fileName(" ??", "trip"))
+    }
+
+    @Test
+    fun rainOnlyMovesWhatIsOutside() {
+        fun outside(name: String) = TripAnalyticsEngine.isOutdoor(stop(1, 1, "10:00", name))
+        listOf("山下公園", "海で泳ぐ", "花火大会", "山登り", "Walk in the park", "Beach").forEach { assertTrue(it, outside(it)) }
+        listOf("海鮮丼の昼食", "北海道物産展", "海遊館", "山手線で移動", "和歌山駅", "東海道新幹線", "Parking", "Search for souvenirs", "カフェ")
+            .forEach { assertFalse(it, outside(it)) }
+    }
+
+    @Test
+    fun aShareCodeIsFoundInAMessage() {
+        val bundle = ShioriPortableBundle(plan = plan)
+        val code = CloudShareCodeManager.encodeToShareString(bundle)
+        listOf(code, "しおりを送ります。\n$code\nよろしくね", "コードは $code です", "$code\nThanks", code.chunked(76).joinToString("\r\n") + "\r\n\r\nそれでは").forEach {
+            assertEquals(it, listOf("沖縄"), CloudShareCodeManager.decodeAnyFromShareString(it).getOrThrow().map { b -> b.plan.title })
+        }
     }
 
     @Test

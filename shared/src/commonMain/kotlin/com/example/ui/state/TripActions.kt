@@ -34,6 +34,7 @@ import com.example.domain.TripAnalyticsEngine
 import com.example.domain.TripDay
 import com.example.domain.TripDelay
 import com.example.domain.TripDuplicates
+import com.example.domain.TripIcs
 import com.example.domain.TripModeEngine
 import com.example.domain.TripStore
 import com.example.domain.CopyFolder
@@ -779,7 +780,7 @@ interface TripActions : TravelPlannerController {
                     .onFailure { showToast(words.desktopUnsupportedFile) }
             name.endsWith(".ics") && !textContent.isNullOrBlank() -> {
                 val travelId = activeTripOrToast() ?: return
-                val stops = TripAnalyticsEngine.parseIcsEventsToTimeline(textContent, travelId)
+                val stops = TripIcs.read(textContent, travelId, uiState.value.plans.find { it.id == travelId }?.startDateString.orEmpty())
                 if (stops.isEmpty()) return showToast(words.desktopUnsupportedFile)
                 val nothingNew = strings.services.toastDeduplicateNone
                 desk.edit(travelId) {

@@ -55,6 +55,19 @@ object CloudShareCodeManager {
         prettyPrint = true
     }
 
+    /** The code within a message that was pasted whole, also when the mail broke it into lines. */
+    private fun codeIn(input: String): String {
+        val prefix = listOf(MULTI_PREFIX, PREFIX).firstOrNull { it in input } ?: return input.trim()
+        val rest = input.substringAfter(prefix).trimStart()
+        fun isCode(c: Char) = c.code < 128 && c.isLetterOrDigit() || c in "+/="
+        val lines = rest.lines().map { it.trim() }
+        if (lines[0].any { !isCode(it) }) return prefix + rest.takeWhile(::isCode)
+        // Only a line as long as mails break them goes on in the next one.
+        var used = 1
+        while (used < lines.size && lines[used - 1].length >= 60 && lines[used].isNotEmpty() && lines[used].all(::isCode)) used++
+        return prefix + lines.take(used).joinToString("")
+    }
+
     fun encodeToShareString(bundle: ShioriPortableBundle): String {
         val json = compactJson.encodeToString(bundle)
         val compressed = platformGzipCompress(json.encodeToByteArray())
@@ -75,7 +88,7 @@ object CloudShareCodeManager {
         language: AppLanguage = AppLanguage.JA
     ): Result<ShioriPortableBundle> = runCatching {
         val strings = AppLocalization.stringsFor(language)
-        val trimmed = input.trim()
+        val trimmed = codeIn(input)
         require(trimmed.startsWith(PREFIX)) { strings.extra.shareErrInvalidPrefixFmt.fmt(PREFIX) }
         val b64 = trimmed.removePrefix(PREFIX)
         val compressed = platformBase64Decode(b64)
@@ -88,7 +101,7 @@ object CloudShareCodeManager {
         language: AppLanguage = AppLanguage.JA
     ): Result<List<ShioriPortableBundle>> = runCatching {
         val strings = AppLocalization.stringsFor(language)
-        val trimmed = input.trim()
+        val trimmed = codeIn(input)
         when {
             trimmed.startsWith(MULTI_PREFIX) -> {
                 val b64 = trimmed.removePrefix(MULTI_PREFIX)
@@ -183,7 +196,7 @@ object CloudShareCodeManager {
         language: AppLanguage = AppLanguage.JA
     ): Result<List<ShioriPortableBundle>> {
         val strings = AppLocalization.stringsFor(language)
-        val trimmed = urlOrCode.trim()
+        val trimmed = codeIn(urlOrCode)
         if (trimmed.startsWith(PREFIX) || trimmed.startsWith(MULTI_PREFIX)) {
             return decodeAnyFromShareString(trimmed, language)
         }

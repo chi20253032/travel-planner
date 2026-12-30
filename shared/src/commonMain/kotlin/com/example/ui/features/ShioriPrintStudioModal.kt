@@ -93,7 +93,7 @@ import com.example.service.shiori.ShioriHtmlSanitizer
 import com.example.service.shiori.ShioriPaperSize
 import com.example.service.shiori.ShioriPrintBookletEngine
 import com.example.service.shiori.ShioriPrintOptions
-import com.example.ui.screens.buildTripIcsCalendar
+import com.example.domain.TripIcs
 import com.example.ui.state.TravelPlannerController
 import kotlinx.coroutines.launch
 
@@ -972,7 +972,7 @@ fun ShioriPrintStudioModal(
                     text = v70.desktopExportHtmlBtn,
                     icon = Icons.Default.Download,
                     onClick = {
-                        val safeSlug = activeTitle.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "shiori" }
+                        val safeSlug = TripIcs.fileName(activeTitle, "shiori")
                         htmlExporter("$safeSlug.html", currentHtml)
                     },
                     modifier = Modifier.testTag("shiori_export_html_button")
@@ -981,8 +981,8 @@ fun ShioriPrintStudioModal(
                     text = v70.desktopExportIcsBtn,
                     icon = Icons.Default.Event,
                     onClick = {
-                        val safeSlug = activeTitle.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "trip" }
-                        icsExporter("$safeSlug.ics", buildTripIcsCalendar(state.activePlan, state.timeline))
+                        val safeSlug = TripIcs.fileName(activeTitle, "trip")
+                        icsExporter("$safeSlug.ics", TripIcs.stops(state.activePlan, state.timeline))
                     },
                     modifier = Modifier.testTag("shiori_export_ics_button")
                 )

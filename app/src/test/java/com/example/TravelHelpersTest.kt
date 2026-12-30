@@ -194,7 +194,10 @@ class TravelHelpersTest {
             "coffee at 3 pm" to SpokenStop(null, "15:00", "coffee"),
             "お城を見る" to SpokenStop(null, null, "お城を見る"),
             "3時間ドライブ" to SpokenStop(null, null, "3時間ドライブ"),
-            "十時に出発" to SpokenStop(null, "10:00", "出発")
+            "十時に出発" to SpokenStop(null, "10:00", "出発"),
+            "tomorrow at 3 pm museum" to SpokenStop(3, "15:00", "museum"),
+            "day 3 breakfast at 8:30 am" to SpokenStop(3, "08:30", "breakfast"),
+            "dinner tonight at 7pm" to SpokenStop(2, "19:00", "dinner")
         ).forEach { (sentence, stop) -> assertEquals(sentence, stop, SpokenPlan.parse(sentence, today = 2)) }
         assertNull(SpokenPlan.parse("  "))
         assertNull("a time alone is no stop", SpokenPlan.parse("3時に"))

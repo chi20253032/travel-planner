@@ -243,7 +243,11 @@ abstract class PlannerTrips(application: Application) : PlannerFamily(applicatio
     }
 
     override fun addTripToCalendar(plan: TravelPlan): Boolean {
-        return CalendarIntegrationHelper.launchAddToGoogleCalendar(appContext, plan, currentLanguage())
+        return CalendarIntegrationHelper.launchAddToGoogleCalendar(
+            appContext, plan,
+            days = com.example.domain.TripDay.length(plan, uiState.value.timeline.filter { it.travelId == plan.id }),
+            language = currentLanguage()
+        )
     }
 
     override fun launchExternalMapNavigation(

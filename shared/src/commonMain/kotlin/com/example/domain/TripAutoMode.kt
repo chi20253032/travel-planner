@@ -37,10 +37,13 @@ object TripAutoMode {
         RegexOption.IGNORE_CASE
     )
     private val DAYS = Regex("""(\d+)\s*(?:日|天|일|days?|tage?|jours?|d[ií]as?)""", RegexOption.IGNORE_CASE)
+    private val KANJI_COUNT = Regex("([一二三四五六七八九十]+)\\s*([泊日])")
     private val NIGHTS = Regex("""(\d+)\s*(?:泊|晚|박|nights?|nächte?|nuits?|noches?|noites?)""", RegexOption.IGNORE_CASE)
 
     fun tripLengthDays(label: String): Int {
-        val text = label.map { if (it in '０'..'９') '0' + (it - '０') else it }.joinToString("")
+        val plain = label.map { if (it in '０'..'９') '0' + (it - '０') else it }.joinToString("")
+        // "一泊二日", "十日間"
+        val text = KANJI_COUNT.replace(plain) { m -> SpokenPlan.number(m.groupValues[1])?.let { "$it${m.groupValues[2]}" } ?: m.value }
         val days = DAYS.find(text)?.groupValues?.get(1)?.toIntOrNull()
             ?: NIGHTS.find(text)?.groupValues?.get(1)?.toIntOrNull()?.plus(1)
             ?: text.trim().toIntOrNull()

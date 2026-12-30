@@ -877,7 +877,7 @@ class CoreFoundationUnitTest {
         assertEquals(1, legs.size)
         assertTrue(legs.first().distanceKm > 3.0)
 
-        val icsParsed = TripAnalyticsEngine.parseIcsEventsToTimeline(
+        val icsParsed = com.example.domain.TripIcs.read(
             "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART:20260901T084500\r\nSUMMARY:Breakfast Buffet\r\nLOCATION:Hotel\r\nEND:VEVENT\r\nEND:VCALENDAR",
             travelId = 5
         )

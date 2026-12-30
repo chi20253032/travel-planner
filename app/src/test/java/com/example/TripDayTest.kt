@@ -22,6 +22,7 @@ import com.example.data.models.TravelPlan
 import com.example.data.prefs.AppSettingsDataStore
 import com.example.domain.TripAnalyticsEngine
 import com.example.domain.TripDay
+import com.example.domain.TripIcs
 import com.example.domain.TripReminders
 import com.example.domain.TripSnapshotBundle
 import com.example.domain.TripThreeWayMerge
@@ -182,7 +183,7 @@ class TripDayTest {
         }
         assertEquals(
             listOf("1 A", "3 C"),
-            TripAnalyticsEngine.parseIcsEventsToTimeline("BEGIN:VCALENDAR\n$ics" + "END:VCALENDAR", 1).map { "${it.day} ${it.activity}" }
+            TripIcs.read("BEGIN:VCALENDAR\n$ics" + "END:VCALENDAR", 1).map { "${it.day} ${it.activity}" }
         )
     }
 

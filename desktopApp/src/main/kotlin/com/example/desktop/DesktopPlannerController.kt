@@ -51,6 +51,7 @@ import com.example.domain.TripAutoMode
 import com.example.domain.PhotoInfo
 import com.example.domain.TripDay
 import com.example.domain.TripDelay
+import com.example.domain.TripIcs
 import com.example.domain.TripReminders
 import com.example.domain.TripThreeWayMerge
 import com.example.domain.TripModeEngine
@@ -2632,20 +2633,7 @@ class DesktopPlannerController(
     }
 
     override fun addTripToCalendar(plan: TravelPlan): Boolean {
-        val dateStamp = plan.startDateString.replace("-", "").ifBlank { "${platformCurrentYear()}0801" }
-        val ics = """
-            BEGIN:VCALENDAR
-            VERSION:2.0
-            PRODID:-//FamilyTravelPlanner//${AppBuildInfo.APP_VERSION_NAME}//EN
-            BEGIN:VEVENT
-            UID:${plan.syncId}
-            SUMMARY:${plan.title}
-            LOCATION:${plan.destinations}
-            DTSTART;VALUE=DATE:$dateStamp
-            DESCRIPTION:${plan.memo}
-            END:VEVENT
-            END:VCALENDAR
-        """.trimIndent()
+        val ics = TripIcs.wholeTrip(plan, days = TripDay.length(plan, uiState.value.timeline.filter { it.travelId == plan.id }))
         val outFile = storagePath.parent?.resolve("${plan.id}_trip.ics") ?: Path.of("trip.ics")
         runCatching {
             outFile.parent?.let { Files.createDirectories(it) }

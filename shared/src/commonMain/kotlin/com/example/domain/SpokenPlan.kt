@@ -8,6 +8,8 @@ object SpokenPlan {
     private const val NUMBER = "[0-9０-９一二三四五六七八九十]+"
     private val DAY = Regex("($NUMBER)\\s*日目(?:の|に|、)?")
     private val RELATIVE = listOf("明後日" to 2, "あさって" to 2, "明日" to 1, "あした" to 1, "あす" to 1, "今日" to 0, "きょう" to 0, "本日" to 0)
+    private val RELATIVE_ENGLISH = Regex("\\b(?:the )?(day after tomorrow|tomorrow|today|tonight)\\b,?", RegexOption.IGNORE_CASE)
+    private val DAY_ENGLISH = Regex("\\b(?:on )?day\\s*(\\d{1,2})\\b,?", RegexOption.IGNORE_CASE)
     private val PART = "(午前|午後|朝|早朝|昼|お昼|夕方|夜|晩|深夜)?(?:の)?"
     private val TIME = Regex("$PART\\s*(?:($NUMBER)\\s*時(?!間)\\s*(半|(?:($NUMBER)\\s*分))?|($NUMBER)[:：]($NUMBER))\\s*(ごろ|頃|くらい|ぐらい)?\\s*(から|に|、|,|の|\\s|$)")
     private val ENGLISH = Regex("(?:\\bat\\s+)?\\b(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm|a\\.m\\.|p\\.m\\.)(?=\\W|$)", RegexOption.IGNORE_CASE)
@@ -26,9 +28,18 @@ object SpokenPlan {
             day = (today ?: 1) + ahead
             rest = rest.removePrefix(word).trimStart('の', 'は', '、', ' ', '　')
         }
+        if (day == null) DAY_ENGLISH.find(rest)?.let { match ->
+            day = match.groupValues[1].toInt().takeIf { it in 1..99 }
+            if (day != null) rest = rest.removeRange(match.range)
+        }
+        if (day == null) RELATIVE_ENGLISH.find(rest)?.let { match ->
+            day = (today ?: 1) + when (match.groupValues[1].lowercase()) { "tomorrow" -> 1; "today", "tonight" -> 0; else -> 2 }
+            rest = rest.removeRange(match.range)
+        }
         val japanese = TIME.find(rest)
         val english = ENGLISH.find(rest)
-        if (japanese != null) {
+        // "8:30 pm" looks like a time of day until one reads on.
+        if (japanese != null && english == null) {
             val (part, hourText, tail, minuteText, clockHour, clockMinute) = japanese.destructured
             val spoken = hourText.isNotEmpty()
             val hour = number(if (spoken) hourText else clockHour)
@@ -45,7 +56,7 @@ object SpokenPlan {
                 rest = rest.removeRange(english.range)
             }
         }
-        rest = rest.replace(TAIL, "").trim().trim('、', ',', '。', ' ', '　')
+        rest = rest.replace(TAIL, "").replace(Regex("\\s{2,}"), " ").trim().trim('、', ',', '。', ' ', '　')
         if (rest.isEmpty()) return null
         return SpokenStop(day, time, rest)
     }
@@ -61,7 +72,8 @@ object SpokenPlan {
 
     private fun clock(hour: Int, minute: Int) = "${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}"
 
-    private fun number(text: String): Int? {
+    /** "3", "３", "三" and "二十五". */
+    internal fun number(text: String): Int? {
         val plain = text.map { if (it in '０'..'９') '0' + (it - '０') else it }.joinToString("")
         plain.toIntOrNull()?.let { return it }
         if (plain.any { it !in DIGITS && it != '十' }) return null

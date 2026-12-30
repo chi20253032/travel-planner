@@ -27,10 +27,10 @@ object BookingMail {
     )
     private val MONTHS = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
     private val ENGLISH_DATE = Regex(
-        "(?:\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+)?\\b(${MONTHS.joinToString("|")})[a-z]*\\.?\\s*(\\d{1,2})?(?:st|nd|rd|th)?(?:,?\\s*(20\\d{2}))?",
+        "(?:\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+)?\\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\b\\.?\\s*(\\d{1,2}(?!\\d))?(?:st|nd|rd|th)?(?:,?\\s*(20\\d{2}))?",
         RegexOption.IGNORE_CASE
     )
-    private val TIME = Regex("(午前|午後)?\\s*(\\d{1,2})\\s*(?::|：|時)\\s*(\\d{2})?\\s*分?\\s*(am|pm)?", RegexOption.IGNORE_CASE)
+    private val TIME = Regex("(午前|午後)?\\s*(\\d{1,2})\\s*(?:(?::|：|時(?!間))\\s*(\\d{2})?\\s*分?\\s*(am|pm|a\\.m\\.|p\\.m\\.)?|(am|pm|a\\.m\\.|p\\.m\\.)(?![a-z]))", RegexOption.IGNORE_CASE)
     private val CHECK_IN = Regex("(?:チェックイン|check[\\s-]?in|開場|受付開始)", RegexOption.IGNORE_CASE)
     private val START = Regex("(?:ご?来店|ご?利用|予約|出発|発車|開演|開始|乗車|搭乗|start|departure|time|when)", RegexOption.IGNORE_CASE)
     private val NOT_START = Regex("(?:チェックアウト|check[\\s-]?out|到着|終了|受信|送信|sent|キャンセル|cancel|期限|締切|まで|予約受付日|申込日|予約日時：?\\s*受付|営業時間)", RegexOption.IGNORE_CASE)
@@ -101,8 +101,9 @@ object BookingMail {
         DATES.fold(line) { rest, shape -> rest.replace(shape, " ") }
 
     private fun timeIn(text: String): String? = TIME.findAll(text).firstNotNullOfOrNull { m ->
-        val (half, hourText, minuteText, english) = m.destructured
-        val spoken = '時' in m.value
+        val (half, hourText, minuteText, after, alone) = m.destructured
+        val english = (after + alone).replace(".", "")
+        val spoken = '時' in m.value || alone.isNotEmpty()
         if (!spoken && minuteText.isEmpty()) return@firstNotNullOfOrNull null
         val hour = hourText.toInt()
         val later = half == "午後" || english.equals("pm", ignoreCase = true)
