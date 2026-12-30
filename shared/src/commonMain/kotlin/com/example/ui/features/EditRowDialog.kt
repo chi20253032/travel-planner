@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +43,7 @@ import com.example.data.models.TripRow
 import com.example.data.models.WishPlace
 import com.example.domain.Settlement
 import com.example.domain.TripDay
+import com.example.domain.TripRoles
 import com.example.ui.state.TravelPlannerController
 import com.example.ui.state.TravelUiState
 
@@ -206,6 +209,16 @@ fun EditMemberDialog(member: Member, controller: TravelPlannerController, onDone
         Field(name, strings.care.memberNameHint, "edit_member_name") { name = it }
         ChoiceChips("続柄", (MEMBER_ROLES + role).distinct().map { it to strings.localizeRole(it) }, { it == role }, "edit_member_role") { role = it }
     }
+}
+
+/** Puts whoever uses the app into the family, when they are not there yet. */
+@Composable
+internal fun AddMyselfButton(state: TravelUiState, controller: TravelPlannerController) {
+    val me = TripRoles.missing(state.activeAccount, state.members) ?: return
+    ExpressiveTonalButton(
+        text = said("自分（${me.username}）もメンバーに入れる"), icon = Icons.Default.Add,
+        onClick = { controller.addMember(me.username, me.familyRole, me.avatarEmoji, "#4F46E5") }, modifier = Modifier.fillMaxWidth().testTag("add_myself")
+    )
 }
 
 /** What a doctor would ask about a child. A new one when there is no [passport]. */

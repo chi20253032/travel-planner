@@ -90,6 +90,7 @@ import com.example.core.i18n.SaidText
 import com.example.domain.PhotoGroup
 import com.example.domain.PhotoPlaces
 import com.example.domain.Settlement
+import com.example.ui.features.AddMyselfButton
 import com.example.ui.features.EXPENSE_CATEGORIES
 import com.example.ui.features.EditRowDialog
 import com.example.domain.TripDay
@@ -383,6 +384,7 @@ fun WalletAndMemoriesScreen(
                                         )
                                     }
                                 }
+                                AddMyselfButton(state, controller)
                                 Spacer(Modifier.height(6.dp))
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     EXPENSE_CATEGORIES.forEach { cat ->

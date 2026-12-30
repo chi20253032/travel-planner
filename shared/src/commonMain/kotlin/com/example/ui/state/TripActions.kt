@@ -582,8 +582,21 @@ interface TripActions : TravelPlannerController {
 
     // Family
 
-    /** Keeps [member], who is on the list already. */
+    /** Keeps [member], new or on the list already. */
     fun saveMember(member: Member)
+
+    override fun addMember(name: String, role: String, avatar: String, colorHex: String) {
+        val clean = name.trim()
+        val state = uiState.value
+        if (clean.isEmpty()) return showToast(strings.care.toastEnterMemberName)
+        if (state.members.any { it.name.trim().equals(clean, ignoreCase = true) }) return showToast(strings.services.toastAiDuplicateSingleFmt.fmt(clean))
+        val look = if (avatar.isBlank() || avatar == "avatar_member") TripRoles.avatarOf(role) else avatar
+        // The app begins with a family that has no names. Whoever comes takes the place of the one with their role, so that costs are not
+        // shared with somebody who is not there.
+        val nameless = state.members.firstOrNull { it.role == role && TripRoles.isNameless(it.name) && !TripRoles.isUsed(it.name, state.expenses, state.checklist, state.roomAllocations) }
+        saveMember(nameless?.copy(name = clean, avatar = look, colorHex = colorHex) ?: Member("m_${platformUuid().take(8)}", clean, role, look, colorHex))
+        showToast(strings.services.toastMemberAddedFmt.fmt(clean))
+    }
 
     override fun updateMember(member: Member, name: String, role: String) {
         val from = member.name.trim()

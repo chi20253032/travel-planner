@@ -29,30 +29,6 @@ import kotlinx.coroutines.launch
 /** Members, invitations, photos, health, games and memories. */
 abstract class PlannerRecords(application: Application) : PlannerSettings(application) {
     // Members, Dynamic Onsen, Checklist, Budget, Expenses, Food, Wish, Notes, Rooms, Chat, Photos, Stamps
-    override fun addMember(name: String, role: String, avatar: String, colorHex: String) {
-        val s = currentStrings()
-        if (name.isBlank()) {
-            showToast(s.care.toastEnterMemberName)
-            return
-        }
-        viewModelScope.launch {
-            val code = "m_${UUID.randomUUID().toString().take(8)}"
-            repo.dao.insertMember(
-                Member(
-                    code = code,
-                    name = name.trim(),
-                    role = role,
-                    avatar = avatar.ifBlank { "avatar_member" },
-                    colorHex = colorHex
-                )
-            )
-            AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
-            ShioriSyncBridge.notifyAppRevision()
-            scheduleFullCloudAutoBackup()
-            showToast(s.services.toastMemberAddedFmt.format(name.trim()))
-        }
-    }
-
     override fun saveMember(member: Member) {
         viewModelScope.launch {
             repo.dao.insertMember(member)

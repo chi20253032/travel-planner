@@ -2,6 +2,7 @@ package com.example.core.i18n
 
 /** One sentence a line, Japanese => English, with {} for what changes. */
 internal const val SAID = """
+自分（{}）もメンバーに入れる => Add me ({}) to the family
 いつ行きますか => When do you go?
 帰る日を押してください（日帰りなら同じ日） => Now press the day you are back (the same day for a day trip)
 この日にする => Take these days

@@ -232,6 +232,19 @@ class TripFeaturesTest {
     }
 
     @Test
+    fun whoeverUsesTheAppIsOneOfTheFamily() {
+        fun person(name: String, role: String) = com.example.data.models.Member(code = name, name = name, role = role)
+        val me = com.example.data.models.UserAccount(id = "main_user", username = "あずも", familyRole = "パパ")
+        val roles = com.example.domain.TripRoles
+        assertEquals(me, roles.missing(me, emptyList()))
+        assertEquals(me, roles.missing(me, listOf(person("はな", "ママ"))))
+        assertEquals(null, roles.missing(me, listOf(person("けん", "パパ"))))
+        assertEquals(null, roles.missing(me, listOf(person("あずも", "友人"))))
+        assertEquals(null, roles.missing(me.copy(username = "Lead"), emptyList()))
+        assertTrue(listOf("Lead", "Child", "子ども").all(roles::isNameless) && listOf("ママ", "はな").none(roles::isNameless))
+    }
+
+    @Test
     fun aTimeIsReadHoweverItIsTyped() {
         mapOf(
             "9:00" to "09:00", "９：３０" to "09:30", "930" to "09:30", "1845" to "18:45", "10" to "10:00", "9時半" to "09:30", "午後3時" to "15:00",

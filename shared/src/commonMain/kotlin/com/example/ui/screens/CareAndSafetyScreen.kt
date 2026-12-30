@@ -80,6 +80,7 @@ import com.example.core.platform.PlatformLazyVerticalScrollbar
 import com.example.core.platform.fmt
 import com.example.core.platform.platformCallEmergencyPhone
 import com.example.core.platform.platformPlayHaptic
+import com.example.ui.features.AddMyselfButton
 import com.example.ui.features.EditMemberDialog
 import com.example.ui.features.MEMBER_ROLES
 import com.example.ui.navigation.ModalFeature
@@ -545,6 +546,7 @@ fun CareAndSafetyScreen(
                         }
                     }
                     Spacer(Modifier.height(8.dp))
+                    AddMyselfButton(state, controller)
                     if (state.members.isEmpty()) {
                         Text(
                             text = strings.extra.careEmptyMembers,

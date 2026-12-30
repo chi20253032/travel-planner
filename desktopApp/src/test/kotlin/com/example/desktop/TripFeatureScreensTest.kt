@@ -223,7 +223,13 @@ class TripFeatureScreensTest {
         val wallet = on("LIQUID", 1300) { WalletAndMemoriesScreen(bottomPadding = 0.dp, controller = controller, onOpenModal = {}) }
         wallet.bring("settled_ママ")
         wallet.picture("settle_before")
+        // Mum and Dad took the places of the two without a name, so three share the lunch and not five.
+        assertEquals(3, state().members.size)
+        assertEquals(listOf(1000L, 1000L), state().settlementSummary.payments.map { it.amount })
         wallet.tap("settled_ママ")
+        val child = state().settlementSummary.payments.single().fromMember
+        wallet.bring("settled_$child")
+        wallet.tap("settled_$child")
         assertTrue(state().settlementSummary.payments.toString(), state().settlementSummary.payments.isEmpty())
         assertEquals(3000L, state().settlementSummary.totalExpense)
         assertTrue(!wallet.has("settled_ママ"))

@@ -8,6 +8,7 @@ import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.AppLocalization
 import com.example.core.i18n.LocaleSyncHelper
 import com.example.core.i18n.V61Translations
+import com.example.data.models.Member
 import com.example.data.models.UserAccount
 import com.example.data.prefs.ExpressiveThemeId
 import com.example.data.prefs.UiStyle
@@ -163,6 +164,10 @@ abstract class PlannerSettings(application: Application) : PlannerAssistant(appl
                     isAdmin = true
                 )
             )
+            // Whoever sets the app up is one of the family: without them the costs would be shared among the others only.
+            if (name.isNotBlank() && repo.allMembers.first().isEmpty()) {
+                repo.dao.insertMember(Member(code = "m1", name = cleanName, role = familyRole, avatar = avatar.ifBlank { "avatar_fox" }))
+            }
             settings.setSelectedAccountId("main_user")
             settings.setOnboardingCompleted(true)
 

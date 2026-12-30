@@ -889,14 +889,9 @@ class DesktopPlannerController(
         }
     }
 
-    override fun addMember(name: String, role: String, avatar: String, colorHex: String) {
-        if (name.isBlank()) return
-        val m = Member(code = "m_${platformUuid().take(6)}", name = name.trim(), role = role, avatar = avatar, colorHex = colorHex)
-        mutate { it.copy(members = it.members + m) }
-        showToast(currentStrings().services.toastMemberAddedFmt.fmt(m.name))
+    override fun saveMember(member: Member) = mutate {
+        it.copy(members = if (it.members.any { m -> m.code == member.code }) it.members.map { m -> if (m.code == member.code) member else m } else it.members + member)
     }
-
-    override fun saveMember(member: Member) = mutate { it.copy(members = it.members.map { m -> if (m.code == member.code) member else m }) }
 
     override fun deleteMember(member: Member) = mutate { it.copy(members = it.members.filterNot { m -> m.code == member.code }) }
 

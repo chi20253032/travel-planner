@@ -1,8 +1,12 @@
 package com.example.domain
 
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.AppLocalization
 import com.example.data.models.ChecklistItem
 import com.example.data.models.ExpenseRecord
+import com.example.data.models.Member
 import com.example.data.models.RoomAllocation
+import com.example.data.models.UserAccount
 
 /** Who sees to what: "切符はパパ". Pure. */
 object TripRoles {
@@ -30,6 +34,28 @@ object TripRoles {
         checklist.filter { it.assignee.isNotBlank() }.groupBy { it.assignee.trim() }
             .map { (person, things) -> person to things.sortedBy { it.isChecked } }
             .sortedByDescending { (_, things) -> things.count { !it.isChecked } }
+
+    /** Whether [name] is only what the app calls somebody who has not said their name, in any of its languages. */
+    fun isNameless(name: String): Boolean = AppLanguage.entries.any { language ->
+        AppLocalization.stringsFor(language).let { name.trim() in setOf(it.services.defaultRoleLeader, it.services.defaultRoleFamily, it.care.roleChild) }
+    }
+
+    fun isUsed(name: String, expenses: List<ExpenseRecord>, checklist: List<ChecklistItem>, rooms: List<RoomAllocation>): Boolean {
+        val other = "\u0000"
+        return expenses.any { renamed(it, name, other) != it } || checklist.any { renamed(it, name, other) != it } || rooms.any { renamed(it, name, other) != it }
+    }
+
+    /** Whoever uses the app, when the family has nobody of their name or role yet: without them costs are shared wrongly. */
+    fun missing(account: UserAccount?, members: List<Member>): UserAccount? = account?.takeIf { who ->
+        who.username.isNotBlank() && !isNameless(who.username) && members.none { it.name.trim() == who.username.trim() || it.role == who.familyRole }
+    }
+
+    fun avatarOf(role: String): String = when (role) {
+        "パパ" -> "avatar_fox"
+        "ママ" -> "avatar_rabbit"
+        "子ども", "子" -> "avatar_bear"
+        else -> "avatar_member"
+    }
 
     /** [names], such as "パパ、ママ", with [to] in the place of [from]. Names that only contain it stay as they are. */
     private fun renamed(names: String, from: String, to: String): String =
