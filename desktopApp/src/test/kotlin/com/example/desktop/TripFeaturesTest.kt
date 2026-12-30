@@ -755,4 +755,14 @@ class TripFeaturesTest {
         assertTrue("上限" in plain("You exceeded your current quota, please check your plan and billing details", ja))
         listOf("金沢旅行を保存しました", "Meet at the Timeout Cafe".replace("Timeout", "Time Out"), "「駅で待つ」を追加しました").forEach { assertEquals(it, plain(it, ja)) }
     }
+
+    @Test
+    fun thePrintedBookletOpensThePrintWindowAndRunsNoOtherScript() {
+        val safe = com.example.service.shiori.ShioriHtmlSanitizer.sanitize("<html><head></head><body><p>一日目</p><script>alert(1)</script></body></html>", "旅")
+        val page = com.example.core.platform.thatPrintsItself(safe)
+        assertEquals(1, Regex("<script").findAll(page).count())
+        val script = page.substringAfter("<script>").substringBefore("</script>")
+        val mark = java.util.Base64.getEncoder().encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(script.toByteArray()))
+        assertTrue(page.take(900), "script-src 'sha256-$mark'" in page && "print()" in script)
+    }
 }

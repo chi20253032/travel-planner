@@ -582,6 +582,18 @@ actual fun rememberPlatformJsonImporter(
     }
 }
 
+/**
+ * The booklet with one line of our own that opens the print window, with "save as PDF" in it, as soon as the page is
+ * there. The page allows no script; the fingerprint lets this one through and nothing else.
+ */
+fun thatPrintsItself(safeHtml: String): String {
+    val script = "addEventListener('load',function(){setTimeout(function(){print()},400)})"
+    val print = Base64.getEncoder().encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(script.toByteArray()))
+    val allowed = safeHtml.replaceFirst("default-src 'none';", "default-src 'none'; script-src 'sha256-$print';")
+    val end = allowed.lastIndexOf("</body>", ignoreCase = true).takeIf { it >= 0 } ?: allowed.length
+    return allowed.substring(0, end) + "<script>$script</script>" + allowed.substring(end)
+}
+
 actual fun platformPrintShioriHtml(
     jobName: String,
     rawHtml: String,
@@ -596,7 +608,7 @@ actual fun platformPrintShioriHtml(
         val dir = File(System.getProperty("java.home").let { System.getProperty("user.home") }, ".family_travel_planner/exports").apply { mkdirs() }
         val safeName = jobName.replace(Regex("""[^\p{L}\p{N}_-]+"""), "_").trim('_').ifBlank { "travel_shiori" }.take(40)
         val outFile = File(dir, "$safeName.html")
-        outFile.writeText(safeHtml, Charsets.UTF_8)
+        outFile.writeText(thatPrintsItself(safeHtml), Charsets.UTF_8)
         platformOpenExternalUrl(outFile.toURI().toString())
         onStatus(strings.extra.modalShioriPrintedToast)
     }.onFailure { err ->
