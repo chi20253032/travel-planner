@@ -230,6 +230,8 @@ class MainActivity : ComponentActivity() {
                             onToggleDarkMode = { viewModel.setDarkMode(it) },
                             onToggleOledBlack = { viewModel.setOledBlack(it) },
                             onToggleAutoCheckUpdates = { viewModel.setShizukuAutoCheckUpdates(it) },
+                            uiStyle = com.example.data.prefs.UiStyle.fromCode(state.prefs.uiStyleCode),
+                            onSelectStyle = { viewModel.setUiStyle(it) },
                             onComplete = { name, role, avatar, prefs, tripTitle, tripDest, importCode ->
                                 viewModel.completeOnboarding(
                                     name = name,

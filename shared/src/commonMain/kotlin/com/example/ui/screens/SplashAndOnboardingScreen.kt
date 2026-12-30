@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import com.example.core.i18n.said
+import com.example.ui.features.UiStylePreviews
+import com.example.data.prefs.UiStyle
 import androidx.compose.animation.core.spring
 import com.example.core.uikit.wellIn
 import com.example.core.uikit.pureLiquid
@@ -306,6 +309,8 @@ fun UnifiedOnboardingScreen(
     onToggleDarkMode: (Boolean) -> Unit,
     onToggleOledBlack: (Boolean) -> Unit = {},
     onToggleAutoCheckUpdates: (Boolean) -> Unit = {},
+    uiStyle: UiStyle? = null,
+    onSelectStyle: (UiStyle) -> Unit = {},
     onComplete: (
         name: String,
         role: String,
@@ -331,6 +336,8 @@ fun UnifiedOnboardingScreen(
     val avatars = CustomGlyphs.avatarKeys
     val roles = listOf("パパ", "ママ", "子ども", "祖父母", "友人")
     val totalSteps = 4
+    // Each step is read from its top.
+    LaunchedEffect(step) { scroll.scrollTo(0) }
 
     PlatformBackHandler(enabled = step > 0) {
         step--
@@ -472,6 +479,10 @@ fun UnifiedOnboardingScreen(
                                         V61Translations.onboardingWorkspaceStepTitle(strings.language),
                                         style = MaterialTheme.typography.headlineSmall
                                     )
+                                }
+                                if (uiStyle != null) {
+                                    Text(said("画面の見た目"), style = MaterialTheme.typography.titleSmall)
+                                    UiStylePreviews(uiStyle, flowing = false, onStyle = onSelectStyle)
                                 }
                                 Text(strings.onboardingThemeHint, style = MaterialTheme.typography.bodySmall)
                                 ExpressiveThemeId.entries.forEach { id ->

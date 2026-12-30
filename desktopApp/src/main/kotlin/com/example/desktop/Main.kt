@@ -437,6 +437,8 @@ fun main(args: Array<String>) {
                                 onToggleDarkMode = { controller.setDarkMode(it) },
                                 onToggleOledBlack = { controller.setOledBlack(it) },
                                 onToggleAutoCheckUpdates = { controller.setShizukuAutoCheckUpdates(it) },
+                                uiStyle = com.example.data.prefs.UiStyle.fromCode(state.prefs.uiStyleCode),
+                                onSelectStyle = { controller.setUiStyle(it) },
                                 onComplete = { name, role, avatar, prefs, tripTitle, tripDest, importCode ->
                                     controller.completeOnboarding(
                                         name = name,

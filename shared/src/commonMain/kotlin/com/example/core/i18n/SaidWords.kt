@@ -12,6 +12,7 @@ internal const val SAID = """
 「のぞみ」は指定席、「ひかり」「こだま」は自由席のことが多い車両 => Reserved on the Nozomi, often non-reserved on the Hikari and Kodama
 東京行きの先頭、新大阪・博多行きのいちばん後ろの車両 => First car towards Tokyo, last towards Shin-Osaka and Hakata
 旅行ぜんぶ => Whole trip
+画面の見た目 => Look of the app
 今いる所はまだ分かりません => Your position is not known yet
 雨 => Rain
 旅行の日の天気 => Weather on the trip

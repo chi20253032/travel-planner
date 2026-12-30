@@ -69,12 +69,7 @@ fun UiStyleCard(prefs: AppPreferencesState, controller: TravelPlannerController)
             }
         }
         Spacer(Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            UiStyle.ALL.forEach { option -> StylePreview(option, prefs.flowingGradientsEnabled && !prefs.expLowPowerGlass, option == style) { controller.setUiStyle(option) } }
-        }
+        UiStylePreviews(style, prefs.flowingGradientsEnabled && !prefs.expLowPowerGlass, controller::setUiStyle)
         if (style.liquid && !style.m3e && !style.original) WindowWeatherChoice(prefs, controller)
         if (style.liquid) {
             Text(
@@ -94,6 +89,17 @@ fun UiStyleCard(prefs: AppPreferencesState, controller: TravelPlannerController)
                 )
             }
         }
+    }
+}
+
+/** Every look and every mix of them, side by side to choose from. */
+@Composable
+internal fun UiStylePreviews(style: UiStyle, flowing: Boolean, onStyle: (UiStyle) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        UiStyle.ALL.forEach { option -> StylePreview(option, flowing, option == style) { onStyle(option) } }
     }
 }
 
