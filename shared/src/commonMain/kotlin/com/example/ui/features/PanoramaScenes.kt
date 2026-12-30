@@ -483,8 +483,8 @@ private fun DrawScope.arashiyama(look: Look) {
     for (i in -3..3) if (look.sees(i * 9f, 20f)) {
         val x = look.x(i * 9f + 3f)
         drawPath(
-            Path().apply { moveTo(x + 9f * look.degree, look.y(46f)); lineTo(x + 13f * look.degree, look.y(46f)); lineTo(x + 1f * look.degree, look.y(-12f)); lineTo(x - 6f * look.degree, look.y(-12f)); close() },
-            Brush.verticalGradient(listOf(Color(0xFFFFFFE0).copy(alpha = .26f), Color(0xFFFFFFE0).copy(alpha = 0f)), look.y(46f), look.y(-12f))
+            Path().apply { moveTo(x + 9f * look.degree, look.y(64f)); lineTo(x + 13f * look.degree, look.y(64f)); lineTo(x + 1f * look.degree, look.y(-12f)); lineTo(x - 6f * look.degree, look.y(-12f)); close() },
+            Brush.verticalGradient(listOf(Color(0xFFFFFFE0).copy(alpha = .26f), Color(0xFFFFFFE0).copy(alpha = 0f)), look.y(64f), look.y(-12f))
         )
     }
     fence(look)
