@@ -70,7 +70,7 @@ PID="$(device pidof "$APP" || true)"
 tab() {
   device cat /sdcard/words.xml 2>/dev/null | tr '>' '\n' | grep -F -e "text=\"$1\"" -e "content-desc=\"$1\"" |
     sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p' |
-    awk '{y=int(($2+$4)/2); if (y > 1950 && y >= low) {low=y; at=int(($1+$3)/2) " " y}} END {print at}' || true
+    awk -v bar="$BAR" '{y=int(($2+$4)/2); if (y > bar && y >= low) {low=y; at=int(($1+$3)/2) " " y}} END {print at}' || true
 }
 TABS=("Wallet &amp; Log" "Home" "Itinerary" "Family &amp; Safety" "Food &amp; Gear" "Share &amp; Lab" "AI Agent")
 if [ "${APP_LOCALE:-}" = ja-JP ]; then TABS=("財布・思い出" "ホーム" "行程・移動" "家族・安全" "食・持ち物" "共有・ラボ" "AI旅ナビ"); fi
@@ -116,6 +116,7 @@ open_tabs() {
   done
 }
 
+BAR=1950
 open_tabs round 2
 
 # Liquid glass alone, the setting that draws the most. The settings file is a list of entries where the last one of
@@ -127,6 +128,9 @@ if ! device "test -w $FILE && echo yes" | grep -q yes; then
   echo "::warning::The settings cannot be changed on this device; the liquid glass was not opened."; exit 0
 fi
 device am force-stop "$APP"
+# On an emulator without a graphics chip one picture of it can take seconds, and Android ends an app that draws longer
+# than four. A quarter of the dots shows the same.
+device wm size 540x1140 >/dev/null; device wm density 210 >/dev/null; BAR=975
 device "printf '\\012\\024\\012\\010ui_style\\022\\010\\052\\006LIQUID' >> $FILE"
 device am start -W -n "$APP/com.example.MainActivity" | grep -E "Status|TotalTime" || true
 sleep "$((WAIT * 3))"
