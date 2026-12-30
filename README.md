@@ -22,7 +22,25 @@ A family-first **Android & Windows Desktop** travel planning suite—bringing it
 
 ---
 
-## What's New in v28.0.0
+## What's New in v28.1.0
+
+**The window behind the glass has weather of its own** (with the style set to Liquid Glass only):
+
+- **Snow and ice**: when it snows where you are going, flakes drift behind the cards and settle on their upper edges, and below freezing ice grows in from the frame.
+- **A fogged window** when there is fog where you are going. Wipe it with a finger; it clears along your stroke and slowly mists over again.
+- **Stars** on a clear night, instead of the clouds of the day.
+- Or choose the weather yourself, under the style in the settings. What lies still is drawn once and rests when nobody looks.
+
+**Easier to read on a phone.** Every tab was looked at as Android draws it, in Japanese and English, by day and by night:
+
+- The phone's own clock and battery stay visible when the app is dark and the phone is light, and the other way round.
+- Headings break between words, never within one, and keep room beside a button.
+- Days are called by name in every language ("2日目", not "Day2") on the cards, in the booklet, on the web page, in the car and in the search.
+- The strip on the home screen shows how ready you are, with the number no longer cut off.
+
+**The Yokohama trip again, by the clock.** The home screen was opened at ten moments, from the evening before until the day after, and left open until the night bus arrived: what is now, what comes next and how long is left were right each time.
+
+### v28.0.0
 
 **A whole trip, played through.** Two adults and a child, a night bus out, a flower expo, a bullet train back: the trip was planned, travelled and looked back on in tests from the first screen to the last, and what got in the way was fixed.
 
@@ -87,7 +105,7 @@ scripts/check-updates.py    # libraries, plugins and Gradle versions that have a
   ```
 - **Windows standalone `.exe` Installer build** *(requires JDK 25 + Gradle 9.9.4 + built-in Windows .NET 4 `csc.exe`, zero Inno Setup required)*:
   ```powershell
-  .\desktop\scripts\build-windows-installer.ps1 -Version "28.0.0"
+  .\desktop\scripts\build-windows-installer.ps1 -Version "28.1.0"
   ```
   Outputs `dist\FamilyTravelPlanner-Setup.exe`, `dist\FamilyTravelPlanner-Windows-Portable.zip`, and `.sha256` checksums.
 

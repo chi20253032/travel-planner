@@ -331,6 +331,22 @@ class GlassNatureTest {
         }
     }
 
+    /** What the weather on the window costs beside a clear day, in milliseconds of this computer for each frame. */
+    @Test
+    fun theWeatherWeighsLittle() {
+        val cost = listOf("clear" to 0, "rain" to 63, "snow" to 73, "fog" to 45, "night" to 0).associate { (name, code) ->
+            var millis = 0.0
+            film("weight_$name", 411, 860, name == "night", GlassSky.of(if (name == "night") 1380 else 720, code), { TwoCards() }) {
+                repeat(10) { run(8); Thread.sleep(60) }
+                val taken = (0 until 90).map { val from = System.nanoTime(); run(1); (System.nanoTime() - from) / 1e6 }
+                millis = taken.sorted().drop(9).dropLast(18).average()
+            }
+            name to millis
+        }
+        println("WEIGHT " + cost.entries.joinToString { "${it.key} ${"%.1f".format(it.value)} ms" })
+        File(out, "weight.txt").writeText(cost.toString())
+    }
+
     @Test
     fun starsStandInAClearNight() {
         film("stars", 411, 860, true, GlassSky.of(1380, 0), { TwoCards() }) {
