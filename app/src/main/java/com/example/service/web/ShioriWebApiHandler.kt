@@ -418,7 +418,7 @@ object ShioriWebApiHandler {
                             .put("krw", r.krwRate).put("twd", r.twdRate).put("date", r.date)
                     )
                 },
-                onFailure = { err -> jsonError(err.localizedMessage ?: req.web.errCurrencyFetch) }
+                onFailure = { err -> jsonError(com.example.core.i18n.PlainErrors.plain(err.localizedMessage ?: req.web.errCurrencyFetch, req.language)) }
             )
             "/api/live-pois" -> {
                 val category = params["category"] ?: "all"
@@ -444,7 +444,7 @@ object ShioriWebApiHandler {
                         }
                         jsonOk(JSONObject().put("ok", true).put("lat", coords.first).put("lon", coords.second).put("pois", arr))
                     },
-                    onFailure = { err -> jsonError(err.localizedMessage ?: req.web.errPoiSearch) }
+                    onFailure = { err -> jsonError(com.example.core.i18n.PlainErrors.plain(err.localizedMessage ?: req.web.errPoiSearch, req.language)) }
                 )
             }
             "/api/live-wiki" -> {
@@ -459,7 +459,7 @@ object ShioriWebApiHandler {
                                 .put("thumbnailUrl", w.thumbnailUrl)
                         )
                     },
-                    onFailure = { err -> jsonError(err.localizedMessage ?: req.web.errWikiFetch) }
+                    onFailure = { err -> jsonError(com.example.core.i18n.PlainErrors.plain(err.localizedMessage ?: req.web.errWikiFetch, req.language)) }
                 )
             }
             "/api/live-sky" -> {

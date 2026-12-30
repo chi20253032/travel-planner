@@ -255,7 +255,7 @@ fun MainShellScreen(
 
     val undoWord = com.example.core.i18n.said("元に戻す")
     LaunchedEffect(toastMsg) {
-        toastMsg?.let {
+        toastMsg?.let { com.example.core.i18n.PlainErrors.plain(it, strings.language) }?.let {
             // A deleted row can be brought back for as long as the message is there.
             val gone = controller.deletedRow.value?.takeIf { row -> row.message == it }
             val answer = if (gone == null) snackbarHostState.showSnackbar(it)

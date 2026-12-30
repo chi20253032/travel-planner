@@ -41,7 +41,7 @@ import com.example.core.designsystem.ExpressiveTonalButton
 import com.example.core.designsystem.LiquidGlassCard
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.i18n.LocalAppStrings
-import com.example.core.i18n.SaidText
+import com.example.core.i18n.PlainErrors
 import com.example.domain.PlaceGuide
 import com.example.core.platform.formatDecimal
 import com.example.core.platform.platformPlayHaptic
@@ -103,9 +103,7 @@ fun WikipediaAudioGuideModal(
             SharedTravelApisService.fetchWikipediaSummary(trimmed, strings.language)
                 .onSuccess { summary = it }
                 .onFailure { e ->
-                    // Its own words where the page was not found; those of the network say nothing to a reader.
-                    errorMsg = if (e is IllegalStateException) e.message ?: strings.services.syncErrorShort
-                    else SaidText.say("つながりませんでした。電波のある所でもう一度試してください", strings.language)
+                    errorMsg = PlainErrors.plain(e.message ?: e::class.simpleName.orEmpty(), strings.language)
                 }
             loading = false
         }

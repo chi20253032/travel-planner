@@ -175,7 +175,9 @@ object GeminiService {
     }
 
     private fun friendlyAiErrorMessage(e: Exception, language: AppLanguage): String {
-        val safeRaw = redactSecrets(e.localizedMessage ?: e.message ?: "Unknown error")
+        // The library says "Something unexpected happened" and keeps the reason, mostly that there is no signal, behind it.
+        val reason = generateSequence<Throwable>(e) { it.cause }.take(6).lastOrNull { it is java.io.IOException } ?: e
+        val safeRaw = redactSecrets(reason.localizedMessage ?: reason.message ?: reason.javaClass.name)
         return if (isAppCheckError(e)) {
             val isJa = AppLanguage.resolveEffective(language) == AppLanguage.JA
             "${appCheckFailureHint(isJa)} ($safeRaw)"

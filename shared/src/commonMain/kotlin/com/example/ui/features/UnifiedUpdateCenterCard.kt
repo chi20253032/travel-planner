@@ -444,7 +444,7 @@ fun UnifiedUpdateCenterCard(
                 color = tokens.warningColor
             )
             is AppUpdateUiState.Error -> Text(
-                text = upd.message,
+                text = com.example.core.i18n.PlainErrors.plain(upd.message, strings.language),
                 style = MaterialTheme.typography.bodySmall,
                 color = tokens.dangerColor
             )

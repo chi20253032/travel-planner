@@ -742,4 +742,17 @@ class TripFeaturesTest {
             assertEquals("", said.trim())
         }
     }
+
+    @Test
+    fun whatALibrarySaysIsTurnedIntoPlainWords() {
+        val ja = com.example.core.i18n.AppLanguage.JA
+        val en = com.example.core.i18n.AppLanguage.EN
+        val plain = com.example.core.i18n.PlainErrors::plain
+        val offline = "電波がないか、とても弱いようです。つながる所でもう一度試してください"
+        assertEquals("為替取得に失敗: $offline", plain("""為替取得に失敗: Unable to resolve host "api.frankfurter.app": No address associated with hostname""", ja))
+        assertEquals(offline, plain("java.net.ConnectException: Failed to connect to /10.0.0.1:443", ja))
+        assertEquals("Sync failed: The answer took too long. Please wait a little and try again", plain("Sync failed: Read timed out", en))
+        assertTrue("上限" in plain("You exceeded your current quota, please check your plan and billing details", ja))
+        listOf("金沢旅行を保存しました", "Meet at the Timeout Cafe".replace("Timeout", "Time Out"), "「駅で待つ」を追加しました").forEach { assertEquals(it, plain(it, ja)) }
+    }
 }

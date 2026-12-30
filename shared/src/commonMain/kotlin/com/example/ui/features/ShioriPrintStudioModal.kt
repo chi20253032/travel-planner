@@ -628,7 +628,7 @@ fun ShioriPrintStudioModal(
                                         .insetPanel(errorShape, tokens.dangerColor.copy(alpha = 0.12f), border = tokens.dangerColor.copy(alpha = 0.35f))
                                 ) {
                                     Text(
-                                        text = aiErrorMessage.orEmpty(),
+                                        text = com.example.core.i18n.PlainErrors.plain(aiErrorMessage.orEmpty(), strings.language),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = tokens.dangerColor,
                                         modifier = Modifier.padding(10.dp)

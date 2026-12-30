@@ -518,7 +518,7 @@ fun AiConciergeScreen(
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = aiError.orEmpty(),
+                                        text = com.example.core.i18n.PlainErrors.plain(aiError.orEmpty(), strings.language),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
