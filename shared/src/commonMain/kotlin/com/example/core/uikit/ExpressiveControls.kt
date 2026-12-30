@@ -628,7 +628,7 @@ private fun MaterialLabel(text: String, modifier: Modifier, color: Color, select
             horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
         ) {
             if (!glyph.isNullOrBlank()) CustomGlyphIcon(glyph = glyph, size = 16.dp, tintOverride = if (selected) ink else null)
-            Text(text, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -681,7 +681,7 @@ fun ExpressiveActionChip(
             CustomGlyphIcon(glyph = glyph, size = 20.dp, tintOverride = if (selected) ink else null)
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -844,7 +844,7 @@ fun ExpressiveDialogShell(
                                             color = headerInk,
                                             style = if (style.m3e) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
                                             fontWeight = if (style.plainM3e) null else FontWeight.Bold,
-                                            maxLines = 2,
+                                            maxLines = 3,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         if (!subtitle.isNullOrBlank()) {
