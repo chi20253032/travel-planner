@@ -183,7 +183,7 @@ class YokohamaScreensTest {
         val reader = Reader(wide = 360, letters = 1.3f, dots = 1f)
         val cut = (everyWord("quick", listOf("LIQUID"), reader, windows = false, parts = false) + everyWord("quick", listOf("LIQUID"), reader, windows = true))
             .filter { it.startsWith("CUT") || it.startsWith("NARROW") }
-        assertEquals(emptyList(), cut)
+        assertEquals(emptyList<String>(), cut)
     }
 
     /** Reads everything twice over in all languages: half an hour and more. Set FTP_LOOK=1 after changing texts or layouts; the lists are in build/ui-trip. */

@@ -11,18 +11,7 @@ jobs:
       fail-fast: false
       matrix:
         part:
-          - {name: styles, run: "UiStyleRenderTest"}
-          - {name: glass, run: "GlassNatureTest GlassMotionTest"}
-          - {name: app, run: "DesktopAppTest DesktopCloudSyncTest SyncTortureTest TripCopiesTest"}
-          - {name: screens, run: "TripFeatureScreensTest TripFeaturesTest MapTilesTest"}
-          - {name: yokohama, run: "YokohamaTripTest YokohamaScreensTest.theHome* YokohamaScreensTest.aDay*"}
           - {name: all, run: "*"}
-          - {name: words-tabs, run: "YokohamaScreensTest.everyWordOnTheTabs"}
-          - {name: words-windows, run: "YokohamaScreensTest.everyWordInTheWindows"}
-          - {name: large-tabs, run: "YokohamaScreensTest.everyLargeWordOnTheTabs"}
-          - {name: large-windows, run: "YokohamaScreensTest.everyLargeWordInTheWindows"}
-          - {name: english-tabs, run: "YokohamaScreensTest.everyEnglishWordOnTheTabs"}
-          - {name: english-windows, run: "YokohamaScreensTest.everyEnglishWordInTheWindows"}
     runs-on: ubuntu-latest
     timeout-minutes: 70
     steps:
