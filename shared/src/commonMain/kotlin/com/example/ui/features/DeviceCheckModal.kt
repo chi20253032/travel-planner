@@ -54,7 +54,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 /** What only the real phone can answer. Kept while the app runs, because adding a widget leaves this screen. */
-internal object DeviceCheck {
+object DeviceCheck {
     enum class Step(val title: String) { SMOOTH("なめらかさ"), WIDGET("ウィジェット"), VOICE("音声"), CODE("QRコード") }
 
     val answers = mutableStateMapOf<Step, Boolean>()
