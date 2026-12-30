@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import com.example.core.i18n.said
 import com.example.core.i18n.SaidText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -643,7 +644,7 @@ fun TripModeControlCenterCard(
                     }
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            text = "• ${issue.title}",
+                            text = "• " + said(issue.title),
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold,
                             color = issueColor

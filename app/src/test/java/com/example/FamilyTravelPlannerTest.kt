@@ -983,7 +983,7 @@ class FamilyTravelPlannerTest {
             }
         }
 
-        cases.forEach { name ->
+        cases.forEachIndexed { i, name ->
             if (name == "MiniGamesHub") {
                 composeRule.runOnUiThread { currentCase = name }
                 composeRule.waitForIdle()
@@ -1002,8 +1002,8 @@ class FamilyTravelPlannerTest {
                 composeRule.onNodeWithTag("dialog_close_button").performClick()
                 composeRule.waitForIdle()
             }
+            assertEquals("$name closes", i + 1, dismissCount)
         }
-        assertEquals(cases.size, dismissCount)
     }
 
     @Test
