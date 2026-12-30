@@ -86,6 +86,8 @@ import com.example.core.platform.PlatformLazyVerticalScrollbar
 import com.example.core.platform.fmt
 import com.example.core.platform.platformClickableCursor
 import com.example.data.models.TimelineItem
+import com.example.domain.TripAnalyticsEngine
+import com.example.domain.GlobalSearchEngine
 import com.example.domain.RainPlan
 import com.example.domain.SpokenPlan
 import com.example.domain.SpokenStop
@@ -180,11 +182,10 @@ fun ItineraryScreen(
     var childHeightCm by remember { mutableFloatStateOf(105f) }
 
     val filteredTimeline = remember(state.timeline, dayFilter, searchQuery) {
+        val words = GlobalSearchEngine.plain(searchQuery).split(' ')
         state.timeline.filter { item ->
             (dayFilter == 0 || item.day == dayFilter) &&
-                (searchQuery.isBlank() ||
-                    item.activity.contains(searchQuery, ignoreCase = true) ||
-                    item.note.contains(searchQuery, ignoreCase = true))
+                GlobalSearchEngine.plain("${item.activity} ${item.note} ${item.bookingNo}").let { text -> words.all { it in text } }
         }
     }
     // How far the day has come, for the water in the tube beside the stops.
@@ -329,14 +330,19 @@ fun ItineraryScreen(
                                             if (inputActivity.isBlank()) {
                                                 controller.showToast(strings.itinerary.toastEnterScheduleTitle)
                                             } else {
+                                                val day = (inputDay.toIntOrNull() ?: 1).coerceIn(1, 99)
                                                 controller.addTimelineItem(
-                                                    day = (inputDay.toIntOrNull() ?: 1).coerceIn(1, 99),
+                                                    day = day,
                                                     time = inputTime,
                                                     activity = inputActivity,
                                                     note = inputNote
                                                 )
                                                 inputActivity = ""
                                                 inputNote = ""
+                                                // What was just added is there to see, and the next stop does not begin at the same minute.
+                                                if (dayFilter != 0) dayFilter = day
+                                                TripAnalyticsEngine.parseTimeMinutes(inputTime)?.takeIf { it < 22 * 60 }
+                                                    ?.let { inputTime = TripAnalyticsEngine.formatTimeMinutes(it + 60) }
                                             }
                                         },
                                         modifier = Modifier.testTag("timeline_add_button")
@@ -362,9 +368,8 @@ fun ItineraryScreen(
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 Spacer(Modifier.height(8.dp))
-                                val dynamicDays = remember(state.timeline) {
-                                    val maxDay = (state.timeline.maxOfOrNull { it.day } ?: 3).coerceAtLeast(3)
-                                    (1..maxDay).toList()
+                                val dynamicDays = remember(state.activePlan, state.timeline) {
+                                    (1..(state.activePlan?.let { TripDay.length(it, state.timeline) } ?: 1)).toList()
                                 }
                                 Row(
                                     modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -380,7 +385,8 @@ fun ItineraryScreen(
                                         ExpressiveBadgeChip(
                                             text = "${strings.extra.itDayPickerFmt.fmt(d)} ($count)",
                                             selected = dayFilter == d,
-                                            onClick = { dayFilter = d }
+                                            onClick = { dayFilter = d; inputDay = d.toString() },
+                                            modifier = Modifier.testTag("day_filter_$d")
                                         )
                                     }
                                 }

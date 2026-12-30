@@ -211,6 +211,22 @@ class TripFeatureScreensTest {
     }
 
     @Test
+    fun aStopGoesToTheDayThatIsOpen() {
+        val controller = planner()
+        val screen = on("LIQUID", 1400) { ItineraryScreen(bottomPadding = 0.dp, controller = controller, onOpenModal = {}) }
+        assertTrue("a trip of three days shows three", screen.has("day_filter_3") && !screen.has("day_filter_4"))
+        listOf("夕日", "星空").forEach { name ->
+            screen.tap("day_filter_2")
+            screen.type("timeline_activity_input", name)
+            screen.tap("timeline_add_button")
+        }
+        val added = controller.uiState.value.timeline.filter { it.day == 2 }
+        assertEquals(listOf("夕日" to "10:30", "星空" to "11:30"), added.map { it.activity to it.time })
+        assertTrue(screen.says("星空") && !screen.says("ビーチ"))
+        screen.stage.close()
+    }
+
+    @Test
     fun whatWasEnteredCanBePutRight() {
         val controller = planner()
         controller.addMember("パパ", "パパ", "avatar_fox", "#3B82F6")

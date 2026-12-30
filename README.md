@@ -50,6 +50,7 @@ A family-first **Android & Windows Desktop** travel planning suite—bringing it
 - **Costs are shared by those who really travel**: whoever sets the app up is one of the family, and a real name takes the place of the nameless "Family" and "Child" the Windows version begins with, who used to get a share of every bill.
 - **The search forgives how a word is written**: "とまと" finds "トマト", "bbq" finds "ＢＢＱ", several words may come in any order ("昼食 2日目"), and booking numbers are found too.
 - **An expense put right on two phones at once stays one expense**: the two corrections are put together, and only the same field changed twice is asked about.
+- **A new stop goes to the day you are looking at**, stays in view, and the next one starts an hour later instead of at the same minute. The day chips show exactly the days of the trip.
 - **Deleted by a slip?** The message about it brings it back.
 - A new meal goes to the day you choose, at the usual hour of that meal, instead of always at noon today.
 - Times are understood however they are typed ("9時半", "930", "3 pm"), and adding the same thing twice says so.
