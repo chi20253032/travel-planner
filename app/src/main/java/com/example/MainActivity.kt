@@ -275,6 +275,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun bindPlatformUiBridge() {
+        val screen = java.lang.ref.WeakReference(this)
         PlatformAndroidUiBridge.backHandlerProvider = { enabled, onProgress, onBack ->
             if (onProgress == null) BackHandler(enabled = enabled, onBack = onBack)
             else PredictiveBackHandler(enabled = enabled) { swipe ->
@@ -536,8 +537,9 @@ class MainActivity : ComponentActivity() {
             }
         }
         PlatformAndroidUiBridge.printShioriHandler = { ctx, jobName, rawHtml, paperSize, monochrome, language, onStatus ->
+            // Android prints only from a screen of the app; asked by the app as a whole it refuses.
             ShioriPrintManager.printHtmlBooklet(
-                context = ctx,
+                context = screen.get() ?: ctx,
                 jobName = jobName,
                 rawHtml = rawHtml,
                 paperSize = paperSize,

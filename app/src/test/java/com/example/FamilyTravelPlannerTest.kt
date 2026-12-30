@@ -741,6 +741,11 @@ class FamilyTravelPlannerTest {
         val controller = Robolectric.buildActivity(MainActivity::class.java)
         val activity = controller.create().start().resume().get()
         assertNotNull(activity)
+        // Printing is asked for without a screen at hand, and Android refuses it without one.
+        val said = mutableListOf<String>()
+        val asked = checkNotNull(com.example.core.platform.PlatformAndroidUiBridge.printShioriHandler)
+        asked(activity.applicationContext, "しおり", "<p>一日目</p>", com.example.service.shiori.ShioriPaperSize.A4_PORTRAIT, false, com.example.core.i18n.AppLanguage.JA) { said += it }
+        assertEquals(emptyList<String>(), said)
         controller.pause().stop().destroy()
     }
 

@@ -1,7 +1,10 @@
 package com.example.service.shiori
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.print.PrintAttributes
 import android.print.PrintManager
 import android.webkit.WebResourceRequest
@@ -10,6 +13,8 @@ import android.webkit.WebViewClient
 import androidx.core.content.FileProvider
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.AppLocalization
+import com.example.core.i18n.PlainErrors
+import com.example.core.i18n.SaidText
 import java.io.File
 
 /**
@@ -45,11 +50,13 @@ object ShioriPrintManager {
         val strings = AppLocalization.stringsFor(language)
         val safeHtml = ShioriHtmlSanitizer.sanitize(rawHtml, jobName, language)
         val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
-        if (printManager == null) {
-            onStatus(strings.extra.modalShioriPrintErrorFmt.format("PrintManager"))
+        if (printManager == null || context !is Activity) {
+            onStatus(strings.extra.modalShioriPrintErrorFmt.format(SaidText.say("このスマホでは印刷を開けませんでした", language)))
             return
         }
 
+        // What is posted to a view that is on no screen, as this one, never runs.
+        val main = Handler(Looper.getMainLooper())
         val triggered = java.util.concurrent.atomic.AtomicBoolean(false)
         runCatching {
             val webView = WebView(context).apply {
@@ -62,14 +69,14 @@ object ShioriPrintManager {
             val timeoutFallback = Runnable {
                 if (triggered.compareAndSet(false, true)) {
                     cleanupWebView(webView)
-                    onStatus(strings.extra.modalShioriPrintErrorFmt.format("Timeout"))
+                    onStatus(PlainErrors.plain(strings.extra.modalShioriPrintErrorFmt.format("Timeout"), language))
                 }
             }
             webView.webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = true
 
                 override fun onPageFinished(view: WebView, url: String?) {
-                    view.removeCallbacks(timeoutFallback)
+                    main.removeCallbacks(timeoutFallback)
                     if (!triggered.compareAndSet(false, true)) return
                     runCatching {
                         val safeJob = jobName.ifBlank { strings.appTitle }.take(48)
@@ -100,7 +107,7 @@ object ShioriPrintManager {
 
                             override fun onFinish() {
                                 runCatching { delegate.onFinish() }
-                                view.post { cleanupWebView(view) }
+                                main.post { cleanupWebView(view) }
                             }
                         }
                         val mediaSize = when (paperSize) {
@@ -125,7 +132,7 @@ object ShioriPrintManager {
                 }
             }
             activePrintWebViews.add(webView)
-            webView.postDelayed(timeoutFallback, 20_000L)
+            main.postDelayed(timeoutFallback, 20_000L)
             webView.loadDataWithBaseURL("https://shiori.local/", safeHtml, "text/html", "UTF-8", null)
         }.onFailure { err ->
             onStatus(strings.extra.modalShioriPrintErrorFmt.format(err.localizedMessage ?: "WebView"))

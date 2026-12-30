@@ -455,6 +455,7 @@ Googleのガイドラインに沿った部品・文字・動き => Parts, type a
 旅の写真 => Trip photo
 日時の分からない写真 => Photos without a date
 お風呂タイマー => Bath timer
+このスマホでは印刷を開けませんでした => printing could not be opened on this phone
 送れませんでした。相手のスマホで「相手を待つ」を押してから、もう一度送ってください => Not sent. Have the other phone wait for this one first, then send again
 2分待ちましたが、届きませんでした。もう一度待つときは、同じボタンを押してください => Nothing came within two minutes. Press the same button to wait again
 待っています。相手のスマホで「近くの端末を探す」を押し、このスマホを選んでもらってください => Waiting. On the other phone, search for nearby devices and choose this phone
