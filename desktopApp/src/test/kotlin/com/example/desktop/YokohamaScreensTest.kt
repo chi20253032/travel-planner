@@ -72,13 +72,15 @@ class YokohamaScreensTest {
         fun has(tag: String) = all().any { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
 
         fun tap(words: String) {
-            var node: SemanticsNode? = checkNotNull(all().lastOrNull { n ->
-                n.config.getOrNull(SemanticsProperties.TestTag) == words || n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == words }
-            }) { "no $words" }
             fun within(it: SemanticsNode): List<SemanticsNode> = listOf(it) + it.children.flatMap(::within)
-            val inside = within(node!!).firstOrNull { it.config.getOrNull(SemanticsActions.OnClick) != null }
-            while (inside == null && node != null && node.config.getOrNull(SemanticsActions.OnClick) == null) node = node.parent
-            checkNotNull(inside ?: node) { "$words cannot be tapped" }.config[SemanticsActions.OnClick].action!!.invoke()
+            fun button(at: SemanticsNode): SemanticsNode? = within(at).firstOrNull { it.config.getOrNull(SemanticsActions.OnClick) != null }
+                ?: generateSequence(at) { it.parent }.firstOrNull { it.config.getOrNull(SemanticsActions.OnClick) != null }
+            val there = all().filter { n ->
+                n.config.getOrNull(SemanticsProperties.TestTag) == words || n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == words }
+            }
+            check(there.isNotEmpty()) { "no $words" }
+            // The lens over what is chosen shows its words once more, and those are no button.
+            checkNotNull(there.asReversed().firstNotNullOfOrNull(::button)) { "$words cannot be tapped" }.config[SemanticsActions.OnClick].action!!.invoke()
             wait()
         }
 
