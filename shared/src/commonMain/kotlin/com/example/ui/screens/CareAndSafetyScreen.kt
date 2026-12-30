@@ -82,7 +82,7 @@ import com.example.core.platform.platformCallEmergencyPhone
 import com.example.core.platform.platformBathNotice
 import com.example.core.platform.platformCurrentTimeMillis
 import com.example.core.platform.platformPlayHaptic
-import com.example.core.i18n.said
+import com.example.core.i18n.SaidText
 import com.example.domain.BathTimer
 import com.example.ui.features.AddMyselfButton
 import com.example.ui.features.EditMemberDialog
@@ -283,8 +283,8 @@ fun CareAndSafetyScreen(
                                         platformBathNotice(null, "", "", strings.language)
                                     } else {
                                         BathTimer.start(bathNow)
-                                        val comes = platformBathNotice(BathTimer.endsAt, said("お風呂タイマー", strings.language), strings.extra.careBathDoneToast, strings.language)
-                                        if (!comes) controller.showToast(said("通知が許可されていないため、15分後のお知らせは届きません", strings.language))
+                                        val comes = platformBathNotice(BathTimer.endsAt, SaidText.say("お風呂タイマー", strings.language), strings.extra.careBathDoneToast, strings.language)
+                                        if (!comes) controller.showToast(SaidText.say("通知が許可されていないため、15分後のお知らせは届きません", strings.language))
                                     }
                                 }
                             )
