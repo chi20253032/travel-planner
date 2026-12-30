@@ -45,4 +45,11 @@ jobs:
           python3 .github/tmp/results.py desktopApp/build/test-results/test
           cat desktopApp/build/ui-nature/weight.txt | sed 's/^/WEIGHT /' || true
           for f in desktopApp/build/ui-trip/*.txt; do sed 's/^/WORDS /' $f; echo; done || true
+          P=desktopApp/build/ui-page
+          if [ -f $P/page.html ]; then
+            for t in home itinerary food care wallet collab ai tools; do
+              sed "s#</body>#<script>setTimeout(function(){window.switchTab('$t',{silent:true});document.querySelectorAll('.modal-backdrop').forEach(function(m){m.classList.remove('open')})},300)</script></body>#" $P/page.html > $P/$t.html
+              google-chrome --headless=new --no-sandbox --hide-scrollbars --force-device-scale-factor=1.4 --window-size=500,1500 --virtual-time-budget=3000 --screenshot=$P/web_$t.png file://$PWD/$P/$t.html >/dev/null 2>&1 || true
+            done
+          fi
           python3 .github/tmp/shots.py desktopApp/build || true

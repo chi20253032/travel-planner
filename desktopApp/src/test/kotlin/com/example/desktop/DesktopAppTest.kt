@@ -459,6 +459,21 @@ class DesktopAppTest {
             val all = Regex("/api/[a-z-]+(\\.[a-z]+)?").findAll(page).map { it.value }.toSortedSet().filterNot { left.containsMatchIn(it) }
             assertTrue("only ${all.size} addresses found", all.size > 50)
             assertEquals(emptyList<String>(), all.filter { ask(it).first == 404 })
+
+            // A whole trip put in from the page, and what the page then looks like, to be looked at.
+            ask("/api/create-plan", mapOf("title" to "横浜 花博", "destination" to "横浜", "days" to "1泊2日", "transport" to "夜行バス・新幹線", "startDate" to "2027-08-06", "homeLocation" to "大阪"))
+            assertEquals("横浜 花博", now().activePlan?.title)
+            listOf(
+                Triple("1", "22:30", "夜行バス 大阪駅発"), Triple("2", "06:40", "横浜駅に到着・朝ごはん"), Triple("2", "09:30", "GREEN×EXPO 2027"),
+                Triple("2", "18:00", "ホテルにチェックイン"), Triple("3", "10:00", "カップヌードルミュージアム"), Triple("3", "17:30", "新幹線 新横浜発")
+            ).forEach { (day, time, what) -> ask("/api/add-timeline", mapOf("day" to day, "time" to time, "activity" to what)) }
+            assertEquals(6, now().timeline.size)
+            listOf("入場券", "着替え", "モバイルバッテリー").forEach { ask("/api/add-checklist", mapOf("name" to it)) }
+            ask("/api/add-food", mapOf("restaurant" to "中華街でお昼", "day" to "2", "time" to "12:30", "cost" to "6000"))
+            ask("/api/add-wish", mapOf("name" to "赤レンガ倉庫", "area" to "みなとみらい"))
+            ask("/api/add-expense", mapOf("title" to "夜行バス", "amount" to "21000", "category" to "交通"))
+            ask("/api/update-settings?darkMode=0")
+            java.io.File("build/ui-page").apply { mkdirs() }.resolve("page.html").writeText(ask("/").second)
         } finally {
             controller.toggleShioriServer()
         }

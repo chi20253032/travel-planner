@@ -622,7 +622,7 @@ object ShizukuManager {
         }
         _isToolBusy.value = true
         return try {
-            withUserService(context, language = language, timeoutMs = 28_000L) { service, current ->
+            withUserService(context, language = language, timeoutMs = 28_000L) { service, _ ->
                 val pkg = context.packageName
                 val existing = TripModeEngine.decodeSnapshotJson(existingSnapshotJson)
                 val fresh = TripModeEngine.parseSnapshotPayload(
@@ -682,10 +682,10 @@ object ShizukuManager {
                 TripModeEngine.parseStatusPayload(statusRaw)?.let { _systemTripStatus.value = it }
 
                 val summary = if (AppLanguage.resolveEffective(language) == AppLanguage.JA) {
-                    "旅行中モード「${preset.labelJa}」を端末全体に適用しました（設定${appliedCount}件 / UID ${current.uid}" +
-                        (if (warnings > 0) " / 一部制限${warnings}件" else "") + "）"
+                    "旅行中モード「${preset.labelJa}」をスマホ全体に入れました（設定${appliedCount}件" +
+                        (if (warnings > 0) "。${warnings}件はこのスマホでは変えられません" else "") + "）"
                 } else {
-                    "Trip Mode '${preset.code}' applied system-wide ($appliedCount settings, UID ${current.uid}" +
+                    "Trip Mode '${preset.code}' applied system-wide ($appliedCount settings" +
                         (if (warnings > 0) ", $warnings skipped" else "") + ")"
                 }
                 AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, summary)
@@ -740,7 +740,7 @@ object ShizukuManager {
                 val summary = if (AppLanguage.resolveEffective(language) == AppLanguage.JA) {
                     if (snapshot != null) {
                         "スマホ設定を旅行前の状態に復元しました（復元${restoredCount}件" +
-                            (if (warnings > 0) " / 一部制限${warnings}件" else "") + "）"
+                            (if (warnings > 0) "。${warnings}件は戻せませんでした" else "") + "）"
                     } else {
                         "旅行中モードを終了し、おやすみモードを通常へ戻しました"
                     }
