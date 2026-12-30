@@ -193,9 +193,23 @@ class TripThreeWayMerge private constructor() {
                 )
             },
             expenses = merge<ExpenseRecord>(
-                base.expenses, local.expenses, remote.expenses, { _, _ -> true },
-                listOf({ "${norm(it.title)}|${it.amount}|${norm(it.paidByMember)}|${it.category}|${it.date}|${it.splitForMembers}" })
-            ) { _, l, _ -> l },
+                base.expenses, local.expenses, remote.expenses,
+                { a, b -> a.copy(id = 0, travelId = 0) == b.copy(id = 0, travelId = 0) },
+                // An expense put right on two phones is still one expense, not two to pay for.
+                listOf(
+                    { "${norm(it.title)}|${it.amount}|${norm(it.paidByMember)}|${it.category}|${it.date}|${it.splitForMembers}" },
+                    { "${norm(it.title)}|${it.amount}|${it.date}" }, { "${norm(it.title)}|${it.date}" }, { "${it.amount}|${it.date}" }, { norm(it.title) }
+                )
+            ) { b, l, r ->
+                l.copy(
+                    title = pick(b.title, l.title, r.title),
+                    amount = pick(b.amount, l.amount, r.amount),
+                    paidByMember = pick(b.paidByMember, l.paidByMember, r.paidByMember),
+                    splitForMembers = pick(b.splitForMembers, l.splitForMembers, r.splitForMembers),
+                    category = pick(b.category, l.category, r.category),
+                    date = pick(b.date, l.date, r.date)
+                )
+            },
             budget = if (local.budget == null && remote.budget == null) null else lb.copy(
                 transportCost = pick(bb.transportCost, lb.transportCost, rb.transportCost),
                 accommodationCost = pick(bb.accommodationCost, lb.accommodationCost, rb.accommodationCost),

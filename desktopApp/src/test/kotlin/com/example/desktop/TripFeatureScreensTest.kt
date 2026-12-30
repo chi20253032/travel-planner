@@ -1,6 +1,9 @@
 package com.example.desktop
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -184,7 +187,13 @@ class TripFeatureScreensTest {
             screen.picture("calendar_$style")
             screen.tap("calendar_2027-05-30")
             assertTrue(screen.says("帰る日を押してください"))
-            screen.tap("calendar_after")
+            // A finger drawn to the left turns the page.
+            val row = screen.tagged("calendar_2027-05-12").boundsInRoot.center
+            fun touch(type: PointerEventType, x: Float) = screen.stage.sendPointerEvent(type, Offset(x, row.y), screen.now / 1_000_000, PointerType.Touch).also { screen.wait(1) }
+            touch(PointerEventType.Press, row.x)
+            (1..10).forEach { touch(PointerEventType.Move, row.x - it * 30f) }
+            touch(PointerEventType.Release, row.x - 300f)
+            assertTrue(screen.says("2027年6月"))
             screen.tap("calendar_2027-06-02")
             screen.picture("calendar_next_$style")
             screen.tap("calendar_done")

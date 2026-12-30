@@ -3,6 +3,9 @@ package com.example.ui.features
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,7 +37,11 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -46,11 +54,13 @@ import com.example.core.designsystem.ExpressiveGlassIconButton
 import com.example.core.designsystem.ExpressiveGradientButton
 import com.example.core.designsystem.ExpressiveTonalButton
 import com.example.core.designsystem.LocalLiquidGlassTokens
+import com.example.core.designsystem.LocalUiStyle
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.LocalAppStrings
 import com.example.core.i18n.said
 import com.example.core.platform.platformCurrentDateIso
 import com.example.core.platform.platformPlayHaptic
+import com.example.core.uikit.pureLiquid
 import com.example.domain.TripAutoMode
 import com.example.domain.TripDates
 
@@ -162,54 +172,82 @@ private fun MonthGrid(month: Int, first: Int, last: Int, today: Int, onMonth: (I
             Text(name, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, color = if (i == 0) tokens.dangerColor else if (i == 6) scheme.primary else scheme.onSurfaceVariant, maxLines = 1, modifier = Modifier.weight(1f))
         }
     }
-    for (week in 0 until (lead + length + 6) / 7) {
-        val sunday = opens - lead + week * 7
-        Row(
-            Modifier.fillMaxWidth().drawBehind {
-                val cell = size.width / 7f
-                val left = (from.value - sunday).coerceIn(-1f, 8f) * cell
-                val right = (to.value - sunday).coerceIn(-1f, 8f) * cell
-                if (right <= left) return@drawBehind
-                val inset = 3.dp.toPx()
-                val round = CornerRadius(size.height / 2f)
-                clipRect {
-                    drawRoundRect(scheme.primary.copy(alpha = 0.20f), Offset(left, inset), Size(right - left, size.height - 2 * inset), round)
-                }
-            }
-        ) {
-            for (i in 0..6) {
-                val day = sunday + i
-                val number = day - opens + 1
-                if (number !in 1..length) {
-                    Box(Modifier.weight(1f).heightIn(min = 46.dp))
-                    continue
-                }
-                val end = day == first || day == last
-                Box(
-                    Modifier.weight(1f).heightIn(min = 46.dp)
-                        .clickable(remember { MutableInteractionSource() }, null) { onDay(day) }
-                        .semantics {
-                            selected = day in first..last
-                            contentDescription = dayName(day, strings.language)
+    var dragged by remember { mutableFloatStateOf(0f) }
+    val drag = rememberDraggableState { dragged += it }
+    val turn = with(LocalDensity.current) { 56.dp.toPx() }
+    val water = scheme.primary
+    val light = LocalUiStyle.current.pureLiquid
+    // A finger drawn across turns the page.
+    Column(
+        Modifier.fillMaxWidth().draggable(drag, Orientation.Horizontal, onDragStopped = {
+            if (dragged > turn) onMonth(-1) else if (dragged < -turn) onMonth(1)
+            dragged = 0f
+        })
+    ) {
+        for (week in 0 until (lead + length + 6) / 7) {
+            val sunday = opens - lead + week * 7
+            Row(
+                Modifier.fillMaxWidth().drawBehind {
+                    val cell = size.width / 7f
+                    val left = (from.value - sunday).coerceIn(-1f, 8f) * cell
+                    val right = (to.value - sunday).coerceIn(-1f, 8f) * cell
+                    if (right <= left) return@drawBehind
+                    val inset = 3.dp.toPx()
+                    val high = size.height - 2 * inset
+                    val round = CornerRadius(high / 2f)
+                    val place = Offset(left, inset)
+                    val room = Size(right - left, high)
+                    clipRect {
+                        if (light) {
+                            // Water lying in the page: darker where it is deep, with the light on its rim.
+                            drawRoundRect(Brush.verticalGradient(listOf(water.copy(alpha = 0.12f), water.copy(alpha = 0.34f)), inset, inset + high), place, room, round)
+                            drawRoundRect(
+                                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.75f), Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.40f)), inset, inset + high),
+                                place, room, round, style = Stroke(1.2.dp.toPx())
+                            )
+                        } else drawRoundRect(water.copy(alpha = 0.20f), place, room, round)
+                        // The drops at both ends glide with it, over the edge of one week into the next.
+                        val radius = high / 2f
+                        listOf(from.value + 0.5f, to.value - 0.5f).distinct().forEach { at ->
+                            val middle = Offset((at - sunday) * cell, size.height / 2f)
+                            if (middle.x < -radius || middle.x > size.width + radius) return@forEach
+                            drawCircle(water, radius, middle)
+                            if (light) drawCircle(
+                                Brush.radialGradient(listOf(Color.White.copy(alpha = 0.38f), Color.Transparent), middle + Offset(-radius * 0.35f, -radius * 0.45f), radius * 0.8f), radius, middle
+                            )
                         }
-                        .drawBehind {
-                            val r = minOf(size.width, size.height) / 2f - 3.dp.toPx()
-                            if (end) drawCircle(scheme.primary, r)
-                            else if (day == today) drawCircle(scheme.primary, r, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
-                        }
-                        .testTag("calendar_${TripDates.iso(day)}"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        "$number", style = MaterialTheme.typography.bodyLarge, maxLines = 1, fontWeight = if (end || day == today) FontWeight.Bold else FontWeight.Normal,
-                        color = when {
+                    }
+                }
+            ) {
+                for (i in 0..6) {
+                    val day = sunday + i
+                    val here = day - opens + 1 in 1..length
+                    val end = day == first || day == last
+                    Box(
+                        Modifier.weight(1f).heightIn(min = 46.dp)
+                            .clickable(remember { MutableInteractionSource() }, null) { onDay(day) }
+                            .semantics {
+                                selected = day in first..last
+                                contentDescription = dayName(day, strings.language)
+                            }
+                            .drawBehind {
+                                if (day == today && !end) drawCircle(water, minOf(size.width, size.height) / 2f - 3.dp.toPx(), style = Stroke(1.5.dp.toPx()))
+                            }
+                            .testTag("calendar_${TripDates.iso(day)}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val ink = when {
                             end -> scheme.onPrimary
                             i == 0 -> tokens.dangerColor
                             i == 6 -> scheme.primary
                             else -> scheme.onSurface
-                        },
-                        modifier = Modifier.padding(vertical = 8.dp)
-                    )
+                        }
+                        Text(
+                            TripDates.iso(day).takeLast(2).trimStart('0'), style = MaterialTheme.typography.bodyLarge, maxLines = 1,
+                            fontWeight = if (end || day == today) FontWeight.Bold else FontWeight.Normal,
+                            color = if (here || end) ink else ink.copy(alpha = 0.45f), modifier = Modifier.padding(vertical = 8.dp)
+                        )
+                    }
                 }
             }
         }

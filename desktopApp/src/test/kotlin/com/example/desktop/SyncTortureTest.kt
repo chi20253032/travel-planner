@@ -83,6 +83,22 @@ class SyncTortureTest {
         assertTrue("seed $seed", here.timeline.map { it.day to it.sortOrder }.distinct().size == here.timeline.size)
     }
 
+    @Test
+    fun anExpensePutRightOnTwoPhonesIsPaidOnce() {
+        val lunch = ExpenseRecord(1, 1, "昼食", 3000, "パパ", "全員", "飲食", "2027-05-02")
+        val bus = ExpenseRecord(2, 1, "バス", 500, "ママ", "全員", "交通", "2027-05-02")
+        fun trip(vararg expenses: ExpenseRecord) = TripSnapshotBundle(plan, expenses = expenses.toList())
+        fun merged(a: TripSnapshotBundle, b: TripSnapshotBundle) = TripThreeWayMerge.merge(trip(lunch, bus), a, b)?.expenses?.map { listOf(it.title, it.amount, it.category) }?.toSet()
+        // One puts the amount right, the other the name and the kind.
+        assertEquals(
+            setOf(listOf<Any>("水族館の昼食", 3200L, "観光"), listOf<Any>("バス", 500L, "交通")),
+            merged(trip(lunch.copy(amount = 3200), bus), trip(lunch.copy(title = "水族館の昼食", category = "観光"), bus))
+        )
+        assertEquals("both changed the amount", null, merged(trip(lunch.copy(amount = 3200), bus), trip(lunch.copy(amount = 3300), bus)))
+        assertEquals("deleted here, put right there", setOf(listOf<Any>("昼食", 3200L, "飲食"), listOf<Any>("バス", 500L, "交通")), merged(trip(bus), trip(lunch.copy(amount = 3200), bus)))
+        assertEquals("deleted", setOf(listOf<Any>("バス", 500L, "交通")), merged(trip(bus), trip(lunch, bus)))
+    }
+
     /** Everyone may touch everything: either someone is asked, or what each of them added is still there. */
     @Test
     fun sameThingsEditedAtOnceAreAskedAboutOrKept() {
