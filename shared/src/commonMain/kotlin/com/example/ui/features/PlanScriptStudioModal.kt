@@ -112,7 +112,7 @@ fun PlanScriptStudioLaunchCard(
                     icon = Icons.AutoMirrored.Filled.Undo,
                     onClick = {
                         if (controller.undoLastPlanScript()) {
-                            controller.showToast(if (isJa) "直前のスクリプト実行を取り消しました" else "Reverted last script run")
+                            controller.showToast(if (isJa) "さっきの変更を取り消しました" else "Reverted last script run")
                         }
                     },
                     modifier = Modifier.testTag("plan_script_quick_undo_btn")
@@ -236,7 +236,7 @@ fun PlanScriptStudioModal(
                         if (isGenerating) {
                             Spacer(Modifier.height(6.dp))
                             ExpressiveLoadingPulse(
-                                if (isJa) "スクリプトを作成しています..." else "Generating script..."
+                                if (isJa) "AIが書いています..." else "Generating script..."
                             )
                         }
                         if (generateError != null) {
@@ -252,7 +252,7 @@ fun PlanScriptStudioModal(
                     // Section 2: External AI Prompt & Code Editor
                     LiquidGlassCard(cornerRadius = 22.dp, strong = false) {
                         Text(
-                            text = if (isJa) "2. スクリプト編集・外部AI（ChatGPT/Claude等）連携" else "2. Script Editor & External AI",
+                            text = if (isJa) "2. ほかのAIに書いてもらったものを貼る" else "2. Script Editor & External AI",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
@@ -326,7 +326,7 @@ fun PlanScriptStudioModal(
                                 scriptText = it
                                 appliedBanner = null
                             },
-                            label = { Text(if (isJa) "PlanScript JSON（<plan_script>タグ付き貼り付けOK）" else "PlanScript JSON") },
+                            label = { Text(if (isJa) "AIが書いたもの（そのまま貼れます）" else "PlanScript JSON") },
                             textStyle = TextStyle(
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 12.sp,
@@ -357,7 +357,7 @@ fun PlanScriptStudioModal(
                                 modifier = Modifier.testTag("plan_script_verify_btn")
                             )
                             ExpressiveGradientButton(
-                                text = if (isJa) "実行してプランに適用" else "Execute & Apply",
+                                text = if (isJa) "旅の予定に入れる" else "Execute & Apply",
                                 icon = Icons.Default.PlayArrow,
                                 enabled = scriptText.isNotBlank(),
                                 onClick = {

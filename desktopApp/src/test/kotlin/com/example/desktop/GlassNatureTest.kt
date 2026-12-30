@@ -191,10 +191,10 @@ class GlassNatureTest {
         val controller = planner()
         controller.createTravelPlan("沖縄旅行", "那覇", "2日", "飛行機", "", "予約済み", "2027-05-01", "東京", "")
         listOf("09:00" to "朝市", "10:00" to "首里城", "13:00" to "海").forEach { (time, what) -> controller.addTimelineItem(1, time, what, "") }
-        film("carry", 411, 1000, content = { ItineraryScreen(bottomPadding = 0.dp, controller = controller, onOpenModal = {}) }) {
+        film("carry", 411, 1150, content = { ItineraryScreen(bottomPadding = 0.dp, controller = controller, onOpenModal = {}) }) {
             run(120)
             val card = checkNotNull(word("首里城"))
-            val handle = checkNotNull(placed { n -> n.boundsInRoot.center.y in card.top - 30f..card.bottom + 30f && n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { "ドラッグ" in it } }).center
+            val handle = checkNotNull(placed { n -> n.boundsInRoot.center.y in card.top - 30f..card.bottom + 30f && n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { "つまんで" in it } }).center
             touch(PointerEventType.Press, handle)
             run(60)
             run(1, 1)
