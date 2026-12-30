@@ -213,6 +213,10 @@ class YokohamaScreensTest {
             if (lines.any { it.multiParagraph.didExceedMaxLines || (0 until it.lineCount).any(it::isLineEllipsized) }) note("CUT", where, text)
             // A word that has no room stands in a column of single letters.
             if (lines.any { it.lineCount >= 4 && text.length <= it.lineCount * 3 }) note("NARROW", where, text)
+            // "¥2,6" and "00" are no price, and a button with one letter on a line of its own looks broken.
+            val breaks = lines.flatMap { l -> (0 until l.lineCount - 1).map { l.getLineEnd(it) } }.filter { it in 1 until text.length }
+            if (breaks.any { text[it].isDigit() && (text[it - 1].isDigit() || text[it - 1] in ",.¥") }) note("BROKEN", where, text)
+            else if (text.length in 3..9 && breaks.any { it == text.length - 1 }) note("ORPHAN", where, text)
             if (english) {
                 if (text.any { it in '\u3040'..'\u9fff' }) note("JAPANESE", where, text)
             } else if (Regex("[A-Za-z]{3,} [A-Za-z]{2,}").containsMatchIn(text) && text.none { it in '\u3040'..'\u9fff' }) note("ENGLISH", where, text)

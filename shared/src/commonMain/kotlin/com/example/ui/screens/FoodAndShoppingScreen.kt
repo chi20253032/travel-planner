@@ -639,8 +639,8 @@ private fun RegionalGourmetCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ExpressiveBadgeChip("${item.category} | ${strings.localizeRegion(item.region)}", glyph = "food_bento", selected = true)
-            Text("¥${item.priceYen.formatGrouped()}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            ExpressiveBadgeChip("${item.category} | ${strings.localizeRegion(item.region)}", glyph = "food_bento", selected = true, modifier = Modifier.weight(1f, fill = false))
+            Text("¥${item.priceYen.formatGrouped()}", softWrap = false, modifier = Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
         }
         Spacer(Modifier.height(6.dp))
         Text(item.name, style = MaterialTheme.typography.titleMedium)
@@ -657,7 +657,7 @@ private fun RegionalGourmetCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             val localizedAllergens = item.allergens.joinToString(", ") { strings.localizeAllergen(it) }
-            Text(strings.extra.foodAllergenFmt.fmt(localizedAllergens), style = MaterialTheme.typography.labelSmall, color = tokens.warningColor)
+            Text(strings.extra.foodAllergenFmt.fmt(localizedAllergens), modifier = Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.labelSmall, color = tokens.warningColor)
             ExpressiveTonalButton(text = strings.extra.foodAddToPlanBtn, onClick = onAdd)
         }
     }
