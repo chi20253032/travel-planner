@@ -902,9 +902,9 @@ class FamilyTravelPlannerTest {
         // Collab & tools sub-tabs
         openTab(MainTab.COLLAB_TOOLS)
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("LAN＆複数共有・クラウド保存").performClick()
+        composeRule.onNodeWithText("共有と保存").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("旅ラボ＆設定").performClick()
+        composeRule.onNodeWithText("設定と遊び").performClick()
         composeRule.waitForIdle()
     }
 

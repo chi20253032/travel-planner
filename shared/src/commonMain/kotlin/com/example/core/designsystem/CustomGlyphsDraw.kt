@@ -225,7 +225,7 @@ internal fun DrawScope.drawCustomGlyph(id: CustomGlyphId, tintOverride: Color?) 
         }
         CustomGlyphId.TRAVEL_SHINKANSEN, CustomGlyphId.TRAVEL_TRAIN -> {
             val col = tintOverride ?: Color(0xFF0EA5E9)
-            drawRoundRect(Color.White, Offset(w * 0.22f, h * 0.14f), Size(w * 0.56f, h * 0.66f), CornerRadius(r * 0.36f))
+            drawRoundRect(tintOverride ?: Color(0xFFD5DEEA), Offset(w * 0.22f, h * 0.14f), Size(w * 0.56f, h * 0.66f), CornerRadius(r * 0.36f))
             drawRoundRect(col, Offset(w * 0.22f, h * 0.42f), Size(w * 0.56f, h * 0.18f), CornerRadius(r * 0.1f))
             drawRoundRect(Color(0xFF1E293B), Offset(w * 0.30f, h * 0.22f), Size(w * 0.40f, h * 0.16f), CornerRadius(r * 0.1f))
             drawCircle(Color(0xFFFACC15), radius = r * 0.08f, center = Offset(w * 0.34f, h * 0.70f))
