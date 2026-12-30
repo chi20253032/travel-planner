@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Opens every tab of the app on a running emulator, twice, and fails when it crashes, stops answering or a tab does
-# not open.  Usage: open-every-tab.sh APK [PICTURE_FOLDER] [SECONDS_PER_TAB]
+# not open; then once more with only the liquid glass switched on.  Usage: open-every-tab.sh APK [PICTURE_FOLDER] [SECONDS_PER_TAB]
 set -euo pipefail
 APK="$1"; PICTURES="${2:-tab-pictures}"; WAIT="${3:-5}"
 ADB="${ADB:-adb}"; APP=com.aistudio.familytravelplanner.pvmkyb
@@ -57,24 +57,45 @@ sleep "$((WAIT * 2))"
 PID="$(device pidof "$APP" || true)"
 [ -n "$PID" ] || { problems; echo "::error::The app did not start."; exit 1; }
 
-seen="$(mktemp)"
-for round in 1 2; do
-  # The seven tabs of the bar, from left to right, but starting in the middle so that each tap changes the tab.
-  for x in 722 352 475 598 846 970 114; do
-    device input tap "$x" 2175
-    sleep "$WAIT"
-    now="$(device pidof "$APP" || true)"
-    "$ADB" exec-out screencap -p > "$PICTURES/round${round}_x${x}.png" || true
-    found="$(problems)"
-    if [ "$now" != "$PID" ] || [ -n "$found" ]; then
-      echo "$found"; echo "::error::The app crashed or stopped answering at x=$x in round $round."; exit 1
-    fi
-    if [ "$round" = 1 ]; then
-      mark="$(words | md5sum | cut -c1-8)"
-      echo "$mark" >> "$seen"; echo "x=$x words $mark"
-    fi
+# open_tabs NAME ROUNDS: the seven tabs of the bar, starting in the middle so that each tap changes the tab.
+open_tabs() {
+  local name="$1" rounds="$2" seen round x now found mark different
+  seen="$(mktemp)"
+  for round in $(seq "$rounds"); do
+    for x in 722 352 475 598 846 970 114; do
+      device input tap "$x" 2175
+      sleep "$WAIT"
+      now="$(device pidof "$APP" || true)"
+      "$ADB" exec-out screencap -p > "$PICTURES/${name}${round}_x${x}.png" || true
+      found="$(problems)"
+      if [ "$now" != "$PID" ] || [ -n "$found" ]; then
+        echo "$found"; echo "::error::The app crashed or stopped answering at x=$x in $name $round."; exit 1
+      fi
+      if [ "$round" = 1 ]; then
+        mark="$(words | md5sum | cut -c1-8)"
+        echo "$mark" >> "$seen"; echo "$name x=$x words $mark"
+      fi
+    done
   done
-done
-different="$(sort -u "$seen" | wc -l)"
-echo "$different different screens, no crash"
-[ "$different" -ge 6 ] || { echo "::error::Only $different of 7 tabs opened."; exit 1; }
+  different="$(sort -u "$seen" | wc -l)"
+  echo "$name: $different different screens, no crash"
+  [ "$different" -ge 6 ] || { echo "::error::Only $different of 7 tabs opened in $name."; exit 1; }
+}
+
+open_tabs round 2
+
+# Liquid glass alone, the setting that draws the most. The settings file is a list of entries where the last one of
+# a name counts, so one more entry chooses the style: ui_style = LIQUID.
+"$ADB" root >/dev/null 2>&1 || true
+"$ADB" wait-for-device
+FILE="/data/data/$APP/files/datastore/travel_expressive_settings.preferences_pb"
+if ! device "test -w $FILE && echo yes" | grep -q yes; then
+  echo "::warning::The settings cannot be changed on this device; the liquid glass was not opened."; exit 0
+fi
+device am force-stop "$APP"
+device "printf '\\012\\024\\012\\010ui_style\\022\\010\\052\\006LIQUID' >> $FILE"
+device am start -W -n "$APP/com.example.MainActivity" | grep -E "Status|TotalTime" || true
+sleep "$((WAIT * 3))"
+PID="$(device pidof "$APP" || true)"
+[ -n "$PID" ] || { problems; echo "::error::The app did not start with the liquid glass."; exit 1; }
+open_tabs liquid 1
