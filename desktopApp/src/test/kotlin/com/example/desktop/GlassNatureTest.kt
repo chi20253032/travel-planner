@@ -114,6 +114,14 @@ class GlassNatureTest {
         return x.indices.count { i -> within(i % a.width, i / a.width) && listOf(0, 8, 16).sumOf { s -> kotlin.math.abs((x[i] shr s and 255) - (y[i] shr s and 255)) } > 12 }
     }
 
+    /** The box around all dots that differ clearly. */
+    private fun where(a: Image, b: Image): Rect {
+        val x = a.dots(); val y = b.dots()
+        val at = x.indices.filter { i -> listOf(0, 8, 16).sumOf { s -> kotlin.math.abs((x[i] shr s and 255) - (y[i] shr s and 255)) } > 12 }
+        if (at.isEmpty()) return Rect.Zero
+        return Rect(at.minOf { it % a.width }.toFloat(), (at.min() / a.width).toFloat(), at.maxOf { it % a.width }.toFloat(), (at.max() / a.width).toFloat())
+    }
+
     private fun planner(): DesktopPlannerController {
         val dir = Files.createTempDirectory("ftp_nature")
         return DesktopPlannerController(dir.resolve("s.json"), DesktopFirebaseSyncService(dir.resolve("a.json")))
@@ -317,7 +325,7 @@ class GlassNatureTest {
             assertTrue("and has nearly closed again", changed(fogged, shots.last()) < 4_000)
             repeat(4) { run(120) }
             run(1, 1)
-            assertEquals("and then lies still as before", 0, changed(fogged, shots.last()))
+            assertEquals("and then lies still as before, not at ${where(fogged, shots.last())}", 0, changed(fogged, shots.last()))
         }
     }
 

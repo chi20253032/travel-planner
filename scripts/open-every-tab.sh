@@ -40,7 +40,7 @@ welcome() {
     at="$(button "Start .*|旅をはじめる.*")"
     # shellcheck disable=SC2086
     [ -z "$at" ] || { device input tap $at; return 0; }
-    at="$(button "Next|次へ")"
+    at="$(button "Next|次へ進む")"
     # shellcheck disable=SC2086
     if [ -n "$at" ]; then device input tap $at; else device input swipe 540 1700 540 700 300; fi
     sleep 3
