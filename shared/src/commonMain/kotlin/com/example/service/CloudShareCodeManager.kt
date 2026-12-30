@@ -154,8 +154,10 @@ object CloudShareCodeManager {
         appendLine()
         appendLine("## ${strings.extra.shareMdTimeline}")
         bundle.timeline.groupBy { it.day }.entries.sortedBy { it.key }.forEach { (day, items) ->
-            appendLine("### Day $day")
-            items.forEach { appendLine("- **${it.time}** ${it.activity} ${if (it.note.isNotBlank()) "(${it.note})" else ""}") }
+            appendLine("### ${strings.itinerary.dayLabelFmt.fmt(day)}")
+            com.example.domain.TripAnalyticsEngine.sortTimelineForDisplay(items).forEach {
+                appendLine(("- " + (if (it.time.isBlank()) "" else "**${it.time}** ") + it.activity + (if (it.note.isBlank()) "" else " (${it.note})")))
+            }
         }
         appendLine()
         appendLine("## ${strings.extra.shareMdChecklist}")

@@ -576,7 +576,7 @@ object TripModeEngine {
                     id = "legacy_sort",
                     severity = AuditSeverity.FIXABLE,
                     title = "旧形式の並び順が ${legacyOrderCount} 件あります",
-                    detail = "「自動修復」で最新の1始まりsortOrderに安全に整列できます"
+                    detail = "「自動修復」で、いまの形の並び順に直せます"
                 )
             )
         }
@@ -603,7 +603,7 @@ object TripModeEngine {
                     severity = AuditSeverity.WARN,
                     title = "乗換・移動の余裕が短い区間が ${tightBuffers.size} 件",
                     detail = tightBuffers.first().let {
-                        "Day ${it.day}: 「${it.fromLabel}」→「${it.toLabel}」（間隔 ${it.gapMinutes} 分）"
+                        "${it.day}日目：「${it.fromLabel}」→「${it.toLabel}」（間隔 ${it.gapMinutes} 分）"
                     }
                 )
             )
