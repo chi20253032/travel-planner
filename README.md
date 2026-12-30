@@ -30,6 +30,7 @@ A family-first **Android & Windows Desktop** travel planning suite—bringing it
 - **A fogged window** when there is fog where you are going. Wipe it with a finger; it clears along your stroke and slowly mists over again.
 - **Stars** on a clear night, instead of the clouds of the day.
 - Or choose the weather yourself, under the style in the settings. What lies still is drawn once and rests when nobody looks.
+- Rain asks less of the graphics chip than in 28.0.0 and looks the same, dot for dot.
 
 **Easier to read on a phone.** Every tab was looked at as Android draws it, in Japanese and English, by day and by night:
 
@@ -37,6 +38,8 @@ A family-first **Android & Windows Desktop** travel planning suite—bringing it
 - Headings break between words, never within one, and keep room beside a button.
 - Days are called by name in every language ("2日目", not "Day2") on the cards, in the booklet, on the web page, in the car and in the search.
 - The strip on the home screen shows how ready you are, with the number no longer cut off.
+- **Large letters fit too**: with the phone's letters set to 1.3 times on a narrow phone, buttons go to the next row and names take a second line instead of ending in dots. All seven tabs and 22 windows were read word by word, in English as well.
+- The driving display says "about 5 h 10 min" instead of a number of minutes, and reckons with town, country road or motorway by the distance.
 
 **The Yokohama trip again, by the clock.** The home screen was opened at ten moments, from the evening before until the day after, and left open until the night bus arrived: what is now, what comes next and how long is left were right each time.
 
