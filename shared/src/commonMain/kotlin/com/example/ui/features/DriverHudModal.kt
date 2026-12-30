@@ -73,12 +73,13 @@ fun DriverHudModal(
 
     // Worked out here and not taken from the report, which is as old as the last change to the trip.
     val clock = rememberTripClock()
+    FollowLocation(controller)
     val nextEvent = remember(state.activePlan, state.timeline, clock) { TripDay.upcoming(state.activePlan, state.timeline, clock.minutes) }
     // One drives to the next stop, where it is known, and only else to the town.
     val stop = nextEvent?.takeIf { it.latitude != null && it.longitude != null }
     val lat = stop?.latitude ?: destLat
     val lon = stop?.longitude ?: destLon
-    val distKm = if (lat != null && lon != null) {
+    val distKm = if (lat != null && lon != null && userLoc.isKnown) {
         TravelGeoMath.calculateDistanceKm(userLoc.latitude, userLoc.longitude, lat, lon)
     } else null
     val effectiveSpeedKmh = if (userLoc.isLiveGps && userLoc.speedKmh > 2f) userLoc.speedKmh else 0f

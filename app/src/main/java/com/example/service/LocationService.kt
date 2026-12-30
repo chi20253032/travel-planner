@@ -8,19 +8,31 @@ import android.location.Geocoder
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
-import android.os.Bundle
 import android.os.Looper
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.AppLocalization
 import com.example.core.i18n.bcp47Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 object LocationService {
+    private const val FIRST_FIX_MS = 8_000L
+    private const val STILL_HERE_MS = 10 * 60_000L
+    private const val GPS_SILENT_MS = 10_000L
+    private const val NEW_NAME_METRES = 800f
 
     fun hasLocationPermission(context: Context): Boolean {
         val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
@@ -58,23 +70,11 @@ object LocationService {
             }.getOrNull()
         }.maxByOrNull { it.time }
 
-        val isRecent = bestLastKnown != null && (System.currentTimeMillis() - bestLastKnown.time) < 120_000L
-        val freshFix: Location? = if (isRecent) {
-            bestLastKnown
-        } else {
-            val activeProvider = when {
-                runCatching { lm.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false) -> LocationManager.GPS_PROVIDER
-                runCatching { lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) }.getOrDefault(false) -> LocationManager.NETWORK_PROVIDER
-                else -> null
-            }
-            if (activeProvider != null) {
-                withTimeoutOrNull(4500L) {
-                    requestSingleFix(lm, activeProvider)
-                } ?: bestLastKnown
-            } else {
-                bestLastKnown
-            }
-        }
+        val age = bestLastKnown?.let { System.currentTimeMillis() - it.time } ?: Long.MAX_VALUE
+        // Indoors only the network answers and in the open only GPS may, so whichever comes first counts. Where one
+        // was yesterday is not where one is: a meeting place would be kept there.
+        val freshFix: Location? = if (age < 120_000L) bestLastKnown
+        else withTimeoutOrNull(FIRST_FIX_MS) { fixes(lm).firstOrNull() } ?: bestLastKnown?.takeIf { age < STILL_HERE_MS }
 
         if (freshFix == null) {
             return@withContext UserLocationData(
@@ -84,41 +84,61 @@ object LocationService {
             )
         }
 
-        val resolvedName = reverseGeocodeSafe(context, freshFix.latitude, freshFix.longitude, language)
-        UserLocationData(
-            latitude = freshFix.latitude,
-            longitude = freshFix.longitude,
-            speedMetersPerSec = if (freshFix.hasSpeed()) freshFix.speed else 0f,
-            bearingDegrees = if (freshFix.hasBearing()) freshFix.bearing else 0f,
-            accuracyMeters = if (freshFix.hasAccuracy()) freshFix.accuracy else 0f,
-            addressName = resolvedName,
-            isLiveGps = true,
-            statusMessage = strings.extra.locFixCompleteFmt.format(freshFix.provider ?: "GPS")
-        )
+        at(freshFix, reverseGeocodeSafe(context, freshFix.latitude, freshFix.longitude, language), language)
+    }
+
+    private fun at(fix: Location, name: String, language: AppLanguage) = UserLocationData(
+        latitude = fix.latitude,
+        longitude = fix.longitude,
+        speedMetersPerSec = if (fix.hasSpeed()) fix.speed else 0f,
+        bearingDegrees = if (fix.hasBearing()) fix.bearing else 0f,
+        accuracyMeters = if (fix.hasAccuracy()) fix.accuracy else 0f,
+        addressName = name,
+        isLiveGps = true,
+        statusMessage = AppLocalization.stringsFor(language).extra.locFixCompleteFmt.format(fix.provider ?: "GPS")
+    )
+
+    /** Every second where the phone is, for as long as someone listens. */
+    fun follow(context: Context, language: AppLanguage): Flow<UserLocationData> {
+        val lm = context.getSystemService(LocationManager::class.java)
+        if (lm == null || !hasLocationPermission(context)) return emptyFlow()
+        return flow {
+            var satellites = 0L
+            var named: Location? = null
+            var name = ""
+            fixes(lm).conflate().collect { fix ->
+                // The network is hundreds of metres off, so it only steps in while GPS is silent.
+                if (fix.provider == LocationManager.GPS_PROVIDER) satellites = SystemClock.elapsedRealtime()
+                else if (SystemClock.elapsedRealtime() - satellites < GPS_SILENT_MS) return@collect
+                val before = named
+                if (before == null) name = offlineReverseGeocode(fix.latitude, fix.longitude, language)
+                emit(at(fix, name, language))
+                if (before == null || before.distanceTo(fix) > NEW_NAME_METRES) {
+                    named = fix
+                    name = reverseGeocodeSafe(context, fix.latitude, fix.longitude, language)
+                    emit(at(fix, name, language))
+                }
+            }
+        }.flowOn(Dispatchers.Default)
     }
 
     @SuppressLint("MissingPermission")
-    private suspend fun requestSingleFix(lm: LocationManager, provider: String): Location? =
-        suspendCancellableCoroutine { cont ->
-            val listener = object : LocationListener {
-                override fun onLocationChanged(location: Location) {
-                    runCatching { lm.removeUpdates(this) }
-                    if (cont.isActive) cont.resume(location)
-                }
-                @Deprecated("Deprecated in Java")
-                override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
-                override fun onProviderEnabled(provider: String) {}
-                override fun onProviderDisabled(provider: String) {}
+    private fun fixes(lm: LocationManager): Flow<Location> = callbackFlow {
+        val listener = object : LocationListener {
+            override fun onLocationChanged(location: Location) {
+                trySend(location)
             }
-            runCatching {
-                lm.requestLocationUpdates(provider, 0L, 0f, listener, Looper.getMainLooper())
-            }.onFailure {
-                if (cont.isActive) cont.resume(null)
-            }
-            cont.invokeOnCancellation {
-                runCatching { lm.removeUpdates(listener) }
-            }
+            override fun onProviderEnabled(provider: String) {}
+            override fun onProviderDisabled(provider: String) {}
         }
+        val asked = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER).count { provider ->
+            runCatching {
+                lm.isProviderEnabled(provider).also { if (it) lm.requestLocationUpdates(provider, 1_000L, 0f, listener, Looper.getMainLooper()) }
+            }.getOrDefault(false)
+        }
+        if (asked == 0) close()
+        awaitClose { runCatching { lm.removeUpdates(listener) } }
+    }
 
     fun offlineReverseGeocode(
         lat: Double,

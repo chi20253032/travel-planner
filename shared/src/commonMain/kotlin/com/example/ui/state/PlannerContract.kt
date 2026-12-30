@@ -213,6 +213,8 @@ interface TravelPlannerController {
     fun deleteLocalAccount(accountId: String)
 
     fun refreshLocation(language: AppLanguage = AppLanguage.SYSTEM)
+    /** Keeps the position, the speed and the direction up to date from one call with true until one with false. */
+    fun followLocation(on: Boolean) {}
     fun refreshWeather(language: AppLanguage = AppLanguage.SYSTEM)
     fun refreshCurrencyRates()
     /** Looks around [near] (latitude to longitude), else around where the user is, else around where the trip goes. */

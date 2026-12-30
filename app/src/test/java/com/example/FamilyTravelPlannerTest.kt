@@ -640,6 +640,8 @@ class FamilyTravelPlannerTest {
         val service = controller.create().get()
         assertNotNull(service.createHostValidator())
         assertNotNull(service.onCreateSession())
+        assertEquals("geo:35.45,139.63", com.example.car.carNavigationUri(35.45, 139.63, "フードコート柱B"))
+        assertTrue(com.example.car.carNavigationUri(null, null, "赤レンガ倉庫").startsWith("geo:0,0?q=%E8"))
         AppHapticsManager.syncEnabled(false)
         AppHapticsManager.play(context, HapticPattern.CLICK)
         AppHapticsManager.syncEnabled(true)

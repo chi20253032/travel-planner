@@ -19,7 +19,13 @@ import com.example.service.ShizukuManager
 import com.example.service.web.ShioriSyncBridge
 import com.example.ui.state.AiChatBubble
 import java.util.UUID
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** How the app looks and behaves, and who uses it. */
@@ -324,5 +330,24 @@ abstract class PlannerSettings(application: Application) : PlannerAssistant(appl
         viewModelScope.launch {
             _userLocation.value = LocationService.getCurrentLocation(appContext, targetLang)
         }
+    }
+
+    private val followers = MutableStateFlow(0)
+    private val onScreen = MutableStateFlow(false)
+    private var following: Job? = null
+
+    override fun followLocation(on: Boolean) {
+        followers.update { (it + if (on) 1 else -1).coerceAtLeast(0) }
+        if (following != null) return
+        following = viewModelScope.launch {
+            // GPS costs battery, so it rests while the app is not to be seen.
+            combine(followers, onScreen) { asked, seen -> asked > 0 && seen }.distinctUntilChanged().collectLatest { go ->
+                if (go) LocationService.follow(appContext, currentLanguage()).collect { _userLocation.value = it }
+            }
+        }
+    }
+
+    fun appOnScreen(seen: Boolean) {
+        onScreen.value = seen
     }
 }

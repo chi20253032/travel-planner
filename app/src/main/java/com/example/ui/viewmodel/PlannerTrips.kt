@@ -84,10 +84,11 @@ abstract class PlannerTrips(application: Application) : PlannerFamily(applicatio
             val destName = plan?.destinations?.ifBlank { fallbackCity } ?: fallbackCity
 
             refreshForecast(plan?.destinations.orEmpty(), targetLang)
-            val hRes = WeatherService.fetchWeatherForLocation(appContext, homeName, 35.6812, 139.7671, targetLang)
-            val dRes = WeatherService.fetchWeatherForLocation(appContext, destName, 35.6812, 139.7671, targetLang)
-            hRes.onSuccess { _homeWeather.value = it }
-            dRes.onSuccess { _destWeather.value = it }
+            val hRes = WeatherService.fetchWeatherForLocation(appContext, homeName, targetLang)
+            val dRes = WeatherService.fetchWeatherForLocation(appContext, destName, targetLang)
+            // What an earlier trip left behind is not the weather of this one.
+            _homeWeather.value = hRes.getOrNull() ?: _homeWeather.value?.takeIf { it.locationName == homeName.trim() }
+            _destWeather.value = dRes.getOrNull() ?: _destWeather.value?.takeIf { it.locationName == destName.trim() }
             if (hRes.isFailure && dRes.isFailure) {
                 _weatherError.value = s.services.weatherOfflineError
             } else {

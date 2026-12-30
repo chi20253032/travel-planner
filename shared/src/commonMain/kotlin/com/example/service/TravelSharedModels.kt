@@ -50,8 +50,8 @@ data class WeatherForecastData(
 @Serializable
 @Immutable
 data class UserLocationData(
-    val latitude: Double = 34.7172,
-    val longitude: Double = 135.4852,
+    val latitude: Double = NOWHERE_LAT,
+    val longitude: Double = NOWHERE_LON,
     val speedMetersPerSec: Float = 0f,
     val bearingDegrees: Float = 0f,
     val accuracyMeters: Float = 0f,
@@ -60,6 +60,13 @@ data class UserLocationData(
     val statusMessage: String = "GPS未取得"
 ) {
     val speedKmh: Float get() = (speedMetersPerSec * 3.6f).coerceAtLeast(0f)
+    /** False while nothing is known, so that no distance is worked out from a place where nobody is. A computer knows its home at least. */
+    val isKnown: Boolean get() = isLiveGps || latitude != NOWHERE_LAT || longitude != NOWHERE_LON
+
+    companion object {
+        private const val NOWHERE_LAT = 34.7172
+        private const val NOWHERE_LON = 135.4852
+    }
 }
 
 @Serializable
@@ -548,8 +555,6 @@ object SharedTravelApisService {
 
     suspend fun fetchWeatherForLocation(
         queryLocation: String,
-        fallbackLat: Double = 35.6812,
-        fallbackLon: Double = 139.7671,
         language: AppLanguage = AppLanguage.JA
     ): Result<WeatherForecastData> {
         val strings = AppLocalization.stringsFor(language)
@@ -559,7 +564,8 @@ object SharedTravelApisService {
             initialDelayMs = 300L,
             operationName = "open_meteo_$cleanQuery"
         ) {
-            val coords = quickGeocodeOrNull(cleanQuery, language) ?: (fallbackLat to fallbackLon)
+            // The weather of another town under this name would be worse than none.
+            val coords = quickGeocodeOrNull(cleanQuery, language) ?: error(strings.services.weatherOfflineError)
             val url = "https://api.open-meteo.com/v1/forecast" +
                 "?latitude=${coords.first}&longitude=${coords.second}" +
                 "&current=temperature_2m,weather_code" +
@@ -816,12 +822,17 @@ object SharedAstronomyEngine {
         val b = 2 - a + floor(a / 4.0)
         val jd = floor(365.25 * (y + 4716)) + floor(30.6001 * (m + 1)) + day + b - 1524.5
 
-        val synodicMonth = 29.53058867
-        val refNewMoonJd = 2451550.1
-        val cycles = (jd - refNewMoonJd) / synodicMonth
-        val fraction = cycles - floor(cycles)
-        val moonAge = fraction * synodicMonth
-        val illumination = ((1.0 - cos(2.0 * PI * fraction)) * 50.0).roundToInt().coerceIn(0, 100)
+        // The evening of that day (21:00 in Japan). Counting whole months from one new moon is up to 14 hours off,
+        // so the unevenness of the moon's way is taken in; this comes within the hour.
+        val t = (jd + 0.5 - 2451545.0) / 36525.0
+        fun angle(at0: Double, perCentury: Double): Double = (at0 + perCentury * t).mod(360.0) * PI / 180.0
+        val d = angle(297.8501921, 445267.1114034)
+        val sun = angle(357.5291092, 35999.0502909)
+        val moon = angle(134.9633964, 477198.8675055)
+        val fromSun = (d * 180.0 / PI + 6.289 * sin(moon) - 2.100 * sin(sun) + 1.274 * sin(2 * d - moon) +
+            0.658 * sin(2 * d) + 0.214 * sin(2 * moon) + 0.110 * sin(d)).mod(360.0)
+        val moonAge = fromSun / 360.0 * 29.53058867
+        val illumination = ((1.0 - cos(fromSun * PI / 180.0)) * 50.0).roundToInt().coerceIn(0, 100)
         return moonAge to illumination
     }
 
@@ -831,7 +842,7 @@ object SharedAstronomyEngine {
     ): Pair<String, String> {
         val s = AppLocalization.stringsFor(language).services
         return when {
-            moonAge < 1.8 -> s.moonNew to "moon_new"
+            moonAge < 1.8 || moonAge > 28.2 -> s.moonNew to "moon_new"
             moonAge < 6.4 -> s.moonCrescent to "moon_crescent"
             moonAge < 8.4 -> s.moonFirstQuarter to "moon_first_quarter"
             moonAge < 13.8 -> s.moonWaxingGibbous to "moon_waxing_gibbous"

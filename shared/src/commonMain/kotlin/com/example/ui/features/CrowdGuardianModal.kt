@@ -87,6 +87,7 @@ fun CrowdGuardianModal(
     var sosAudioActive by remember { mutableStateOf(false) }
     var strobeActive by remember { mutableStateOf(false) }
 
+    FollowLocation(controller)
     val own = state.prefs.customRendezvousSpots
     val allSpots = remember(own, state.timeline, state.activePlan, strings.language) {
         val known = MeetingPlaces.known(own, state.timeline, TripDay.current(state.activePlan, state.timeline))

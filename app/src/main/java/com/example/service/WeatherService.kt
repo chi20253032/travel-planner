@@ -30,8 +30,6 @@ object WeatherService {
     suspend fun fetchWeatherForLocation(
         context: Context,
         queryLocation: String,
-        fallbackLat: Double = 35.6812,
-        fallbackLon: Double = 139.7671,
         language: AppLanguage = AppLanguage.JA
     ): Result<WeatherForecastData> = withContext(Dispatchers.IO) {
         val strings = AppLocalization.stringsFor(language)
@@ -43,7 +41,7 @@ object WeatherService {
             initialDelayMs = 300L,
             operationName = "open_meteo_$cleanQuery"
         ) {
-            val coords = geocodeQuery(cleanQuery) ?: (fallbackLat to fallbackLon)
+            val coords = geocodeQuery(cleanQuery) ?: error(strings.services.weatherOfflineError)
             val url = "https://api.open-meteo.com/v1/forecast" +
                 "?latitude=${coords.first}&longitude=${coords.second}" +
                 "&current=temperature_2m,weather_code" +

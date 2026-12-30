@@ -18,7 +18,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.time.LocalDate
-import java.time.ZoneOffset
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
@@ -97,7 +96,7 @@ object DeviceTelemetryAndAstronomyEngine {
         )
     }
 
-    fun calculateMoonPhase(date: LocalDate = LocalDate.now(ZoneOffset.UTC)): Pair<Double, Int> =
+    fun calculateMoonPhase(date: LocalDate = LocalDate.now()): Pair<Double, Int> =
         SharedAstronomyEngine.calculateMoonPhase(date.toString())
 
     fun describeMoonPhase(

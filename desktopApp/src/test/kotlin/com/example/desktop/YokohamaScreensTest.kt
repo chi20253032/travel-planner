@@ -167,6 +167,7 @@ class YokohamaScreensTest {
         listOf("2027-08-07T12:20" to "18:00 ホテルにチェックイン", "2027-08-08T08:20" to "10:00 カップヌードルミュージアム").forEach { (moment, next) ->
             open(moment, controller, modal = ModalFeature.DriverHud) {
                 assertTrue(next, says(next))
+                assertTrue("no hours to go are made up while nobody knows where the car is", says("--") && !says("km)"))
                 assertTrue("the bus of the evening before is over", !says("22:30 夜行バス 大阪駅発"))
             }
         }

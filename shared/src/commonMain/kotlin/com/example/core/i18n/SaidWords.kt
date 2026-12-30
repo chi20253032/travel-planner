@@ -328,6 +328,7 @@ AIが書いたもの（そのまま貼れます） => PlanScript JSON (tags are 
 次の予定「{}」（{}）は見送りましょう => Better skip the next one, "{}" ({})
 次の予定「{}」（{}）は早すぎます。{}以降にずらすか、量を減らしましょう => The next one, "{}" ({}), is too early. Move it to after {} or eat less
 UIスタイル => UI style
+本当にあるお店と、今日のレート => Real places and today's rates
 充電中 => Charging
 今の様子 => Right now
 アプリが使うメモリー => Memory used by the app

@@ -18,7 +18,7 @@ jobs:
           - {name: screens-a, run: "TripFeatureScreensTest.aMail* TripFeatureScreensTest.today* TripFeatureScreensTest.theDevice* TripFeatureScreensTest.everyone* TripFeatureScreensTest.theNext*"}
           - {name: screens-b, run: "TripFeatureScreensTest.theDays* TripFeatureScreensTest.aSeat* TripFeatureScreensTest.aStop* TripFeatureScreensTest.what*"}
           - {name: screens-c, run: "TripFeatureScreensTest.theFamily* TripFeatureScreensTest.theMap* TripFeatureScreensTest.aPhoto* TripFeatureScreensTest.aTime*"}
-          - {name: yokohama, run: "YokohamaTripTest YokohamaScreensTest.theHome* YokohamaScreensTest.aDay*"}
+          - {name: yokohama, run: "YokohamaTripTest YokohamaScreensTest.theHome* YokohamaScreensTest.theDriver* YokohamaScreensTest.aDay*"}
           - {name: words-tabs, run: "YokohamaScreensTest.everyWordOnTheTabs"}
           - {name: words-windows, run: "YokohamaScreensTest.everyWordInTheWindows"}
           - {name: large-tabs, run: "YokohamaScreensTest.everyLargeWordOnTheTabs"}

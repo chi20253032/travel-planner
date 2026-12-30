@@ -473,7 +473,7 @@ object ShioriWebSections {
 
                 <section class="glass-card">
                     <div class="sec-head">
-                        <h2>${medallionIcon("currency", 32)} ${esc(s.food.currencyTitle)} (Frankfurter)</h2>
+                        <h2>${medallionIcon("currency", 32)} ${esc(s.food.currencyTitle)}</h2>
                         <button type="button" class="chip-btn" onclick="loadLiveCurrency()">${esc(s.home.weatherRefreshBtn)}</button>
                     </div>
                     <div class="add-form" style="margin-top:0;margin-bottom:8px;">
@@ -499,7 +499,7 @@ object ShioriWebSections {
 
                 <section class="glass-card bento-full">
                     <div class="sec-head">
-                        <h2>${medallionIcon("map", 32)} ${esc(s.toolsGames.mapOsmTitle)} (Overpass API)</h2>
+                        <h2>${medallionIcon("map", 32)} ${esc(s.toolsGames.mapOsmTitle)}</h2>
                         <button type="button" class="primary-btn" onclick="loadNearbyPois()">${svgIcon("search", 14)} ${esc(s.itinerary.osmNearbyBtn)}</button>
                     </div>
                     <div class="add-form" style="margin-top:0;margin-bottom:8px;">

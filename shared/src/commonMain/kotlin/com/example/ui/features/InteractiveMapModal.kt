@@ -91,12 +91,15 @@ fun InteractiveMapModal(
     var goal by remember(state.activePlan?.destinations) { mutableStateOf<Pair<Double, Double>?>(null) }
     var poiCategory by remember { mutableStateOf("all") }
     var followGps by remember { mutableStateOf(false) }
+    var cameHere by remember { mutableStateOf(false) }
+    FollowLocation(controller)
     val me = if (userLoc.isLiveGps) userLoc.latitude to userLoc.longitude else null
     val map = rememberTripMapState(placed.firstOrNull()?.latitude ?: userLoc.latitude, placed.firstOrNull()?.longitude ?: userLoc.longitude)
 
     LaunchedEffect(userLoc) {
-        if (userLoc.isLiveGps && (followGps || (placed.isEmpty() && goal == null))) {
+        if (userLoc.isLiveGps && (followGps || (placed.isEmpty() && goal == null && !cameHere))) {
             followGps = false
+            cameHere = true
             map.glideTo(MapSight.of(userLoc.latitude, userLoc.longitude, map.sight.zoom.coerceAtLeast(14.0)))
         }
     }

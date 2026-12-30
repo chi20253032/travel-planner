@@ -1043,7 +1043,7 @@ fun HomeDashboardScreen(
                     LiquidGlassCard(cornerRadius = 28.dp, modifier = styledItem()) {
                         ExpressiveSectionHeader(
                             title = strings.extra.homeOsmAndFxTitle,
-                            subtitle = "OpenStreetMap Overpass / Frankfurter API",
+                            subtitle = com.example.core.i18n.said("本当にあるお店と、今日のレート"),
                             emoji = "globe"
                         )
                         Spacer(Modifier.height(10.dp))

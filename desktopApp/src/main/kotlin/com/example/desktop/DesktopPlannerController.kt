@@ -638,11 +638,15 @@ class DesktopPlannerController(
             _weatherError.value = null
             val homeQ = plan.homeLocation.ifBlank { "Tokyo" }
             val destQ = plan.destinations.ifBlank { "Osaka" }
-            SharedTravelApisService.fetchWeatherForLocation(homeQ, 35.6812, 139.7671, eff)
+            SharedTravelApisService.fetchWeatherForLocation(homeQ, eff)
                 .onSuccess { _homeWeather.value = it }
-                .onFailure { _weatherError.value = it.message ?: currentStrings().services.weatherOfflineError }
-            SharedTravelApisService.fetchWeatherForLocation(destQ, 34.6937, 135.5023, eff)
+                .onFailure {
+                    if (_homeWeather.value?.locationName != homeQ.trim()) _homeWeather.value = null
+                    _weatherError.value = it.message ?: currentStrings().services.weatherOfflineError
+                }
+            SharedTravelApisService.fetchWeatherForLocation(destQ, eff)
                 .onSuccess { _destWeather.value = it }
+                .onFailure { if (_destWeather.value?.locationName != destQ.trim()) _destWeather.value = null }
             val place = plan.destinations.trim()
             if (_tripForecast.value?.place != place) _tripForecast.value = null
             if (place.isNotEmpty()) SharedTravelApisService.fetchTripForecast(place, eff).onSuccess {

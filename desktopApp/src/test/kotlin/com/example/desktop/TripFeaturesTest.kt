@@ -547,4 +547,18 @@ class TripFeaturesTest {
         assertNotNull(known.single { it.activity == "空港" })
         assertEquals("パパ", TripThreeWayMerge.knownThings(listOf(ChecklistItem(1, 1, "切符")), listOf(ChecklistItem(9, 4, "切符 ", assignee = "パパ"))).single().assignee)
     }
+
+    /** Against the almanac: what the sky shows on those evenings. */
+    @Test
+    fun theMoonIsTheOneInTheSky() {
+        fun moon(date: String) = com.example.service.SharedAstronomyEngine.calculateMoonPhase(date).let { (age, light) ->
+            com.example.service.SharedAstronomyEngine.describeMoonPhase(age).second to light
+        }
+        assertEquals("moon_new", moon("2026-08-12").first)
+        assertEquals("moon_new", moon("2027-08-02").first)
+        assertEquals("moon_full", moon("2026-08-28").first)
+        assertEquals("moon_full" to 100, moon("2025-09-07"))
+        assertEquals("moon_full" to 100, moon("2025-03-14"))
+        assertEquals("half a moon", 50.0, moon("2027-08-09").second.toDouble(), 6.0)
+    }
 }

@@ -35,6 +35,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -61,6 +62,7 @@ private data class CarTripSnapshot(
     val plan: TravelPlan? = null,
     val timeline: List<TimelineItem> = emptyList(),
     val spots: List<RendezvousSpot> = emptyList(),
+    val next: TimelineItem? = null,
     val language: AppLanguage = AppLanguage.SYSTEM,
     val loaded: Boolean = false
 )
@@ -76,10 +78,17 @@ class CarTripOverviewScreen(carContext: CarContext) : Screen(carContext) {
                 scope.cancel()
             }
         })
+        // A drive takes hours: the next stop has to change by itself, and so does what the family changes on a phone.
+        scope.launch {
+            while (true) {
+                delay(REFRESH_MS)
+                if (snapshot.loaded) loadData(onlyWhenChanged = true)
+            }
+        }
         loadData()
     }
 
-    private fun loadData() {
+    private fun loadData(onlyWhenChanged: Boolean = false) {
         scope.launch {
             val loadedSnapshot = runCatching {
                 val db = AppDatabase.getDatabase(carContext)
@@ -98,10 +107,12 @@ class CarTripOverviewScreen(carContext: CarContext) : Screen(carContext) {
                     plan = activePlan,
                     timeline = timeline,
                     spots = spots,
+                    next = TripDay.upcoming(activePlan, timeline),
                     language = lang,
                     loaded = true
                 )
-            }.getOrDefault(CarTripSnapshot(loaded = true))
+            }.getOrDefault(if (onlyWhenChanged) snapshot else CarTripSnapshot(loaded = true))
+            if (onlyWhenChanged && loadedSnapshot == snapshot) return@launch
             snapshot = loadedSnapshot
             invalidate()
         }
@@ -121,6 +132,8 @@ class CarTripOverviewScreen(carContext: CarContext) : Screen(carContext) {
         }
 
         val plan = snapshot.plan
+        // One drives to the next stop, where its place is known, and only else to the town.
+        val goal = snapshot.next?.takeIf { it.latitude != null && it.longitude != null }
         val listBuilder = ItemList.Builder()
 
         if (plan != null) {
@@ -132,11 +145,11 @@ class CarTripOverviewScreen(carContext: CarContext) : Screen(carContext) {
             )
             listBuilder.addItem(
                 Row.Builder()
-                    .setTitle("${strings.toolsGames.hudOpenNavBtn}: ${plan.destinations}")
+                    .setTitle("${strings.toolsGames.hudOpenNavBtn}: ${goal?.activity ?: plan.destinations}")
                     .addText("${strings.extra.printMetaLodging}: ${plan.accommodation.ifBlank { strings.services.defaultPlanUnset }}")
                     .setBrowsable(true)
                     .setOnClickListener {
-                        startCarNavigation(plan.destinations, snapshot.language)
+                        navigate(carNavigationUri(goal?.latitude, goal?.longitude, goal?.activity ?: plan.destinations.ifBlank { if (AppLanguage.resolveEffective(snapshot.language) == AppLanguage.JA) "東京駅" else "Tokyo" }))
                     }
                     .build()
             )
@@ -153,7 +166,7 @@ class CarTripOverviewScreen(carContext: CarContext) : Screen(carContext) {
             Row.Builder()
                 .setTitle("${strings.itinerary.subTabTimeline} (${snapshot.timeline.size})")
                 .addText(
-                    nextStop(snapshot.plan, snapshot.timeline)?.let {
+                    snapshot.next?.let {
                         strings.extra.carNextStopFmt.format("${strings.itinerary.dayLabelFmt.format(it.day)} ${it.time}", it.activity)
                     } ?: strings.extra.carNoNextStop
                 )
@@ -193,18 +206,16 @@ class CarTripOverviewScreen(carContext: CarContext) : Screen(carContext) {
             .setSingleList(listBuilder.build())
             .build()
     }
-
-    private fun startCarNavigation(destination: String, language: AppLanguage) {
-        val fallback = if (AppLanguage.resolveEffective(language) == AppLanguage.JA) "東京駅" else "Tokyo"
-        val query = Uri.encode(destination.ifBlank { fallback })
-        val navIntent = Intent(CarContext.ACTION_NAVIGATE, Uri.parse("geo:0,0?q=$query"))
-        runCatching { carContext.startCarApp(navIntent) }
-    }
 }
 
-private fun nextStop(plan: TravelPlan?, timeline: List<TimelineItem>): TimelineItem? {
-    val today = TripDay.current(plan, timeline) ?: return timeline.firstOrNull()
-    return TripDay.nextStop(timeline, today, TripDay.nowMinutes())
+private const val REFRESH_MS = 60_000L
+
+/** With a known place the words are left out: a search for "back of the food court" would lead somewhere else. */
+internal fun carNavigationUri(latitude: Double?, longitude: Double?, words: String): String =
+    if (latitude != null && longitude != null) "geo:$latitude,$longitude" else "geo:0,0?q=${Uri.encode(words)}"
+
+private fun Screen.navigate(uri: String) {
+    runCatching { carContext.startCarApp(Intent(CarContext.ACTION_NAVIGATE, Uri.parse(uri))) }
 }
 
 class CarItineraryScreen(
@@ -228,7 +239,7 @@ class CarItineraryScreen(
 
         val listBuilder = ItemList.Builder()
         // The screen holds six rows: start at the next stop once the trip is under way.
-        val next = nextStop(plan, timeline)
+        val next = TripDay.upcoming(plan, timeline)
         val shown = timeline.drop(timeline.indexOf(next).coerceAtLeast(0)).ifEmpty { timeline }
         shown.take(6).forEach { item ->
             listBuilder.addItem(
@@ -280,10 +291,7 @@ class CarScheduleDetailScreen(
                     .setTitle(strings.toolsGames.hudOpenNavBtn)
                     .setBackgroundColor(CarColor.PRIMARY)
                     .setOnClickListener {
-                        val q = Uri.encode(item.activity)
-                        runCatching {
-                            carContext.startCarApp(Intent(CarContext.ACTION_NAVIGATE, Uri.parse("geo:0,0?q=$q")))
-                        }
+                        navigate(carNavigationUri(item.latitude, item.longitude, item.activity))
                     }
                     .build()
             )
@@ -317,8 +325,7 @@ class CarRendezvousScreen(
                     .addText(spot.note)
                     .setBrowsable(true)
                     .setOnClickListener {
-                        val uri = Uri.parse("geo:${spot.latitude},${spot.longitude}?q=${Uri.encode(spot.name)}")
-                        runCatching { carContext.startCarApp(Intent(CarContext.ACTION_NAVIGATE, uri)) }
+                        navigate(carNavigationUri(spot.latitude, spot.longitude, spot.name))
                     }
                     .build()
             )

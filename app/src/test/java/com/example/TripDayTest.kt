@@ -28,10 +28,14 @@ import com.example.domain.TripSnapshotBundle
 import com.example.domain.TripThreeWayMerge
 import com.example.receiver.TripReminderReceiver
 import com.example.service.LiveUpdatesManager
+import com.example.service.LocationService
 import com.example.ui.features.TripDayCard
 import com.example.ui.viewmodel.TravelViewModel
 import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -89,6 +93,41 @@ class TripDayTest {
         assertTrue(text.toString(), text.any { "朝市" in it } && text.none { "夜行バス" in it })
         LiveUpdatesManager.cancelTripLiveUpdate(context)
         assertNull(LiveUpdatesManager.shownTripId(context))
+    }
+
+    /** The speed, the arrow to the meeting place and the dot on the map stood still from the moment the app was opened. */
+    @Test
+    fun whereThePhoneIsMovesAlongAndYesterdayIsNotHere() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val manager = context.getSystemService(android.location.LocationManager::class.java)
+        val phone = org.robolectric.Shadows.shadowOf(manager)
+        val gps = android.location.LocationManager.GPS_PROVIDER
+        org.robolectric.Shadows.shadowOf(context).grantPermissions(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION)
+        phone.setProviderEnabled(gps, true)
+        phone.setProviderEnabled(android.location.LocationManager.NETWORK_PROVIDER, false)
+        fun fix(latitude: Double, speed: Float, ageMs: Long = 0) = android.location.Location(gps).also {
+            it.latitude = latitude; it.longitude = 139.63; it.speed = speed; it.accuracy = 5f
+            it.time = System.currentTimeMillis() - ageMs
+            it.elapsedRealtimeNanos = android.os.SystemClock.elapsedRealtimeNanos()
+        }
+        phone.setLastKnownLocation(gps, fix(34.70, 0f, ageMs = 20 * 60 * 60_000L))
+        val old = async(Dispatchers.Default) { LocationService.getCurrentLocation(context) }
+        assertFalse("yesterday in Osaka is not here", old.await().isLiveGps)
+
+        val seen = java.util.concurrent.CopyOnWriteArrayList<com.example.service.UserLocationData>()
+        val job = launch(Dispatchers.Default) { LocationService.follow(context, com.example.core.i18n.AppLanguage.JA).collect { seen += it } }
+        fun until(what: String, latitude: Double, speed: Float) {
+            val end = System.currentTimeMillis() + 15_000
+            while (seen.none { it.latitude == latitude } && System.currentTimeMillis() < end) {
+                phone.simulateLocation(fix(latitude, speed))
+                ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+                Thread.sleep(50)
+            }
+            assertTrue("$what: $seen", seen.any { it.latitude == latitude && it.speedMetersPerSec == speed && it.isLiveGps })
+        }
+        until("at the station", 35.4657, 0f)
+        until("on the motorway", 35.4707, 25f)
+        job.cancel()
     }
 
     @Test

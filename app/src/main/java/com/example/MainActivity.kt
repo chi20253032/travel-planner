@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
@@ -144,6 +145,11 @@ class MainActivity : ComponentActivity() {
             )
             var didRunStartupDataCheck by rememberSaveable { mutableStateOf(false) }
             val quickDataUpdatePhase by viewModel.quickDataUpdatePhase.collectAsStateWithLifecycle()
+
+            LifecycleStartEffect(viewModel) {
+                viewModel.appOnScreen(true)
+                onStopOrDispose { viewModel.appOnScreen(false) }
+            }
 
             val runtimePermLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.RequestMultiplePermissions()
