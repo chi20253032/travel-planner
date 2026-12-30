@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import com.example.ui.features.PhotoViewer
+import com.example.data.catalog.TimeCapsuleEntry
+import com.example.core.platform.platformCurrentYear
+import com.example.core.designsystem.ExpressiveConfirmDialog
+import androidx.compose.material.icons.filled.MoreVert
 import com.example.core.uikit.Bursts
 import com.example.core.uikit.HeaderedScreen
 import com.example.core.uikit.contentTop
@@ -87,6 +92,7 @@ import com.example.core.designsystem.ExpressiveTonalButton
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.AppStrings
 import com.example.core.i18n.SaidText
+import com.example.core.i18n.said
 import com.example.domain.PhotoGroup
 import com.example.domain.PhotoPlaces
 import com.example.domain.Settlement
@@ -121,6 +127,11 @@ fun WalletAndMemoriesScreen(
     // Expense inputs
     var expTitle by remember { mutableStateOf("") }
     var editingExpense by remember(state.activePlan?.id) { mutableStateOf<ExpenseRecord?>(null) }
+    var openPhoto by remember(state.activePlan?.id) { mutableStateOf<Int?>(null) }
+    openPhoto?.let { PhotoViewer(it, controller) { openPhoto = null } }
+    var breaking by remember { mutableStateOf<TimeCapsuleEntry?>(null) }
+    var opened by remember { mutableStateOf(emptySet<String>()) }
+    breaking?.let { cap -> BreakSealDialog(cap, controller, onRead = { opened = opened + cap.id }) { breaking = null } }
     editingExpense?.let { EditRowDialog(it, state, controller) { editingExpense = null } }
     // The newest first, by the day it was paid and not by when it was written down.
     val spent = remember(state.expenses) { state.expenses.sortedWith(compareByDescending<ExpenseRecord> { it.date.trim() }.thenByDescending { it.id }) }
@@ -152,7 +163,7 @@ fun WalletAndMemoriesScreen(
     var stampIcon by remember { mutableStateOf(CustomGlyphId.TRAVEL_TORII.key) }
     var capTitle by remember { mutableStateOf("") }
     var capMessage by remember { mutableStateOf("") }
-    var capYear by remember { mutableStateOf("2028") }
+    var capYear by remember { mutableStateOf("${platformCurrentYear() + 2}") }
 
     var splitAmong by remember { mutableStateOf(emptySet<String>()) } // empty = everyone
     val proposals by controller.pendingAiProposals.collectAsState()
@@ -569,9 +580,10 @@ fun WalletAndMemoriesScreen(
                             ) {
                                 chunk.forEach { photo ->
                                     LiquidGlassCard(
-                                        modifier = Modifier.weight(1f),
+                                        modifier = Modifier.weight(1f).testTag("photo_${photo.id}"),
                                         cornerRadius = 24.dp,
-                                        contentPadding = PaddingValues(6.dp)
+                                        contentPadding = PaddingValues(6.dp),
+                                        onClick = { openPhoto = photo.id }
                                     ) {
                                         Box(modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(styleShape(18.dp))) {
                                             PlatformPhotoImage(
@@ -798,7 +810,7 @@ fun WalletAndMemoriesScreen(
                                     text = strings.wallet.capsuleSealBtn,
                                     onClick = {
                                         if (capTitle.isNotBlank() && capMessage.isNotBlank()) {
-                                            controller.addTimeCapsule(capTitle, capYear.toIntOrNull() ?: 2028, paidBy, capMessage)
+                                            controller.addTimeCapsule(capTitle, capYear.toIntOrNull() ?: (platformCurrentYear() + 2), paidBy, capMessage)
                                             capTitle = ""
                                             capMessage = ""
                                         } else {
@@ -825,9 +837,16 @@ fun WalletAndMemoriesScreen(
                                         Text(cap.title, style = MaterialTheme.typography.titleMedium)
                                     }
                                     ExpressiveBadgeChip(strings.wallet.capsuleOpenYearFmt.fmt(cap.targetOpenYear), selected = true)
+                                    ExpressiveGlassIconButton(onClick = { breaking = cap }, modifier = Modifier.size(48.dp).testTag("capsule_more_${cap.id}")) {
+                                        Icon(Icons.Default.MoreVert, contentDescription = said("封を切る・削除", strings.language))
+                                    }
                                 }
                                 Spacer(Modifier.height(4.dp))
-                                Text(cap.message, style = MaterialTheme.typography.bodyMedium)
+                                val sealed = cap.targetOpenYear > platformCurrentYear() && cap.id !in opened
+                                Text(
+                                    if (sealed) said("${cap.targetOpenYear}年まで封をしています。あと${cap.targetOpenYear - platformCurrentYear()}年です", strings.language) else cap.message,
+                                    style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("capsule_${cap.id}")
+                                )
                                 Text("by ${cap.author} (${cap.createdAt})", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
@@ -879,4 +898,30 @@ private fun ExpenseItemCard(
             }
         }
     }
+}
+
+@Composable
+private fun BreakSealDialog(capsule: TimeCapsuleEntry, controller: TravelPlannerController, onRead: () -> Unit, onDone: () -> Unit) {
+    val sealed = capsule.targetOpenYear > platformCurrentYear()
+    ExpressiveConfirmDialog(
+        onDismissRequest = onDone,
+        emoji = "capsule",
+        title = { Text(capsule.title) },
+        text = {
+            Text(
+                if (sealed) said("${capsule.targetOpenYear}年まで開けない約束です。いま読むか、このカプセルを捨てることもできます。捨てると戻せません")
+                else said("このカプセルを捨てると戻せません")
+            )
+        },
+        confirmButton = {
+            if (sealed) ExpressiveGradientButton(text = said("いま読む"), onClick = { onRead(); onDone() }, modifier = Modifier.testTag("capsule_read"))
+            else ExpressiveTonalButton(text = LocalAppStrings.current.cancel, onClick = onDone)
+        },
+        dismissButton = {
+            ExpressiveTonalButton(
+                text = said("捨てる"), tint = LocalLiquidGlassTokens.current.dangerColor,
+                onClick = { controller.deleteTimeCapsule(capsule); onDone() }, modifier = Modifier.testTag("capsule_delete")
+            )
+        }
+    )
 }

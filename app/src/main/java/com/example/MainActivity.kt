@@ -295,11 +295,11 @@ class MainActivity : ComponentActivity() {
                 modifier = modifier
             )
         }
-        PlatformAndroidUiBridge.photoImageProvider = { uriString, contentDescription, modifier ->
+        PlatformAndroidUiBridge.photoImageProvider = { uriString, contentDescription, modifier, whole ->
             AsyncImage(
                 model = uriString,
                 contentDescription = contentDescription,
-                contentScale = ContentScale.Crop,
+                contentScale = if (whole) ContentScale.Fit else ContentScale.Crop,
                 modifier = modifier
             )
         }

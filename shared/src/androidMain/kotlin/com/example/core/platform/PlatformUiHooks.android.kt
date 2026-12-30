@@ -64,7 +64,7 @@ object PlatformAndroidUiBridge {
     var heroBannerProvider: (@Composable (String, Modifier) -> Unit)? = null
     var imagePickerProvider: (@Composable (Int, Boolean, (List<PickedMediaResult>) -> Unit) -> () -> Unit)? = null
     var voiceInputProvider: (@Composable (onHeard: (String) -> Unit, onUnavailable: () -> Unit) -> () -> Unit)? = null
-    var photoImageProvider: (@Composable (String, String?, Modifier) -> Unit)? = null
+    var photoImageProvider: (@Composable (String, String?, Modifier, whole: Boolean) -> Unit)? = null
     var jsonExporterProvider: (@Composable ((Boolean, String?) -> Unit) -> (String, String) -> Unit)? = null
     var jsonImporterProvider: (@Composable ((String) -> Unit, (String) -> Unit) -> () -> Unit)? = null
     var bluetoothSectionProvider: (@Composable (TravelPlannerController, List<Int>, Modifier) -> Unit)? = null
@@ -112,11 +112,12 @@ actual fun rememberPlatformVoiceInput(onHeard: (String) -> Unit, onUnavailable: 
 actual fun PlatformPhotoImage(
     uriString: String,
     contentDescription: String?,
-    modifier: Modifier
+    modifier: Modifier,
+    whole: Boolean
 ) {
     val renderer = PlatformAndroidUiBridge.photoImageProvider
     if (renderer != null) {
-        renderer(uriString, contentDescription, modifier)
+        renderer(uriString, contentDescription, modifier, whole)
     } else {
         Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant))
     }

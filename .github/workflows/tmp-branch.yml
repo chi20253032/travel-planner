@@ -22,9 +22,6 @@ jobs:
           - {name: large-windows, run: "YokohamaScreensTest.everyLargeWordInTheWindows"}
           - {name: english-tabs, run: "YokohamaScreensTest.everyEnglishWordOnTheTabs"}
           - {name: english-windows, run: "YokohamaScreensTest.everyEnglishWordInTheWindows"}
-          - {name: atd34, api: 34, target: aosp_atd, gpu: swiftshader_indirect}
-          - {name: angle34, api: 34, target: default, gpu: swangle_indirect}
-          - {name: lava34, api: 34, target: default, gpu: lavapipe}
     runs-on: ubuntu-latest
     timeout-minutes: 70
     steps:

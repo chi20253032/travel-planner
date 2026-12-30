@@ -1,5 +1,8 @@
 package com.example.ui.features
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -53,6 +56,8 @@ fun TripRecapModal(controller: TravelPlannerController, onDismiss: () -> Unit) {
     val recap = remember(plan, state.timeline, state.photos, state.expenses) {
         TripRecap.build(plan, state.timeline, state.photos, state.expenses)
     }
+    var open by remember { mutableStateOf<Int?>(null) }
+    open?.let { PhotoViewer(it, controller) { open = null } }
     ExpressiveDialogShell(title = "旅の振り返り", subtitle = plan.title, emoji = "camera", onDismiss = onDismiss) {
         LazyColumn(
             modifier = Modifier.fillMaxWidth().heightIn(max = 640.dp).testTag("trip_recap"),
@@ -98,14 +103,14 @@ fun TripRecapModal(controller: TravelPlannerController, onDismiss: () -> Unit) {
                     day.stops.forEach {
                         Text(stopText(it), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.fillMaxWidth())
                     }
-                    if (day.photos.isNotEmpty()) Photos(day.photos)
+                    if (day.photos.isNotEmpty()) Photos(day.photos) { open = it }
                 }
             }
             if (recap.undatedPhotos.isNotEmpty()) {
                 item {
                     LiquidGlassCard(cornerRadius = 28.dp) {
                         ExpressiveSectionHeader(title = "ほかの写真", subtitle = "撮った日時が写真に入っていません", emoji = "camera")
-                        Photos(recap.undatedPhotos)
+                        Photos(recap.undatedPhotos) { open = it }
                     }
                 }
             }
@@ -120,8 +125,8 @@ private fun Figure(value: String, label: String) = Column {
 }
 
 @Composable
-private fun Photos(photos: List<TravelPhoto>) = LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun Photos(photos: List<TravelPhoto>, onOpen: (Int) -> Unit) = LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     items(photos, key = { it.id }) { photo ->
-        PlatformPhotoImage(photo.photoUri, said("旅の写真"), Modifier.size(132.dp).clip(styleShape(18.dp)))
+        PlatformPhotoImage(photo.photoUri, said("旅の写真"), Modifier.size(132.dp).clip(styleShape(18.dp)).clickable { onOpen(photo.id) })
     }
 }

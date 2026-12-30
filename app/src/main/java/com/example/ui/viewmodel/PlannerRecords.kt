@@ -290,27 +290,11 @@ abstract class PlannerRecords(application: Application) : PlannerSettings(applic
         }
     }
 
-    override fun addTimeCapsule(title: String, openYear: Int, author: String, message: String) {
-        val s = currentStrings()
-        if (title.isBlank() || message.isBlank()) {
-            showToast(s.wallet.toastEnterCapsule)
-            return
-        }
+    override fun keepTimeCapsules(change: (List<TimeCapsuleEntry>) -> List<TimeCapsuleEntry>) {
         viewModelScope.launch {
-            val entry = TimeCapsuleEntry(
-                id = "cap_${UUID.randomUUID()}",
-                title = title.trim(),
-                targetOpenYear = openYear.coerceIn(2025, 2100),
-                author = author.ifBlank { resolveDefaultActorName() },
-                message = message.trim(),
-                memorySummary = uiState.value.activePlan?.title ?: s.services.defaultMilestoneTitle,
-                createdAt = java.time.LocalDate.now().toString()
-            )
-            settings.saveTimeCapsules(listOf(entry) + uiState.value.prefs.timeCapsules)
-            AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
+            settings.saveTimeCapsules(change(settings.stateFlow.first().timeCapsules))
             ShioriSyncBridge.notifyAppRevision()
             scheduleFullCloudAutoBackup()
-            showToast(s.services.toastCapsuleSealedFmt.format(entry.targetOpenYear))
         }
     }
 

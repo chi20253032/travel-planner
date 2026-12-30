@@ -211,7 +211,8 @@ actual fun rememberPlatformVoiceInput(onHeard: (String) -> Unit, onUnavailable: 
 actual fun PlatformPhotoImage(
     uriString: String,
     contentDescription: String?,
-    modifier: Modifier
+    modifier: Modifier,
+    whole: Boolean
 ) {
     val bitmap by produceState<ImageBitmap?>(initialValue = null, uriString) {
         value = withContext(Dispatchers.IO) {
@@ -248,7 +249,7 @@ actual fun PlatformPhotoImage(
         Image(
             bitmap = bmp,
             contentDescription = contentDescription,
-            contentScale = ContentScale.Crop,
+            contentScale = if (whole) ContentScale.Fit else ContentScale.Crop,
             modifier = modifier
         )
     } else {

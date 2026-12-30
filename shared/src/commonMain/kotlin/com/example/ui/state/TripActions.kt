@@ -17,6 +17,7 @@ import com.example.data.models.ExpenseRecord
 import com.example.data.models.FoodPlan
 import com.example.data.models.GroupChatMessage
 import com.example.data.catalog.ChildHealthPassport
+import com.example.data.catalog.TimeCapsuleEntry
 import com.example.data.models.Member
 import com.example.data.models.SettlementPayment
 import com.example.domain.Settlement
@@ -655,6 +656,24 @@ interface TripActions : TravelPlannerController {
             true
         }
     }
+
+    // Time capsules
+
+    fun keepTimeCapsules(change: (List<TimeCapsuleEntry>) -> List<TimeCapsuleEntry>)
+
+    override fun addTimeCapsule(title: String, openYear: Int, author: String, message: String) {
+        val s = strings
+        if (title.isBlank() || message.isBlank()) return showToast(s.wallet.toastEnterCapsule)
+        val entry = TimeCapsuleEntry(
+            id = "cap_${platformUuid()}", title = title.trim(), targetOpenYear = openYear.coerceIn(platformCurrentYear(), 2100),
+            author = author.ifBlank { desk.actorName() }, message = message.trim(),
+            memorySummary = uiState.value.activePlan?.title ?: s.services.defaultMilestoneTitle, createdAt = platformCurrentDateIso()
+        )
+        keepTimeCapsules { listOf(entry) + it }
+        showToast(s.services.toastCapsuleSealedFmt.fmt(entry.targetOpenYear))
+    }
+
+    override fun deleteTimeCapsule(capsule: TimeCapsuleEntry) = keepTimeCapsules { all -> all.filterNot { it.id == capsule.id } }
 
     // Children
 

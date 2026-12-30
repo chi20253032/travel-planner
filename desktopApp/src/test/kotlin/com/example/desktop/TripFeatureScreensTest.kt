@@ -211,6 +211,73 @@ class TripFeatureScreensTest {
     }
 
     @Test
+    fun aPhotoOpensLarge() {
+        val controller = planner()
+        val folder = Files.createTempDirectory("ftp_photos")
+        repeat(2) { i ->
+            val surface = org.jetbrains.skia.Surface.makeRasterN32Premul(900, 600)
+            surface.canvas.clear(if (i == 0) 0xFF2A9D8F.toInt() else 0xFFE76F51.toInt())
+            surface.canvas.drawCircle(240f, 300f, 120f, org.jetbrains.skia.Paint().apply { color = 0xFFFFFFFF.toInt() })
+            val file = folder.resolve("p$i.png").toFile()
+            file.writeBytes(surface.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)!!.bytes)
+            controller.addPhotoUri(file.absolutePath)
+        }
+        val photos = controller.uiState.value.photos.map { it.id }.sorted()
+        assertEquals(2, photos.size)
+        val screen = on("LIQUID", 1000) { WalletAndMemoriesScreen(bottomPadding = 0.dp, controller = controller) }
+        fun loaded() = repeat(6) { Thread.sleep(60); screen.wait(2) }
+        screen.tapWords("写真")
+        screen.tap("photo_${photos[0]}")
+        loaded()
+        assertTrue(screen.says("1 / 2"))
+        screen.picture("photo_large")
+        val at = screen.tagged("photo_pages").boundsInRoot.center
+        fun touch(type: PointerEventType, x: Float, y: Float = at.y) {
+            screen.stage.sendPointerEvent(type, Offset(x, y), screen.now / 1_000_000, PointerType.Touch)
+            screen.now += 16_000_000L
+            screen.stage.render(screen.now).close()
+        }
+        // Two taps bring it nearer; then a finger moves the picture and not the page.
+        repeat(2) { touch(PointerEventType.Press, at.x - 150f); touch(PointerEventType.Release, at.x - 150f); repeat(3) { screen.now += 16_000_000L; screen.stage.render(screen.now).close() } }
+        screen.wait()
+        screen.picture("photo_near")
+        touch(PointerEventType.Press, at.x)
+        (1..10).forEach { touch(PointerEventType.Move, at.x - it * 25f) }
+        touch(PointerEventType.Release, at.x - 250f)
+        screen.wait()
+        assertTrue("still the same photo", screen.says("1 / 2"))
+        screen.tap("photo_after")
+        loaded()
+        assertTrue(screen.says("2 / 2"))
+        screen.tap("photo_delete")
+        screen.wait()
+        assertEquals(1, controller.uiState.value.photos.size)
+        assertTrue(screen.says("1 / 1"))
+        screen.stage.close()
+    }
+
+    @Test
+    fun aTimeCapsuleKeepsItsWordsUntilTheYearComes() {
+        val controller = planner()
+        val year = LocalDate.now().year
+        controller.addTimeCapsule("未来の家族へ", year + 3, "パパ", "また行こう")
+        controller.addTimeCapsule("ことし", year, "ママ", "楽しかった")
+        val (now, later) = controller.uiState.value.prefs.timeCapsules
+        assertEquals("ことし" to "未来の家族へ", now.title to later.title)
+        val screen = on("LIQUID", 1200) { WalletAndMemoriesScreen(bottomPadding = 0.dp, controller = controller) }
+        screen.tapWords("カプセル")
+        assertTrue(screen.says("楽しかった") && !screen.says("また行こう") && screen.says("あと3年"))
+        screen.tap("capsule_more_${later.id}")
+        screen.picture("capsule_seal")
+        screen.tap("capsule_read")
+        assertTrue(screen.says("また行こう"))
+        screen.tap("capsule_more_${now.id}")
+        screen.tap("capsule_delete")
+        assertEquals(listOf(later), controller.uiState.value.prefs.timeCapsules)
+        screen.stage.close()
+    }
+
+    @Test
     fun aStopGoesToTheDayThatIsOpen() {
         val controller = planner()
         val screen = on("LIQUID", 1400) { ItineraryScreen(bottomPadding = 0.dp, controller = controller, onOpenModal = {}) }

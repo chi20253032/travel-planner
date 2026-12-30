@@ -257,7 +257,7 @@ object ShioriWebTools {
                     <span class="badge-count">${esc(badge)} (${esc(yearBadge)})</span>
                 </div>
                 <div class="meta">${esc(authorLine)} | ${esc(cap.memorySummary)}</div>
-                <div class="settlement-box">${if (isUnlocked) esc(cap.message) else esc(lockedPrefix) + esc(cap.message)}</div>
+                <div class="settlement-box">${if (isUnlocked) esc(cap.message) else esc(lockedPrefix.trim().trimEnd(':', '：'))}</div>
             </div>
             """.trimIndent()
         }

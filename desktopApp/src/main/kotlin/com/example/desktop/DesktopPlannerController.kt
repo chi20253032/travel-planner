@@ -12,6 +12,7 @@ import com.example.core.i18n.V70Translations
 import com.example.core.platform.fmt
 import com.example.core.platform.platformCurrentDateIso
 import com.example.core.platform.platformCurrentTimeMillis
+import com.example.core.platform.platformAddDaysIsoDate
 import com.example.core.platform.platformCurrentYear
 import com.example.core.platform.platformOpenExternalUrl
 import com.example.core.platform.platformUrlEncode
@@ -530,7 +531,8 @@ class DesktopPlannerController(
                     accommodation = currentStrings().services.defaultPlanUnset,
                     reservationStatus = "計画中",
                     memo = "",
-                    startDateString = platformCurrentDateIso()
+                    // Not today: a trip that begins today turns the guide of the day on.
+                    startDateString = ""
                 )
                 plans = plans + newPlan
                 activeId = id
@@ -730,7 +732,7 @@ class DesktopPlannerController(
             accommodation = bp.accommodation,
             reservationStatus = "計画中",
             memo = bp.description,
-            startDateString = platformCurrentDateIso()
+            startDateString = platformAddDaysIsoDate(21)
         )
         val dayCounters = mutableMapOf<Int, Int>()
         val tl = bp.timelineSteps.map {
@@ -1041,11 +1043,8 @@ class DesktopPlannerController(
     override fun keepChildPassports(change: (List<ChildHealthPassport>) -> List<ChildHealthPassport>) =
         mutate { it.copy(prefs = it.prefs.copy(childPassports = change(it.prefs.childPassports))) }
 
-    override fun addTimeCapsule(title: String, openYear: Int, author: String, message: String) {
-        val entry = TimeCapsuleEntry(id = platformUuid(), title = title.ifBlank { currentStrings().services.defaultMilestoneTitle }, targetOpenYear = openYear, author = author.ifBlank { currentActorName() }, message = message, memorySummary = message.take(60), createdAt = platformCurrentDateIso())
-        mutate { it.copy(prefs = it.prefs.copy(timeCapsules = it.prefs.timeCapsules + entry)) }
-        showToast(currentStrings().services.toastCapsuleSealedFmt.fmt(entry.title))
-    }
+    override fun keepTimeCapsules(change: (List<TimeCapsuleEntry>) -> List<TimeCapsuleEntry>) =
+        mutate { it.copy(prefs = it.prefs.copy(timeCapsules = change(it.prefs.timeCapsules))) }
     override fun toggleBingoCell(index: Int) = mutate { st ->
         st.copy(prefs = st.prefs.copy(bingoItems = st.prefs.bingoItems.map { if (it.index == index) it.copy(isCompleted = !it.isCompleted) else it }))
     }

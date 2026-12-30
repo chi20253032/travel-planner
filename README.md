@@ -51,6 +51,8 @@ A family-first **Android & Windows Desktop** travel planning suite—bringing it
 - **The search forgives how a word is written**: "とまと" finds "トマト", "bbq" finds "ＢＢＱ", several words may come in any order ("昼食 2日目"), and booking numbers are found too.
 - **An expense put right on two phones at once stays one expense**: the two corrections are put together, and only the same field changed twice is asked about.
 - **A new stop goes to the day you are looking at**, stays in view, and the next one starts an hour later instead of at the same minute. The day chips show exactly the days of the trip.
+- **Photos open large**: swipe from one to the next, pinch or tap twice to come nearer, with the day, the hour and the place above. From the album and from the look back at the trip.
+- **A time capsule is really sealed**: its words stay hidden until the year comes. It can be opened early or thrown away.
 - **Deleted by a slip?** The message about it brings it back.
 - A new meal goes to the day you choose, at the usual hour of that meal, instead of always at noon today.
 - Times are understood however they are typed ("9時半", "930", "3 pm"), and adding the same thing twice says so.

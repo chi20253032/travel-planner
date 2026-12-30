@@ -336,6 +336,7 @@ interface TravelPlannerController {
     fun saveChildPassport(original: ChildHealthPassport?, updated: ChildHealthPassport?)
 
     fun addTimeCapsule(title: String, openYear: Int, author: String, message: String)
+    fun deleteTimeCapsule(capsule: com.example.data.catalog.TimeCapsuleEntry)
     fun toggleBingoCell(index: Int)
     fun addCustomRendezvousSpot(name: String, lat: Double, lon: Double, note: String)
     fun toggleExtension(id: String)

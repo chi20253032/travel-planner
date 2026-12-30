@@ -3,6 +3,14 @@ package com.example.core.i18n
 /** One sentence a line, Japanese => English, with {} for what changes. */
 internal const val SAID = """
 自分（{}）もメンバーに入れる => Add me ({}) to the family
+前の写真 => Photo before
+次の写真 => Next photo
+{}年まで封をしています。あと{}年です => Sealed until {}: {} more to wait
+封を切る・削除 => Open early or delete
+{}年まで開けない約束です。いま読むか、このカプセルを捨てることもできます。捨てると戻せません => It was meant to stay closed until {}. You can read it now, or throw this capsule away. Thrown away, it does not come back
+このカプセルを捨てると戻せません => Thrown away, this capsule does not come back
+いま読む => Read it now
+捨てる => Throw away
 いつ行きますか => When do you go?
 帰る日を押してください（日帰りなら同じ日） => Now press the day you are back (the same day for a day trip)
 この日にする => Take these days

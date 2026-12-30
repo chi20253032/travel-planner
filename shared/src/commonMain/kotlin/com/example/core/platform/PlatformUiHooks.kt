@@ -48,7 +48,9 @@ expect fun rememberPlatformVoiceInput(onHeard: (String) -> Unit, onUnavailable: 
 expect fun PlatformPhotoImage(
     uriString: String,
     contentDescription: String?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Shows all of the picture instead of filling the space with its middle. */
+    whole: Boolean = false
 )
 
 @Composable
