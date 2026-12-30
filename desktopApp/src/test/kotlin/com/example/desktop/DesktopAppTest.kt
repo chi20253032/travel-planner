@@ -449,7 +449,7 @@ class DesktopAppTest {
             ask("/api/add-expense", mapOf("title" to "昼ごはん", "amount" to "3200"))
             assertEquals(3200L, now().expenses.single { it.title == "昼ごはん" }.amount)
             ask("/api/update-settings?darkMode=1")
-            assertTrue(now().prefs.darkMode)
+            assertTrue(now().prefs.isDarkMode)
             assertTrue("open pages must hear of it", Regex("\"version\":(\\d+)").find(ask("/api/version").second)!!.groupValues[1].toInt() > before)
             assertTrue("観覧車" in ask("/").second)
             assertEquals(404, ask("/api/no-such-thing").first)
