@@ -22,7 +22,7 @@ import java.nio.charset.StandardCharsets
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
-class DesktopShioriHttpServer(
+internal class DesktopShioriHttpServer(
     private val door: WebDoor = WebDoor(WebDoor.newKey()),
     private val actions: () -> DesktopWebActions? = { null },
     private val stateProvider: () -> DesktopPlannerState

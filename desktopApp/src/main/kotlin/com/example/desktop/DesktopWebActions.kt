@@ -15,6 +15,7 @@ import com.example.service.AiActionProposal
 import com.example.service.AiPresetsCatalog
 import com.example.service.CloudShareCodeManager
 import com.example.service.SharedTravelApisService
+import com.example.service.SharedAstronomyEngine
 import com.example.service.TaxiProviderQuote
 import com.example.service.WeatherForecastData
 import com.example.service.shiori.ShioriBookletTemplate
@@ -202,7 +203,7 @@ internal class DesktopWebActions(private val planner: TravelPlannerController) {
             "/api/live-sky" -> {
                 val (lat, lon) = plan?.destinations?.ifBlank { null }?.let { SharedTravelApisService.geocodePlaceNominatim(it, language).getOrNull() }
                     ?: return error(web.errNoPlan)
-                val sky = SharedTravelApisService.fetchSkyReport(lat, lon, language)
+                val sky = SharedAstronomyEngine.fetchSkyReport(lat, lon, language)
                 ok {
                     put("moonAgeDays", sky.moonAgeDays); put("illuminationPercent", sky.illuminationPercent)
                     put("phaseName", sky.phaseName); put("phaseEmoji", sky.phaseEmoji)
