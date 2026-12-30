@@ -16,7 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.RenderEffect
-import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -25,8 +24,6 @@ import com.kyant.backdrop.asAndroidRuntimeShader
 
 internal actual fun shaderEffect(shader: RuntimeShader, content: String): RenderEffect =
     android.graphics.RenderEffect.createRuntimeShaderEffect(shader.asAndroidRuntimeShader(), content).asComposeRenderEffect()
-
-internal actual fun shaderBrush(shader: RuntimeShader): ShaderBrush = ShaderBrush(shader.asAndroidRuntimeShader())
 
 /** Listens only while the app is in front. */
 @Composable

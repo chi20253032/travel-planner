@@ -75,7 +75,7 @@ fun UiStyleCard(prefs: AppPreferencesState, controller: TravelPlannerController)
         ) {
             UiStyle.ALL.forEach { option -> StylePreview(option, prefs.flowingGradientsEnabled && !prefs.expLowPowerGlass, option == style) { controller.setUiStyle(option) } }
         }
-        if (style.pureLiquid) WindowWeatherChoice(prefs, controller)
+        if (style.liquid && !style.m3e && !style.original) WindowWeatherChoice(prefs, controller)
         if (style.liquid) {
             Text(
                 "Liquid Glass: AndroidLiquidGlass © Kyant（Apache License 2.0）",

@@ -157,6 +157,8 @@ private class ShellFacts(whole: TravelUiState) {
         private set
     var isDarkMode by mutableStateOf(whole.prefs.isDarkMode)
         private set
+    var windowWeatherCode by mutableStateOf(whole.prefs.windowWeatherCode)
+        private set
     var disableInAppBrowser by mutableStateOf(whole.prefs.disableInAppBrowser)
         private set
     var useDefaultExternalBrowser by mutableStateOf(whole.prefs.useDefaultExternalBrowser)
@@ -174,6 +176,7 @@ private class ShellFacts(whole: TravelUiState) {
         hydrationMl = whole.prefs.hydrationMl
         hydrationTargetMl = whole.prefs.hydrationTargetMl
         isDarkMode = whole.prefs.isDarkMode
+        windowWeatherCode = whole.prefs.windowWeatherCode
         disableInAppBrowser = whole.prefs.disableInAppBrowser
         useDefaultExternalBrowser = whole.prefs.useDefaultExternalBrowser
     }
@@ -314,7 +317,7 @@ fun MainShellScreen(
     val barTop = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 74.dp
     // The light outside falls into the glass, from where it stands at this hour.
     val outside = destWeather ?: homeWeather
-    val sky = rememberGlassSky(outside?.weatherCode, outside?.temperatureCelsius, WindowWeather.fromCode(state.prefs.windowWeatherCode))
+    val sky = rememberGlassSky(outside?.weatherCode, outside?.temperatureCelsius, WindowWeather.fromCode(facts.windowWeatherCode))
     val tilted = LocalGlassLight.current
     val flowing = LocalFlowingLight.current
     val skyLight = remember(tilted, sky) { { tilted() + sky.angle - GlassSky.NONE.angle } }

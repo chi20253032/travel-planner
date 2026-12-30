@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.kyant.backdrop.RuntimeShader
+import com.kyant.backdrop.asComposeShader
 import com.kyant.backdrop.isRuntimeShaderSupported
 import kotlin.math.PI
 import kotlin.math.ceil
@@ -264,7 +265,7 @@ private fun IceOnWindow(modifier: Modifier) {
             shader.setFloatUniform("dp", unit)
             shader.setFloatUniform("lit", if (dark) 0.58f else 1f)
             shader.setFloatUniform("light", light.red, light.green, light.blue)
-            drawRect(shaderBrush(shader))
+            drawRect(ShaderBrush(shader.asComposeShader()))
         }
         val own = if (size.width >= 2f && size.height >= 2f) IceToKeep(size, Density(density, fontScale), paint) else null
         if (!KEEPS_LAYERS) wanted = own
