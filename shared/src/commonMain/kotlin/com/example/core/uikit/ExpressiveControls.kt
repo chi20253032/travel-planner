@@ -44,6 +44,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -65,6 +67,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -308,7 +311,7 @@ private fun ConnectedToggleGroup(
                     platformPlayHaptic("TICK")
                     onSelect(index)
                 },
-                modifier = (if (scrollable) Modifier else Modifier.weight(1f))
+                modifier = (if (scrollable) Modifier.shownWhenChosen(index == selectedIndex) else Modifier.weight(1f))
                     .semantics { role = Role.RadioButton }
                     .platformClickableCursor(),
                 shapes = when (index) {
@@ -321,6 +324,22 @@ private fun ConnectedToggleGroup(
             }
         }
     }
+}
+
+/** The row moves along when a piece at its edge is chosen, so that all of that piece can be read. */
+@Composable
+private fun Modifier.shownWhenChosen(chosen: Boolean): Modifier {
+    val piece = remember { BringIntoViewRequester() }
+    var before by remember { mutableStateOf(chosen) }
+    LaunchedEffect(chosen) {
+        // Not when the screen opens: that would move the whole page.
+        if (chosen && !before) {
+            withFrameNanos { }
+            piece.bringIntoView()
+        }
+        before = chosen
+    }
+    return bringIntoViewRequester(piece)
 }
 
 /**
@@ -438,7 +457,7 @@ fun ExpressiveSegmentedGroup(
                     },
                     role = Role.Tab,
                     selected = isSelected,
-                    modifier = (if (scrollable) Modifier else Modifier.weight(1f))
+                    modifier = (if (scrollable) Modifier.shownWhenChosen(isSelected) else Modifier.weight(1f))
                         .heightIn(min = 48.dp)
                         .platformClickableCursor(),
                     shape = itemShape,
