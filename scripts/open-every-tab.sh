@@ -8,6 +8,8 @@ mkdir -p "$PICTURES"
 
 device() { "$ADB" shell "$@" | tr -d '\r'; }
 problems() { "$ADB" logcat -d | grep -E "FATAL EXCEPTION|ANR in $APP|Fatal signal" -A 25 || true; }
+# Stops at once when the emulator itself is gone, which is not the app's doing.
+alive() { "$ADB" get-state >/dev/null 2>&1 || { echo "::error::The emulator is gone."; exit 1; }; }
 # The words on the screen. The tool waits for a still screen, so it may need a few tries while something moves.
 words() {
   local try
@@ -32,6 +34,7 @@ button() {
 welcome() {
   local at
   for _ in $(seq 60); do
+    alive
     words > /dev/null
     at="$(button "Start .*|旅をはじめる.*")"
     # shellcheck disable=SC2086
@@ -54,7 +57,7 @@ for permission in POST_NOTIFICATIONS ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION
 done
 "$ADB" logcat -c
 device am start -W -n "$APP/com.example.MainActivity" | grep -E "Status|TotalTime" || true
-for _ in $(seq 90); do words | grep -q 'text="STEP ' && break; sleep 2; done
+for _ in $(seq 90); do alive; words | grep -q 'text="STEP ' && break; sleep 2; done
 welcome
 sleep "$((WAIT * 2))"
 PID="$(device pidof "$APP" || true)"
@@ -76,6 +79,7 @@ open_tabs() {
     seen="$(mktemp)"
     words > /dev/null
     for number in "${!TABS[@]}"; do
+      alive
       at=""
       for try in 1 2 3 4 5; do
         at="$(tab "${TABS[$number]}")"
