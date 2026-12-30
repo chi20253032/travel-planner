@@ -22,6 +22,7 @@ import com.example.data.repository.TravelRepository
 import com.example.service.web.ShioriSyncBridge
 import com.example.service.web.ShioriWebApiHandler
 import com.example.service.web.ShioriWebI18n
+import com.example.service.web.WebDoor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +51,7 @@ class ShioriServerService : Service() {
         const val NOTIFICATION_ID = 1001
         private const val MAX_BODY_BYTES = 6 * 1024 * 1024
         private const val MAX_HEADER_LINES = 64
+        private const val KEY_DOOR = "shiori_server_key"
         private const val MAX_HEADER_LINE_BYTES = 8192
 
         val isServiceRunning = MutableStateFlow(false)
@@ -127,6 +129,10 @@ class ShioriServerService : Service() {
             val initLang = AppLanguage.fromCode(initPrefs.appLanguageCode)
             val initStrings = AppLocalization.stringsFor(initLang)
             val initWeb = ShioriWebI18n.forLanguage(initLang)
+            // The same key every time, so that a page the family has kept open or saved still opens.
+            val key = sharedPrefs.getString(KEY_DOOR, null)?.takeIf { it.length >= 12 }
+                ?: WebDoor.newKey().also { sharedPrefs.edit().putString(KEY_DOOR, it).apply() }
+            val door = WebDoor(key)
             createNotificationChannel(initStrings)
             try {
                 var boundSocket: ServerSocket? = null
@@ -147,7 +153,7 @@ class ShioriServerService : Service() {
                 val socket = boundSocket ?: throw java.io.IOException(initWeb.serverPortError)
                 serverSocket = socket
                 val ip = getLocalIpAddress()
-                val url = "http://$ip:$boundPort"
+                val url = door.address("http://$ip:$boundPort")
                 serverUrl.value = url
                 updateNotification(initStrings.services.serverRunningTitle, initStrings.services.serverRunningBodyFmt.format(url))
 
@@ -169,6 +175,7 @@ class ShioriServerService : Service() {
 
                                 var contentLength = 0
                                 var contentType = ""
+                                var cookies = ""
                                 var headerCount = 0
                                 while (headerCount < MAX_HEADER_LINES) {
                                     val line = readAsciiLine(bis) ?: break
@@ -181,21 +188,31 @@ class ShioriServerService : Service() {
                                         when (name) {
                                             "content-length" -> contentLength = (value.toIntOrNull() ?: 0).coerceAtLeast(0)
                                             "content-type" -> contentType = value
+                                            "cookie" -> cookies = value
                                         }
                                     }
                                 }
+
+                                val answer = door.answer(path, cookies)
+                                if (answer == WebDoor.Answer.SHUT) {
+                                    val language = AppLanguage.fromCode(runCatching { settings.stateFlow.first() }.getOrElse { initPrefs }.appLanguageCode)
+                                    writeHttpResponse(
+                                        os = os,
+                                        statusCode = 403,
+                                        contentType = "text/html; charset=utf-8",
+                                        body = WebDoor.shutPage(AppLanguage.resolveEffective(language) == AppLanguage.JA).toByteArray(Charsets.UTF_8)
+                                    )
+                                    responseSent = true
+                                    return@use
+                                }
+                                val arrival = if (answer == WebDoor.Answer.WELCOME) mapOf("Set-Cookie" to door.cookie()) else emptyMap()
 
                                 if (method == "OPTIONS") {
                                     writeHttpResponse(
                                         os = os,
                                         statusCode = 204,
                                         contentType = "text/plain; charset=utf-8",
-                                        body = ByteArray(0),
-                                        extraHeaders = mapOf(
-                                            "Access-Control-Allow-Origin" to "*",
-                                            "Access-Control-Allow-Methods" to "GET, POST, OPTIONS",
-                                            "Access-Control-Allow-Headers" to "Content-Type, Accept"
-                                        )
+                                        body = ByteArray(0)
                                     )
                                     responseSent = true
                                     return@use
@@ -209,10 +226,7 @@ class ShioriServerService : Service() {
                                         os = os,
                                         statusCode = 413,
                                         contentType = "application/json; charset=utf-8",
-                                        body = """{"ok":false,"error":"$escapedErr"}""".toByteArray(Charsets.UTF_8),
-                                        extraHeaders = mapOf(
-                                            "Access-Control-Allow-Origin" to "*"
-                                        )
+                                        body = """{"ok":false,"error":"$escapedErr"}""".toByteArray(Charsets.UTF_8)
                                     )
                                     responseSent = true
                                     return@use
@@ -233,11 +247,7 @@ class ShioriServerService : Service() {
                                         bodyBytes = bodyBytes,
                                         contentTypeHeader = contentType
                                     )
-                                    val mergedHeaders = LinkedHashMap<String, String>(apiResp.extraHeaders).apply {
-                                        putIfAbsent("Access-Control-Allow-Origin", "*")
-                                        putIfAbsent("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-                                        putIfAbsent("Access-Control-Allow-Headers", "Content-Type, Accept")
-                                    }
+                                    val mergedHeaders = apiResp.extraHeaders + arrival
                                     writeHttpResponse(
                                         os = os,
                                         statusCode = apiResp.statusCode,
@@ -348,7 +358,7 @@ class ShioriServerService : Service() {
                                     statusCode = 200,
                                     contentType = "text/html; charset=utf-8",
                                     body = htmlBytes,
-                                    extraHeaders = mapOf("Cache-Control" to "no-store")
+                                    extraHeaders = mapOf("Cache-Control" to "no-store") + arrival
                                 )
                                 responseSent = true
                             }
@@ -359,8 +369,7 @@ class ShioriServerService : Service() {
                                         os = client.getOutputStream(),
                                         statusCode = 500,
                                         contentType = "application/json; charset=utf-8",
-                                        body = """{"ok":false,"error":"Internal server error"}""".toByteArray(Charsets.UTF_8),
-                                        extraHeaders = mapOf("Access-Control-Allow-Origin" to "*")
+                                        body = """{"ok":false,"error":"Internal server error"}""".toByteArray(Charsets.UTF_8)
                                     )
                                 }
                             }

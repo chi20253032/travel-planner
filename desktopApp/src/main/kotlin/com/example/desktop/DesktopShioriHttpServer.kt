@@ -6,6 +6,7 @@ import com.example.core.i18n.AppLanguage
 import com.example.service.AiPresetsCatalog
 import com.example.service.ShioriHtmlGenerator
 import com.example.service.ShioriPortableBundle
+import com.example.service.web.WebDoor
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import kotlinx.serialization.encodeToString
@@ -17,6 +18,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 class DesktopShioriHttpServer(
+    private val door: WebDoor = WebDoor(WebDoor.newKey()),
     private val stateProvider: () -> DesktopPlannerState
 ) {
     private var server: HttpServer? = null
@@ -26,7 +28,7 @@ class DesktopShioriHttpServer(
     val isRunning: Boolean
         get() = server != null
 
-    fun currentUrl(): String = "http://${resolveLocalIpv4()}:$boundPort"
+    fun currentUrl(): String = door.address("http://${resolveLocalIpv4()}:$boundPort")
 
     fun start(): String {
         if (server != null) return currentUrl()
@@ -39,13 +41,13 @@ class DesktopShioriHttpServer(
                 }
                 HttpServer.create(InetSocketAddress("0.0.0.0", port), 8).apply {
                     createContext("/") { exchange ->
-                        runCatching { handleRoot(exchange) }.onFailure { err ->
+                        runCatching { if (letIn(exchange)) handleRoot(exchange) }.onFailure { err ->
                             runCatching { sendText(exchange, 500, "application/json; charset=utf-8", "{\"ok\":false,\"error\":\"Internal server error\"}") }
                             AppDiagnosticsLog.error(DiagnosticCategory.SYSTEM, "Desktop HTTP / error: ${err.message}")
                         }
                     }
                     createContext("/api/desktop-snapshot") { exchange ->
-                        runCatching { handleSnapshot(exchange) }.onFailure { err ->
+                        runCatching { if (letIn(exchange)) handleSnapshot(exchange) }.onFailure { err ->
                             runCatching { sendText(exchange, 500, "application/json; charset=utf-8", "{\"ok\":false,\"error\":\"Snapshot error\"}") }
                             AppDiagnosticsLog.error(DiagnosticCategory.SYSTEM, "Desktop HTTP snapshot error: ${err.message}")
                         }
@@ -78,6 +80,17 @@ class DesktopShioriHttpServer(
         server = null
         executorService = null
         AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, "Desktop Web Shiori server stopped")
+    }
+
+    private fun letIn(exchange: HttpExchange): Boolean {
+        val answer = door.answer(exchange.requestURI.toString(), exchange.requestHeaders.getFirst("Cookie"))
+        if (answer == WebDoor.Answer.SHUT) {
+            val language = AppLanguage.fromCode(stateProvider().prefs.appLanguageCode)
+            sendText(exchange, 403, "text/html; charset=utf-8", WebDoor.shutPage(AppLanguage.resolveEffective(language) == AppLanguage.JA))
+            return false
+        }
+        if (answer == WebDoor.Answer.WELCOME) exchange.responseHeaders.set("Set-Cookie", door.cookie())
+        return true
     }
 
     private fun handleRoot(exchange: HttpExchange) {

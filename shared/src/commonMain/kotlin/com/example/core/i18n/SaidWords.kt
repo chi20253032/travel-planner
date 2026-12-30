@@ -328,6 +328,7 @@ AIが書いたもの（そのまま貼れます） => PlanScript JSON (tags are 
 次の予定「{}」（{}）は見送りましょう => Better skip the next one, "{}" ({})
 次の予定「{}」（{}）は早すぎます。{}以降にずらすか、量を減らしましょう => The next one, "{}" ({}), is too early. Move it to after {} or eat less
 UIスタイル => UI style
+家族のスマホのカメラで読むと開きます。同じWi-Fiにつないでください。このコードかアドレスを知っている人だけが、見たり直したりできます => Scan it with your family's phones on the same Wi-Fi. Only those who have this code or the whole address can look and change things
 予定を動かす => Move a stop
 予定を消す => Remove a stop
 AIには、予定・食事・持ち物・予算・天気を伝えます。予約番号や健康のメモは伝えません => The AI is told the itinerary, meals, packing, budget and weather, but no booking numbers or health notes

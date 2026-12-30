@@ -388,10 +388,17 @@ class DesktopAppTest {
         val baseUrl = server.start()
         try {
             assertTrue(server.isRunning)
-            val health = java.net.URI("$baseUrl/api/health").toURL().readText()
+            val bare = baseUrl.substringBefore("/?")
+            val health = java.net.URI("$bare/api/health").toURL().readText()
             assertTrue(health.contains("\"ok\":true"))
-            val rootHtml = java.net.URI("$baseUrl/").toURL().readText()
-            assertTrue(rootHtml.contains("<html"))
+            fun ask(url: String, cookie: String? = null) = (java.net.URI(url).toURL().openConnection() as java.net.HttpURLConnection).apply { cookie?.let { setRequestProperty("Cookie", it) } }
+            val family = ask(baseUrl)
+            assertTrue(family.inputStream.bufferedReader().readText().contains("<html"))
+            val key = family.getHeaderField("Set-Cookie").substringBefore(';')
+            assertEquals("the page goes on without the key in its address", 200, ask("$bare/", key).responseCode)
+            // A stranger in the same hotel Wi-Fi.
+            listOf("$bare/", "$bare/?k=000000000000", "$bare/?k=", "$bare/api/desktop-snapshot").forEach { assertEquals(it, 403, ask(it).responseCode) }
+            assertEquals(403, ask("$bare/", "tabi_key=").responseCode)
         } finally {
             server.stop()
         }

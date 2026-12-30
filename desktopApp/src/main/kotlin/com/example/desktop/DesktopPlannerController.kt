@@ -125,6 +125,7 @@ import kotlinx.coroutines.NonCancellable
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.serialization.encodeToString
 import java.nio.charset.StandardCharsets
+import com.example.service.web.WebDoor
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -143,7 +144,14 @@ class DesktopPlannerController(
     private var store: DesktopPlannerState = DesktopStorage.loadOrCreate(storagePath)
     private val undoStacks = mutableMapOf<Int, ArrayDeque<List<TimelineItem>>>()
     private val redoStacks = mutableMapOf<Int, ArrayDeque<List<TimelineItem>>>()
-    private val httpServer = DesktopShioriHttpServer { store }
+    private val httpServer = DesktopShioriHttpServer(WebDoor(keptKey())) { store }
+
+    /** The same key every time, so that a page the family has saved still opens. */
+    private fun keptKey(): String {
+        val file = storagePath.resolveSibling("web_key.txt")
+        return runCatching { Files.readString(file).trim() }.getOrNull()?.takeIf { it.length >= 12 }
+            ?: WebDoor.newKey().also { runCatching { Files.writeString(file, it) } }
+    }
 
     private val _uiState = MutableStateFlow(buildUiState(store))
     override val uiState: StateFlow<TravelUiState> = _uiState.asStateFlow()
@@ -229,7 +237,7 @@ class DesktopPlannerController(
     private val _isShioriServerRunning = MutableStateFlow(false)
     override val isShioriServerRunning: StateFlow<Boolean> = _isShioriServerRunning.asStateFlow()
 
-    private val _shioriServerUrl = MutableStateFlow("http://127.0.0.1:18080")
+    private val _shioriServerUrl = MutableStateFlow("")
     override val shioriServerUrl: StateFlow<String> = _shioriServerUrl.asStateFlow()
 
     override val shizukuState: StateFlow<ShizukuConnectionState> = MutableStateFlow(

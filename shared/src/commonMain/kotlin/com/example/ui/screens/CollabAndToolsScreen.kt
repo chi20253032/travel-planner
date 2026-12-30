@@ -879,7 +879,16 @@ fun CollabAndToolsScreen(
                                 )
                                 Spacer(Modifier.height(10.dp))
                                 if (serverRunning && serverUrl.isNotBlank()) {
-                                    ExpressiveBadgeChip(strings.collab.serverPublishingFmt.fmt(serverUrl), glyph = "check_green", color = tokens.successColor, selected = true)
+                                    ExpressiveBadgeChip(strings.collab.serverPublishingFmt.fmt(serverUrl.substringBefore("/?")), glyph = "check_green", color = tokens.successColor, selected = true)
+                                    Spacer(Modifier.height(10.dp))
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        com.example.ui.features.TicketCodeImage(com.example.domain.TicketCode("QR_CODE", serverUrl).toString(), Modifier.width(132.dp).testTag("shiori_server_qr"))
+                                        Text(
+                                            com.example.core.i18n.said("家族のスマホのカメラで読むと開きます。同じWi-Fiにつないでください。このコードかアドレスを知っている人だけが、見たり直したりできます"),
+                                            modifier = Modifier.weight(1f),
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    }
                                     Spacer(Modifier.height(8.dp))
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         ExpressiveTonalButton(
