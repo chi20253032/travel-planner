@@ -143,6 +143,9 @@ data class ExtensionModule(
     val isCore: Boolean = false
 )
 
+private const val ODD_CAR = "トイレと洗面所のある車両"
+private const val EVEN_CAR = "トイレは前後の奇数の号車にあります"
+
 object TravelCatalogs {
 
     val tripBlueprints = listOf(
@@ -243,15 +246,24 @@ object TravelCatalogs {
         )
     )
 
+    /** The sixteen cars of the N700 series between Tokyo and Hakata. Toilets are in the cars with odd numbers. */
     val shinkansenCars = listOf(
         ShinkansenCarInfo(1, "自由席", false, false, true, false, "トイレ・洗面所あり。先頭車両で子どもに人気！"),
-        ShinkansenCarInfo(3, "自由席", false, false, true, false, "ホーム階段に近いことが多い便利車両"),
-        ShinkansenCarInfo(5, "指定席", false, false, true, false, "売店・自販機アクセス良好"),
+        ShinkansenCarInfo(2, "自由席", false, false, false, false, EVEN_CAR),
+        ShinkansenCarInfo(3, "指定席", false, false, true, false, "「のぞみ」は指定席、「ひかり」「こだま」は自由席のことが多い車両"),
+        ShinkansenCarInfo(4, "指定席", false, false, false, false, EVEN_CAR),
+        ShinkansenCarInfo(5, "指定席", false, false, true, false, ODD_CAR),
+        ShinkansenCarInfo(6, "指定席", false, false, false, false, EVEN_CAR),
         ShinkansenCarInfo(7, "指定席 (S Work)", false, false, true, true, "全席コンセント完備"),
         ShinkansenCarInfo(8, "グリーン車", false, false, false, true, "広々フットレスト・静音快適空間"),
-        ShinkansenCarInfo(11, "指定席 (ファミリー最推奨)", true, true, true, true, "多目的室（授乳可）・大型おむつ替えトイレ・特大荷物席完備"),
-        ShinkansenCarInfo(12, "指定席", true, false, true, false, "11号車多目的室の隣で乳幼児連れに最適"),
-        ShinkansenCarInfo(16, "指定席", true, false, true, false, "最後尾車両・特大荷物スペースあり")
+        ShinkansenCarInfo(9, "グリーン車", false, false, true, true, ODD_CAR),
+        ShinkansenCarInfo(10, "グリーン車", false, false, false, true, EVEN_CAR),
+        ShinkansenCarInfo(11, "指定席 (ファミリー最推奨)", true, true, true, false, "多目的室（授乳可）・大型おむつ替えトイレあり"),
+        ShinkansenCarInfo(12, "指定席", false, false, false, false, "11号車多目的室の隣で乳幼児連れに最適"),
+        ShinkansenCarInfo(13, "指定席", false, false, true, false, ODD_CAR),
+        ShinkansenCarInfo(14, "指定席", false, false, false, false, EVEN_CAR),
+        ShinkansenCarInfo(15, "指定席", false, false, true, false, ODD_CAR),
+        ShinkansenCarInfo(16, "指定席", false, false, false, false, "東京行きの先頭、新大阪・博多行きのいちばん後ろの車両")
     )
 
     val attractions = listOf(

@@ -157,6 +157,7 @@ fun ItineraryScreen(
     var editingItem by remember { mutableStateOf<TimelineItem?>(null) }
 
     var selectedCar by remember { mutableIntStateOf(11) }
+    var seatRows by remember { mutableIntStateOf(0) }
     val seatAssignments = remember { mutableStateMapOf<String, String>() }
     val activePlanRouteJson = state.activePlan?.routeJson.orEmpty()
     val activePlanIdForSeats = state.activePlan?.id ?: -1
@@ -624,8 +625,18 @@ fun ItineraryScreen(
                                     }
                                 }
                                 Spacer(Modifier.height(10.dp))
-                                val cols = listOf("A", "B", "C", "|", "D", "E")
-                                (1..5).forEach { row ->
+                                val cols = if (ShinkansenSeatCodec.isGreenCar(selectedCar)) listOf("A", "B", "|", "C", "D") else listOf("A", "B", "C", "|", "D", "E")
+                                // Five rows at a time: a car has up to twenty.
+                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    (0..3).forEach { part ->
+                                        ExpressiveBadgeChip(
+                                            text = com.example.core.i18n.said("${part * 5 + 1}〜${part * 5 + 5}番"), selected = seatRows == part, onClick = { seatRows = part },
+                                            modifier = Modifier.testTag("seat_rows_$part")
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                (seatRows * 5 + 1..seatRows * 5 + 5).forEach { row ->
                                     Row(
                                         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -657,7 +668,7 @@ fun ItineraryScreen(
                                                         MaterialTheme.colorScheme.onSurface
                                                     },
                                                     modifier = Modifier
-                                                        .weight(1f)
+                                                        .weight(1f).testTag("seat_$row$col")
                                                         .height(48.dp)
                                                         .platformClickableCursor()
                                                 ) {
@@ -670,6 +681,20 @@ fun ItineraryScreen(
                                                     }
                                                 }
                                             }
+                                        }
+                                    }
+                                }
+                                val places = ShinkansenSeatCodec.places(seatAssignments.toMap())
+                                if (places.isNotEmpty()) {
+                                    Spacer(Modifier.height(10.dp))
+                                    Text(com.example.core.i18n.said("決めた席（押すと、その車両を開きます）"), style = MaterialTheme.typography.labelLarge)
+                                    Spacer(Modifier.height(6.dp))
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        places.forEach { seat ->
+                                            ExpressiveBadgeChip(
+                                                text = com.example.core.i18n.said("$seat"), onClick = { selectedCar = seat.car; seatRows = (seat.row - 1) / 5 },
+                                                modifier = Modifier.testTag("seat_place_${seat.car}_${seat.row}${seat.letter}")
+                                            )
                                         }
                                     }
                                 }

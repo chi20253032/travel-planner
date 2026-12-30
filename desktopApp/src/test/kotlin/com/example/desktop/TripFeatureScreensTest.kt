@@ -211,6 +211,33 @@ class TripFeatureScreensTest {
     }
 
     @Test
+    fun aSeatInAnyRowIsKeptAndShownOnTheDay() {
+        val controller = planner()
+        val screen = on("LIQUID", 1300) { ItineraryScreen(bottomPadding = 0.dp, controller = controller, onOpenModal = {}) }
+        screen.tapWords("新幹線")
+        screen.tapWords("14号車")
+        screen.tap("seat_rows_3")
+        screen.tap("seat_18E")
+        screen.tapWords("8号車")
+        assertTrue("two and two in first class", screen.has("seat_16D") && !screen.has("seat_16E"))
+        val seats = com.example.service.web.ShinkansenSeatCodec.parseSeats(controller.uiState.value.activePlan!!.routeJson)
+        assertEquals(listOf("14_18E"), seats.keys.toList())
+        assertTrue(screen.has("seat_place_14_18E"))
+        screen.picture("seats")
+        screen.stage.close()
+        assertEquals(
+            listOf("パパ：7号車 3番A", "ママ：14号車 18番E"),
+            com.example.service.web.ShinkansenSeatCodec.places(mapOf("14_18E" to "ママ", "7号車-3A" to "パパ", "legacy" to "x")).map { "$it" }
+        )
+        controller.addTimelineItem(1, "23:58", "新幹線で帰る", "")
+        val plan = controller.uiState.value.activePlan!!
+        val status = TripDay.status(plan, controller.uiState.value.timeline.filter { it.time == "23:58" }, 600)!!
+        val today = on("LIQUID", 1000) { TodayModeModal(controller, status, onDelay = {}, onDismiss = {}) }
+        assertTrue(today.has("today_seats") && today.says("14号車 18番E"))
+        today.stage.close()
+    }
+
+    @Test
     fun aPhotoOpensLarge() {
         val controller = planner()
         val folder = Files.createTempDirectory("ftp_photos")

@@ -53,6 +53,7 @@ A family-first **Android & Windows Desktop** travel planning suite—bringing it
 - **A new stop goes to the day you are looking at**, stays in view, and the next one starts an hour later instead of at the same minute. The day chips show exactly the days of the trip.
 - **Photos open large**: swipe from one to the next, pinch or tap twice to come nearer, with the day, the hour and the place above. From the album and from the look back at the trip.
 - **A time capsule is really sealed**: its words stay hidden until the year comes. It can be opened early or thrown away.
+- **Seats on the Shinkansen in all sixteen cars and every row** (it used to be eight cars and the first five rows), two and two in first class; who sits where is listed below and shows in the guide of the day when the train is next. Car 3 is a reserved car on the Nozomi now.
 - **Deleted by a slip?** The message about it brings it back.
 - A new meal goes to the day you choose, at the usual hour of that meal, instead of always at noon today.
 - Times are understood however they are typed ("9時半", "930", "3 pm"), and adding the same thing twice says so.

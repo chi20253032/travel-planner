@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.service.web.ShinkansenSeatCodec
 import com.example.core.designsystem.ExpressiveBadgeChip
 import com.example.core.designsystem.ExpressiveDialogShell
 import com.example.core.designsystem.ExpressiveGradientButton
@@ -103,6 +104,16 @@ fun TodayModeModal(controller: TravelPlannerController, status: TripDayStatus, o
                 LiquidGlassCard(cornerRadius = 28.dp, modifier = Modifier.fillMaxWidth().testTag("today_booking")) {
                     Text("予約：${stop.activity}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     BookingFacts(stop, large = true)
+                }
+            }
+            val seats = remember(status, state.activePlan?.routeJson) {
+                if (listOfNotNull(status.current, status.next).none { it.day == status.day && "新幹線" in it.activity }) emptyList()
+                else ShinkansenSeatCodec.places(ShinkansenSeatCodec.parseSeats(state.activePlan?.routeJson.orEmpty()))
+            }
+            if (seats.isNotEmpty()) {
+                LiquidGlassCard(cornerRadius = 28.dp, modifier = Modifier.fillMaxWidth().testTag("today_seats")) {
+                    Text("新幹線の席", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    seats.forEach { Text("$it", style = MaterialTheme.typography.titleMedium) }
                 }
             }
             RainSwap(controller, status, weather)

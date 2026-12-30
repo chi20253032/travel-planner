@@ -25,6 +25,19 @@ object ShinkansenSeatCodec {
         }.getOrDefault(emptyMap())
     }
 
+    data class Seat(val car: Int, val row: Int, val letter: String, val person: String) {
+        override fun toString() = "$person：${car}号車 ${row}番$letter"
+    }
+
+    private val PLACE = Regex("""(\d{1,2})\D+(\d{1,2})([A-E])$""")
+
+    /** Who sits where, by car and row. The keys come from the app ("11_3A") and from the shared page ("11号車-3A"). */
+    fun places(seats: Map<String, String>): List<Seat> = seats.mapNotNull { (key, person) ->
+        PLACE.find(key)?.destructured?.let { (car, row, letter) -> Seat(car.toInt(), row.toInt(), letter, person) }
+    }.distinct().sortedWith(compareBy({ it.car }, { it.row }, { it.letter }))
+
+    fun isGreenCar(car: Int): Boolean = car in 8..10
+
     fun withSeats(routeJson: String, seats: Map<String, String>): String {
         val trimmed = routeJson.trim()
         val existingObj = if (trimmed.startsWith("{")) {

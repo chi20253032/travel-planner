@@ -3,6 +3,14 @@ package com.example.core.i18n
 /** One sentence a line, Japanese => English, with {} for what changes. */
 internal const val SAID = """
 自分（{}）もメンバーに入れる => Add me ({}) to the family
+{}：{}号車 {}番{} => {}: car {}, seat {}{}
+{}〜{}番 => Rows {}–{}
+決めた席（押すと、その車両を開きます） => Seats taken (press one to open its car)
+新幹線の席 => Seats on the Shinkansen
+トイレと洗面所のある車両 => With restrooms and washbasins
+トイレは前後の奇数の号車にあります => Restrooms are in the odd-numbered cars next to this one
+「のぞみ」は指定席、「ひかり」「こだま」は自由席のことが多い車両 => Reserved on the Nozomi, often non-reserved on the Hikari and Kodama
+東京行きの先頭、新大阪・博多行きのいちばん後ろの車両 => First car towards Tokyo, last towards Shin-Osaka and Hakata
 前の写真 => Photo before
 次の写真 => Next photo
 {}年まで封をしています。あと{}年です => Sealed until {}: {} more to wait

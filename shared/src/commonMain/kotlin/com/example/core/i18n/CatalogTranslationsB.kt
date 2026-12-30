@@ -632,7 +632,20 @@ object CatalogTranslationsB {
         val eff = AppLanguage.resolveEffective(language)
         if (eff == AppLanguage.JA) return TravelCatalogs.shinkansenCars
         return TravelCatalogs.shinkansenCars.map { car ->
-            val (type, note) = when (car.carNumber) {
+            if (car.carNumber !in WORDED_CARS) {
+                // Free, reserved or first class like the first of its kind below.
+                val kind = when (car.carType) { "自由席" -> 1; "グリーン車" -> 8; else -> 5 }
+                return@map car.copy(carType = carWords(kind, eff).first, highlightNote = SaidText.say(car.highlightNote, eff))
+            }
+            val (type, note) = carWords(car.carNumber, eff)
+            car.copy(carType = type, highlightNote = note)
+        }
+    }
+
+    private val WORDED_CARS = setOf(1, 7, 8, 11, 12)
+
+    private fun carWords(car: Int, eff: AppLanguage): Pair<String, String> =
+            when (car) {
                 1 -> when (eff) {
                     AppLanguage.EN -> "Non-Reserved" to "Restrooms & sinks onboard. Lead car loved by kids!"
                     AppLanguage.ZH_CN -> "自由席" to "设洗手间与洗漱台，车头视野受孩子喜爱！"
@@ -642,16 +655,6 @@ object CatalogTranslationsB {
                     AppLanguage.FR -> "Sans réservation" to "Toilettes et lavabos. Voiture de tête adorée des enfants !"
                     AppLanguage.DE -> "Freie Platzwahl" to "WC & Waschbereich vorhanden. Spitzenwagen begeistert Kinder!"
                     else -> "Sem reserva" to "Banheiros disponíveis. Vagão frontal favorito das crianças!"
-                }
-                3 -> when (eff) {
-                    AppLanguage.EN -> "Non-Reserved" to "Often positioned close to platform stairs"
-                    AppLanguage.ZH_CN -> "自由席" to "常靠近站台楼梯，上下车便利"
-                    AppLanguage.ZH_TW -> "自由席" to "通常鄰近月台樓梯，上下車方便"
-                    AppLanguage.KO -> "자유석" to "승강장 계단과 가까운 편이라 이동이 편리"
-                    AppLanguage.ES -> "Sin reserva" to "Suele quedar cerca de las escaleras del andén"
-                    AppLanguage.FR -> "Sans réservation" to "Souvent proche des escaliers du quai"
-                    AppLanguage.DE -> "Freie Platzwahl" to "Oft direkt nahe der Bahnsteigtreppen"
-                    else -> "Sem reserva" to "Geralmente próximo às escadas da plataforma"
                 }
                 5 -> when (eff) {
                     AppLanguage.EN -> "Reserved" to "Easy access to kiosks and vending machines"
@@ -714,7 +717,4 @@ object CatalogTranslationsB {
                     else -> "Reservado" to "Último vagão com espaço para bagagens grandes"
                 }
             }
-            car.copy(carType = type, highlightNote = note)
-        }
-    }
 }

@@ -500,9 +500,10 @@ internal object ShioriWebScriptsPart1 {
             function renderShinkansenGrid() {
                 var grid = document.getElementById('shinkansenSeatGrid');
                 if (!grid) return;
-                var cols = ['A', 'B', 'C', '|', 'D', 'E'];
+                var green = activeShinkansenCar >= 8 && activeShinkansenCar <= 10;
+                var cols = green ? ['A', 'B', '|', 'C', 'D'] : ['A', 'B', 'C', '|', 'D', 'E'];
                 var html = '';
-                for (var r = 1; r <= 5; r++) {
+                for (var r = 1; r <= 20; r++) {
                     html += '<div class="seat-row">';
                     cols.forEach(function(col) {
                         if (col === '|') {
