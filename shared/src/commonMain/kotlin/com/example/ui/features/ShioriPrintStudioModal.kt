@@ -372,11 +372,10 @@ fun ShioriPrintStudioModal(
                                                 }, border = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f), borderWidth = if (selected) 1.5.dp else 1.dp, onClick = {
                                                 selectedTemplate = tpl
                                                 accentHex = tpl.defaultAccentHex
-                                                if (tpl == ShioriBookletTemplate.MINIMAL_INK_SAVER) {
-                                                    inkSaver = true
-                                                } else if (tpl == ShioriBookletTemplate.POCKET_A5) {
-                                                    paperSize = ShioriPaperSize.A5_BOOKLET
-                                                }
+                                                // What one template needs does not stay behind for the next.
+                                                inkSaver = tpl == ShioriBookletTemplate.MINIMAL_INK_SAVER
+                                                if (tpl == ShioriBookletTemplate.POCKET_A5) paperSize = ShioriPaperSize.A5_BOOKLET
+                                                else if (paperSize == ShioriPaperSize.A5_BOOKLET) paperSize = ShioriPaperSize.A4_PORTRAIT
                                                 currentMode = "TEMPLATE"
                                                 statusNotice = tplTitle
                                             })
