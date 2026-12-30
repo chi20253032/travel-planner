@@ -48,6 +48,8 @@ A family-first **Android & Windows Desktop** travel planning suite—bringing it
 - Tick off a payment of the settlement once it was made: everyone is even, and the trip did not get dearer.
 - **Choose the days of a trip on a calendar**: tap the day you leave and the day you are back; the days between fill like water. A date may also be typed as you like ("2027/5/2", "5月2日"); one the app cannot read is said at once, instead of quietly switching off the countdown, the day guide and the reminders.
 - **Costs are shared by those who really travel**: whoever sets the app up is one of the family, and a real name takes the place of the nameless "Family" and "Child" the Windows version begins with, who used to get a share of every bill.
+- **The search forgives how a word is written**: "とまと" finds "トマト", "bbq" finds "ＢＢＱ", several words may come in any order ("昼食 2日目"), and booking numbers are found too.
+- **An expense put right on two phones at once stays one expense**: the two corrections are put together, and only the same field changed twice is asked about.
 - **Deleted by a slip?** The message about it brings it back.
 - A new meal goes to the day you choose, at the usual hour of that meal, instead of always at noon today.
 - Times are understood however they are typed ("9時半", "930", "3 pm"), and adding the same thing twice says so.

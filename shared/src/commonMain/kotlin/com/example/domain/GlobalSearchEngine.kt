@@ -4,7 +4,9 @@ import androidx.compose.runtime.Immutable
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.SaidText
 import com.example.core.i18n.AppLocalization
+import com.example.core.i18n.localizeExpenseCategory
 import com.example.core.i18n.localizeMealType
+import com.example.core.i18n.localizeWishCategory
 import com.example.core.platform.fmt
 import com.example.data.models.ChecklistItem
 import com.example.data.models.ExpenseRecord
@@ -156,6 +158,18 @@ object GlobalSearchEngine {
         )
     }
 
+    /** One way of writing: small letters, half-width, hiragana, single spaces. "トマト" finds "とまと" and "ＢＢＱ" finds "bbq". */
+    fun plain(text: String): String = buildString(text.length) {
+        text.trim().forEach { c ->
+            when (c) {
+                in 'ァ'..'ヶ' -> append(c - 0x60)
+                in '！'..'～' -> append((c - 0xFEE0).lowercaseChar())
+                ' ', '　', '\t', '\n' -> if (!endsWith(' ')) append(' ')
+                else -> append(c.lowercaseChar())
+            }
+        }
+    }
+
     fun search(
         query: String,
         plans: List<TravelPlan>,
@@ -173,7 +187,8 @@ object GlobalSearchEngine {
     ): List<GlobalSearchHit> {
         val strings = AppLocalization.stringsFor(language)
         val commands = buildCommands(language)
-        val q = query.trim().lowercase()
+        val q = plain(query)
+        val words = q.split(' ')
         if (q.isBlank()) {
             return commands.take(8).mapIndexed { idx, cmd ->
                 GlobalSearchHit(
@@ -191,13 +206,15 @@ object GlobalSearchEngine {
         val hits = mutableListOf<GlobalSearchHit>()
 
         fun matchScore(primary: String, secondary: String = ""): Int {
-            val p = primary.lowercase()
-            val s = secondary.lowercase()
+            val p = plain(primary)
+            val s = plain(secondary)
             return when {
                 p == q -> 120
                 p.startsWith(q) -> 95
                 p.contains(q) -> 75
                 s.contains(q) -> 50
+                // "昼食 2日目": every word somewhere, in any order.
+                words.size > 1 && words.all { it in p || it in s } -> if (words.any { it in p }) 60 else 40
                 else -> 0
             }
         }
@@ -237,7 +254,7 @@ object GlobalSearchEngine {
         }
 
         timeline.forEach { item ->
-            val sc = matchScore(item.activity, "Day${item.day} ${strings.itinerary.dayLabelFmt.fmt(item.day)} ${item.time} ${item.note}")
+            val sc = matchScore(item.activity, "Day${item.day} ${strings.itinerary.dayLabelFmt.fmt(item.day)} ${item.time} ${item.note} ${item.transitNote} ${item.bookingNo}")
             if (sc > 0) {
                 hits.add(
                     GlobalSearchHit(
@@ -256,7 +273,7 @@ object GlobalSearchEngine {
         foodPlans.forEach { food ->
             val mealLabel = strings.localizeMealType(food.mealType)
             val statusLabel = if (food.isReserved) strings.extra.foodReservedChip else strings.extra.foodUnreservedChip
-            val sc = matchScore(food.restaurantName, "$mealLabel ${food.mealType} ${food.note}")
+            val sc = matchScore(food.restaurantName, "${strings.itinerary.dayLabelFmt.fmt(food.day)} ${food.time} $mealLabel ${food.mealType} $statusLabel ${food.note}")
             if (sc > 0) {
                 hits.add(
                     GlobalSearchHit(
@@ -274,7 +291,7 @@ object GlobalSearchEngine {
 
         checklist.forEach { item ->
             val statusSub = if (item.isChecked) strings.extra.printDoneCheck else strings.extra.printTodoCheck
-            val sc = matchScore(item.name, "$statusSub ${strings.extra.searchTypeChecklist}")
+            val sc = matchScore(item.name, "$statusSub ${item.assignee} ${strings.extra.searchTypeChecklist}")
             if (sc > 0) {
                 hits.add(
                     GlobalSearchHit(
@@ -291,7 +308,7 @@ object GlobalSearchEngine {
         }
 
         wishPlaces.forEach { wish ->
-            val sc = matchScore(wish.name, "${wish.category} ${wish.area} ${wish.note}")
+            val sc = matchScore(wish.name, "${strings.localizeWishCategory(wish.category)} ${wish.category} ${wish.area} ${wish.note}")
             if (sc > 0) {
                 hits.add(
                     GlobalSearchHit(
@@ -359,7 +376,7 @@ object GlobalSearchEngine {
         }
 
         expenses.forEach { exp ->
-            val sc = matchScore(exp.title, "${exp.category} ${exp.paidByMember} ${exp.amount}")
+            val sc = matchScore(exp.title, "${exp.category} ${strings.localizeExpenseCategory(exp.category)} ${exp.paidByMember} ${exp.amount} ${exp.date}")
             if (sc > 0) {
                 hits.add(
                     GlobalSearchHit(

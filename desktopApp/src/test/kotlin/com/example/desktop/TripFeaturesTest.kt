@@ -232,6 +232,24 @@ class TripFeaturesTest {
     }
 
     @Test
+    fun theSearchFindsWordsHoweverTheyAreWritten() {
+        val trip = listOf(
+            TimelineItem(id = 1, travelId = 1, day = 2, time = "12:00", activity = "トマト農園で昼食", note = "ＢＢＱつき", bookingNo = "AB-7731"),
+            TimelineItem(id = 2, travelId = 1, day = 1, time = "12:00", activity = "駅で昼食", note = "")
+        )
+        fun found(query: String) = com.example.domain.GlobalSearchEngine.search(
+            query, emptyList(), trip, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), language = AppLanguage.JA
+        ).filter { it.id.startsWith("tl_") }.map { it.id }
+        assertEquals(listOf("tl_1"), found("とまと"))
+        assertEquals(listOf("tl_1"), found("bbq"))
+        assertEquals(listOf("tl_1"), found("ab-7731"))
+        assertEquals(listOf("tl_1"), found("昼食　2日目"))
+        assertEquals(listOf("tl_2"), found("駅 昼食"))
+        assertEquals(2, found("昼食").size)
+        assertEquals(emptyList<String>(), found("昼食 3日目"))
+    }
+
+    @Test
     fun whoeverUsesTheAppIsOneOfTheFamily() {
         fun person(name: String, role: String) = com.example.data.models.Member(code = name, name = name, role = role)
         val me = com.example.data.models.UserAccount(id = "main_user", username = "あずも", familyRole = "パパ")
