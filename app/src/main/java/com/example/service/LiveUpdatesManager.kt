@@ -322,13 +322,19 @@ object LiveUpdatesManager {
             .setContentText(services.liveNextPrefixFmt.format(nextActivity))
             .setStyle(progressStyle)
             .setOngoing(true)
-            .setRequestPromotedOngoing(true)
-            .setShortCriticalText(shortChipText)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
             .setCategory(Notification.CATEGORY_NAVIGATION)
             .setDeleteIntent(dismissIntent)
             .addAction(unpinAction)
+
+        // The first Android 16 lacks the method for this, and without a care for that no notice came at all.
+        builder.addExtras(android.os.Bundle().apply { putBoolean("android.requestPromotedOngoing", true) })
+        try {
+            builder.setShortCriticalText(shortChipText)
+        } catch (e: NoSuchMethodError) {
+            AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, "LiveUpdate without its chip: ${e.message}")
+        }
 
         if (contentIntent != null) {
             builder.setContentIntent(contentIntent)
