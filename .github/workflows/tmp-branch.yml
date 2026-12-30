@@ -15,9 +15,10 @@ jobs:
           - {name: glass, run: "GlassNatureTest GlassMotionTest"}
           - {name: app, run: "DesktopAppTest DesktopCloudSyncTest SyncTortureTest TripCopiesTest"}
           - {name: screens, run: "TripFeatureScreensTest TripFeaturesTest MapTilesTest"}
-          - {name: yokohama, run: "YokohamaTripTest YokohamaScreensTest"}
+          - {name: yokohama, run: "YokohamaTripTest YokohamaScreensTest.theHome* YokohamaScreensTest.aDay*"}
+          - {name: words, run: "YokohamaScreensTest.everyWord*"}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6

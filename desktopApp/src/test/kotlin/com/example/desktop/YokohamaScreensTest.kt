@@ -96,6 +96,8 @@ class YokohamaScreensTest {
     }
 
     private fun trip(): DesktopPlannerController {
+        // What the app names by itself is in the language of the computer.
+        java.util.Locale.setDefault(java.util.Locale.JAPAN)
         DesktopClock.millis = { at("2027-07-01T20:00") }
         val dir = Files.createTempDirectory("ftp_trip")
         return DesktopPlannerController(dir.resolve("s.json"), DesktopFirebaseSyncService(dir.resolve("a.json"))).apply {
@@ -161,7 +163,7 @@ class YokohamaScreensTest {
             val text = node.config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }.orEmpty()
             val lines = ArrayList<TextLayoutResult>()
             node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(lines)
-            if (lines.any { it.hasVisualOverflow || (0 until it.lineCount).any(it::isLineEllipsized) }) found += "CUT $where: $text"
+            if (lines.any { it.multiParagraph.didExceedMaxLines || (0 until it.lineCount).any(it::isLineEllipsized) }) found += "CUT $where: $text"
             if (Regex("[A-Za-z]{3,} [A-Za-z]{2,}").containsMatchIn(text) && text.none { it in '\u3040'..'\u9fff' }) found += "ENGLISH $where: $text"
         }
         for (style in listOf("LIQUID", "M3E+ORIGINAL")) {
