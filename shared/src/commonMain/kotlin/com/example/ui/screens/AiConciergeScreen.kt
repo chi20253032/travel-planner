@@ -344,7 +344,7 @@ fun AiConciergeScreen(
                             icon = Icons.Default.AutoAwesome,
                             enabled = !isThinking,
                             onClick = {
-                                val parsedDays = Regex("\\d+").find(state.activePlan?.days.orEmpty())?.value?.toIntOrNull()?.coerceIn(1, 7) ?: 2
+                                val parsedDays = state.activePlan?.let { com.example.domain.TripDay.length(it) }?.coerceIn(1, 7) ?: 2
                                 controller.requestStructuredItineraryPlan(parsedDays, prompt)
                             },
                             modifier = Modifier.testTag("ai_structured_plan_button")
@@ -558,7 +558,7 @@ fun AiConciergeScreen(
             item {
                 LiquidGlassCard(cornerRadius = 28.dp, strong = true) {
                     if (attachedImageBase64 != null) {
-                        ExpressiveBadgeChip(strings.aiPhotoAttachedBadge, glyph = "camera", color = tokens.successColor, selected = true)
+                        ExpressiveBadgeChip("${strings.aiPhotoAttachedBadge}　×", glyph = "camera", color = tokens.successColor, selected = true, onClick = { attachedImageBase64 = null })
                         Spacer(Modifier.height(8.dp))
                     }
                     Row(
