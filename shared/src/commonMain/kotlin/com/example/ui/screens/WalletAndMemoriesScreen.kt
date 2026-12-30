@@ -12,6 +12,9 @@ import com.example.core.uikit.styledItem
 import com.example.core.designsystem.cardGap
 import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -646,7 +649,7 @@ fun WalletAndMemoriesScreen(
                                 Spacer(Modifier.height(10.dp))
                                 items.chunked(3).forEach { row ->
                                     Row(
-                                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).height(IntrinsicSize.Max),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         row.forEach { cell ->
@@ -661,7 +664,8 @@ fun WalletAndMemoriesScreen(
                                                 contentColor = MaterialTheme.colorScheme.onSurface,
                                                 modifier = Modifier
                                                     .weight(1f)
-                                                    .height(96.dp)
+                                                    .fillMaxHeight()
+                                                    .heightIn(min = 96.dp)
                                                     .platformClickableCursor()
                                             ) {
                                                 Box(
@@ -674,7 +678,7 @@ fun WalletAndMemoriesScreen(
                                                             cell.title,
                                                             style = MaterialTheme.typography.bodySmall,
                                                             textAlign = TextAlign.Center,
-                                                            maxLines = 2
+                                                            maxLines = 6
                                                         )
                                                     }
                                                 }

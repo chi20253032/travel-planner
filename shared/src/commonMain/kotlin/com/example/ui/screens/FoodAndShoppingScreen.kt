@@ -454,7 +454,7 @@ fun FoodAndShoppingScreen(
                                 Spacer(Modifier.height(8.dp))
                                 ExpressiveWaveProgressBar(progress = done.toFloat() / total)
                                 Spacer(Modifier.height(10.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     ExpressiveBadgeChip(strings.extra.foodFilterAllFmt.fmt(state.checklist.size), selected = packingFilter == 0, onClick = { packingFilter = 0 })
                                     ExpressiveBadgeChip(strings.extra.foodFilterUncheckedFmt.fmt(state.checklist.size - done), color = tokens.warningColor, selected = packingFilter == 1, onClick = { packingFilter = 1 })
                                     ExpressiveBadgeChip(strings.extra.foodFilterCheckedFmt.fmt(done), color = tokens.successColor, selected = packingFilter == 2, onClick = { packingFilter = 2 })
