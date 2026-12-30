@@ -1,5 +1,6 @@
 package com.example.desktop
 
+import com.example.core.i18n.AppLanguage
 import com.example.core.platform.platformReadTicket
 import com.example.core.platform.platformTicketDots
 import com.example.data.models.ChecklistItem
@@ -13,6 +14,7 @@ import com.example.domain.TicketCode
 import com.example.domain.TripAnalyticsEngine
 import com.example.domain.TripBookings
 import com.example.domain.TripCopy
+import com.example.domain.TripDates
 import com.example.domain.TripDayStatus
 import com.example.domain.TripIcs
 import com.example.domain.TripReminders
@@ -206,6 +208,27 @@ class TripFeaturesTest {
         listOf("山下公園", "海で泳ぐ", "花火大会", "山登り", "Walk in the park", "Beach").forEach { assertTrue(it, outside(it)) }
         listOf("海鮮丼の昼食", "北海道物産展", "海遊館", "山手線で移動", "和歌山駅", "東海道新幹線", "Parking", "Search for souvenirs", "カフェ")
             .forEach { assertFalse(it, outside(it)) }
+    }
+
+    @Test
+    fun aDateIsReadHoweverItIsTyped() {
+        mapOf(
+            "2027-05-02" to "2027-05-02", "2027/5/2" to "2027-05-02", "２０２７年５月２日（日）" to "2027-05-02", "20270502" to "2027-05-02", "2027.5.2" to "2027-05-02",
+            "5月2日" to "2027-05-02", "12/31" to "2026-12-31", "1/1" to "2027-01-01", "2/29" to "2028-02-29", "2027-02-30" to "2027-02-30", "春ごろ" to "春ごろ", "" to ""
+        ).forEach { (typed, iso) -> assertEquals(typed, iso, TripDates.tidy(typed, today = "2026-12-31")) }
+        assertEquals(listOf(true, false, false), listOf("2027-05-02", "2027-02-30", "春ごろ").map(TripDates::isDate))
+        // Every day from 1999 to 2101 there and back, against the calendar of Java.
+        var day = java.time.LocalDate.of(1999, 1, 1)
+        while (day.year < 2101) {
+            val n = TripDates.epochDay(day.toString())
+            assertEquals(day.toEpochDay().toInt(), n)
+            assertEquals(day.toString(), TripDates.iso(n))
+            assertEquals(day.dayOfWeek.value % 7, TripDates.weekday(n))
+            day = day.plusDays(1)
+        }
+        AppLanguage.entries.forEach { language ->
+            listOf(1, 2, 3, 10).forEach { days -> assertEquals("$language", days, com.example.domain.TripAutoMode.tripLengthDays(TripDates.lengthLabel(days, language))) }
+        }
     }
 
     @Test

@@ -20,6 +20,8 @@ import com.example.ui.features.EarlierTripModal
 import com.example.ui.features.DeviceCheck
 import com.example.ui.features.DeviceCheckModal
 import com.example.ui.features.TodayModeModal
+import com.example.ui.features.TripCalendarDialog
+import com.example.ui.features.TripEditorModal
 import com.example.ui.screens.CareAndSafetyScreen
 import com.example.ui.screens.FoodAndShoppingScreen
 import com.example.ui.screens.WalletAndMemoriesScreen
@@ -171,6 +173,32 @@ class TripFeatureScreensTest {
             screen.stage.close()
         }
         DeviceCheck.answers.clear()
+    }
+
+    @Test
+    fun theDaysOfATripAreChosenOnACalendar() {
+        listOf("LIQUID", "M3E+ORIGINAL").forEach { style ->
+            var picked: Pair<String, Int>? = null
+            val screen = on(style) { TripCalendarDialog("2027-05-29", "2泊3日", { iso, days -> picked = iso to days }) {} }
+            assertTrue(screen.says("5月29日(土) 〜 5月31日(月)") && screen.says("2泊3日"))
+            screen.picture("calendar_$style")
+            screen.tap("calendar_2027-05-30")
+            assertTrue(screen.says("帰る日を押してください"))
+            screen.tap("calendar_after")
+            screen.tap("calendar_2027-06-02")
+            screen.picture("calendar_next_$style")
+            screen.tap("calendar_done")
+            assertEquals("2027-05-30" to 4, picked)
+            screen.stage.close()
+        }
+        val controller = planner()
+        val form = on("LIQUID", 1100) { TripEditorModal(controller, isEditExisting = true, onFromEarlierTrip = {}) {} }
+        form.type("trip_start", "2027/5/2")
+        assertTrue(form.says("5月2日(日)"))
+        form.picture("trip_form")
+        form.stage.close()
+        controller.updateTravelPlan(controller.uiState.value.activePlan!!.copy(startDateString = "2027/5/2"))
+        assertEquals("2027-05-02" to "2027", controller.uiState.value.activePlan!!.let { it.startDateString to it.year })
     }
 
     @Test

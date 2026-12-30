@@ -1,5 +1,7 @@
 package com.example.ui.features
 
+import com.example.domain.TripDates
+import androidx.compose.material.icons.filled.Event
 import com.example.core.uikit.insetPanel
 import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.layout.Arrangement
@@ -132,6 +134,7 @@ fun TripEditorModal(
     }
     var memo by remember(formKey) { mutableStateOf(existing?.memo ?: "") }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showCalendar by remember { mutableStateOf(false) }
 
     if (showDeleteConfirm && existing != null) {
         ExpressiveConfirmDialog(
@@ -186,8 +189,12 @@ fun TripEditorModal(
             ExpressiveGlassTextField(value = destination, onValueChange = { destination = it }, label = { Text(strings.modals.tripDestHint) }, modifier = Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ExpressiveGlassTextField(value = days, onValueChange = { days = it }, label = { Text(strings.modals.tripDaysHint) }, modifier = Modifier.weight(1f))
-                ExpressiveGlassTextField(value = startDate, onValueChange = { startDate = it }, label = { Text(strings.modals.tripStartHint) }, modifier = Modifier.weight(1f))
+                ExpressiveGlassTextField(value = startDate, onValueChange = { startDate = it }, label = { Text(strings.modals.tripStartHint) }, modifier = Modifier.weight(1f).testTag("trip_start"))
             }
+            DateSays(startDate)
+            ExpressiveTonalButton(
+                text = "カレンダーで選ぶ", icon = Icons.Default.Event, onClick = { showCalendar = true }, modifier = Modifier.fillMaxWidth().testTag("trip_calendar_open")
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ExpressiveGlassTextField(value = transport, onValueChange = { transport = it }, label = { Text(strings.modals.tripTransportHint) }, modifier = Modifier.weight(1f))
                 ExpressiveGlassTextField(value = homeLocation, onValueChange = { homeLocation = it }, label = { Text(strings.modals.tripHomeHint) }, modifier = Modifier.weight(1f))
@@ -229,6 +236,13 @@ fun TripEditorModal(
                 },
                 modifier = Modifier.fillMaxWidth()
             )
+
+            if (showCalendar) {
+                TripCalendarDialog(TripDates.tidy(startDate), days, { iso, length ->
+                    startDate = iso
+                    days = TripDates.lengthLabel(length, strings.language)
+                }) { showCalendar = false }
+            }
 
             if (existing != null) {
                 ExpressiveTonalButton(

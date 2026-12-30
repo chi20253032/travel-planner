@@ -2,6 +2,13 @@ package com.example.core.i18n
 
 /** One sentence a line, Japanese => English, with {} for what changes. */
 internal const val SAID = """
+いつ行きますか => When do you go?
+帰る日を押してください（日帰りなら同じ日） => Now press the day you are back (the same day for a day trip)
+この日にする => Take these days
+前の月 => Month before
+次の月 => Next month
+カレンダーで選ぶ => Choose on a calendar
+日付として読めません（例：2027-05-02、5月2日） => Not a date the app can read (such as 2027-05-02)
 「{}」を消しました => "{}" was deleted
 消しました => Deleted
 平熱 {}℃、いま {}℃ => Usually {}°C, now {}°C

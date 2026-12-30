@@ -180,24 +180,8 @@ object TripIcs {
 
     private fun two(n: Int) = n.toString().padStart(2, '0')
 
-    /** Days since 1970 of "2027-05-02". */
-    fun epochDay(iso: String): Int {
-        val month = iso.substring(5, 7).toInt()
-        val year = iso.substring(0, 4).toInt() - if (month <= 2) 1 else 0
-        val dayOfYear = (153 * (month + if (month > 2) -3 else 9) + 2) / 5 + iso.substring(8, 10).toInt() - 1
-        return year * 365 + year / 4 - year / 100 + year / 400 + dayOfYear - 719468
-    }
+    private fun epochDay(iso: String): Int = TripDates.epochDay(iso)
 
     /** "20270502" of the days since 1970. */
-    private fun date(epochDay: Int): String {
-        val z = epochDay + 719468
-        val era = z / 146097
-        val inEra = z - era * 146097
-        val yearOfEra = (inEra - inEra / 1460 + inEra / 36524 - inEra / 146096) / 365
-        val dayOfYear = inEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100)
-        val shifted = (5 * dayOfYear + 2) / 153
-        val month = if (shifted < 10) shifted + 3 else shifted - 9
-        val year = yearOfEra + era * 400 + if (month <= 2) 1 else 0
-        return "${year.toString().padStart(4, '0')}${two(month)}${two(dayOfYear - (153 * shifted + 2) / 5 + 1)}"
-    }
+    private fun date(epochDay: Int): String = TripDates.iso(epochDay).replace("-", "")
 }

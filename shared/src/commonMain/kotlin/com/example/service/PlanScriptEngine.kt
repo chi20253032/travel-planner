@@ -436,7 +436,7 @@ object PlanScriptEngine {
                             accommodation = f["accommodation"] ?: current.accommodation,
                             reservationStatus = f["reservationStatus"] ?: current.reservationStatus,
                             memo = f["memo"] ?: rawOp.note ?: current.memo,
-                            startDateString = f["startDateString"] ?: current.startDateString,
+                            startDateString = f["startDateString"]?.let { com.example.domain.TripDates.tidy(it) } ?: current.startDateString,
                             homeLocation = f["homeLocation"] ?: current.homeLocation,
                             updatedAt = platformCurrentTimeMillis()
                         )

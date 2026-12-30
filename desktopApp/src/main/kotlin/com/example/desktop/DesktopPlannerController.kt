@@ -50,6 +50,7 @@ import com.example.domain.MealGuard
 import com.example.domain.TripAutoAction
 import com.example.domain.TripAutoMode
 import com.example.domain.PhotoInfo
+import com.example.domain.TripDates
 import com.example.domain.TripDay
 import com.example.domain.TripDelay
 import com.example.domain.TripIcs
@@ -678,17 +679,18 @@ class DesktopPlannerController(
         memo: String
     ) {
         val newId = nextEntityId()
+        val start = TripDates.tidy(startDateString)
         val plan = TravelPlan(
             id = newId,
             title = title.ifBlank { currentStrings().services.defaultPlanTitle },
             destinations = destinations.ifBlank { currentStrings().services.defaultPlanDest },
-            year = platformCurrentYear().toString(),
+            year = start.take(4).takeIf { TripDates.isDate(start) } ?: platformCurrentYear().toString(),
             days = days.ifBlank { currentStrings().services.defaultPlanDays },
             transport = transport.ifBlank { currentStrings().services.defaultPlanUnset },
             accommodation = accommodation.ifBlank { currentStrings().services.defaultPlanUnset },
             reservationStatus = reservationStatus.ifBlank { "計画中" },
             memo = memo,
-            startDateString = startDateString,
+            startDateString = start,
             homeLocation = homeLocation
         )
         mutate {
@@ -702,8 +704,10 @@ class DesktopPlannerController(
     }
 
     override fun updateTravelPlan(plan: TravelPlan) {
+        val start = TripDates.tidy(plan.startDateString)
+        val tidy = plan.copy(startDateString = start, year = if (TripDates.isDate(start)) start.take(4) else plan.year)
         mutate { st ->
-            st.copy(plans = st.plans.map { if (it.id == plan.id) plan.copy(updatedAt = platformCurrentTimeMillis()) else it })
+            st.copy(plans = st.plans.map { if (it.id == plan.id) tidy.copy(updatedAt = platformCurrentTimeMillis()) else it })
         }
         showToast(currentStrings().services.toastPlanUpdated)
     }

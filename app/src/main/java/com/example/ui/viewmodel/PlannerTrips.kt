@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.viewModelScope
+import com.example.domain.TripDates
 import com.example.core.haptics.AppHapticsManager
 import com.example.core.haptics.HapticPattern
 import com.example.core.i18n.AppLanguage
@@ -145,18 +146,19 @@ abstract class PlannerTrips(application: Application) : PlannerFamily(applicatio
     ) {
         val lang = currentLanguage()
         val s = currentStrings(lang)
+        val start = TripDates.tidy(startDateString)
         viewModelScope.launch {
             val newId = repo.dao.insertTravelPlan(
                 TravelPlan(
                     title = title.ifBlank { s.services.defaultPlanTitle },
                     destinations = destinations.ifBlank { s.services.defaultPlanDest },
-                    year = startDateString.take(4).ifBlank { java.time.LocalDate.now().year.toString() },
+                    year = start.take(4).takeIf { TripDates.isDate(start) } ?: java.time.LocalDate.now().year.toString(),
                     days = days.ifBlank { s.services.defaultPlanDays },
                     transport = transport.ifBlank { s.services.defaultPlanUnset },
                     accommodation = accommodation.ifBlank { s.services.defaultPlanUnset },
                     reservationStatus = reservationStatus,
                     memo = memo,
-                    startDateString = startDateString,
+                    startDateString = start,
                     homeLocation = homeLocation.ifBlank { defaultStationName(lang) }
                 )
             ).toInt()
@@ -170,8 +172,10 @@ abstract class PlannerTrips(application: Application) : PlannerFamily(applicatio
 
     override fun updateTravelPlan(plan: TravelPlan) {
         markPlanDirty(plan.id)
+        val start = TripDates.tidy(plan.startDateString)
+        val tidy = plan.copy(startDateString = start, year = if (TripDates.isDate(start)) start.take(4) else plan.year)
         viewModelScope.launch {
-            repo.dao.updateTravelPlan(plan.copy(updatedAt = System.currentTimeMillis()))
+            repo.dao.updateTravelPlan(tidy.copy(updatedAt = System.currentTimeMillis()))
             ShioriSyncBridge.notifyAppRevision()
             refreshWeather()
             scheduleCloudSync(plan.id)

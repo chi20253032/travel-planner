@@ -46,6 +46,8 @@ A family-first **Android & Windows Desktop** travel planning suite—bringing it
 **Put right what was entered.** Expenses, meals, places to go, things to pack and members can be changed afterwards; a member's new name is taken over wherever the old one stood.
 
 - Tick off a payment of the settlement once it was made: everyone is even, and the trip did not get dearer.
+- **Choose the days of a trip on a calendar**: tap the day you leave and the day you are back; the days between fill like water. A date may also be typed as you like ("2027/5/2", "5月2日"); one the app cannot read is said at once, instead of quietly switching off the countdown, the day guide and the reminders.
+- **Deleted by a slip?** The message about it brings it back.
 - A new meal goes to the day you choose, at the usual hour of that meal, instead of always at noon today.
 - Times are understood however they are typed ("9時半", "930", "3 pm"), and adding the same thing twice says so.
 - A child's health card (age, weight, medicine, allergies) can be written in the app itself.

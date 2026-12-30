@@ -80,6 +80,7 @@ private fun Choices(controller: TravelPlannerController, from: TripCopy, onBack:
     var noPacking by remember(from) { mutableStateOf(offer.unusedPacking) }
     ExpressiveGlassTextField(value = title, onValueChange = { title = it }, label = { Text("旅行の名前") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("earlier_title"))
     ExpressiveGlassTextField(value = date, onValueChange = { date = it }, label = { Text("出発日") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    DateSays(date)
     val unused = offer.unusedStops.size + offer.unusedPacking.size
     if (unused > 0) {
         Text(

@@ -711,7 +711,7 @@ object ShioriWebApiHandler {
             "/api/create-plan" -> {
                 val svc = req.strings.services
                 val title = params["title"]?.trim().orEmpty().ifBlank { svc.defaultPlanTitle }
-                val startDate = params["startDate"]?.trim().orEmpty()
+                val startDate = com.example.domain.TripDates.tidy(params["startDate"].orEmpty())
                 val defaultStation = if (AppLanguage.resolveEffective(req.language) == AppLanguage.JA) "東京駅" else "Tokyo Station"
                 val newId = dao.insertTravelPlan(
                     TravelPlan(
@@ -738,7 +738,7 @@ object ShioriWebApiHandler {
             "/api/update-plan" -> {
                 val plan = if (travelId > 0) dao.getTravelPlanById(travelId).first() else null
                 if (plan != null) {
-                    val startDate = params["startDate"]?.trim() ?: plan.startDateString
+                    val startDate = params["startDate"]?.let { com.example.domain.TripDates.tidy(it) } ?: plan.startDateString
                     dao.updateTravelPlan(
                         plan.copy(
                             title = params["title"]?.trim()?.takeIf { it.isNotBlank() } ?: plan.title,

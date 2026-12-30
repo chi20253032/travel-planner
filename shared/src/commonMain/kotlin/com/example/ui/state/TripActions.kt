@@ -35,6 +35,7 @@ import com.example.domain.EarlierTrip
 import com.example.domain.GlobalSearchEngine
 import com.example.domain.GlobalSearchHit
 import com.example.domain.TripAnalyticsEngine
+import com.example.domain.TripDates
 import com.example.domain.TripDay
 import com.example.domain.TripDelay
 import com.example.domain.TripDuplicates
@@ -285,9 +286,10 @@ interface TripActions : TravelPlannerController {
         from: TripCopy, title: String, startDate: String, leaveOutStops: Set<Int>, leaveOutPacking: Set<Int>
     ) {
         val now = platformCurrentTimeMillis()
+        val start = TripDates.tidy(startDate)
         val plan = from.plan.copy(
-            id = 0, title = title.trim().ifEmpty { from.plan.title }, startDateString = startDate.trim(),
-            year = startDate.trim().take(4).ifEmpty { platformCurrentYear().toString() }, reservationStatus = "計画中",
+            id = 0, title = title.trim().ifEmpty { from.plan.title }, startDateString = start,
+            year = start.take(4).ifEmpty { platformCurrentYear().toString() }, reservationStatus = "計画中",
             timestamp = now, updatedAt = now, syncId = platformUuid()
         )
         val trip = EarlierTrip.build(from, plan, leaveOutStops, leaveOutPacking)
@@ -503,7 +505,8 @@ interface TripActions : TravelPlannerController {
     }
 
     override fun deleteExpense(record: ExpenseRecord) = remove(TripRows.EXPENSES, record)
-    override fun updateExpense(original: ExpenseRecord, updated: ExpenseRecord) = rewrite(TripRows.EXPENSES, original, updated)
+    override fun updateExpense(original: ExpenseRecord, updated: ExpenseRecord) =
+        rewrite(TripRows.EXPENSES, original, updated.copy(date = TripDates.tidy(updated.date)))
 
     override fun settlePayment(payment: SettlementPayment) {
         val travelId = desk.activeTripId() ?: return
