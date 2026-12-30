@@ -2,12 +2,8 @@ package com.example.core.uikit
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
@@ -16,7 +12,6 @@ import androidx.compose.ui.unit.dp
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.kyant.backdrop.RuntimeShader
 import com.kyant.backdrop.isRuntimeShaderSupported
-import kotlinx.coroutines.delay
 
 /**
  * Rain on a window. Small drops cling to the pane; larger ones gather, let go, run a little way and stick again,
@@ -137,20 +132,7 @@ internal fun RainOnWindow(stage: StageLayer, modifier: Modifier) {
     val sky = LocalGlassSky.current
     val dark = LocalLiquidGlassTokens.current.isDark
     val flow = LocalFlowingLight.current
-    var time by remember { mutableFloatStateOf(37f) }
-    LaunchedEffect(Unit) {
-        if (!moves()) return@LaunchedEffect
-        val opened = withFrameNanos { it }
-        var last = opened
-        while (true) {
-            delay(FRAME_MS)
-            val now = withFrameNanos { it }
-            val busy = UiActivity.featureOpen || (UiActivity.millisSinceTouch > RESTS_AFTER_MS && now - opened > RESTS_AFTER_MS * 1_000_000L)
-            if (busy) delay(300)
-            else time = (time + ((now - last) / 1e9f).coerceIn(0f, 0.1f)).let { if (it > 4000f) it - 3963f else it }
-            last = now
-        }
-    }
+    val time by windowTime()
     Box(
         modifier.graphicsLayer {
             if (size.minDimension < 2f) return@graphicsLayer
@@ -167,5 +149,3 @@ internal fun RainOnWindow(stage: StageLayer, modifier: Modifier) {
     )
 }
 
-private const val FRAME_MS = 24L
-private const val RESTS_AFTER_MS = 30_000L

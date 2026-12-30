@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.DefaultShadowColor
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.RenderEffect
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
@@ -48,6 +49,9 @@ internal expect val KEEPS_LAYERS: Boolean
 
 /** [shader] as a filter over a layer, whose picture it reads through its uniform [content]. */
 internal expect fun shaderEffect(shader: RuntimeShader, content: String): RenderEffect
+
+/** [shader] as something to paint with. */
+internal expect fun shaderBrush(shader: RuntimeShader): ShaderBrush
 
 /**
  * Something that glass in front of it can refract. It is recorded once and that one recording is both what

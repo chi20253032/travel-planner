@@ -9,6 +9,7 @@ import com.example.core.uikit.LocalGlassLight
 import com.example.core.uikit.LocalFlowingLight
 import com.example.core.uikit.LocalFloatingLight
 import com.example.core.uikit.rememberGlassSky
+import com.example.data.prefs.WindowWeather
 import com.example.core.uikit.LiquidOverscroll
 import com.example.core.uikit.PulledDrop
 import com.example.core.uikit.PullDrop
@@ -312,7 +313,8 @@ fun MainShellScreen(
     // The bar is 64dp high and floats 10dp above the system's own navigation.
     val barTop = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 74.dp
     // The light outside falls into the glass, from where it stands at this hour.
-    val sky = rememberGlassSky((destWeather ?: homeWeather)?.weatherCode)
+    val outside = destWeather ?: homeWeather
+    val sky = rememberGlassSky(outside?.weatherCode, outside?.temperatureCelsius, WindowWeather.fromCode(state.prefs.windowWeatherCode))
     val tilted = LocalGlassLight.current
     val flowing = LocalFlowingLight.current
     val skyLight = remember(tilted, sky) { { tilted() + sky.angle - GlassSky.NONE.angle } }

@@ -128,6 +128,10 @@ class GlassNatureTest {
         assertTrue("cool at night", night.light.blue > night.light.red + 0.1f)
         assertTrue("from the other side than in the morning", GlassSky.of(6 * 60, 0).angle < 20f && evening.angle > 70f)
         assertTrue(GlassSky.of(12 * 60, 61).rain && !GlassSky.of(12 * 60, 3).rain)
+        assertTrue("snow and the ice of it", GlassSky.of(12 * 60, 73).let { it.snow && it.ice && !it.rain })
+        assertTrue("a clear morning below zero", GlassSky.of(6 * 60, 0, -2.0).ice && !GlassSky.of(6 * 60, 0, 4.0).ice)
+        assertTrue("fog", GlassSky.of(12 * 60, 45).fog && !GlassSky.of(12 * 60, 3).fog)
+        assertTrue("stars come out in a clear night only", GlassSky.of(23 * 60, 0).stars == 1f && GlassSky.of(12 * 60, 0).stars == 0f && GlassSky.of(23 * 60, 3).stars == 0f)
         var last = GlassSky.of(0, null)
         for (minute in 10..1440 step 10) {
             val next = GlassSky.of(minute, null)
@@ -268,6 +272,62 @@ class GlassNatureTest {
             run(1, 1)
             assertTrue("drops have moved", changed(before, shots.last()) > 400)
             assertEquals("nothing is painted anew on a card", 0, changed(before, shots.last()) { x, y -> x.toFloat() in words.left..words.right && y.toFloat() in words.top..words.bottom })
+        }
+    }
+
+    @Composable
+    private fun TwoCards() = Column(Modifier.fillMaxSize().padding(16.dp), Arrangement.spacedBy(220.dp)) {
+        LiquidGlassCard { Text("首里城へ行く"); Text("10:00 出発") }
+        LiquidGlassCard(glowAccent = true) { Text("雪のときは水族館"); Text("手袋を忘れずに") }
+    }
+
+    @Test
+    fun snowFallsBehindTheCardsAndIceGrowsFromTheFrame() {
+        for (dark in listOf(false, true)) film(if (dark) "snow_dark" else "snow", 411, 860, dark, GlassSky.of(if (dark) 1380 else 720, 73), { TwoCards() }) {
+            // The picture of the ice is made beside the screen.
+            repeat(20) { run(6); Thread.sleep(120) }
+            run(1, 1)
+            val before = shots.last()
+            val words = checkNotNull(word("首里城"))
+            run(60, every = 12)
+            run(1, 1)
+            assertTrue("flakes have moved", changed(before, shots.last()) > 400)
+            assertEquals("nothing is painted anew on a card", 0, changed(before, shots.last()) { x, y -> x.toFloat() in words.left..words.right && y.toFloat() in words.top..words.bottom })
+        }
+    }
+
+    @Test
+    fun aFingerWipesTheFoggedWindowAndItFogsAgain() {
+        for (dark in listOf(false, true)) film(if (dark) "fog_dark" else "fog", 411, 860, dark, GlassSky.of(if (dark) 1380 else 720, 45), { TwoCards() }) {
+            run(60)
+            run(1, 1)
+            val fogged = shots.last()
+            var at = Offset(60f, 180f)
+            touch(PointerEventType.Press, at)
+            for (to in listOf(Offset(340f, 215f), Offset(80f, 255f), Offset(330f, 295f))) {
+                drag(at, to - at, 40)
+                at = to
+            }
+            touch(PointerEventType.Release, at)
+            run(1, 1)
+            assertTrue("it is clear where the finger was", changed(fogged, shots.last()) > 12_000)
+            run(150, every = 75)
+            repeat(9) { run(120) }
+            run(1, 1)
+            assertTrue("and has nearly closed again", changed(fogged, shots.last()) < 4_000)
+            repeat(4) { run(120) }
+            run(1, 1)
+            assertEquals("and then lies still as before", 0, changed(fogged, shots.last()))
+        }
+    }
+
+    @Test
+    fun starsStandInAClearNight() {
+        film("stars", 411, 860, true, GlassSky.of(1380, 0), { TwoCards() }) {
+            run(60)
+            run(1, 1)
+            val clear = shots.last()
+            film("stars_none", 411, 860, true, GlassSky.of(1380, 0).copy(stars = 0f), { TwoCards() }) { run(60); run(1, 1); assertTrue("stars show", changed(clear, shots.last()) > 150) }
         }
     }
 

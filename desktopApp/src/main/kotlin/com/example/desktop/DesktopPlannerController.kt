@@ -2620,6 +2620,10 @@ class DesktopPlannerController(
         it.copy(prefs = it.prefs.copy(tripKeepScreenOn = enabled))
     }
 
+    override fun setWindowWeather(weather: com.example.data.prefs.WindowWeather) = mutate {
+        it.copy(prefs = it.prefs.copy(windowWeatherCode = weather.name))
+    }
+
     override fun setExpLowPowerGlass(enabled: Boolean) = mutate {
         it.copy(prefs = it.prefs.copy(expLowPowerGlass = enabled))
     }

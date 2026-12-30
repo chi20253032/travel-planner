@@ -416,6 +416,7 @@ interface TravelPlannerController {
     }
     fun setTripKeepScreenOn(enabled: Boolean)
     fun setExpLowPowerGlass(enabled: Boolean)
+    fun setWindowWeather(weather: com.example.data.prefs.WindowWeather)
     fun setExpDepartureBufferRadar(enabled: Boolean)
     fun runPreTripAuditAndRepair(autoRepair: Boolean)
 

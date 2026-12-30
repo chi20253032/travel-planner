@@ -377,9 +377,10 @@ private fun BackgroundStage(
     val frost = if (resting) rememberFrost(layer) else null
     val picture = LocalGlassPicture.current
     val light = if (resting) rememberWallpaperLight(layer, Triple(LocalLiquidGlassTokens.current, picture, LocalGlassSky.current), picture != null) else null
-    Box(modifier.fillMaxSize()) {
+    val breath = remember { Breath() }
+    Box(modifier.fillMaxSize().then(if (resting && LocalGlassSky.current.fog) breath.touched else Modifier)) {
         Box(Modifier.matchParentSize().movesAlone().then(if (liquid) Modifier.stageLayer(layer) else Modifier)) { background() }
-        if (resting && rainRuns()) RainOnWindow(layer, Modifier.matchParentSize())
+        if (resting) WindowWeatherLayers(layer, frost?.blurred as? StageLayer, breath, Modifier.matchParentSize())
         CompositionLocalProvider(LocalGlassBackdrop provides if (liquid) layer else LocalGlassBackdrop.current, LocalWallpaperLight provides light, LocalFrost provides frost) {
             Box(Modifier.fillMaxSize(), content = content)
         }

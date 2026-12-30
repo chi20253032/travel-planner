@@ -29,6 +29,7 @@ import com.example.core.designsystem.CustomGlyphIcon
 import com.example.core.designsystem.ExpressiveBadgeChip
 import com.example.core.designsystem.ExpressiveGlassSwitch
 import com.example.core.designsystem.ExpressiveGradientButton
+import com.example.core.designsystem.ExpressiveSegmentedGroup
 import com.example.core.designsystem.FamilyTravelExpressiveTheme
 import com.example.core.designsystem.LiquidGlassCard
 import com.example.core.designsystem.LocalLiquidGlassTokens
@@ -39,6 +40,7 @@ import com.example.core.platform.platformClickableCursor
 import com.example.data.prefs.AppPreferencesState
 import com.example.data.prefs.UiStyle
 import com.example.data.prefs.UiStyleLayer
+import com.example.data.prefs.WindowWeather
 import com.example.ui.state.TravelPlannerController
 
 /** Chooses the look: each style on its own, or any mix of them, with a live preview of every mix. */
@@ -73,6 +75,7 @@ fun UiStyleCard(prefs: AppPreferencesState, controller: TravelPlannerController)
         ) {
             UiStyle.ALL.forEach { option -> StylePreview(option, prefs.flowingGradientsEnabled && !prefs.expLowPowerGlass, option == style) { controller.setUiStyle(option) } }
         }
+        if (style.pureLiquid) WindowWeatherChoice(prefs, controller)
         if (style.liquid) {
             Text(
                 "Liquid Glass: AndroidLiquidGlass © Kyant（Apache License 2.0）",
@@ -92,6 +95,25 @@ fun UiStyleCard(prefs: AppPreferencesState, controller: TravelPlannerController)
             }
         }
     }
+}
+
+/** Which weather the window behind the glass shows. */
+@Composable
+private fun WindowWeatherChoice(prefs: AppPreferencesState, controller: TravelPlannerController) {
+    val chosen = WindowWeather.fromCode(prefs.windowWeatherCode)
+    Text("窓の外の天気", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp))
+    Text(
+        if (chosen == WindowWeather.FOG) "くもったガラスは指でふけます。しばらくすると、またくもります" else "ガラスの後ろに、雨粒や雪、霜、夜の星が見えます",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(bottom = 6.dp)
+    )
+    ExpressiveSegmentedGroup(
+        options = WindowWeather.entries.map { com.example.core.i18n.said(it.label) },
+        selectedIndex = chosen.ordinal,
+        onSelect = { controller.setWindowWeather(WindowWeather.entries[it]) },
+        modifier = Modifier.testTag("setting_window_weather")
+    )
 }
 
 @Composable

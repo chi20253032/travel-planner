@@ -111,6 +111,7 @@ class AppSettingsDataStore(private val context: Context) {
         val TRIP_MODE_SNAPSHOT_JSON = stringPreferencesKey("trip_mode_snapshot_json")
         val TRIP_KEEP_SCREEN_ON = booleanPreferencesKey("trip_keep_screen_on")
         val EXP_LOW_POWER_GLASS = booleanPreferencesKey("exp_low_power_glass")
+        val WINDOW_WEATHER = stringPreferencesKey("window_weather")
         val EXP_DEPARTURE_BUFFER_RADAR = booleanPreferencesKey("exp_departure_buffer_radar")
         val TRIP_AUTO_MODE = booleanPreferencesKey("trip_auto_mode")
         val TRIP_AUTO_PRESET = stringPreferencesKey("trip_auto_preset")
@@ -225,6 +226,7 @@ class AppSettingsDataStore(private val context: Context) {
                 tripModeSnapshotJson = prefs[Keys.TRIP_MODE_SNAPSHOT_JSON] ?: "",
                 tripKeepScreenOn = prefs[Keys.TRIP_KEEP_SCREEN_ON] ?: false,
                 expLowPowerGlass = prefs[Keys.EXP_LOW_POWER_GLASS] ?: false,
+                windowWeatherCode = WindowWeather.fromCode(prefs[Keys.WINDOW_WEATHER]).name,
                 expDepartureBufferRadar = prefs[Keys.EXP_DEPARTURE_BUFFER_RADAR] ?: true,
                 tripAutoMode = prefs[Keys.TRIP_AUTO_MODE] ?: true,
                 tripAutoPreset = prefs[Keys.TRIP_AUTO_PRESET] ?: "",
@@ -443,6 +445,8 @@ class AppSettingsDataStore(private val context: Context) {
     suspend fun setTripKeepScreenOn(enabled: Boolean) = edit {
         it[Keys.TRIP_KEEP_SCREEN_ON] = enabled
     }
+
+    suspend fun setWindowWeather(weather: WindowWeather) = edit { it[Keys.WINDOW_WEATHER] = weather.name }
 
     suspend fun setExpLowPowerGlass(enabled: Boolean) = edit {
         it[Keys.EXP_LOW_POWER_GLASS] = enabled

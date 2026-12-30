@@ -71,6 +71,8 @@ data class AppPreferencesState(
     val tripModeSnapshotJson: String = "",
     val tripKeepScreenOn: Boolean = false,
     val expLowPowerGlass: Boolean = false,
+    /** [WindowWeather] by name. */
+    val windowWeatherCode: String = WindowWeather.AUTO.name,
     val expDepartureBufferRadar: Boolean = true,
     val tripAutoMode: Boolean = true,
     val tripAutoPreset: String = "",

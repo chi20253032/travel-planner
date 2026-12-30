@@ -188,6 +188,13 @@ abstract class PlannerTripMode(application: Application) : PlannerSystem(applica
         }
     }
 
+    override fun setWindowWeather(weather: com.example.data.prefs.WindowWeather) {
+        viewModelScope.launch {
+            settings.setWindowWeather(weather)
+            AppHapticsManager.play(appContext, HapticPattern.TICK)
+        }
+    }
+
     override fun setExpLowPowerGlass(enabled: Boolean) {
         viewModelScope.launch {
             settings.setExpLowPowerGlass(enabled)
