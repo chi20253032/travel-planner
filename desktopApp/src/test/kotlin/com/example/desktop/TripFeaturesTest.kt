@@ -571,4 +571,26 @@ class TripFeaturesTest {
         assertTrue(uber.deepLinkUrl, "dropoff%5Blatitude%5D=35.4526&dropoff%5Blongitude%5D=139.6429" in uber.deepLinkUrl)
         quotes.forEach { java.net.URI(it.webFallbackUrl) }
     }
+
+    /** The list had whatever the map gave first, under English names, with codes for the days and the kitchen. */
+    @Test
+    fun placesNearbyAreTheNearestAndReadLikeTheirSigns() {
+        val answer = kotlinx.serialization.json.Json.parseToJsonElement(
+            """{"elements":[
+            {"type":"node","lat":35.4700,"lon":139.63,"tags":{"amenity":"restaurant","name":"とおい亭","name:en":"Far Inn"}},
+            {"type":"way","center":{"lat":35.4610,"lon":139.63},"tags":{"amenity":"restaurant","name":"すし三昧","name:en":"Sushizanmai","cuisine":"sushi;japanese","opening_hours":"Mo-Fr 11:00-22:00; Sa,Su 10:00-23:00; PH off"}},
+            {"type":"node","lat":35.4600,"lon":139.63,"tags":{"amenity":"toilets","changing_table":"yes"}},
+            {"type":"node","lat":35.4600,"lon":139.63,"tags":{"amenity":"cafe"}}]}"""
+        ) as kotlinx.serialization.json.JsonObject
+        val found = com.example.domain.NearbyPlaces.read(answer, 35.4600, 139.63, com.example.core.i18n.AppLanguage.JA)
+        assertEquals(listOf("トイレ", "すし三昧", "とおい亭"), found.map { it.name })
+        assertEquals("ジャンル: 寿司・和食 / 営業時間: 月〜金 11:00〜22:00、土・日 10:00〜23:00、祝日休み", found[1].addressOrNote)
+        assertEquals("110m", com.example.domain.NearbyPlaces.away(found[1].metres))
+        assertEquals("1.1km", com.example.domain.NearbyPlaces.away(found[2].metres))
+        assertEquals("Sushizanmai", com.example.domain.NearbyPlaces.read(answer, 35.4600, 139.63, com.example.core.i18n.AppLanguage.EN)[1].name)
+        listOf("food", "care", "all").forEach { kind ->
+            val question = com.example.domain.NearbyPlaces.question(kind, 35.46, 139.63)
+            assertEquals(question, question.count { it == '(' }, question.count { it == ')' })
+        }
+    }
 }

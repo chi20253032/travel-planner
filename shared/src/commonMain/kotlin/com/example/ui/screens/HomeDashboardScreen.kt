@@ -1079,7 +1079,7 @@ fun HomeDashboardScreen(
                                 ExpressiveBadgeChip("USD $${(jpy * rates.usdRate).formatDecimal(2)}", glyph = "currency")
                                 ExpressiveBadgeChip("EUR €${(jpy * rates.eurRate).formatDecimal(2)}", glyph = "currency")
                                 ExpressiveBadgeChip("KRW ₩${(jpy * rates.krwRate).formatDecimal(0)}", glyph = "currency")
-                                ExpressiveBadgeChip("TWD NT$${(jpy * rates.twdRate).formatDecimal(0)}", glyph = "currency")
+                                ExpressiveBadgeChip("TWD ~NT$${(jpy * rates.twdRate).formatDecimal(0)}", glyph = "currency")
                             }
                         }
 
@@ -1095,7 +1095,7 @@ fun HomeDashboardScreen(
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text("${poi.name} (${strings.localizeOsmCategory(poi.category)})", style = MaterialTheme.typography.titleSmall)
-                                        Text(poi.addressOrNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text((if (poi.metres >= 0) "${com.example.domain.NearbyPlaces.away(poi.metres)} · " else "") + poi.addressOrNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     ExpressiveActionChip(
                                         text = "+ ${strings.extra.homeAddPoiBtn}",

@@ -113,6 +113,14 @@ fun AppStrings.localizeOsmCategory(raw: String): String {
             "viewpoint" -> "展望スポット"
             "theme_park" -> "テーマパーク"
             "hotel" -> "ホテル・宿"
+            "park" -> "公園"
+            "playground" -> "遊び場"
+            "gallery" -> "美術館"
+            "zoo" -> "動物園"
+            "aquarium" -> "水族館"
+            "food_court" -> "フードコート"
+            "ice_cream" -> "アイス"
+            "doctors" -> "病院"
             else -> raw
         }
     }

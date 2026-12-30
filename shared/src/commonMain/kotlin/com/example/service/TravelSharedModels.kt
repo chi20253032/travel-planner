@@ -1,5 +1,6 @@
 package com.example.service
 
+import com.example.domain.NearbyPlaces
 import com.example.domain.TripForecast
 import androidx.compose.runtime.Immutable
 import com.example.core.foundation.AppDiagnosticsLog
@@ -85,7 +86,9 @@ data class OsmPoiResult(
     val category: String,
     val latitude: Double,
     val longitude: Double,
-    val addressOrNote: String
+    val addressOrNote: String,
+    /** From the point that was asked about; -1 where that is not known. */
+    val metres: Int = -1
 )
 
 @Serializable
@@ -654,81 +657,15 @@ object SharedTravelApisService {
         language: AppLanguage = AppLanguage.JA
     ): Result<List<OsmPoiResult>> {
         val strings = AppLocalization.stringsFor(language)
-        val langTag = "name:${strings.services.wikiLangSubdomain}"
-        return NetworkResilience.retryWithBackoff(
-            maxAttempts = 2,
-            initialDelayMs = 400L,
-            operationName = "overpass_$categoryFilter"
-        ) {
-            val radius = 2500
-            val queryBody = when (categoryFilter) {
-                "food" -> """
-                    [out:json][timeout:10];
-                    (
-                      node["amenity"~"restaurant|cafe|fast_food"](around:$radius,$lat,$lon);
-                    );
-                    out body 18;
-                """.trimIndent()
-                "care" -> """
-                    [out:json][timeout:10];
-                    (
-                      node["amenity"~"toilets|pharmacy|clinic|hospital|baby_hatch"](around:$radius,$lat,$lon);
-                      node["changing_table"="yes"](around:$radius,$lat,$lon);
-                    );
-                    out body 18;
-                """.trimIndent()
-                else -> """
-                    [out:json][timeout:10];
-                    (
-                      node["tourism"~"attraction|museum|viewpoint|theme_park|hotel"](around:$radius,$lat,$lon);
-                      node["amenity"~"restaurant|cafe|toilets"](around:$radius,$lat,$lon);
-                    );
-                    out body 20;
-                """.trimIndent()
-            }
-            val encoded = platformUrlEncode(queryBody)
+        return NetworkResilience.retryWithBackoff(maxAttempts = 2, initialDelayMs = 400L, operationName = "overpass_$categoryFilter") {
             val (code, body) = platformHttpGetText(
-                "https://overpass-api.de/api/interpreter?data=$encoded",
+                "https://overpass-api.de/api/interpreter?data=${platformUrlEncode(NearbyPlaces.question(categoryFilter, lat, lon))}",
                 "FamilyTravelPlanner/${AppBuildInfo.APP_VERSION_NAME}"
             ).getOrThrow()
             if (code !in 200..299) error(strings.extra.osmApiErrorFmt.fmt(code))
-            val root = jsonParser.parseToJsonElement(body).jsonObject
-            val elements = root["elements"]?.jsonArray ?: return@retryWithBackoff emptyList()
-            val results = mutableListOf<OsmPoiResult>()
-            for (elJson in elements) {
-                val el = elJson.jsonObject
-                val tags = el["tags"]?.jsonObject ?: continue
-                val name = (tags[langTag]?.jsonPrimitive?.content
-                    ?: tags["name:en"]?.jsonPrimitive?.content
-                    ?: tags["name"]?.jsonPrimitive?.content).orEmpty().trim()
-                if (name.isBlank()) continue
-                val cat = tags["tourism"]?.jsonPrimitive?.content
-                    ?: tags["amenity"]?.jsonPrimitive?.content
-                    ?: "attraction"
-                val noteParts = listOfNotNull(
-                    tags["cuisine"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
-                        ?.let { strings.extra.osmNoteCuisineFmt.fmt(it) },
-                    tags["changing_table"]?.jsonPrimitive?.content?.takeIf { it == "yes" }
-                        ?.let { strings.extra.osmNoteChangingTable },
-                    tags["wheelchair"]?.jsonPrimitive?.content?.takeIf { it == "yes" }
-                        ?.let { strings.extra.osmNoteWheelchair },
-                    tags["opening_hours"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
-                        ?.let { strings.extra.osmNoteHoursFmt.fmt(it) }
-                )
-                val pLat = el["lat"]?.jsonPrimitive?.doubleOrNull ?: continue
-                val pLon = el["lon"]?.jsonPrimitive?.doubleOrNull ?: continue
-                results.add(
-                    OsmPoiResult(
-                        name = name,
-                        category = cat,
-                        latitude = pLat,
-                        longitude = pLon,
-                        addressOrNote = noteParts.joinToString(" / ").ifBlank { strings.extra.osmNoteDefault }
-                    )
-                )
+            NearbyPlaces.read(jsonParser.parseToJsonElement(body).jsonObject, lat, lon, language).also {
+                AppDiagnosticsLog.info(DiagnosticCategory.API, "Overpass POI success: ${it.size} ($categoryFilter)")
             }
-            AppDiagnosticsLog.info(DiagnosticCategory.API, "Overpass POI success: ${results.size} ($categoryFilter)")
-            results
         }
     }
 

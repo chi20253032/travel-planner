@@ -299,7 +299,7 @@ fun FoodAndShoppingScreen(
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(poi.name, style = MaterialTheme.typography.titleSmall)
-                                                Text(poi.addressOrNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text((if (poi.metres >= 0) "${com.example.domain.NearbyPlaces.away(poi.metres)} · " else "") + poi.addressOrNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                             ExpressiveActionChip(strings.extra.foodAddToScheduleShort, glyph = "pin", onClick = {
                                                 controller.addFoodPlan(mealDay, mealType, poi.name, mealTime, false, poi.addressOrNote, 0L)

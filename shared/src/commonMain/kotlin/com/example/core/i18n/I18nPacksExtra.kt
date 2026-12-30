@@ -981,7 +981,7 @@ internal object I18nPacksExtra {
         osmNoteChangingTable = "Changing table",
         osmNoteWheelchair = "Wheelchair accessible",
         osmNoteHoursFmt = "Hours: %s",
-        osmNoteDefault = "OpenStreetMap POI",
+        osmNoteDefault = "Nearby",
         wikiNotFound = "No matching Wikipedia article found.",
         wikiFetchFailFmt = "Wikipedia fetch failed (HTTP %d)",
         wikiNoExtract = "Article summary unavailable.",
