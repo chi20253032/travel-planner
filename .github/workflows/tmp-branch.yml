@@ -3,7 +3,7 @@ on:
   push:
     branches: ["claude/v28"]
 permissions: {contents: read}
-concurrency: {group: tmp-branch, cancel-in-progress: true}
+concurrency: {group: "tmp-${{ github.sha }}", cancel-in-progress: true}
 jobs:
   desktop:
     name: Desktop tests
