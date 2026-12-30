@@ -48,7 +48,10 @@ welcome() {
 device wm size 1080x2280 >/dev/null; device wm density 420 >/dev/null
 "$ADB" uninstall "$APP" >/dev/null 2>&1 || true
 "$ADB" install "$APK" | tail -n 1
-device pm grant "$APP" android.permission.POST_NOTIFICATIONS
+# Questions of the system would lie over the tabs.
+for permission in POST_NOTIFICATIONS ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION; do
+  device pm grant "$APP" "android.permission.$permission"
+done
 "$ADB" logcat -c
 device am start -W -n "$APP/com.example.MainActivity" | grep -E "Status|TotalTime" || true
 for _ in $(seq 90); do words | grep -q 'text="STEP ' && break; sleep 2; done
