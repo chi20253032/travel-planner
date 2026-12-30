@@ -154,7 +154,7 @@ internal object I18nPacksExtra {
         walletSubPhotos = "写真",
         walletSubStamps = "スタンプ・ビンゴ",
         walletSubCapsule = "カプセル",
-        walletCategoryBreakdownTitle = "何に使ったか",
+        walletCategoryBreakdownTitle = "予算の分け方",
         walletNoSettlementNeeded = "今は、だれもお金を渡さなくて大丈夫です。",
         walletRecordExpenseBtn = "立替を記録する",
         walletSplitTargetFmt = "割勘: %s",

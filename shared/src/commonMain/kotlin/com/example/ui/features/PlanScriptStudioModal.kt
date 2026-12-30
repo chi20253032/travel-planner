@@ -86,7 +86,7 @@ fun PlanScriptStudioLaunchCard(
 
     LiquidGlassCard(cornerRadius = 26.dp, strong = true, glowAccent = secondaryGlow(), modifier = modifier) {
         ExpressiveSectionHeader(
-            title = if (isJa) "AIコード実行＆プラン全編集スタジオ" else "AI Code & Full Plan Editor",
+            title = if (isJa) "AIに予定をまとめて直してもらう" else "AI Code & Full Plan Editor",
             subtitle = if (isJa) {
                 "アプリ内AIや外部AIが書いたJSONスクリプトを安全に検証・実行・確認して、プランのどこでも一括変更できます"
             } else {
@@ -101,7 +101,7 @@ fun PlanScriptStudioLaunchCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             ExpressiveGradientButton(
-                text = if (isJa) "スタジオを開く" else "Open Studio",
+                text = if (isJa) "開く" else "Open Studio",
                 icon = Icons.Default.Code,
                 onClick = onOpenStudio,
                 modifier = Modifier.weight(1f).testTag("plan_script_open_btn")
@@ -163,13 +163,13 @@ fun PlanScriptStudioModal(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (isJa) "AIコード実行・検証・全編集スタジオ" else "AI Code Runner & Verifier",
+                            text = if (isJa) "AIに予定をまとめて直してもらう" else "AI Code Runner & Verifier",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = titleWeight()
                         )
                         Text(
                             text = "${AiPresetsCatalog.displayNameFor(state.prefs.aiModel)} · " +
-                                if (isJa) "サンドボックス検証実行（元に戻す対応）" else "Sandboxed dry-run & undo",
+                                if (isJa) "試してから使えます。元にも戻せます" else "Sandboxed dry-run & undo",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -193,7 +193,7 @@ fun PlanScriptStudioModal(
                     // Section 1: In-app AI Agent Code Generation
                     LiquidGlassCard(cornerRadius = 22.dp, strong = true, glowAccent = true) {
                         Text(
-                            text = if (isJa) "1. アプリ内AIエージェントにコード作成＋検証を依頼" else "1. Ask In-App AI to Write & Verify Script",
+                            text = if (isJa) "1. 直してほしいことを書く" else "1. Ask In-App AI to Write & Verify Script",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
@@ -213,7 +213,7 @@ fun PlanScriptStudioModal(
                         )
                         Spacer(Modifier.height(8.dp))
                         ExpressiveGradientButton(
-                            text = if (isJa) "AIでコード生成＆自動検証" else "Generate & Verify",
+                            text = if (isJa) "AIに書いてもらって試す" else "Generate & Verify",
                             icon = Icons.Default.AutoAwesome,
                             enabled = !isGenerating && aiInstruction.isNotBlank(),
                             onClick = {
@@ -227,7 +227,7 @@ fun PlanScriptStudioModal(
                                         scriptText = generatedJson
                                         report = controller.dryRunPlanScript(generatedJson)
                                     }.onFailure { err ->
-                                        generateError = err.message ?: if (isJa) "コード生成に失敗しました" else "Script generation failed"
+                                        generateError = err.message ?: if (isJa) "AIが書けませんでした" else "Script generation failed"
                                     }
                                 }
                             },

@@ -128,7 +128,7 @@ fun TripModeLiveBanner(
                 )
                 Column {
                     Text(
-                        text = if (enabled) "旅行中モード ON — ${if (state.prefs.tripSmartMode) "おまかせ・" else ""}${preset.labelJa}" else "旅行中モード（スマホ全体＋アプリ統合）",
+                        text = if (enabled) "旅行中モード ON — ${if (state.prefs.tripSmartMode) "おまかせ・" else ""}${preset.labelJa}" else "旅行中モード",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         maxLines = 3,
@@ -138,10 +138,10 @@ fun TripModeLiveBanner(
                         text = when {
                             enabled && progress != null -> progress
                             enabled && preset == TripModePreset.UI_ONLY -> "見た目だけ旅行仕様です。明るさ・通知・電池の設定は変えていません"
-                            enabled && isShizukuConnected -> "Shizuku連携中：画面・通知・省電力を最適化中"
-                            enabled -> "アプリ内モード稼働中（Shizuku接続で端末全体も最適化）"
-                            isShizukuConnected -> "Shizuku準備完了！出発時に1タップでスマホ全体を旅行モードへ"
-                            else -> "出発前チェック・省電力ガラス・画面常時点灯をまとめて管理"
+                            enabled && isShizukuConnected -> "Shizukuで、画面・通知・電池を旅行向きにしています"
+                            enabled -> "アプリの中だけ旅行向きです（Shizukuをつなぐとスマホ全体も）"
+                            isShizukuConnected -> "Shizukuの準備ができました。出発の時に1回押すと、スマホ全体が旅行向きになります"
+                            else -> "出発前の点検、電池の節約、画面をつけたままにする所"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -286,11 +286,11 @@ fun TripModeControlCenterCard(
         modifier = modifier.testTag("trip_mode_control_center_card")
     ) {
         ExpressiveSectionHeader(
-            title = "旅行中モード Control Center",
+            title = "旅行中モード",
             subtitle = if (isShizukuConnected) {
-                "Shizukuでスマホ全体とアプリを最適化（いつでも旅行前へ自動復元）"
+                "スマホ全体を旅行向きにします（いつでも元に戻せます）"
             } else {
-                "アプリ内旅行モード＆出発前安定化ツール"
+                "旅行向きの見た目と、出発前の点検"
             },
             emoji = if (enabled) activePreset.glyph else "travel_plane"
         ) {
@@ -307,7 +307,7 @@ fun TripModeControlCenterCard(
         ExpressiveGradientButton(
             text = when {
                 isBusy -> "処理中..."
-                enabled -> "旅行中モードを終了して元に戻す"
+                enabled -> "旅行中モードを終える"
                 state.prefs.tripSmartMode || state.prefs.tripAutoPreset.isBlank() -> "旅行中モードをONにする（おまかせ）"
                 else -> "旅行中モードをONにする（${TripAutoMode.autoPreset(state.prefs).labelJa}）"
             },
@@ -329,7 +329,7 @@ fun TripModeControlCenterCard(
 
         // Preset selector
         Text(
-            text = "プリセット切替（元のスマホ設定は上書きせず安全に保持）",
+            text = "使い方を選ぶ（元のスマホの設定は残してあります）",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -393,7 +393,7 @@ fun TripModeControlCenterCard(
             testTag = "trip_reminders_switch"
         )
         TripModeToggleRow(
-            title = "アプリの見た目も旅行仕様にする",
+            title = "アプリの見た目も旅行用にする",
             subtitle = "旅行中モードの間だけ、下で選んだ色・文字サイズ・明暗で表示します",
             checked = state.prefs.tripAppTheme,
             onCheckedChange = { controller.setTripAppTheme(it) },
@@ -402,7 +402,7 @@ fun TripModeControlCenterCard(
 
         Spacer(Modifier.height(10.dp))
         val look = state.prefs.tripLook
-        TripLookRow("旅行カラー", TripColor.entries, look.color, { it.labelJa }, isBusy, "trip_color") {
+        TripLookRow("旅行の色", TripColor.entries, look.color, { it.labelJa }, isBusy, "trip_color") {
             controller.setTripLook(look.copy(color = it))
         }
         TripLookRow("文字の大きさ", TripTextSize.entries, look.textSize, { it.labelJa }, isBusy, "trip_text") {
@@ -441,11 +441,11 @@ fun TripModeControlCenterCard(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Shield,
-                                contentDescription = "Shizuku連携ステータス",
+                                contentDescription = "Shizukuの様子",
                                 tint = if (isShizukuConnected) tokens.successColor else tokens.warningColor
                             )
                             Text(
-                                text = if (isShizukuConnected) "スマホ全体制御: Shizuku接続済み" else "スマホ全体制御: Shizuku未接続",
+                                text = if (isShizukuConnected) "スマホ全体: Shizukuとつながっています" else "スマホ全体: Shizukuとつながっていません",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold
                             )
@@ -514,7 +514,7 @@ fun TripModeControlCenterCard(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "旅行前の設定バックアップを安全に保持中",
+                                text = "旅行の前の設定を残してあります",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = tokens.successColor,
                                 fontWeight = FontWeight.SemiBold,
@@ -547,7 +547,7 @@ fun TripModeControlCenterCard(
                 tint = MaterialTheme.colorScheme.primary
             )
             Text(
-                text = "実験的機能 (Beta)",
+                text = "ためしの機能",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold
             )
@@ -556,23 +556,23 @@ fun TripModeControlCenterCard(
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TripModeToggleRow(
-                title = "省電力ガラスモード",
-                subtitle = "背景の流れるグラデーションアニメーションを停止し、旅行中の電池消費と発熱を抑えます",
+                title = "電池を節約する",
+                subtitle = "背景の動きを止めて、電池の減りと熱さをおさえます",
                 checked = state.prefs.expLowPowerGlass,
                 onCheckedChange = { controller.setExpLowPowerGlass(it) },
                 testTag = "exp_low_power_glass_switch"
             )
             TripModeToggleRow(
-                title = "出発バッファ・遅延リプル検知",
-                subtitle = "20分未満のタイトな乗換・予定間隔を自動検知し、ホームで1タップ+15分シフトを提案します",
+                title = "移動の時間が短い所を教える",
+                subtitle = "次の予定まで20分ない所を見つけ、ホームで15分ずらせるようにします",
                 checked = state.prefs.expDepartureBufferRadar,
                 onCheckedChange = { controller.setExpDepartureBufferRadar(it) },
                 testTag = "exp_departure_radar_switch"
             )
             if (!isDesktopPlatform) {
                 TripModeToggleRow(
-                    title = "旅行中モード時は画面常時点灯",
-                    subtitle = "アプリ表示中のみスリープを防止（マップや旅程の確認に便利）",
+                    title = "旅行中は画面をつけたままにする",
+                    subtitle = "このアプリを見ている間だけ、画面が消えません",
                     checked = state.prefs.tripKeepScreenOn,
                     onCheckedChange = { controller.setTripKeepScreenOn(it) },
                     testTag = "trip_keep_screen_on_switch"
@@ -609,12 +609,12 @@ fun TripModeControlCenterCard(
                     ) {
                         Icon(
                             imageVector = if (audit.badge == "READY") Icons.Default.CheckCircle else Icons.Default.Schedule,
-                            contentDescription = "出発前ヘルスチェック",
+                            contentDescription = "出発前の点検",
                             tint = auditTint
                         )
                         Column {
                             Text(
-                                text = "明日の旅行前ヘルスチェック",
+                                text = "明日の旅行の点検",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
@@ -628,7 +628,7 @@ fun TripModeControlCenterCard(
                     ExpressiveBadgeChip(
                         text = when (audit.badge) {
                             "READY" -> "準備OK"
-                            "NEEDS_FIX" -> "要修復"
+                            "NEEDS_FIX" -> "直す所あり"
                             else -> "要確認"
                         },
                         color = auditTint,
@@ -664,13 +664,13 @@ fun TripModeControlCenterCard(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     ExpressiveTonalButton(
-                        text = "再診断",
+                        text = "もう一度調べる",
                         icon = Icons.Default.BatteryChargingFull,
                         onClick = { controller.runPreTripAuditAndRepair(autoRepair = false) },
                         modifier = Modifier.testTag("trip_preflight_check_btn")
                     )
                     ExpressiveTonalButton(
-                        text = if (audit.hasAutoRepairableIssues) "自動修復して整える" else "重複・順序チェック実行",
+                        text = if (audit.hasAutoRepairableIssues) "まとめて直す" else "重なりと順番を調べる",
                         icon = Icons.Default.Build,
                         tint = if (audit.hasAutoRepairableIssues) tokens.warningColor else tokens.successColor,
                         onClick = { controller.runPreTripAuditAndRepair(autoRepair = true) },

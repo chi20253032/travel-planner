@@ -309,15 +309,15 @@ object V61Translations {
 
     fun windowsCompanionBadge(lang: AppLanguage): String = pick(
         lang,
-        ja = "Windowsデスクトップ版 LAN同期対応 (/api/desktop-snapshot)",
-        en = "Windows Desktop LAN Sync Ready (/api/desktop-snapshot)",
-        zhCn = "支持 Windows 桌面版局域网同步 (/api/desktop-snapshot)",
-        zhTw = "支援 Windows 桌面版區網同步 (/api/desktop-snapshot)",
-        ko = "Windows 데스크톱 LAN 동기화 지원 (/api/desktop-snapshot)",
-        es = "Sincronización LAN Windows lista (/api/desktop-snapshot)",
-        fr = "Synchro LAN Windows prête (/api/desktop-snapshot)",
-        de = "Windows-Desktop LAN-Sync bereit (/api/desktop-snapshot)",
-        pt = "Sincronização LAN Windows pronta (/api/desktop-snapshot)"
+        ja = "パソコン版（Windows）ともつながります",
+        en = "Works with the Windows app too",
+        zhCn = "支持 Windows 桌面版局域网同步",
+        zhTw = "支援 Windows 桌面版區網同步",
+        ko = "Windows 데스크톱 LAN 동기화 지원",
+        es = "Sincronización LAN Windows lista",
+        fr = "Synchro LAN Windows prête",
+        de = "Windows-Desktop LAN-Sync bereit",
+        pt = "Sincronização LAN Windows pronta"
     )
 
     fun obtainiumManagedTitle(lang: AppLanguage): String = pick(

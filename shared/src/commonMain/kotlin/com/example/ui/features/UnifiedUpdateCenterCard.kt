@@ -99,9 +99,9 @@ fun UnifiedUpdateCenterCard(
 
     LiquidGlassCard(cornerRadius = 28.dp, strong = true, modifier = modifier.testTag("unified_update_center_card")) {
         ExpressiveSectionHeader(
-            title = if (isJa) "アップデートセンター" else "Update Center",
+            title = if (isJa) "アプリの更新" else "Update Center",
             subtitle = if (isJa) {
-                "軽量データ更新（画面着せ替え・パック）とアプリ本体更新をまとめて管理"
+                "見本やお知らせの更新と、アプリの更新"
             } else {
                 "Manage quick data updates (SDUI theme & packs) and app updates in one place"
             },
@@ -134,7 +134,7 @@ fun UnifiedUpdateCenterCard(
         ExpressiveGradientButton(
             text = when {
                 isAnyBusy -> if (isJa) "更新を確認中..." else "Checking Updates..."
-                else -> if (isJa) "データ＋アプリを一括確認" else "Check Data & App Updates"
+                else -> if (isJa) "全部まとめて調べる" else "Check Data & App Updates"
             },
             icon = if (isAnyBusy) Icons.Default.CloudDownload else Icons.Default.Refresh,
             enabled = !isAnyBusy,
@@ -151,7 +151,7 @@ fun UnifiedUpdateCenterCard(
         Spacer(Modifier.height(12.dp))
 
         Text(
-            text = if (isJa) "データ更新（本体再インストール不要）" else "Quick Data Update (No Reinstall)",
+            text = if (isJa) "見本やお知らせの更新（入れ直しなし）" else "Quick Data Update (No Reinstall)",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold
         )
@@ -190,7 +190,7 @@ fun UnifiedUpdateCenterCard(
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("sdui_preview_btn")
             )
             ExpressiveTonalButton(
-                text = if (isJa) "データのみ確認" else "Data Only",
+                text = if (isJa) "見本だけ調べる" else "Data Only",
                 icon = Icons.Default.Refresh,
                 enabled = !isDataBusy,
                 onClick = { controller.runQuickDataUpdate(manual = true) },
@@ -206,12 +206,12 @@ fun UnifiedUpdateCenterCard(
         ) {
             Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                 Text(
-                    text = if (isJa) "更新画面を標準デザインに戻す" else "Use Default Update Screen",
+                    text = if (isJa) "更新の画面をいつもの形にする" else "Use Default Update Screen",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = if (isJa) "配信テーマを使わずシンプルな表示で固定します" else "Override remote SDUI theme with default glass card",
+                    text = if (isJa) "届いた飾りを使わず、シンプルに出します" else "Override remote SDUI theme with default glass card",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -297,7 +297,7 @@ fun UnifiedUpdateCenterCard(
         if (contentBundle.templates.blueprints.isNotEmpty() || contentBundle.seasonalSpots.spots.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
             Text(
-                text = if (isJa) "配信コンテンツを使う" else "Use Delivered Content",
+                text = if (isJa) "届いたものを使う" else "Use Delivered Content",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold
             )
@@ -350,9 +350,9 @@ fun UnifiedUpdateCenterCard(
 
         Text(
             text = if (isDesktop) {
-                if (isJa) "アプリ本体更新（Windows版 / GitHub Releases）" else "App Update (Windows / GitHub Releases)"
+                if (isJa) "アプリの更新（Windows版）" else "App Update (Windows / GitHub Releases)"
             } else {
-                if (isJa) "アプリ本体更新（Android APK / Shizuku・Obtainium）" else "App Update (Android APK / Shizuku・Obtainium)"
+                if (isJa) "アプリの更新（Android版）" else "App Update (Android APK / Shizuku・Obtainium)"
             },
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold
@@ -361,7 +361,7 @@ fun UnifiedUpdateCenterCard(
 
         when (val upd = appUpdateState) {
             is AppUpdateUiState.Idle -> Text(
-                text = if (isJa) "現在 v${AppBuildInfo.APP_VERSION_NAME} を使用中。「一括確認」で最新版をチェックできます。"
+                text = if (isJa) "現在 v${AppBuildInfo.APP_VERSION_NAME} を使用中。「全部まとめて調べる」で新しい版があるか分かります。"
                 else "Running v${AppBuildInfo.APP_VERSION_NAME}. Tap Check Updates above.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
