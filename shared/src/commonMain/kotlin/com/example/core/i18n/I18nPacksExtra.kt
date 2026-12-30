@@ -30,7 +30,7 @@ internal object I18nPacksExtra {
         splashPrevBtn = "戻る",
         aiNoApiBannerTitle = "Firebase AI Logic 接続待機中",
         aiNoApiBannerBody = "現在オフライン／ローカルガイドモードです。インターネット接続時にGeminiライブ応答が利用できます。",
-        aiProposalDayTimeFmt = "Day %d %s",
+        aiProposalDayTimeFmt = "%d日目 %s",
         aiProposalAmountFmt = "¥%,d",
         aiLiveStatus = "Live",
         syncConnectedChip = "リアルタイム接続",
@@ -98,7 +98,7 @@ internal object I18nPacksExtra {
         itRiderSwitchOk = "交代利用OK",
         itStrollerQueueOk = "ベビーカー列OK",
         itBestTimeFmt = "狙い目: %s",
-        itDayPickerFmt = "Day%d",
+        itDayPickerFmt = "%d日目",
 
         careKpiHydration = "水分達成",
         careKpiMembers = "参加家族",

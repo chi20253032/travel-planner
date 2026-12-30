@@ -50,7 +50,7 @@ internal object ShioriWebSectionsTrips {
 
         val timelineHtml = state.timeline.groupBy { it.day }.entries.sortedBy { it.key }.joinToString("") { (day, items) ->
             val rows = items.mapIndexed { idx, item ->
-                val searchText = esc("${item.activity} ${item.note} Day$day ${item.time}".lowercase())
+                val searchText = esc("${item.activity} ${item.note} Day$day ${s.itinerary.dayLabelFmt.fmt(day)} ${item.time}".lowercase())
                 val hasConflict = item.id in conflictIds
                 val nodeCls = if (hasConflict) "tl-spine-node conflict" else "tl-spine-node"
                 val lineHtml = if (idx < items.lastIndex) """<div class="tl-spine-line"></div>""" else ""
@@ -63,7 +63,7 @@ internal object ShioriWebSectionsTrips {
                     </div>
                     <div class="tl-spine-card">
                         <div class="glass-row" style="margin-bottom:0">
-                            <span class="time-pill">Day$day ${esc(item.time)}</span>
+                            <span class="time-pill">${esc(s.itinerary.dayLabelFmt.fmt(day))} ${esc(item.time)}</span>
                             $conflictBadge
                             <div class="row-body">
                                 <div class="row-title">${esc(item.activity)}</div>
@@ -224,7 +224,7 @@ internal object ShioriWebSectionsTrips {
             val searchText = esc("${food.restaurantName} ${food.mealType} $mealLabel ${food.note}".lowercase())
             """
             <div class="glass-row searchable" data-search="$searchText">
-                <span class="time-pill">Day${food.day} ${esc(mealLabel)}</span>
+                <span class="time-pill">${esc(s.itinerary.dayLabelFmt.fmt(food.day))} ${esc(mealLabel)}</span>
                 <div class="row-body">
                     <div class="row-title">${esc(food.restaurantName)}</div>
                     <div class="row-note">${if (food.time.isNotBlank()) esc(food.time) + " " else ""}${esc(food.note)}${if (food.cost > 0) " (${esc(w.foodCostFmt.fmt(food.cost))})" else ""}</div>

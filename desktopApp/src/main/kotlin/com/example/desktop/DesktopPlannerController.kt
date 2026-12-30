@@ -2135,7 +2135,7 @@ class DesktopPlannerController(
             return
         }
         pendingConflictsMap[remoteSyncId] = payload to doc
-        val diff = SyncConflictMergeEngine.computeDiffUi(localSnap, remoteSnap)
+        val diff = SyncConflictMergeEngine.computeDiffUi(localSnap, remoteSnap) { currentStrings().itinerary.dayLabelFmt.format(it) }
         val conflictUi = SyncConflictUi(
             docId = doc.id,
             planSyncId = remoteSyncId,

@@ -230,14 +230,14 @@ object ShioriPrintBookletEngine {
         if (snapshot.timeline.isNotEmpty()) {
             appendLine("\n[${strings.extra.printTocTimeline} (${snapshot.timeline.size})]")
             snapshot.timeline.sortedWith(compareBy({ it.day }, { it.time })).forEach { t ->
-                appendLine("- Day${t.day} ${t.time} ${t.activity}${if (t.note.isNotBlank()) " (${t.note})" else ""}")
+                appendLine("- ${strings.itinerary.dayLabelFmt.fmt(t.day)} ${t.time} ${t.activity}${if (t.note.isNotBlank()) " (${t.note})" else ""}")
             }
         }
         if (snapshot.foodPlans.isNotEmpty()) {
             appendLine("\n[${strings.extra.printTocFood} (${snapshot.foodPlans.size})]")
             snapshot.foodPlans.sortedBy { it.day }.forEach { f ->
                 val resv = if (f.isReserved) strings.extra.foodReservedChip else strings.extra.foodUnreservedChip
-                appendLine("- Day${f.day} [${strings.localizeMealType(f.mealType)}] ${f.restaurantName} ($resv)${if (f.note.isNotBlank()) " : ${f.note}" else ""}")
+                appendLine("- ${strings.itinerary.dayLabelFmt.fmt(f.day)} [${strings.localizeMealType(f.mealType)}] ${f.restaurantName} ($resv)${if (f.note.isNotBlank()) " : ${f.note}" else ""}")
             }
         }
         if (snapshot.wishPlaces.isNotEmpty()) {

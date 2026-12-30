@@ -237,7 +237,7 @@ object GlobalSearchEngine {
         }
 
         timeline.forEach { item ->
-            val sc = matchScore(item.activity, "Day${item.day} ${item.time} ${item.note}")
+            val sc = matchScore(item.activity, "Day${item.day} ${strings.itinerary.dayLabelFmt.fmt(item.day)} ${item.time} ${item.note}")
             if (sc > 0) {
                 hits.add(
                     GlobalSearchHit(

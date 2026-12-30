@@ -546,7 +546,7 @@ abstract class PlannerSync(application: Application) : PlannerBackup(application
                 expenses = payload.expenses,
                 budget = payload.budget
             )
-            val diffUi = localSnap?.let { SyncConflictMergeEngine.computeDiffUi(it, remoteSnap) }
+            val diffUi = localSnap?.let { SyncConflictMergeEngine.computeDiffUi(it, remoteSnap) { day -> AppLocalization.stringsFor(AppLanguage.SYSTEM).itinerary.dayLabelFmt.format(day) } }
 
             val conflict = SyncConflict(
                 docId = syncDoc.id,

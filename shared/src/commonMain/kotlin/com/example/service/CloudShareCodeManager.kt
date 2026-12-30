@@ -150,7 +150,7 @@ object CloudShareCodeManager {
         if (bundle.foodPlans.isNotEmpty()) {
             appendLine()
             appendLine("## ${strings.extra.shareMdFood}")
-            bundle.foodPlans.forEach { appendLine("- Day${it.day} ${strings.localizeMealType(it.mealType)}: ${it.restaurantName}") }
+            bundle.foodPlans.forEach { appendLine("- ${strings.itinerary.dayLabelFmt.fmt(it.day)} ${strings.localizeMealType(it.mealType)}: ${it.restaurantName}") }
         }
     }
 

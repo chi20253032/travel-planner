@@ -244,7 +244,7 @@ object V61Translations {
 
     fun progressStripTitle(lang: AppLanguage): String = pick(
         lang,
-        ja = "旅行準備パルス",
+        ja = "旅の準備",
         en = "Trip Readiness Pulse",
         zhCn = "出行准备脉冲",
         zhTw = "行程準備脈衝",
@@ -257,7 +257,7 @@ object V61Translations {
 
     fun progressStripPackingFmt(lang: AppLanguage): String = pick(
         lang,
-        ja = "パッキング %d/%d (%d%%) ｜ 未解消アラート %d件",
+        ja = "持ち物 %d/%d（%d%%）｜気になる点 %d件",
         en = "Packing %d/%d (%d%%) | Alerts: %d",
         zhCn = "行李清单 %d/%d (%d%%) | 提示: %d",
         zhTw = "行李清單 %d/%d (%d%%) | 提醒: %d",

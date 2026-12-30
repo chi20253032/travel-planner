@@ -347,7 +347,7 @@ fun TripHealthDiagnosticsCard(
                     )
                     report.nextEvent?.let { next ->
                         Text(
-                            text = "${ui.diagNextPrefix} Day${next.day} ${next.time} ${next.activity}",
+                            text = "${ui.diagNextPrefix} ${strings.itinerary.dayLabelFmt.fmt(next.day)} ${next.time} ${next.activity}",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                             maxLines = 1,

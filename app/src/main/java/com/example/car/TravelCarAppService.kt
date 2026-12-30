@@ -157,7 +157,7 @@ class CarTripOverviewScreen(carContext: CarContext) : Screen(carContext) {
                 .setTitle("${strings.itinerary.subTabTimeline} (${snapshot.timeline.size})")
                 .addText(
                     nextStop(snapshot.plan, snapshot.timeline)?.let {
-                        strings.extra.carNextStopFmt.format("Day${it.day} ${it.time}", it.activity)
+                        strings.extra.carNextStopFmt.format("${strings.itinerary.dayLabelFmt.format(it.day)} ${it.time}", it.activity)
                     } ?: strings.extra.carNoNextStop
                 )
                 .setBrowsable(true)
@@ -236,7 +236,7 @@ class CarItineraryScreen(
         shown.take(6).forEach { item ->
             listBuilder.addItem(
                 Row.Builder()
-                    .setTitle("Day${item.day} ${item.time}  ${item.activity}")
+                    .setTitle("${strings.itinerary.dayLabelFmt.format(item.day)} ${item.time}  ${item.activity}")
                     .addText(item.note.ifBlank { strings.extra.carDriveHudTitle })
                     .setOnClickListener {
                         screenManager.push(CarScheduleDetailScreen(carContext, item, language))
@@ -268,7 +268,7 @@ class CarScheduleDetailScreen(
         val pane = Pane.Builder()
             .addRow(
                 Row.Builder()
-                    .setTitle("Day${item.day}  ${item.time}")
+                    .setTitle("${strings.itinerary.dayLabelFmt.format(item.day)}  ${item.time}")
                     .addText(item.activity)
                     .build()
             )

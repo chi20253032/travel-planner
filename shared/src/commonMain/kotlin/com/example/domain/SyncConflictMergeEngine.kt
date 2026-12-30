@@ -29,13 +29,14 @@ object SyncConflictMergeEngine {
 
     fun computeDiffUi(
         local: TripSnapshotBundle,
-        remote: TripSnapshotBundle
+        remote: TripSnapshotBundle,
+        dayLabel: (Int) -> String = { "Day$it" }
     ): SyncConflictDiffUi {
         val localKeys = local.timeline.map { "${it.day}|${norm(it.time)}|${norm(it.activity)}" }.toSet()
         val remoteOnlyHighlights = remote.timeline
             .filter { "${it.day}|${norm(it.time)}|${norm(it.activity)}" !in localKeys }
             .take(3)
-            .map { "Day${it.day} ${it.time} ${it.activity}" }
+            .map { "${dayLabel(it.day)} ${it.time} ${it.activity}" }
         return SyncConflictDiffUi(
             localTimelineCount = local.timeline.size,
             remoteTimelineCount = remote.timeline.size,
