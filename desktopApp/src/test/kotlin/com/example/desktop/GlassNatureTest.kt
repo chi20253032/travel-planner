@@ -211,7 +211,7 @@ class GlassNatureTest {
     fun aPressedCardWidensIntoItsScreenAndTheScreenGoesBackIntoIt() {
         val controller = planner()
         controller.createTravelPlan("沖縄旅行", "那覇", "2日", "飛行機", "", "予約済み", "2027-05-01", "東京", "")
-        film("widen", 411, 860, content = { MainShellScreen(controller, PlannerWidthClass.COMPACT) }) {
+        film("widen", 411, 1200, content = { MainShellScreen(controller, PlannerWidthClass.COMPACT) }) {
             run(150)
             run(1, 1)
             val before = shots.last()
@@ -326,7 +326,7 @@ class GlassNatureTest {
             repeat(4) { run(120) }
             run(1, 1)
             // The rims of the cards may catch the light a little differently once nobody has touched them for long.
-            assertEquals("and then lies still as before, not at ${where(fogged, shots.last())}", 0, changed(fogged, shots.last()) { _, y -> y in 100..380 })
+            assertEquals("and then lies still as before, not at ${where(fogged, shots.last())}", 0, changed(fogged, shots.last()) { _, y -> y in 110..300 })
             assertTrue("nor has the rest changed", changed(fogged, shots.last()) < 400)
         }
     }

@@ -9,7 +9,7 @@ internal object I18nPacksWallet {
             subTabStamps = "スタンプ・ビンゴ",
             subTabCapsule = "カプセル",
             toastPhotosAddedFmt = "%d枚の写真を追加しました！",
-            budgetSummaryTitle = "旅の予算 vs 実支出サマリー",
+            budgetSummaryTitle = "旅の予算と使った金額",
             budgetOverFmt = "予算超過中！ ¥%,d オーバー",
             budgetRemainingFmt = "残り予算目安 ¥%,d",
             plannedBudgetLabel = "予定予算",
