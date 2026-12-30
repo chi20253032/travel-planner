@@ -89,7 +89,7 @@ object V70Translations {
         aiRetryBtn = "再試行",
         aiErrorBannerTitle = "AI応答エラー",
         aiReceiptPromptHint = "添付画像からレシート明細・金額・カテゴリを自動解析",
-        dragReorderHint = "ドラッグまたは上下ボタンで順番・移動区間を調整できます",
+        dragReorderHint = "つまんで動かすか、矢印を押すと順番を変えられます",
         moveUpDesc = "ひとつ上へ移動",
         moveDownDesc = "ひとつ下へ移動",
         moveNextDayBtn = "翌日へ",

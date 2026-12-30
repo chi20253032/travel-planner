@@ -884,7 +884,7 @@ class FamilyTravelPlannerTest {
         // Food & shopping sub-tabs
         openTab(MainTab.FOOD_GOODS)
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("駅弁・SA・銘菓図鑑").performClick()
+        composeRule.onNodeWithText("名物・駅弁").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("持ち物リスト").performClick()
         composeRule.waitForIdle()

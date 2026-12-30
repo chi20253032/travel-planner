@@ -49,7 +49,7 @@ internal object I18nPacksWallet {
             bingoSubtitleFmt = "いま %d ビンゴ。できたマスを押します",
             stampBookTitle = "旅のスタンプ帳",
             stampSpotHint = "駅・スポット名",
-            stampActionBtn = "押印",
+            stampActionBtn = "押す",
             toastEnterStampSpot = "駅・スポット名を入力してください",
             stampedByFmt = "押印: %s",
             deleteStampDesc = "スタンプ削除",
