@@ -396,7 +396,7 @@ internal class DesktopWebActions(private val planner: TravelPlannerController) {
                 ))
             }
             "/api/add-expense" -> (params["amount"]?.toLongOrNull() ?: 0L).takeIf { it > 0L && text("title").isNotBlank() }?.let { amount ->
-                planner.addExpense(text("title"), amount, text("paidBy").ifBlank { "家族" }, text("splitFor").ifBlank { "全員" }, text("category").ifBlank { "飲食" })
+                planner.addExpense(text("title"), amount, text("paidBy").ifBlank { s.members.firstOrNull()?.name ?: "家族" }, text("splitFor").ifBlank { "全員" }, text("category").ifBlank { "飲食" })
             }
             "/api/delete-expense" -> s.expenses.find { it.id == id }?.let(planner::deleteExpense)
             "/api/add-photo" -> {

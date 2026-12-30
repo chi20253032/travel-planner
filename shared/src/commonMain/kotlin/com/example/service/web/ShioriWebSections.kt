@@ -33,6 +33,8 @@ import com.example.domain.AlertSeverity
 import com.example.domain.TripAnalyticsEngine
 import com.example.service.web.ShioriWebUiHelpers.circularWaveRing
 import com.example.service.web.ShioriWebUiHelpers.esc
+import com.example.core.i18n.SaidText
+import com.example.service.web.ShioriWebUiHelpers.stickerWord
 import com.example.service.web.ShioriWebUiHelpers.medallionIcon
 import com.example.service.web.ShioriWebUiHelpers.svgIcon
 import com.example.service.web.ShioriWebUiHelpers.waveProgressBar
@@ -152,7 +154,7 @@ object ShioriWebSections {
             language = state.language
         )
         val healthPill = if (state.hasRealPlan) {
-            """<span class="health-grade-pill" title="${esc(w.heroScoreTitle)}">${svgIcon("check_shield", 11, "#ffffff")} Rank ${esc(health.readinessGrade)} ${health.readinessScore}%</span>"""
+            """<span class="health-grade-pill in-bar" title="${esc(w.heroScoreTitle)}">${svgIcon("check_shield", 11, "#ffffff")} ${esc(SaidText.say("準備 ${health.readinessScore}%", state.language))}</span>"""
         } else ""
 
         return """
@@ -176,14 +178,14 @@ object ShioriWebSections {
                     <button type="button" class="island-icon-act" onclick="openCommandPalette()" title="${esc(s.modals.cmdTitle)} (Ctrl+K)" aria-label="${esc(s.modals.cmdTitle)}">${svgIcon("search", 17)}</button>
                     <button type="button" class="island-icon-act" $undoDisabled onclick="apiAction('/api/undo-timeline', '')" title="${esc(s.itinerary.undoBtn)}" aria-label="${esc(s.itinerary.undoBtn)}">${svgIcon("undo", 17)}</button>
                     <button type="button" class="island-icon-act" $redoDisabled onclick="apiAction('/api/redo-timeline', '')" title="${esc(s.itinerary.redoBtn)}" aria-label="${esc(s.itinerary.redoBtn)}">${svgIcon("redo", 17)}</button>
-                    <button type="button" class="island-icon-act" onclick="openShioriStudio(false)" title="${esc(s.extra.homeShioriStudioTitle)}" aria-label="${esc(s.extra.homeShioriStudioTitle)}">${svgIcon("printer", 17)}</button>
-                    <button type="button" class="island-icon-act" onclick="switchTab('care')" title="${esc(s.toolsGames.crowdTitle)}" aria-label="${esc(s.toolsGames.crowdTitle)}">${svgIcon("shield", 17)}</button>
-                    <button type="button" class="island-icon-act" onclick="openModal('modalFeatureCatalog')" title="${esc(s.modals.catalogTitle)}" aria-label="${esc(s.modals.catalogTitle)}">${svgIcon("apps", 17)}</button>
+                    <button type="button" class="island-icon-act wide-only" onclick="openShioriStudio(false)" title="${esc(s.extra.homeShioriStudioTitle)}" aria-label="${esc(s.extra.homeShioriStudioTitle)}">${svgIcon("printer", 17)}</button>
+                    <button type="button" class="island-icon-act wide-only" onclick="switchTab('care')" title="${esc(s.toolsGames.crowdTitle)}" aria-label="${esc(s.toolsGames.crowdTitle)}">${svgIcon("shield", 17)}</button>
+                    <button type="button" class="island-icon-act wide-only" onclick="openModal('modalFeatureCatalog')" title="${esc(s.modals.catalogTitle)}" aria-label="${esc(s.modals.catalogTitle)}">${svgIcon("apps", 17)}</button>
                     <button type="button" class="island-icon-act" onclick="openModal('modalThemeSettings')" title="${esc(w.modalSettingsTitle)}" aria-label="${esc(w.modalSettingsTitle)}">${svgIcon("settings", 17)}</button>
                 </div>
             </div>
 
-            <div class="topbar-row" style="gap:8px;">
+            <div class="topbar-row phone-later" style="gap:8px;">
                 <select aria-label="${esc(w.planSelectAria)}" class="select-input" style="min-width:190px;max-width:320px;" onchange="selectPlanId(this.value)">
                     $planOptions
                 </select>
@@ -274,7 +276,7 @@ object ShioriWebSections {
         } else ""
 
         val stickerBadges = state.stickersList.joinToString("") { st ->
-            """<span class="chip">${svgIcon(st, 14)} ${esc(st)}</span>"""
+            """<span class="chip">${svgIcon(st.substringBefore(' '), 14)} ${esc(stickerWord(st))}</span>"""
         }
 
         val checklistDone = state.checklist.count { it.isChecked }
@@ -397,7 +399,7 @@ object ShioriWebSections {
                             <button type="button" class="primary-btn" onclick="openModal('modalCreatePlan')">${svgIcon("plus", 14)} ${esc(s.extra.homeNewPlanBtn)}</button>
                             <button type="button" class="primary-btn" onclick="openShioriStudio(false)">${svgIcon("printer", 14)} ${esc(s.extra.homeShioriPrintBtn)}</button>
                             <button type="button" class="chip-btn" onclick="openShioriStudio(true)">${svgIcon("code_spark", 14)} ${esc(s.aiCodedShiori)}</button>
-                            ${if (state.hasRealPlan) """<button type="button" class="chip-btn" onclick="openModal('modalEditPlan')">${svgIcon("edit", 14)} ${esc(s.extra.modalEditPlanBtn)}</button>""" else ""}
+                            ${if (state.hasRealPlan) """<button type="button" class="chip-btn" onclick="openModal('modalEditPlan')">${svgIcon("edit", 14)} ${esc(SaidText.say("旅行を直す", state.language))}</button>""" else ""}
                             <button type="button" class="chip-btn" onclick="switchTab('itinerary')">${svgIcon("calendar", 14)} ${esc(s.tabItinerary)}</button>
                             <button type="button" class="chip-btn" onclick="switchTab('care')">${svgIcon("shield", 14)} ${esc(s.toolsGames.crowdTitle)}</button>
                             <button type="button" class="chip-btn" onclick="switchTab('ai')">${svgIcon("ai", 14)} ${esc(s.aiTitle)}</button>
@@ -412,7 +414,7 @@ object ShioriWebSections {
                         <h2>${medallionIcon("book_open", 32)} ${esc(s.extra.homeShioriStudioTitle)}</h2>
                         <span class="badge-count">${esc(s.extra.homeShioriSavedFmt.fmt(state.prefsState.savedShioriEditions.size))}</span>
                     </div>
-                    <div class="meta" style="margin-bottom:10px;">${esc(s.modals.shioriTemplateSection)} · ${esc(w.modalShioriAiIntro)}</div>
+                    <div class="meta" style="margin-bottom:10px;">${esc(SaidText.say("6つのデザインから選んで印刷できます。AIに作ってもらうこともできます", state.language))}</div>
                     <div style="display:flex;gap:8px;flex-wrap:wrap;">
                         <button type="button" class="primary-btn" onclick="openShioriStudio(false)">${svgIcon("printer", 14)} ${esc(s.extra.homeShioriPrintBtn)}</button>
                         <button type="button" class="chip-btn" onclick="openShioriStudio(true)">${svgIcon("code_spark", 14)} ${esc(s.extra.homeShioriAiCodeBtn)}</button>
@@ -423,7 +425,7 @@ object ShioriWebSections {
                 <section class="glass-card">
                     <div class="sec-head">
                         <h2>${medallionIcon("check_shield", 32)} ${esc(s.uiKit.diagTitle)}</h2>
-                        <span class="health-grade-pill">Rank ${esc(healthReport.readinessGrade)} / ${healthReport.readinessScore}%</span>
+                        <span class="health-grade-pill">${esc(SaidText.say("準備 ${healthReport.readinessScore}%", state.language))}</span>
                     </div>
                     <div style="display:flex;align-items:center;gap:14px;">
                         ${circularWaveRing(healthReport.readinessScore, 60)}

@@ -200,8 +200,8 @@ internal object ShioriWebToolsCollab {
                             <option value="1" ${if (state.prefsState.oledBlack) "selected" else ""}>${esc(w.collabOled)}</option>
                         </select>
                         <input name="title" value="${esc(state.customTitle)}" placeholder="${esc(s.extra.modalShioriTitlePlaceholder)}" />
-                        <input name="fontScale" type="number" min="0.85" max="1.30" step="0.05" value="${state.prefsState.fontScale}" style="max-width:95px" title="${esc(s.extra.modalFontSizeLabel)}" />
-                        <input name="color" type="color" value="${esc(state.customColor)}" style="max-width:64px;padding:4px;" />
+                        ${ShioriWebUiHelpers.field(s.extra.modalFontSizeLabel, """<input name="fontScale" type="number" min="0.85" max="1.30" step="0.05" value="${state.prefsState.fontScale}" style="max-width:95px" />""")}
+                        ${ShioriWebUiHelpers.field(SaidText.say("しおりの色", state.language), """<input name="color" type="color" value="${esc(state.customColor)}" style="max-width:64px;padding:4px;min-height:40px" />""")}
                         <button type="submit">${esc(w.collabSaveSync)}</button>
                     </form>
                 </section>

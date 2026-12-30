@@ -175,6 +175,15 @@ internal object ShioriWebCssPart2 {
         .del-btn { color: #ef4444; text-decoration: none; font-size: 0.78rem; font-weight: 800; padding: 5px 9px; border-radius: 10px; background: rgba(239,68,68,0.12); white-space: nowrap; border:none; cursor:pointer; }
         .toggle-btn { text-decoration: none; display: inline-flex; align-items: center; }
         .add-form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
+        .field { display: inline-flex; flex-direction: column; gap: 3px; font-size: 0.74rem; font-weight: 700; color: var(--muted); }
+        .add-form input[type="checkbox"] { flex: 0 0 auto; min-width: 0; width: 18px; height: 18px; padding: 0; }
+        @media (max-width: 779px) {
+            /* Below 16px an iPhone zooms into the page with every field that is touched. */
+            .add-form input, .add-form textarea, .add-form select, .select-input, .text-input, .search-input { font-size: 16px; }
+            .wide-only, .health-grade-pill.in-bar { display: none !important; }
+            .topbar.dynamic-island:not(.expanded) .phone-later { display: none; }
+            .island-icon-act { width: 40px; }
+        }
         .inline-edit { background: var(--row-bg); padding: 10px; border-radius: 16px; border: 1px solid var(--card-border); margin-top: 6px; }
         .add-form input, .add-form textarea, .add-form select, .select-input, .text-input {
             flex: 1; min-width: 110px; padding: 9px 12px; border-radius: 14px;

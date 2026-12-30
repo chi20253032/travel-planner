@@ -472,7 +472,7 @@ class DesktopAppTest {
             ask("/api/add-food", mapOf("restaurant" to "中華街でお昼", "day" to "2", "time" to "12:30", "cost" to "6000"))
             ask("/api/add-wish", mapOf("name" to "赤レンガ倉庫", "area" to "みなとみらい"))
             ask("/api/add-expense", mapOf("title" to "夜行バス", "amount" to "21000", "category" to "交通"))
-            ask("/api/update-settings?darkMode=0")
+            ask("/api/update-settings?darkMode=0&appLanguage=ja")
             java.io.File("build/ui-page").apply { mkdirs() }.resolve("page.html").writeText(ask("/").second)
         } finally {
             controller.toggleShioriServer()

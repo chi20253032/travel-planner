@@ -1,6 +1,7 @@
 package com.example.service.web
 
 import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.SaidText
 import com.example.core.i18n.CatalogTranslations
 import com.example.core.i18n.localizeReservationStatus
 import com.example.core.platform.fmt
@@ -19,7 +20,7 @@ internal object ShioriWebToolsMore {
         val memoriesHtml = state.agentMemories.joinToString("") { mem ->
             """
             <div class="glass-row">
-                <span class="time-pill">${esc(mem.category)}</span>
+                ${if (Regex("[A-Z_]+").matches(mem.category)) "" else """<span class="time-pill">${esc(mem.category)}</span>"""}
                 <div class="row-body">
                     <div class="row-title">${esc(mem.memoryKey)}</div>
                     <div class="row-note">${esc(mem.memoryValue)}</div>
@@ -43,7 +44,7 @@ internal object ShioriWebToolsMore {
                         <h2>${medallionIcon("code_spark", 32)} ${esc(s.aiShioriCardTitle)}</h2>
                         <button type="button" class="primary-btn" onclick="openShioriStudio(true)">${svgIcon("code_spark", 14)} ${esc(s.aiShioriOpenBtn)}</button>
                     </div>
-                    <div class="meta">${esc(s.aiShioriCardSubtitle)}</div>
+                    <div class="meta">${esc(SaidText.say("好みを書くと、AIが旅のしおりを作ります。そのまま印刷もできます", state.language))}</div>
                 </section>
 
                 <section class="glass-card bento-full">
@@ -53,7 +54,6 @@ internal object ShioriWebToolsMore {
                     </div>
                     <form class="add-form ajax-form" action="/api/ai-config" method="post" style="margin-bottom:12px;">
                         <input name="persona" value="${esc(state.prefsState.aiPersona)}" placeholder="${esc(s.aiPersonaLabel)}" />
-                        <input name="temp" type="number" min="0" max="1.3" step="0.1" value="${state.prefsState.aiTemperature}" style="max-width:85px" />
                         <select name="killSwitch" class="select-input">
                             <option value="0" ${if (!state.prefsState.aiKillSwitchActive) "selected" else ""}>${esc(w.aiActiveOpt)}</option>
                             <option value="1" ${if (state.prefsState.aiKillSwitchActive) "selected" else ""}>${esc(w.aiKillOpt)}</option>
@@ -83,7 +83,7 @@ internal object ShioriWebToolsMore {
                     </div>
                     $memoriesHtml
                     <form class="add-form ajax-form" action="/api/ai-add-memory" method="post">
-                        <input name="category" value="FAMILY_PREFERENCE" style="max-width:160px" />
+                        <input name="category" type="hidden" value="FAMILY_PREFERENCE" />
                         <input name="key" placeholder="${esc(w.aiMemKeyHint)}" required />
                         <input name="value" placeholder="${esc(w.aiMemValHint)}" required />
                         <button type="submit">${esc(w.aiMemBtn)}</button>
@@ -417,7 +417,7 @@ internal object ShioriWebToolsMore {
                 </div>
 
                 <div id="shioriPaneAi" class="shiori-studio-pane" style="display:none;">
-                    <div class="meta" style="margin-bottom:8px;">${esc(w.modalShioriAiIntro)}</div>
+                    <div class="meta" style="margin-bottom:8px;">${esc(SaidText.say("好みを書くと、AIが旅のしおりを作ります。そのまま印刷もできます", state.language))}</div>
                     <div class="shiori-preset-grid" style="margin-bottom:10px;">$aiStylePresetBtns</div>
                     <textarea id="shioriAiPrompt" class="text-input" rows="3" style="width:100%;margin-bottom:8px;" placeholder="${esc(w.modalShioriAiPromptHint)}"></textarea>
                     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:center;">

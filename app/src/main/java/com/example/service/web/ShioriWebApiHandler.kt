@@ -1153,7 +1153,7 @@ object ShioriWebApiHandler {
                             travelId = travelId,
                             title = title,
                             amount = amount,
-                            paidByMember = params["paidBy"]?.ifBlank { "家族" } ?: "家族",
+                            paidByMember = params["paidBy"]?.ifBlank { null } ?: dao.getAllMembers().first().firstOrNull()?.name ?: "家族",
                             splitForMembers = params["splitFor"]?.ifBlank { "全員" } ?: "全員",
                             category = params["category"]?.ifBlank { "飲食" } ?: "飲食",
                             date = LocalDate.now().toString()

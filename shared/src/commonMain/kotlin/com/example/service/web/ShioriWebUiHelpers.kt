@@ -62,6 +62,13 @@ object ShioriWebUiHelpers {
         }
     }
 
+    /** A field with its name above: a number alone says nothing. */
+    fun field(label: String, input: String): String = """<label class="field"><span>${esc(label)}</span>$input</label>"""
+
+    /** A sticker is kept as the name of its picture and a word: "travel_onsen 温泉". Only the word is for people. */
+    fun stickerWord(sticker: String): String =
+        if (Regex("^[a-z][a-z0-9_]*( .*)?$").matches(sticker)) sticker.substringAfter(' ', "") else sticker
+
     fun svgIcon(key: String, sizePx: Int = 15, color: String = "currentColor"): String {
         val k = resolveIconKey(key)
         val inner = when (k) {

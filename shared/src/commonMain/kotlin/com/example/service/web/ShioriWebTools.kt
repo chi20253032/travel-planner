@@ -13,6 +13,8 @@ import com.example.data.catalog.TimeCapsuleEntry
 import com.example.data.catalog.TravelCatalogs
 import com.example.domain.TripAnalyticsEngine
 import com.example.service.web.ShioriWebUiHelpers.esc
+import com.example.core.i18n.SaidText
+import com.example.service.web.ShioriWebUiHelpers.field
 import com.example.service.web.ShioriWebUiHelpers.medallionIcon
 import com.example.service.web.ShioriWebUiHelpers.svgIcon
 
@@ -287,11 +289,11 @@ object ShioriWebTools {
                             <span class="chip">${svgIcon("receipt", 14)} ${esc(s.localizeExpenseCategory("その他"))} ¥${(budget?.otherCost ?: 0).formatGrouped()}</span>
                         </div>
                         <form class="add-form ajax-form" action="/api/update-budget" method="post">
-                            <input name="transport" type="number" min="0" value="${budget?.transportCost ?: 0}" placeholder="${esc(s.wallet.transportLabel)}" style="max-width:110px" />
-                            <input name="accom" type="number" min="0" value="${budget?.accommodationCost ?: 0}" placeholder="${esc(s.wallet.lodgingLabel)}" style="max-width:110px" />
-                            <input name="food" type="number" min="0" value="${budget?.foodCost ?: 0}" placeholder="${esc(s.wallet.foodLabel)}" style="max-width:110px" />
-                            <input name="souvenir" type="number" min="0" value="${budget?.souvenirCost ?: 0}" placeholder="${esc(s.wallet.souvenirLabel)}" style="max-width:110px" />
-                            <input name="other" type="number" min="0" value="${budget?.otherCost ?: 0}" placeholder="${esc(s.localizeExpenseCategory("その他"))}" style="max-width:110px" />
+                            ${field(s.wallet.transportLabel, """<input name="transport" type="number" min="0" value="${budget?.transportCost ?: 0}" style="max-width:110px" />""")}
+                            ${field(s.wallet.lodgingLabel, """<input name="accom" type="number" min="0" value="${budget?.accommodationCost ?: 0}" style="max-width:110px" />""")}
+                            ${field(s.wallet.foodLabel, """<input name="food" type="number" min="0" value="${budget?.foodCost ?: 0}" style="max-width:110px" />""")}
+                            ${field(s.wallet.souvenirLabel, """<input name="souvenir" type="number" min="0" value="${budget?.souvenirCost ?: 0}" style="max-width:110px" />""")}
+                            ${field(s.localizeExpenseCategory("その他"), """<input name="other" type="number" min="0" value="${budget?.otherCost ?: 0}" style="max-width:110px" />""")}
                             <button type="submit">${esc(w.walletUpdateBudget)}</button>
                         </form>
                         $settlementHtml
@@ -321,7 +323,7 @@ object ShioriWebTools {
                         <div class="add-form" style="margin-top:0;margin-bottom:10px;">
                             <input id="taxiOriginInput" value="${esc(state.plan.homeLocation.ifBlank { w.walletTaxiOriginHint })}" placeholder="${esc(w.walletTaxiOriginHint)}" />
                             <input id="taxiDestInput" value="${esc(state.plan.destinations.ifBlank { w.walletTaxiDestHint })}" placeholder="${esc(w.walletTaxiDestHint)}" />
-                            <input id="taxiKmInput" type="number" min="1" max="120" value="4.5" step="0.5" style="max-width:90px" />
+                            ${field(SaidText.say("距離（km）", state.language), """<input id="taxiKmInput" type="number" min="1" max="120" value="4.5" step="0.5" style="max-width:90px" />""")}
                             <label class="chip"><input id="taxiChildSeat" type="checkbox" checked /> ${esc(w.walletTaxiChildSeat)}</label>
                         </div>
                         <div id="taxiQuotesBox" class="cards-grid" style="margin-bottom:12px;"></div>
@@ -387,7 +389,7 @@ object ShioriWebTools {
                     <div class="cards-grid" style="margin-bottom:12px;">$capsulesHtml</div>
                     <form class="add-form ajax-form" action="/api/add-capsule" method="post">
                         <input name="title" placeholder="${esc(w.walletCapsuleTitleHint)}" required />
-                        <input name="openYear" type="number" min="2025" max="2060" value="2028" style="max-width:95px" />
+                        ${field(SaidText.say("開ける年", state.language), """<input name="openYear" type="number" min="${currentYear}" max="2100" value="${currentYear + 1}" style="max-width:95px" />""")}
                         <input name="author" value="${esc(defaultPayer)}" placeholder="${esc(w.walletCapsuleAuthorHint)}" style="max-width:100px" />
                         <input name="message" placeholder="${esc(w.walletCapsuleMsgHint)}" required />
                         <button type="submit">${esc(w.walletCapsuleBtn)}</button>

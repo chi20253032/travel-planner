@@ -18,6 +18,8 @@ import com.example.domain.TripDay
 import com.example.domain.MeetingPlaces
 import com.example.domain.TripAnalyticsEngine
 import com.example.service.web.ShioriWebUiHelpers.esc
+import com.example.core.i18n.SaidText
+import com.example.service.web.ShioriWebUiHelpers.field
 import com.example.service.web.ShioriWebUiHelpers.medallionIcon
 import com.example.service.web.ShioriWebUiHelpers.svgIcon
 import com.example.service.web.ShioriWebUiHelpers.waveProgressBar
@@ -25,6 +27,8 @@ import com.example.service.web.ShioriWebUiHelpers.waveProgressBar
 internal object ShioriWebSectionsTrips {
 
     fun buildItineraryTab(state: ShioriWebRenderState): String {
+        val dayName = SaidText.say("何日目", state.language)
+        val timeName = SaidText.say("時刻", state.language)
         val s = state.strings
         val w = state.web
         val days = state.timeline.map { it.day }.distinct().sorted()
@@ -76,8 +80,8 @@ internal object ShioriWebSectionsTrips {
                         </div>
                         <form id="edit-tl-${item.id}" class="add-form inline-edit ajax-form" action="/api/edit-timeline" method="post" style="display:none">
                             <input type="hidden" name="id" value="${item.id}" />
-                            <input name="day" type="number" min="1" value="${item.day}" style="max-width:74px" required />
-                            <input name="time" value="${esc(item.time)}" style="max-width:100px" required />
+                            ${field(dayName, """<input name="day" type="number" min="1" value="${item.day}" style="max-width:74px" required />""")}
+                            ${field(timeName, """<input name="time" ${if (Regex("[0-2][0-9]:[0-5][0-9]").matches(item.time)) "type=\"time\"" else ""} value="${esc(item.time)}" style="max-width:120px" required />""")}
                             <input name="activity" value="${esc(item.activity)}" required />
                             <input name="note" value="${esc(item.note)}" placeholder="${esc(w.tlEditNoteHint)}" />
                             <button type="submit">${esc(w.saveShort)}</button>
@@ -172,8 +176,8 @@ internal object ShioriWebSectionsTrips {
                     <div class="chips" style="margin-bottom:10px;">$dayFilterButtons</div>
                     $timelineHtml
                     <form class="add-form ajax-form" action="/api/add-timeline" method="post">
-                        <input name="day" type="number" min="1" value="1" style="max-width:74px" required />
-                        <input name="time" value="12:00" style="max-width:100px" required />
+                        ${field(dayName, """<input name="day" type="number" min="1" value="1" style="max-width:74px" required />""")}
+                        ${field(timeName, """<input name="time" type="time" value="12:00" style="max-width:120px" required />""")}
                         <input name="activity" placeholder="${esc(w.tlNewActHint)}" required />
                         <input name="note" placeholder="${esc(w.tlNewNoteHint)}" />
                         <button type="submit">${esc(w.addShort)}</button>
@@ -297,7 +301,7 @@ internal object ShioriWebSectionsTrips {
                     </div>
                     $foodHtml
                     <form class="add-form ajax-form" action="/api/add-food" method="post">
-                        <input name="day" type="number" min="1" value="1" style="max-width:72px" />
+                        ${field(SaidText.say("何日目", state.language), """<input name="day" type="number" min="1" value="1" style="max-width:74px" />""")}
                         <select name="mealType" class="select-input">
                             <option value="朝食">${esc(s.food.mealBreakfast)}</option>
                             <option value="昼食" selected>${esc(s.food.mealLunch)}</option>
@@ -386,6 +390,8 @@ internal object ShioriWebSectionsTrips {
         )
         val known = MeetingPlaces.known(state.prefsState.customRendezvousSpots, state.timeline, TripDay.current(state.plan, state.timeline))
         val allSpots = known + state.prefsState.customRendezvousSpots.filterNot(MeetingPlaces::isKnown) + localizedDefaultSpots
+        // Without one place whose position is known there is nothing to show on the round map.
+        val hasPlaces = known.isNotEmpty()
         val spotsJson = buildString {
             append("[")
             known.forEachIndexed { i, sp ->
@@ -522,10 +528,10 @@ internal object ShioriWebSectionsTrips {
                         <button type="button" id="sosWhistleBtn" class="danger-btn" onclick="toggleSosWhistle()">${svgIcon("bell", 15)} ${esc(s.care.whistleBtn)}</button>
                         <button type="button" id="sosStrobeBtn" class="chip-btn" onclick="toggleSosStrobe()">${svgIcon("sun", 15)} ${esc(s.care.flashOn)}</button>
                     </div>
-                    <div class="canvas-box" style="max-width:340px;margin:0 auto 12px auto;">
+                    ${if (!hasPlaces) "" else """<div class="canvas-box" style="max-width:340px;margin:0 auto 12px auto;">
                         <canvas id="crowdRadarCanvas" class="interactive-canvas" width="320" height="320" data-spots='${spotsJson}'></canvas>
                     </div>
-                    <div id="crowdRadarStatus" class="meta" style="text-align:center;margin-bottom:10px;">${esc(w.crowdRadarInit)}</div>
+                    <div id="crowdRadarStatus" class="meta" style="text-align:center;margin-bottom:10px;">${esc(w.crowdRadarInit)}</div>"""}
                     $spotsListHtml
                     <form class="add-form ajax-form" action="/api/add-rendezvous-spot" method="post">
                         <input name="name" placeholder="${esc(w.crowdSpotNameHint)}" required />
@@ -591,8 +597,8 @@ internal object ShioriWebSectionsTrips {
                         <form class="add-form ajax-form" action="/api/add-passport" method="post">
                             <input name="name" placeholder="${esc(w.passportNameHint)}" required />
                             <input name="age" placeholder="${esc(w.passportAgeHint)}" style="max-width:95px" />
-                            <input name="weight" type="number" step="0.5" placeholder="${esc(w.passportWeightHint)}" style="max-width:95px" />
-                            <input name="normalTemp" type="number" step="0.1" value="36.6" placeholder="${esc(w.passportTempHint)}" style="max-width:85px" />
+                            ${field(w.passportWeightHint, """<input name="weight" type="number" step="0.5" style="max-width:95px" />""")}
+                            ${field(w.passportTempHint, """<input name="normalTemp" type="number" step="0.1" value="36.6" style="max-width:95px" />""")}
                             <input name="meds" placeholder="${esc(w.passportMedsHint)}" />
                             <input name="allergies" placeholder="${esc(w.passportAllergyHint)}" />
                             <button type="submit">${esc(w.addShort)}</button>

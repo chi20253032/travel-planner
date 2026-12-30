@@ -49,7 +49,8 @@ jobs:
           if [ -f $P/page.html ]; then
             for t in home itinerary food care wallet collab ai tools; do
               sed "s#</body>#<script>setTimeout(function(){window.switchTab('$t',{silent:true});document.querySelectorAll('.modal-backdrop').forEach(function(m){m.classList.remove('open')})},300)</script></body>#" $P/page.html > $P/$t.html
-              google-chrome --headless=new --no-sandbox --hide-scrollbars --force-device-scale-factor=1.4 --window-size=500,1500 --virtual-time-budget=3000 --screenshot=$P/web_$t.png file://$PWD/$P/$t.html >/dev/null 2>&1 || true
+              echo "<body style='margin:0;background:#888'><iframe src='$t.html' style='width:390px;height:1500px;border:0'></iframe>" > $P/f_$t.html
+              google-chrome --headless=new --no-sandbox --hide-scrollbars --force-device-scale-factor=1.4 --allow-file-access-from-files --window-size=500,1500 --virtual-time-budget=4000 --screenshot=$P/web_$t.png file://$PWD/$P/f_$t.html >/dev/null 2>&1 || true
             done
           fi
           python3 .github/tmp/shots.py desktopApp/build || true
