@@ -22,9 +22,11 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -792,11 +794,21 @@ fun FamilyTravelExpressiveTheme(
             colorScheme = finalScheme,
             motionScheme = if (uiStyle.m3e) MotionScheme.expressive() else if (pureLiquid) LiquidMotionScheme else OriginalMotionScheme,
             shapes = if (uiStyle.m3e) Shapes() else ExpressiveAppShapes,
-            typography = if (uiStyle.m3e) buildM3Typography(fontScale, RoundedAppFontFamily) else buildExpressiveTypography(fontScale)
+            typography = remember(uiStyle.m3e, fontScale) { (if (uiStyle.m3e) buildM3Typography(fontScale, RoundedAppFontFamily) else buildExpressiveTypography(fontScale)).brokenBetweenWords() }
         ) {
             // Liquid Glass alone knows no ripples: what is pressed lights up and gives way.
             if (pureLiquid) CompositionLocalProvider(LocalIndication provides GlassIndication, LocalRippleConfiguration provides null) { StyleStage(content) }
             else StyleStage(content)
         }
     }
+}
+
+/** Headings go to the next line between words, not in the middle of one, and with lines of about the same length. */
+private fun Typography.brokenBetweenWords(): Typography {
+    fun TextStyle.heading() = copy(lineBreak = LineBreak.Heading)
+    return copy(
+        displayLarge = displayLarge.heading(), displayMedium = displayMedium.heading(), displaySmall = displaySmall.heading(),
+        headlineLarge = headlineLarge.heading(), headlineMedium = headlineMedium.heading(), headlineSmall = headlineSmall.heading(),
+        titleLarge = titleLarge.heading(), titleMedium = titleMedium.heading(), titleSmall = titleSmall.heading()
+    )
 }

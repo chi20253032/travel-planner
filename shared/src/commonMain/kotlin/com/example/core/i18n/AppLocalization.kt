@@ -257,7 +257,7 @@ object AppLocalization {
         daysLeftTemplate = "あと%d日",
         departingToday = "本日出発!",
         memoriesBadge = "思い出",
-        searchPlaceholder = "旅程・持ち物・食事・機能を一括検索...",
+        searchPlaceholder = "旅程・持ち物・機能を検索…",
         searchBadge = "検索ハブ",
         expandIslandDesc = "アイランドを展開",
         collapseIslandDesc = "アイランドを折りたたむ",

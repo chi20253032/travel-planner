@@ -35,7 +35,7 @@ internal object I18nPacksCollab {
         badgeSignedOut = "未サインイン",
         cloudBusy = "クラウド同期処理中...",
         googleSignInDesc = "Googleサインインすると、統一コード FAM-XXXXXX を使って家族のスマホ間でリアルタイム共同編集が永続的に有効になります。",
-        googleSignInBtn = "Googleでサインインしてリアルタイム同期を開始",
+        googleSignInBtn = "Googleでサインインして同期を始める",
         signOutDesc = "サインアウト",
         famCodeLabelFmt = "家族コード: %s",
         toastCopiedCodeFmt = "コード %s をコピーしました",

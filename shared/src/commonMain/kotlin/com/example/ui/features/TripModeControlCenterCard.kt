@@ -130,7 +130,7 @@ fun TripModeLiveBanner(
                         text = if (enabled) "旅行中モード ON — ${if (state.prefs.tripSmartMode) "おまかせ・" else ""}${preset.labelJa}" else "旅行中モード（スマホ全体＋アプリ統合）",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(

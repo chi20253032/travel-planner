@@ -594,8 +594,8 @@ fun ExpressiveSectionHeader(
     @Suppress("NAME_SHADOWING") val subtitle = subtitle?.let { said(it) }
     RoomyRow(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        // The badge and five characters of the title.
-        least = MaterialTheme.typography.titleLarge.fontSize * (if (emoji.isNullOrBlank()) 5f else 7.6f),
+        // The badge and seven characters of the title: most Japanese words fit there whole.
+        least = MaterialTheme.typography.titleLarge.fontSize * (if (emoji.isNullOrBlank()) 7f else 9.6f),
         side = { if (trailing != null) Row(verticalAlignment = Alignment.CenterVertically, content = trailing) }
     ) {
         Row(

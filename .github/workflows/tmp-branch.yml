@@ -33,6 +33,7 @@ jobs:
         if: always()
         run: |
           python3 .github/tmp/results.py desktopApp/build/test-results/test
+          cat desktopApp/build/ui-trip/words.txt | sed 's/^/WORDS /' || true
           python3 .github/tmp/shots.py desktopApp/build || true
   android:
     name: Android tests

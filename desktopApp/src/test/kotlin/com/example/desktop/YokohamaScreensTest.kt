@@ -4,6 +4,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import com.example.core.designsystem.FamilyTravelExpressiveTheme
 import com.example.core.i18n.AppLanguage
@@ -12,6 +13,8 @@ import com.example.data.models.TravelBudget
 import com.example.data.prefs.ExpressiveThemeId
 import com.example.data.prefs.UiStyle
 import com.example.ui.navigation.MainTab
+import com.example.ui.navigation.ModalFeature
+import com.example.ui.screens.DesktopCommandSignal
 import com.example.ui.screens.MainShellScreen
 import com.example.ui.state.PlannerWidthClass
 import java.io.File
@@ -36,7 +39,7 @@ class YokohamaScreensTest {
     private fun at(moment: String) = LocalDateTime.parse(moment).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
     /** The app opened at [moment]; its time goes on with the frames. */
-    private inner class App(moment: String, controller: DesktopPlannerController, style: String, tab: MainTab, high: Int, dark: Boolean) {
+    private inner class App(moment: String, controller: DesktopPlannerController, style: String, tab: MainTab, high: Int, dark: Boolean, modal: ModalFeature? = null) {
         private val opened = at(moment)
         private var now = 0L
 
@@ -48,7 +51,7 @@ class YokohamaScreensTest {
             FamilyTravelExpressiveTheme(
                 themeId = ExpressiveThemeId.SAKURA_INDIGO, isDark = dark, oledBlack = false, fontScale = 1f,
                 uiStyle = UiStyle.fromCode(style), appLanguage = AppLanguage.JA
-            ) { MainShellScreen(controller, PlannerWidthClass.COMPACT, startTab = tab) }
+            ) { MainShellScreen(controller, PlannerWidthClass.COMPACT, desktopSignal = if (modal == null) DesktopCommandSignal() else DesktopCommandSignal(1, targetModal = modal), startTab = tab) }
         }
 
         fun wait(frames: Int = 10, millis: Long = 200) = repeat(frames) { now += millis * 1_000_000; stage.render(now).close() }
@@ -82,8 +85,8 @@ class YokohamaScreensTest {
 
     private fun open(
         moment: String, controller: DesktopPlannerController, style: String = "LIQUID", tab: MainTab = MainTab.HOME,
-        high: Int = 1300, dark: Boolean = false, then: App.() -> Unit
-    ) = App(moment, controller, style, tab, high, dark).run {
+        high: Int = 1300, dark: Boolean = false, modal: ModalFeature? = null, then: App.() -> Unit
+    ) = App(moment, controller, style, tab, high, dark, modal).run {
         try {
             wait()
             then()
@@ -144,5 +147,39 @@ class YokohamaScreensTest {
         open("2027-08-07T12:20", controller, tab = MainTab.FOOD_GOODS, high = 1500) { picture("food_day2") }
         open("2027-08-07T12:20", controller, tab = MainTab.CARE, high = 1500) { picture("care_day2") }
         assertEquals(7, controller.uiState.value.timeline.size)
+    }
+
+    /** Every screen and every window in Japanese: what is cut off and what is still English is listed in build/ui-trip/words.txt. */
+    @Test
+    fun everyWordOnEveryScreen() {
+        val controller = trip()
+        val found = sortedSetOf<String>()
+        fun App.note(where: String) = all().forEach { node ->
+            val text = node.config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }.orEmpty()
+            val lines = ArrayList<TextLayoutResult>()
+            node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(lines)
+            if (lines.any { it.hasVisualOverflow || (0 until it.lineCount).any(it::isLineEllipsized) }) found += "CUT $where: $text"
+            if (Regex("[A-Za-z]{3,} [A-Za-z]{2,}").containsMatchIn(text) && text.none { it in '\u3040'..'\u9fff' }) found += "ENGLISH $where: $text"
+        }
+        for (style in listOf("LIQUID", "M3E+ORIGINAL")) {
+            for (tab in MainTab.entries) open("2027-08-07T12:20", controller, style, tab, high = 5000) {
+                note("$style $tab")
+                val parts = all().filter { it.config.getOrNull(SemanticsProperties.Selected) != null && it.boundsInRoot.top < 600 && it.config.getOrNull(SemanticsActions.OnClick) != null && it.boundsInRoot.height < 160 }
+                    .mapNotNull { node -> fun words(n: SemanticsNode): String? = n.config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text } ?: n.children.firstNotNullOfOrNull(::words); words(node) }
+                for (part in parts.distinct()) runCatching { tap(part); wait(6); note("$style $tab/$part"); if (style == "LIQUID") picture("part_${tab}_${parts.indexOf(part)}") }
+                    .onFailure { found += "TAP $style $tab/$part: $it" }
+            }
+            val windows = listOf(
+                ModalFeature.InteractiveMap, ModalFeature.TaxiDispatch, ModalFeature.CrowdGuardian, ModalFeature.VrPanorama, ModalFeature.DriverHud, ModalFeature.TelemetryAstronomy,
+                ModalFeature.WikipediaAudioGuide, ModalFeature.BluetoothAndShare, ModalFeature.MiniGamesHub, ModalFeature.FeatureCatalog, ModalFeature.ThemeSettings, ModalFeature.RoomManager,
+                ModalFeature.TodayMode, ModalFeature.DelayDay, ModalFeature.TripRecap, ModalFeature.Bookings, ModalFeature.DeviceCheck, ModalFeature.EarlierTrip, ModalFeature.CommandPalette,
+                ModalFeature.ShioriStudio(), ModalFeature.TripEditor(false), ModalFeature.TripEditor(true)
+            )
+            for ((i, window) in windows.withIndex()) open("2027-08-07T12:20", controller, style, high = 2400, modal = window) {
+                note("$style $window")
+                if (style == "LIQUID") picture("window_$i")
+            }
+        }
+        File(out, "words.txt").writeText(found.joinToString("\n"))
     }
 }
