@@ -129,9 +129,9 @@ class TripMapState(private val scope: CoroutineScope, start: MapSight, private v
         }
     }
 
-    /** Shows all of [places]. */
-    fun show(places: List<Pair<Double, Double>>, edge: Double = square * 0.22) {
-        MapSight.over(places, size.width.toDouble(), size.height.toDouble(), square, edge)?.let(::glideTo)
+    /** Shows all of [places], left of the buttons that stand on the map. */
+    fun show(places: List<Pair<Double, Double>>, edge: Double = square * 0.2, buttons: Double = square * 0.22) {
+        MapSight.over(places, size.width - buttons, size.height.toDouble(), square, edge)?.let { glideTo(it.moved(-buttons / 2, 0.0, square)) }
     }
 }
 

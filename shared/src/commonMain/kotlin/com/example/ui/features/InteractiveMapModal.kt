@@ -160,14 +160,14 @@ fun InteractiveMapModal(
                 ) {
                     if (stops.isNotEmpty()) {
                         ExpressiveGlassIconButton(
-                            onClick = { showStops() }, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp).testTag("map_show_all")
+                            onClick = { showStops() }, tint = MaterialTheme.colorScheme.primary, containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f), modifier = Modifier.size(48.dp).testTag("map_show_all")
                         ) { Icon(Icons.Default.Route, contentDescription = said("予定の場所を全部見る"), tint = MaterialTheme.colorScheme.primary) }
                     }
                     ExpressiveGlassIconButton(
-                        onClick = { map.step(1.0) }, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp).testTag("map_zoom_in_button")
+                        onClick = { map.step(1.0) }, tint = MaterialTheme.colorScheme.primary, containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f), modifier = Modifier.size(48.dp).testTag("map_zoom_in_button")
                     ) { Icon(Icons.Default.ZoomIn, contentDescription = v70.mapZoomInDesc, tint = MaterialTheme.colorScheme.primary) }
                     ExpressiveGlassIconButton(
-                        onClick = { map.step(-1.0) }, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp).testTag("map_zoom_out_button")
+                        onClick = { map.step(-1.0) }, tint = MaterialTheme.colorScheme.primary, containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f), modifier = Modifier.size(48.dp).testTag("map_zoom_out_button")
                     ) { Icon(Icons.Default.ZoomOut, contentDescription = v70.mapZoomOutDesc, tint = MaterialTheme.colorScheme.primary) }
                 }
             }
@@ -190,7 +190,7 @@ fun InteractiveMapModal(
             }
 
             LiquidGlassCard(cornerRadius = 22.dp) {
-                Text(userLoc.addressName, style = MaterialTheme.typography.titleSmall)
+                Text(if (userLoc.isLiveGps) userLoc.addressName else said("今いる所はまだ分かりません"), style = MaterialTheme.typography.titleSmall)
                 distToDestKm?.let { Text(said("行き先まで 直線で約") + " " + strings.extra.modalHudDistanceKmFmt.fmt(it), style = MaterialTheme.typography.bodySmall) }
                 if (routeLegs.isNotEmpty()) {
                     val totalKm = routeLegs.sumOf { it.distanceKm }
