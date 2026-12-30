@@ -38,7 +38,7 @@ import androidx.compose.runtime.withFrameNanos
 internal expect fun PhoneTilt(onTilt: (x: Float, y: Float) -> Unit)
 
 /** Where the light falls from in degrees. Read while drawing, so that a tilt only draws the rims anew. */
-internal val LocalGlassLight = staticCompositionLocalOf<() -> Float> { { REST_ANGLE } }
+val LocalGlassLight = staticCompositionLocalOf<() -> Float> { { REST_ANGLE } }
 
 /**
  * The same for glass that floats over what is scrolled: there the glint has weight, runs along with a scroll,
@@ -47,12 +47,12 @@ internal val LocalGlassLight = staticCompositionLocalOf<() -> Float> { { REST_AN
 internal val LocalFloatingLight = staticCompositionLocalOf<() -> Float> { { REST_ANGLE } }
 
 /** [LocalGlassLight] as slow as water follows it. */
-internal val LocalFlowingLight = staticCompositionLocalOf<() -> Float> { { REST_ANGLE } }
+val LocalFlowingLight = staticCompositionLocalOf<() -> Float> { { REST_ANGLE } }
 
 private const val REST_ANGLE = 45f
 
 /** How far water still has to go to where the light is already, from -1 to 1: it stands aslant until it gets there. */
-internal fun slosh(light: Float, water: Float): Float {
+fun slosh(light: Float, water: Float): Float {
     val behind = (light - water) / 26f
     // What is left of it at the very end is too small to see.
     return (if (behind > 0f) (behind - 0.06f).coerceAtLeast(0f) else (behind + 0.06f).coerceAtMost(0f)).coerceIn(-1f, 1f)

@@ -52,7 +52,7 @@ class MapTiles(
     private var written = 0
 
     /** Lets go of the oldest once there are too many. */
-    internal fun trim() {
+    fun trim() {
         val all = dir.walkTopDown().filter { it.isFile }.map { Triple(it, it.length(), it.lastModified()) }.toList()
         var size = all.sumOf { it.second }
         for ((file, bytes, _) in all.sortedBy { it.third }) {
