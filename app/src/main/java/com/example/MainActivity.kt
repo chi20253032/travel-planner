@@ -44,6 +44,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -187,6 +188,17 @@ class MainActivity : ComponentActivity() {
                 }
             }
             val look = state.prefs.withTripAppUi()
+            // The clock and the buttons of the phone follow the app's own light or dark, not the phone's: with a dark
+            // phone and a light app they were white on white.
+            val glassOnly = UiStyle.fromCode(state.prefs.uiStyleCode).let { it.liquid && !it.m3e && !it.original }
+            LaunchedEffect(look.isDarkMode, glassOnly) {
+                WindowCompat.getInsetsController(window, window.decorView).run {
+                    isAppearanceLightStatusBars = !look.isDarkMode
+                    isAppearanceLightNavigationBars = !look.isDarkMode
+                }
+                // The grey veil the phone lays under its three buttons would cover the glass and the wallpaper.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = !glassOnly
+            }
             // While trip mode recolors the app, its color wins over the wallpaper's.
             val useWallpaper = state.prefs.useDynamicColor && look.themeId == state.prefs.themeId
             val wallpaperScheme = if (useWallpaper) {
