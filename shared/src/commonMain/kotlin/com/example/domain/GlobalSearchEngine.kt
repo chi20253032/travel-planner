@@ -154,6 +154,79 @@ object GlobalSearchEngine {
                 keywords = "部屋割り 部屋管理 宿 ホテル 客室 号室 room rooms hotel 房间 房間 객실 habitación chambre zimmer quarto",
                 glyph = "travel_hotel",
                 action = GlobalSearchAction.OpenModalKey("rooms")
+            ),
+            // Every tool can be found by what one would call it.
+            CommandTemplate(
+                id = "cmd_games",
+                title = strings.home.tileGamesTitle,
+                subtitle = "",
+                keywords = "ゲーム 遊び クイズ パズル すごろく 暇つぶし game quiz puzzle play",
+                glyph = "gamepad",
+                action = GlobalSearchAction.OpenModalKey("games")
+            ),
+            CommandTemplate(
+                id = "cmd_taxi",
+                title = strings.home.tileTaxiTitle,
+                subtitle = "",
+                keywords = "タクシー 配車 GO Uber taxi cab",
+                glyph = "travel_taxi",
+                action = GlobalSearchAction.OpenModalKey("taxi")
+            ),
+            CommandTemplate(
+                id = "cmd_hud",
+                title = strings.home.tileHudTitle,
+                subtitle = "",
+                keywords = "車 運転 ドライブ ナビ 速度 drive car speed",
+                glyph = "travel_car",
+                action = GlobalSearchAction.OpenModalKey("hud")
+            ),
+            CommandTemplate(
+                id = "cmd_wiki",
+                title = strings.home.tileWikiTitle,
+                subtitle = "",
+                keywords = "音声 ガイド 歴史 調べる 解説 wikipedia audio guide",
+                glyph = "headphones",
+                action = GlobalSearchAction.OpenModalKey("wiki")
+            ),
+            CommandTemplate(
+                id = "cmd_astro",
+                title = strings.home.tileAstroTitle,
+                subtitle = "",
+                keywords = "月 星 日の出 日の入り 電池 充電 moon star sunrise battery",
+                glyph = "telescope",
+                action = GlobalSearchAction.OpenModalKey("astro")
+            ),
+            CommandTemplate(
+                id = "cmd_vr",
+                title = strings.home.tileVrTitle,
+                subtitle = "",
+                keywords = "景色 パノラマ vr panorama",
+                glyph = "vr_goggles",
+                action = GlobalSearchAction.OpenModalKey("vr")
+            ),
+            CommandTemplate(
+                id = "cmd_share",
+                title = strings.modals.btTitle,
+                subtitle = "",
+                keywords = "共有 送る 渡す コード 招待 share send code invite",
+                glyph = "sync",
+                action = GlobalSearchAction.OpenModalKey("share")
+            ),
+            CommandTemplate(
+                id = "cmd_recap",
+                title = SaidText.say("旅の振り返り", strings.language),
+                subtitle = "",
+                keywords = "思い出 振り返り アルバム まとめ 写真 recap album memories",
+                glyph = "camera",
+                action = GlobalSearchAction.OpenModalKey("recap")
+            ),
+            CommandTemplate(
+                id = "cmd_device_check",
+                title = SaidText.say("実機チェック", strings.language),
+                subtitle = "",
+                keywords = "点検 確認 センサー なめらか device check",
+                glyph = "device",
+                action = GlobalSearchAction.OpenModalKey("device_check")
             )
         )
     }

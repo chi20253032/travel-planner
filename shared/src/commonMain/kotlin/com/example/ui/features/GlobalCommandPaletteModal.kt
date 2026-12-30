@@ -189,6 +189,15 @@ fun GlobalCommandPaletteModal(
                                             "bookings" -> onOpenModal(ModalFeature.Bookings)
                                             "earlier_trip" -> onOpenModal(ModalFeature.EarlierTrip)
                                             "rooms" -> onOpenModal(ModalFeature.RoomManager)
+                                            "games" -> onOpenModal(ModalFeature.MiniGamesHub)
+                                            "taxi" -> onOpenModal(ModalFeature.TaxiDispatch)
+                                            "hud" -> onOpenModal(ModalFeature.DriverHud)
+                                            "wiki" -> onOpenModal(ModalFeature.WikipediaAudioGuide)
+                                            "astro" -> onOpenModal(ModalFeature.TelemetryAstronomy)
+                                            "vr" -> onOpenModal(ModalFeature.VrPanorama)
+                                            "share" -> onOpenModal(ModalFeature.BluetoothAndShare)
+                                            "recap" -> onOpenModal(ModalFeature.TripRecap)
+                                            "device_check" -> onOpenModal(ModalFeature.DeviceCheck)
                                             else -> onDismiss()
                                         }
                                     }
@@ -233,7 +242,7 @@ fun GlobalCommandPaletteModal(
                                         )
                                         ExpressiveBadgeChip(text = hit.category)
                                     }
-                                    Text(
+                                    if (hit.subtitle.isNotBlank()) Text(
                                         text = hit.subtitle,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
