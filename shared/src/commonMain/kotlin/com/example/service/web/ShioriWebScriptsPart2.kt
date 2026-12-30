@@ -64,11 +64,16 @@ internal object ShioriWebScriptsPart2 {
                 var fallbackLon = spots.length > 0 && typeof spots[0].lon === 'number' ? spots[0].lon : 139.7671;
                 var myLat = userLatLon ? userLatLon.lat : fallbackLat;
                 var myLon = userLatLon ? userLatLon.lon : fallbackLon;
-                spots.forEach(function(sp) {
-                    var dLat = (sp.lat - myLat) * 111.0;
-                    var dLon = (sp.lon - myLon) * 91.0;
-                    var px = cx + Math.max(-130, Math.min(130, dLon * 45));
-                    var py = cy - Math.max(-130, Math.min(130, dLat * 45));
+                // The farthest place that can be walked to lies at the edge; what is farther stands on the edge.
+                var places = spots.map(function(sp) {
+                    return { sp: sp, x: (sp.lon - myLon) * 111.0 * Math.cos(myLat * Math.PI / 180), y: (sp.lat - myLat) * 111.0 };
+                });
+                var reach = 0.2;
+                places.forEach(function(p) { var d = Math.hypot(p.x, p.y); if (d <= 5) reach = Math.max(reach, d); });
+                places.forEach(function(p) {
+                    var sp = p.sp, d = Math.hypot(p.x, p.y), k = 126 / Math.max(reach, d);
+                    var px = cx + p.x * k;
+                    var py = cy - p.y * k;
                     ctx.fillStyle = '#f59e0b';
                     ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI * 2); ctx.fill();
                     ctx.fillStyle = '#e2e8f0';
@@ -88,6 +93,8 @@ internal object ShioriWebScriptsPart2 {
                 }
                 navigator.geolocation.getCurrentPosition(function(pos) {
                     drawCrowdRadar({ lat: pos.coords.latitude, lon: pos.coords.longitude });
+                    var hereLat = document.getElementById('crowdSpotLat'), hereLon = document.getElementById('crowdSpotLon');
+                    if (hereLat && hereLon) { hereLat.value = pos.coords.latitude; hereLon.value = pos.coords.longitude; }
                     if (st) st.textContent = fmt(I18N.geoOkFmt, { v: pos.coords.latitude.toFixed(4) + ', ' + pos.coords.longitude.toFixed(4) });
                 }, function() {
                     drawCrowdRadar(null);

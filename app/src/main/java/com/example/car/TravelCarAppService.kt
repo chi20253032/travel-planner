@@ -20,13 +20,13 @@ import androidx.car.app.model.Template
 import androidx.car.app.validation.HostValidator
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
+import com.example.domain.MeetingPlaces
 import com.example.domain.TripDay
+import com.example.core.i18n.SaidText
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.AppLocalization
-import com.example.core.i18n.CatalogTranslationsC
 import com.example.core.i18n.localizeCrowdSpotCategory
 import com.example.data.catalog.RendezvousSpot
-import com.example.data.catalog.TravelCatalogs
 import com.example.data.db.AppDatabase
 import com.example.data.models.TimelineItem
 import com.example.data.models.TravelPlan
@@ -93,10 +93,7 @@ class CarTripOverviewScreen(carContext: CarContext) : Screen(carContext) {
                 } else {
                     emptyList()
                 }
-                val spots = (prefs.customRendezvousSpots + CatalogTranslationsC.localizedRendezvousSpots(
-                    TravelCatalogs.defaultCrowdRendezvousSpots,
-                    lang
-                )).distinctBy { it.name }
+                val spots = MeetingPlaces.known(prefs.customRendezvousSpots, timeline, TripDay.current(activePlan, timeline)).distinctBy { it.name }
                 CarTripSnapshot(
                     plan = activePlan,
                     timeline = timeline,
@@ -311,7 +308,7 @@ class CarRendezvousScreen(
 
     override fun onGetTemplate(): Template {
         val strings = AppLocalization.stringsFor(language)
-        val listBuilder = ItemList.Builder()
+        val listBuilder = ItemList.Builder().setNoItemsMessage(SaidText.say("集合場所はまだありません。スマホの「混雑時モード」で、今いる所を保存できます", language))
         spots.take(6).forEach { spot ->
             val category = strings.localizeCrowdSpotCategory(spot.category)
             listBuilder.addItem(

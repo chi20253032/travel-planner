@@ -15,6 +15,8 @@ import com.example.domain.TripAnalyticsEngine
 import com.example.domain.TripBookings
 import com.example.domain.TripCopy
 import com.example.domain.MapSight
+import com.example.domain.MeetingPlaces
+import com.example.data.catalog.TravelCatalogs
 import com.example.domain.TripDates
 import com.example.domain.TripDayStatus
 import com.example.domain.TripIcs
@@ -250,6 +252,23 @@ class TripFeaturesTest {
         assertEquals(listOf("tl_2"), found("駅 昼食"))
         assertEquals(2, found("昼食").size)
         assertEquals(emptyList<String>(), found("昼食 3日目"))
+    }
+
+    @Test
+    fun nobodyIsLedToAPlaceThatIsOnlyAnIdea() {
+        val ideas = TravelCatalogs.defaultCrowdRendezvousSpots
+        assertTrue(ideas.none(MeetingPlaces::isKnown))
+        fun own(id: String, lat: Double, lon: Double) = ideas.first().copy(id = id, name = id, latitude = lat, longitude = lon)
+        val stops = listOf(
+            TimelineItem(id = 1, travelId = 1, day = 1, time = "10:00", activity = "赤レンガ倉庫", latitude = 35.4526, longitude = 139.6430),
+            TimelineItem(id = 2, travelId = 1, day = 2, time = "09:00", activity = "花博", latitude = 35.4790, longitude = 139.4870),
+            TimelineItem(id = 3, travelId = 1, day = 2, time = "12:00", activity = "昼ごはん")
+        )
+        // Kept while the phone did not know where it is: where the app starts its map, and nothing at all.
+        val places = MeetingPlaces.known(listOf(own("時計台", 35.4530, 139.6440), own("初期値", 34.7172, 135.4852), own("なし", 0.0, 0.0)), stops, 2)
+        assertEquals(listOf("時計台", "花博"), places.map { it.name })
+        assertEquals(listOf("赤レンガ倉庫", "花博"), MeetingPlaces.ofTrip(stops, null).map { it.name })
+        assertEquals(listOf("赤レンガ倉庫", "花博"), MeetingPlaces.ofTrip(stops, 5).map { it.name })
     }
 
     @Test

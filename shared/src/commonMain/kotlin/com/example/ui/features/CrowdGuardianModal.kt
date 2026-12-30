@@ -1,5 +1,12 @@
 package com.example.ui.features
 
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
+import com.example.core.i18n.SaidText
+import com.example.core.i18n.said
+import com.example.domain.MeetingPlaces
+import com.example.domain.TripDay
 import com.example.core.designsystem.styleShape
 import androidx.compose.animation.animateColor
 import androidx.compose.animation.core.RepeatMode
@@ -75,13 +82,15 @@ fun CrowdGuardianModal(
     val tokens = LocalLiquidGlassTokens.current
     val strings = LocalAppStrings.current
 
-    var selectedSpotId by remember { mutableStateOf(TravelCatalogs.defaultCrowdRendezvousSpots.first().id) }
+    var selectedSpotId by remember { mutableStateOf<String?>(null) }
     var customSpotName by remember { mutableStateOf("") }
     var sosAudioActive by remember { mutableStateOf(false) }
     var strobeActive by remember { mutableStateOf(false) }
 
-    val allSpots = remember(state.prefs.customRendezvousSpots, strings.language) {
-        state.prefs.customRendezvousSpots + CatalogTranslationsC.localizedRendezvousSpots(
+    val own = state.prefs.customRendezvousSpots
+    val allSpots = remember(own, state.timeline, state.activePlan, strings.language) {
+        val known = MeetingPlaces.known(own, state.timeline, TripDay.current(state.activePlan, state.timeline))
+        known + own.filterNot(MeetingPlaces::isKnown) + CatalogTranslationsC.localizedRendezvousSpots(
             TravelCatalogs.defaultCrowdRendezvousSpots,
             strings.language
         )
@@ -107,6 +116,20 @@ fun CrowdGuardianModal(
 
     PlatformEmergencyToneEffect(active = sosAudioActive)
 
+    val known = MeetingPlaces.isKnown(currentSpot)
+    // An arrow is only drawn where it is true: between a place that is known and a phone that knows where it is.
+    val led = known && userLoc.isLiveGps
+    fun keepHere(name: String) {
+        if (!userLoc.isLiveGps) {
+            controller.showToast(SaidText.say("今いる所がまだ分かりません。位置情報を許可して、もう一度押してください", strings.language))
+            controller.refreshLocation()
+            return
+        }
+        controller.addCustomRendezvousSpot(name, userLoc.latitude, userLoc.longitude, strings.services.defaultCustomSpotNote)
+        // The newest stands first.
+        selectedSpotId = null
+        customSpotName = ""
+    }
     val distanceKm = TravelGeoMath.calculateDistanceKm(
         userLoc.latitude, userLoc.longitude,
         currentSpot.latitude, currentSpot.longitude
@@ -158,9 +181,9 @@ fun CrowdGuardianModal(
             Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 allSpots.forEach { spot ->
                     ExpressiveBadgeChip(
-                        text = spot.name.take(14),
+                        text = if (spot.name.length > 18) spot.name.take(17) + "…" else spot.name,
                         glyph = spot.iconEmoji,
-                        selected = spot.id == selectedSpotId,
+                        selected = spot.id == currentSpot.id,
                         onClick = {
                             selectedSpotId = spot.id
                             platformPlayHaptic("TICK")
@@ -176,9 +199,16 @@ fun CrowdGuardianModal(
                         Text(currentSpot.name, style = MaterialTheme.typography.titleMedium)
                     }
                     Text(
-                        "${strings.extra.modalHudDistanceKmFmt.fmt(distanceKm)} (${(distanceKm * 1000).roundToInt()} m) · ${strings.toolsGames.vrAzimuthFmt.fmt(bearingToTarget)}",
+                        when {
+                            led -> (if (distanceKm < 1) "${(distanceKm * 1000).roundToInt()} m" else strings.extra.modalHudDistanceKmFmt.fmt(distanceKm)) +
+                                " · ${strings.toolsGames.vrAzimuthFmt.fmt(bearingToTarget)}"
+                            known -> said("今いる所がまだ分からないので、方向は出せません")
+                            else -> said("この場所の位置はまだ登録されていません")
+                        },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.testTag("meeting_says")
                     )
                     Spacer(Modifier.height(10.dp))
                     Box(modifier = Modifier.size(150.dp), contentAlignment = Alignment.Center) {
@@ -187,7 +217,7 @@ fun CrowdGuardianModal(
                             val c = Offset(size.width / 2f, size.height / 2f)
                             drawCircle(Color(0xFF6366F1).copy(alpha = 0.14f), radius = size.minDimension / 2f)
                             drawCircle(Color(0xFF6366F1).copy(alpha = 0.30f), radius = size.minDimension / 3f, style = Stroke(3f))
-                            rotate(degrees = relativeAngle, pivot = c) {
+                            if (led) rotate(degrees = relativeAngle, pivot = c) {
                                 drawLine(
                                     color = Color(0xFFEF4444),
                                     start = c,
@@ -199,13 +229,31 @@ fun CrowdGuardianModal(
                             drawCircle(Color(0xFF3B82F6), radius = 10f, center = c)
                         }
                     }
-                    Text(
-                        text = if (hasSensor) strings.toolsGames.vrSensorBadge else strings.toolsGames.vrSensorWaiting,
+                    if (led) Text(
+                        text = if (hasSensor) strings.toolsGames.vrSensorBadge else said("上が北です"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(currentSpot.note, style = MaterialTheme.typography.bodySmall)
+                    FlowRow(
+                        modifier = Modifier.padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (!known) {
+                            ExpressiveTonalButton(
+                                text = said("今いる所をここに登録する"), icon = Icons.Default.AddLocationAlt,
+                                onClick = { keepHere(currentSpot.name) }, modifier = Modifier.testTag("meeting_here")
+                            )
+                        }
+                        if (own.any { it.id == currentSpot.id }) {
+                            ExpressiveTonalButton(
+                                text = said("この場所を消す"), icon = Icons.Default.Delete, tint = tokens.dangerColor,
+                                onClick = { controller.deleteRendezvousSpot(currentSpot.id); selectedSpotId = null },
+                                modifier = Modifier.testTag("meeting_delete")
+                            )
+                        }
+                    }
                 }
             }
 
@@ -222,13 +270,7 @@ fun CrowdGuardianModal(
                     icon = Icons.Default.AddLocationAlt,
                     onClick = {
                         if (customSpotName.isNotBlank()) {
-                            controller.addCustomRendezvousSpot(
-                                customSpotName,
-                                userLoc.latitude,
-                                userLoc.longitude,
-                                strings.services.defaultCustomSpotNote
-                            )
-                            customSpotName = ""
+                            keepHere(customSpotName)
                         } else {
                             controller.showToast(strings.toolsGames.crowdCustomNameHint)
                         }

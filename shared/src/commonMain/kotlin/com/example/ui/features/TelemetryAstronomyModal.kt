@@ -39,6 +39,8 @@ import com.example.core.platform.formatDecimal
 import com.example.core.platform.platformCollectDeviceTelemetry
 import com.example.service.MoonAndSkyReport
 import com.example.service.SharedAstronomyEngine
+import com.example.domain.MeetingPlaces
+import com.example.domain.TripDay
 import com.example.ui.state.TravelPlannerController
 import kotlinx.coroutines.launch
 
@@ -47,6 +49,7 @@ fun TelemetryAstronomyModal(
     controller: TravelPlannerController,
     onDismiss: () -> Unit
 ) {
+    val state by controller.uiState.collectAsState()
     val userLoc by controller.userLocation.collectAsState()
     val strings = LocalAppStrings.current
     val scope = rememberCoroutineScope()
@@ -56,8 +59,12 @@ fun TelemetryAstronomyModal(
     }
     var skyReport by remember { mutableStateOf<MoonAndSkyReport?>(null) }
 
-    LaunchedEffect(userLoc.latitude, userLoc.longitude, strings.language) {
-        skyReport = SharedAstronomyEngine.fetchSkyReport(userLoc.latitude, userLoc.longitude, strings.language)
+    // Without a position it is the sky over the trip.
+    val place = if (userLoc.isLiveGps) null else MeetingPlaces.ofTrip(state.timeline, TripDay.current(state.activePlan, state.timeline)).firstOrNull()
+    val lat = place?.latitude ?: userLoc.latitude
+    val lon = place?.longitude ?: userLoc.longitude
+    LaunchedEffect(lat, lon, strings.language) {
+        skyReport = SharedAstronomyEngine.fetchSkyReport(lat, lon, strings.language)
     }
 
     ExpressiveDialogShell(
@@ -156,7 +163,7 @@ fun TelemetryAstronomyModal(
                 onClick = {
                     telemetry = platformCollectDeviceTelemetry(strings.language)
                     scope.launch {
-                        skyReport = SharedAstronomyEngine.fetchSkyReport(userLoc.latitude, userLoc.longitude, strings.language)
+                        skyReport = SharedAstronomyEngine.fetchSkyReport(lat, lon, strings.language)
                     }
                 },
                 modifier = Modifier.fillMaxWidth()

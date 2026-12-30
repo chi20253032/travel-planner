@@ -339,7 +339,9 @@ interface TravelPlannerController {
     fun addTimeCapsule(title: String, openYear: Int, author: String, message: String)
     fun deleteTimeCapsule(capsule: com.example.data.catalog.TimeCapsuleEntry)
     fun toggleBingoCell(index: Int)
+    /** Keeps a place to meet; one of the same name moves there. */
     fun addCustomRendezvousSpot(name: String, lat: Double, lon: Double, note: String)
+    fun deleteRendezvousSpot(id: String)
     fun toggleExtension(id: String)
     fun addCustomSticker(sticker: String)
     fun updateShioriConfig(templateId: Int, color: String, customTitle: String, stickersCsv: String)

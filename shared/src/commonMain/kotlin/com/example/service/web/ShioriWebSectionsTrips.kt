@@ -14,6 +14,8 @@ import com.example.core.platform.formatGrouped
 import com.example.core.platform.platformUrlEncode
 import com.example.data.catalog.ChildHealthPassport
 import com.example.data.catalog.TravelCatalogs
+import com.example.domain.TripDay
+import com.example.domain.MeetingPlaces
 import com.example.domain.TripAnalyticsEngine
 import com.example.service.web.ShioriWebUiHelpers.esc
 import com.example.service.web.ShioriWebUiHelpers.medallionIcon
@@ -382,10 +384,11 @@ internal object ShioriWebSectionsTrips {
             TravelCatalogs.defaultCrowdRendezvousSpots,
             state.language
         )
-        val allSpots = state.prefsState.customRendezvousSpots + localizedDefaultSpots
+        val known = MeetingPlaces.known(state.prefsState.customRendezvousSpots, state.timeline, TripDay.current(state.plan, state.timeline))
+        val allSpots = known + state.prefsState.customRendezvousSpots.filterNot(MeetingPlaces::isKnown) + localizedDefaultSpots
         val spotsJson = buildString {
             append("[")
-            allSpots.forEachIndexed { i, sp ->
+            known.forEachIndexed { i, sp ->
                 if (i > 0) append(",")
                 append("""{"id":"${esc(sp.id)}","name":"${esc(sp.name)}","cat":"${esc(s.localizeCrowdSpotCategory(sp.category))}","lat":${sp.latitude},"lon":${sp.longitude},"note":"${esc(sp.note)}"}""")
             }
@@ -397,7 +400,7 @@ internal object ShioriWebSectionsTrips {
                 <span class="time-pill">${esc(s.localizeCrowdSpotCategory(sp.category))}</span>
                 <div class="row-body">
                     <div class="row-title">${svgIcon("pin", 14)} ${esc(sp.name)}</div>
-                    <div class="row-note">${esc(sp.note)} (${sp.latitude.formatDecimal(4)}, ${sp.longitude.formatDecimal(4)})</div>
+                    <div class="row-note">${esc(sp.note)}${if (MeetingPlaces.isKnown(sp)) " (${sp.latitude.formatDecimal(4)}, ${sp.longitude.formatDecimal(4)})" else ""}</div>
                 </div>
             </div>
             """.trimIndent()
@@ -527,6 +530,8 @@ internal object ShioriWebSectionsTrips {
                     <form class="add-form ajax-form" action="/api/add-rendezvous-spot" method="post">
                         <input name="name" placeholder="${esc(w.crowdSpotNameHint)}" required />
                         <input name="note" placeholder="${esc(w.crowdSpotNoteHint)}" />
+                        <input type="hidden" name="lat" id="crowdSpotLat" />
+                        <input type="hidden" name="lon" id="crowdSpotLon" />
                         <button type="submit">${esc(w.addShort)}</button>
                     </form>
                 </section>

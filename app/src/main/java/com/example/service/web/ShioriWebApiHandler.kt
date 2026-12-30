@@ -1085,12 +1085,12 @@ object ShioriWebApiHandler {
                         id = "custom_${UUID.randomUUID()}",
                         name = name,
                         category = "カスタム",
-                        latitude = params["lat"]?.toDoubleOrNull() ?: 34.7172,
-                        longitude = params["lon"]?.toDoubleOrNull() ?: 135.4852,
+                        latitude = params["lat"]?.toDoubleOrNull() ?: 0.0,
+                        longitude = params["lon"]?.toDoubleOrNull() ?: 0.0,
                         note = params["note"]?.trim().orEmpty().ifBlank { req.web.defaultCustomSpotWebNote },
                         iconEmoji = "pin"
                     )
-                    req.settings.saveCustomSpots(listOf(spot) + req.settings.stateFlow.first().customRendezvousSpots)
+                    req.settings.saveCustomSpots(listOf(spot) + req.settings.stateFlow.first().customRendezvousSpots.filter { it.name.trim() != name })
                 }
                 req.eventType = ShioriSyncBridge.WebMutationEvent.GlobalChanged
             }

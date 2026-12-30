@@ -311,6 +311,15 @@ abstract class PlannerRecords(application: Application) : PlannerSettings(applic
         }
     }
 
+    override fun deleteRendezvousSpot(id: String) {
+        viewModelScope.launch {
+            settings.saveCustomSpots(uiState.value.prefs.customRendezvousSpots.filter { it.id != id })
+            AppHapticsManager.play(appContext, HapticPattern.TICK)
+            ShioriSyncBridge.notifyAppRevision()
+            scheduleFullCloudAutoBackup()
+        }
+    }
+
     override fun addCustomRendezvousSpot(name: String, lat: Double, lon: Double, note: String) {
         val s = currentStrings()
         if (name.isBlank()) {
@@ -327,7 +336,7 @@ abstract class PlannerRecords(application: Application) : PlannerSettings(applic
                 note = note.ifBlank { s.services.defaultCustomSpotNote },
                 iconEmoji = "pin"
             )
-            settings.saveCustomSpots(listOf(spot) + uiState.value.prefs.customRendezvousSpots)
+            settings.saveCustomSpots(listOf(spot) + uiState.value.prefs.customRendezvousSpots.filter { it.name.trim() != spot.name })
             AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
             ShioriSyncBridge.notifyAppRevision()
             scheduleFullCloudAutoBackup()

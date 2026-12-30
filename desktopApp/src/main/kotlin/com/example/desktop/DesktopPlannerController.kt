@@ -1052,6 +1052,9 @@ class DesktopPlannerController(
     override fun toggleBingoCell(index: Int) = mutate { st ->
         st.copy(prefs = st.prefs.copy(bingoItems = st.prefs.bingoItems.map { if (it.index == index) it.copy(isCompleted = !it.isCompleted) else it }))
     }
+    override fun deleteRendezvousSpot(id: String) = mutate { st ->
+        st.copy(prefs = st.prefs.copy(customRendezvousSpots = st.prefs.customRendezvousSpots.filter { it.id != id }))
+    }
     override fun addCustomRendezvousSpot(name: String, lat: Double, lon: Double, note: String) {
         if (name.isBlank()) return
         val spot = RendezvousSpot(
@@ -1063,7 +1066,7 @@ class DesktopPlannerController(
             note = note.ifBlank { currentStrings().services.defaultCustomSpotNote },
             iconEmoji = "pin"
         )
-        mutate { it.copy(prefs = it.prefs.copy(customRendezvousSpots = it.prefs.customRendezvousSpots + spot)) }
+        mutate { it.copy(prefs = it.prefs.copy(customRendezvousSpots = listOf(spot) + it.prefs.customRendezvousSpots.filter { old -> old.name.trim() != spot.name })) }
         showToast(currentStrings().services.toastSpotSavedFmt.fmt(spot.name))
     }
     override fun toggleExtension(id: String) = mutate { st ->

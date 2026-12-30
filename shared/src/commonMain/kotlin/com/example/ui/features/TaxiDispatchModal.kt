@@ -49,18 +49,20 @@ fun TaxiDispatchModal(
     val tokens = LocalLiquidGlassTokens.current
     val strings = LocalAppStrings.current
 
-    var origin by remember { mutableStateOf(userLoc.addressName.ifBlank { strings.extra.modalMapCenterBtn }) }
+    // What was typed stays, also when the phone finds out where it is only after that.
+    var typedOrigin by remember { mutableStateOf<String?>(null) }
+    val origin = typedOrigin ?: userLoc.addressName.takeIf { userLoc.isLiveGps && it.isNotBlank() } ?: strings.extra.modalMapCenterBtn
     val nextStop = remember { state.healthReport.nextEvent?.takeIf { it.latitude != null && it.longitude != null } }
     var destination by remember { mutableStateOf(nextStop?.activity ?: state.activePlan?.destinations ?: strings.services.defaultPlanDest) }
     LaunchedEffect(strings.language) {
-        if (origin.isBlank()) origin = strings.extra.modalMapCenterBtn
         if (destination.isBlank()) destination = strings.services.defaultPlanDest
     }
     // By road it is about a third longer than straight across.
     val straight = remember(userLoc) {
         nextStop?.takeIf { userLoc.isLiveGps }?.let { TravelGeoMath.calculateDistanceKm(userLoc.latitude, userLoc.longitude, it.latitude!!, it.longitude!!) }
     }
-    var distanceText by remember(straight) { mutableStateOf(straight?.let { (it * 1.3).coerceAtLeast(0.5).formatDecimal(1) } ?: "4.5") }
+    var typedDistance by remember { mutableStateOf<String?>(null) }
+    val distanceText = typedDistance ?: straight?.let { (it * 1.3).coerceAtLeast(0.5).formatDecimal(1) } ?: "4.5"
     var hasChildSeat by remember { mutableStateOf(true) }
 
     val quotes = remember(origin, destination, distanceText, hasChildSeat, strings.language) {
@@ -88,7 +90,7 @@ fun TaxiDispatchModal(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ExpressiveGlassTextField(
                     value = origin,
-                    onValueChange = { origin = it },
+                    onValueChange = { typedOrigin = it },
                     label = { Text(strings.toolsGames.taxiPickupHint) },
                     singleLine = true,
                     modifier = Modifier.weight(1f)
@@ -112,7 +114,7 @@ fun TaxiDispatchModal(
                     value = distanceText,
                     onValueChange = { raw ->
                         var dotSeen = false
-                        distanceText = buildString {
+                        typedDistance = buildString {
                             for (c in raw) {
                                 if (c.isDigit()) append(c)
                                 else if (c == '.' && !dotSeen) {
