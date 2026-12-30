@@ -654,12 +654,16 @@ class DesktopPlannerController(
         }
     }
 
-    override fun searchNearbyPois(category: String) {
+    override fun searchNearbyPois(category: String, near: Pair<Double, Double>?) {
         val lang = currentLanguage()
         val loc = _userLocation.value
         scope.launch {
             _isLoadingApis.value = true
-            SharedTravelApisService.searchNearbyPoisOverpass(loc.latitude, loc.longitude, category, lang)
+            val goal = _uiState.value.activePlan?.destinations?.trim().orEmpty()
+            val (lat, lon) = near
+                ?: (if (loc.isLiveGps || goal.isEmpty()) null else SharedTravelApisService.geocodePlaceNominatim(goal, lang).getOrNull())
+                ?: (loc.latitude to loc.longitude)
+            SharedTravelApisService.searchNearbyPoisOverpass(lat, lon, category, lang)
                 .onSuccess {
                     _nearbyPois.value = it
                     showToast(currentStrings().services.toastOsmFoundFmt.fmt(it.size))

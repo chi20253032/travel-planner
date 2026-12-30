@@ -108,14 +108,14 @@ abstract class PlannerTrips(application: Application) : PlannerFamily(applicatio
         }
     }
 
-    override fun searchNearbyPois(category: String) {
+    override fun searchNearbyPois(category: String, near: Pair<Double, Double>?) {
         val lang = currentLanguage()
         val s = currentStrings(lang)
         viewModelScope.launch {
             _isLoadingApis.value = true
             val loc = _userLocation.value
             val dest = uiState.value.activePlan?.destinations
-            val coords = if (loc.isLiveGps) {
+            val coords = near ?: if (loc.isLiveGps) {
                 loc.latitude to loc.longitude
             } else if (!dest.isNullOrBlank()) {
                 OfficialTravelApisService.geocodePlaceNominatim(dest, lang).getOrNull() ?: (loc.latitude to loc.longitude)

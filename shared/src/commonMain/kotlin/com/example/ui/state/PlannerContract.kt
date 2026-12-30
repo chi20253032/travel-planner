@@ -213,7 +213,8 @@ interface TravelPlannerController {
     fun refreshLocation(language: AppLanguage = AppLanguage.SYSTEM)
     fun refreshWeather(language: AppLanguage = AppLanguage.SYSTEM)
     fun refreshCurrencyRates()
-    fun searchNearbyPois(category: String = "all")
+    /** Looks around [near] (latitude to longitude), else around where the user is, else around where the trip goes. */
+    fun searchNearbyPois(category: String = "all", near: Pair<Double, Double>? = null)
 
     fun createTravelPlan(
         title: String,

@@ -14,6 +14,7 @@ import com.example.domain.TicketCode
 import com.example.domain.TripAnalyticsEngine
 import com.example.domain.TripBookings
 import com.example.domain.TripCopy
+import com.example.domain.MapSight
 import com.example.domain.TripDates
 import com.example.domain.TripDayStatus
 import com.example.domain.TripIcs
@@ -249,6 +250,34 @@ class TripFeaturesTest {
         assertEquals(listOf("tl_2"), found("駅 昼食"))
         assertEquals(2, found("昼食").size)
         assertEquals(emptyList<String>(), found("昼食 3日目"))
+    }
+
+    @Test
+    fun theMapKnowsWhereThingsLie() {
+        val sight = MapSight.of(35.6812, 139.7671, 14.0)
+        assertEquals(35.6812, sight.latitude, 1e-9)
+        assertEquals(139.7671, sight.longitude, 1e-9)
+        // Tokyo station on the squares of OpenStreetMap.
+        assertTrue(14552 to 6451 in sight.squares(10.0, 10.0, 256.0).all)
+        assertEquals(14, sight.copy(zoom = 14.4).squares(400.0, 300.0, 256.0).z)
+        assertTrue(sight.squares(400.0, 300.0, 256.0).all.size in 4..9)
+        // Drawn aside by some points and back.
+        val aside = sight.moved(80.0, -30.0, 256.0)
+        assertEquals(280.0, aside.left(sight.x, 400.0, 256.0), 1e-6)
+        assertEquals(120.0, aside.top(sight.y, 300.0, 256.0), 1e-6)
+        // What is under the fingers stays there.
+        val near = sight.nearer(1.7, 90.0, -40.0, 256.0)
+        val there = sight.moved(-90.0, 40.0, 256.0)
+        assertEquals(290.0, near.left(there.x, 400.0, 256.0), 1e-6)
+        assertEquals(110.0, near.top(there.y, 300.0, 256.0), 1e-6)
+        // Osaka to Yokohama, all of it, with an edge.
+        val places = listOf(34.7025 to 135.4959, 35.4437 to 139.6380, 35.0116 to 135.7681)
+        val whole = MapSight.over(places, 400.0, 300.0, 256.0, 40.0)!!
+        places.forEach { (lat, lon) ->
+            assertTrue(whole.left(MapSight.xOf(lon), 400.0, 256.0) in 39.9..360.1 && whole.top(MapSight.yOf(lat), 300.0, 256.0) in 39.9..260.1)
+        }
+        assertEquals(16.0, MapSight.over(places.take(1), 400.0, 300.0, 256.0, 40.0)!!.zoom, 0.0)
+        assertEquals(null, MapSight.over(emptyList(), 400.0, 300.0, 256.0, 40.0))
     }
 
     @Test

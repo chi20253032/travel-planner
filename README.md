@@ -54,6 +54,7 @@ A family-first **Android & Windows Desktop** travel planning suite—bringing it
 - **Photos open large**: swipe from one to the next, pinch or tap twice to come nearer, with the day, the hour and the place above. From the album and from the look back at the trip.
 - **A time capsule is really sealed**: its words stay hidden until the year comes. It can be opened early or thrown away.
 - **Seats on the Shinkansen in all sixteen cars and every row** (it used to be eight cars and the first five rows), two and two in first class; who sits where is listed below and shows in the guide of the day when the train is next. Car 3 is a reserved car on the Nozomi now.
+- **A map that follows the finger**: drag it, throw it, pinch it, turn the wheel or tap twice; before, it jumped by whole squares and showed four of them. The stops of a day carry their numbers, a press on one says its time and name and finds the way there, and one button shows them all. "Search around here" looks where the map looks, not at the place where the app was made.
 - **Deleted by a slip?** The message about it brings it back.
 - A new meal goes to the day you choose, at the usual hour of that meal, instead of always at noon today.
 - Times are understood however they are typed ("9時半", "930", "3 pm"), and adding the same thing twice says so.

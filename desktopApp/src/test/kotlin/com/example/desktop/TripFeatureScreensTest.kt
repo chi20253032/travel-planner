@@ -22,6 +22,7 @@ import com.example.ui.features.BookingsModal
 import com.example.ui.features.EarlierTripModal
 import com.example.ui.features.DeviceCheck
 import com.example.ui.features.DeviceCheckModal
+import com.example.ui.features.InteractiveMapModal
 import com.example.ui.features.TodayModeModal
 import com.example.ui.features.TripCalendarDialog
 import com.example.ui.features.TripEditorModal
@@ -235,6 +236,48 @@ class TripFeatureScreensTest {
         val today = on("LIQUID", 1000) { TodayModeModal(controller, status, onDelay = {}, onDismiss = {}) }
         assertTrue(today.has("today_seats") && today.says("14号車 18番E"))
         today.stage.close()
+    }
+
+    @Test
+    fun theMapFollowsTheFinger() {
+        val controller = planner()
+        controller.addTimelineItem(2, "09:00", "港の朝市", "")
+        val at = listOf(35.4550 to 139.6300, 35.4437 to 139.6500, 35.4660 to 139.6220)
+        controller.uiState.value.timeline.sortedBy { it.day * 10_000 + it.id }.forEachIndexed { i, it -> controller.updateTimelineItem(it.copy(latitude = at[i].first, longitude = at[i].second)) }
+        listOf("LIQUID", "M3E").forEach { style ->
+            val screen = on(style, 1000) { InteractiveMapModal(controller, onDismiss = {}) }
+            fun number(text: String) = checkNotNull(screen.all().firstOrNull { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text } }) { "no $text" }.boundsInRoot.center
+            screen.wait(20)
+            assertTrue(screen.says("3"))
+            screen.tap("map_day_1")
+            screen.wait(20)
+            assertTrue("two stops on the first day", screen.all().none { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "3" } })
+            repeat(5) { Thread.sleep(300); screen.wait(2) }
+            screen.picture("map_$style")
+            fun touch(type: PointerEventType, x: Float, y: Float, time: Long = 16) {
+                screen.stage.sendPointerEvent(type, Offset(x, y), screen.now / 1_000_000, PointerType.Touch)
+                screen.now += time * 1_000_000L
+                screen.stage.render(screen.now).close()
+            }
+            val first = number("1")
+            // Held still at the end, so that it is not thrown.
+            touch(PointerEventType.Press, first.x + 150f, first.y + 40f)
+            (1..10).forEach { touch(PointerEventType.Move, first.x + 150f - it * 10f, first.y + 40f - it * 6f) }
+            repeat(4) { touch(PointerEventType.Move, first.x + 50f, first.y - 20f, 80) }
+            touch(PointerEventType.Release, first.x + 50f, first.y - 20f)
+            screen.wait()
+            val moved = number("1") - first
+            assertTrue("$style: the map moved by $moved", moved.x in -101f..-60f && moved.y in -61f..-30f)
+            val now = number("1")
+            touch(PointerEventType.Press, now.x, now.y)
+            touch(PointerEventType.Release, now.x, now.y)
+            screen.wait()
+            assertTrue("$style: the stop that was pressed", screen.has("map_stop") && screen.says("10:00"))
+            screen.tap("map_zoom_in_button")
+            screen.wait(10)
+            screen.picture("map_stop_$style")
+            screen.stage.close()
+        }
     }
 
     @Test
