@@ -16,7 +16,7 @@ import kotlin.math.sin
 internal fun DrawScope.drawCustomGlyph(id: CustomGlyphId, tintOverride: Color?) {
     val w = size.width
     val h = size.height
-    if (w <= 1f || h <= 1f) return
+    if (w <= 1f || h <= 1f || drawPenGlyph(id, tintOverride)) return
     val c = Offset(w / 2f, h / 2f)
     val r = size.minDimension / 2f
     val stroke = (size.minDimension * 0.08f).coerceAtLeast(1.6f)
@@ -348,7 +348,7 @@ internal fun DrawScope.drawCustomGlyph(id: CustomGlyphId, tintOverride: Color?) 
                 lineTo(w * 0.22f, h * 0.64f); lineTo(w * 0.16f, h * 0.26f); close()
             }, col)
         }
-        CustomGlyphId.THERMOMETER, CustomGlyphId.HOSPITAL, CustomGlyphId.MEDICAL -> {
+        CustomGlyphId.MEDICAL -> {
             val red = tintOverride ?: Color(0xFFEF4444)
             drawRoundRect(Color.White, Offset(w * 0.18f, h * 0.18f), Size(w * 0.64f, h * 0.64f), CornerRadius(r * 0.24f))
             drawRect(red, Offset(w * 0.42f, h * 0.28f), Size(w * 0.16f, h * 0.44f))
@@ -363,7 +363,7 @@ internal fun DrawScope.drawCustomGlyph(id: CustomGlyphId, tintOverride: Color?) 
                 close()
             }, cyan)
         }
-        CustomGlyphId.SIREN, CustomGlyphId.ALERT_RED -> {
+        CustomGlyphId.ALERT_RED -> {
             val red = tintOverride ?: Color(0xFFEF4444)
             drawCircle(red, radius = r * 0.72f, center = c)
             drawLine(Color.White, Offset(w * 0.34f, h * 0.34f), Offset(w * 0.66f, h * 0.66f), strokeWidth = stroke * 1.1f, cap = StrokeCap.Round)
@@ -384,7 +384,7 @@ internal fun DrawScope.drawCustomGlyph(id: CustomGlyphId, tintOverride: Color?) 
             drawLine(Color.White, Offset(c.x, h * 0.38f), Offset(c.x, h * 0.60f), strokeWidth = stroke, cap = StrokeCap.Round)
             drawCircle(Color.White, radius = r * 0.08f, center = Offset(c.x, h * 0.72f))
         }
-        CustomGlyphId.WALLET, CustomGlyphId.COIN, CustomGlyphId.CURRENCY -> {
+        CustomGlyphId.COIN -> {
             val gold = tintOverride ?: Color(0xFFF59E0B)
             drawCircle(gold, radius = r * 0.74f, center = c)
             drawCircle(Color(0xFFFDE68A), radius = r * 0.54f, center = c, style = Stroke(stroke * 0.8f))
@@ -411,20 +411,13 @@ internal fun DrawScope.drawCustomGlyph(id: CustomGlyphId, tintOverride: Color?) 
             drawRoundRect(col, Offset(w * 0.24f, h * 0.16f), Size(w * 0.52f, h * 0.68f), CornerRadius(r * 0.5f))
             drawRect(Color(0xFFC4B5FD), Offset(w * 0.24f, h * 0.50f), Size(w * 0.52f, h * 0.08f))
         }
-        CustomGlyphId.BINGO, CustomGlyphId.DICE, CustomGlyphId.PUZZLE -> {
-            val col = tintOverride ?: Color(0xFF6366F1)
-            drawRoundRect(col, Offset(w * 0.16f, h * 0.16f), Size(w * 0.68f, h * 0.68f), CornerRadius(r * 0.22f))
-            drawCircle(Color.White, radius = r * 0.10f, center = Offset(w * 0.36f, h * 0.36f))
-            drawCircle(Color.White, radius = r * 0.10f, center = c)
-            drawCircle(Color.White, radius = r * 0.10f, center = Offset(w * 0.64f, h * 0.64f))
-        }
-        CustomGlyphId.MAP, CustomGlyphId.GLOBE, CustomGlyphId.PIN -> {
+        CustomGlyphId.GLOBE -> {
             val col = tintOverride ?: Color(0xFF0EA5E9)
             drawCircle(col, radius = r * 0.70f, center = c, style = Stroke(stroke))
             drawLine(col, Offset(w * 0.15f, c.y), Offset(w * 0.85f, c.y), strokeWidth = stroke * 0.7f)
             drawOval(col, Offset(w * 0.32f, h * 0.15f), Size(w * 0.36f, h * 0.70f), style = Stroke(stroke * 0.7f))
         }
-        CustomGlyphId.STAR, CustomGlyphId.SPARKLES, CustomGlyphId.TROPHY -> {
+        CustomGlyphId.SPARKLES -> {
             val gold = tintOverride ?: Color(0xFF8B5CF6)
             drawPath(Path().apply {
                 moveTo(c.x, h * 0.10f)
@@ -435,7 +428,7 @@ internal fun DrawScope.drawCustomGlyph(id: CustomGlyphId, tintOverride: Color?) 
                 close()
             }, gold)
         }
-        CustomGlyphId.WHISTLE, CustomGlyphId.HEADPHONES -> {
+        CustomGlyphId.HEADPHONES -> {
             val col = tintOverride ?: Color(0xFFEC4899)
             drawArc(col, 180f, 180f, false, Offset(w * 0.18f, h * 0.16f), Size(w * 0.64f, h * 0.56f), style = Stroke(stroke * 1.1f))
             drawRoundRect(col, Offset(w * 0.14f, h * 0.46f), Size(w * 0.18f, h * 0.34f), CornerRadius(r * 0.2f))
@@ -447,14 +440,14 @@ internal fun DrawScope.drawCustomGlyph(id: CustomGlyphId, tintOverride: Color?) 
             drawCircle(Color(0xFF0F172A), radius = r * 0.20f, center = Offset(w * 0.34f, h * 0.51f))
             drawCircle(Color(0xFF0F172A), radius = r * 0.20f, center = Offset(w * 0.66f, h * 0.51f))
         }
-        CustomGlyphId.GAMEPAD, CustomGlyphId.SWORD, CustomGlyphId.BRAIN -> {
+        CustomGlyphId.GAMEPAD -> {
             val col = tintOverride ?: Color(0xFF6366F1)
             drawRoundRect(col, Offset(w * 0.12f, h * 0.28f), Size(w * 0.76f, h * 0.46f), CornerRadius(r * 0.4f))
             drawCircle(Color.White, radius = r * 0.11f, center = Offset(w * 0.32f, h * 0.50f))
             drawCircle(Color(0xFFFACC15), radius = r * 0.10f, center = Offset(w * 0.68f, h * 0.44f))
             drawCircle(Color(0xFF34D399), radius = r * 0.10f, center = Offset(w * 0.68f, h * 0.58f))
         }
-        CustomGlyphId.FLASHLIGHT, CustomGlyphId.BOLT -> {
+        CustomGlyphId.BOLT -> {
             val bolt = tintOverride ?: Color(0xFFF59E0B)
             drawPath(Path().apply {
                 moveTo(w * 0.56f, h * 0.12f); lineTo(w * 0.28f, h * 0.54f)

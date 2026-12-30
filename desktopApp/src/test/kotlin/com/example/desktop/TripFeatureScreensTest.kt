@@ -24,6 +24,14 @@ import com.example.ui.features.DeviceCheck
 import com.example.ui.features.DeviceCheckModal
 import com.example.ui.features.InteractiveMapModal
 import com.example.ui.features.MiniGamesHubModal
+import com.example.core.designsystem.CustomGlyphIcon
+import com.example.core.designsystem.CustomGlyphId
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import com.example.ui.features.TripWeatherStrip
 import com.example.domain.DayForecast
 import com.example.domain.TripForecast
@@ -242,6 +250,33 @@ class TripFeatureScreensTest {
         val today = on("LIQUID", 1000) { TodayModeModal(controller, status, onDelay = {}, onDismiss = {}) }
         assertTrue(today.has("today_seats") && today.says("14号車 18番E"))
         today.stage.close()
+    }
+
+    /** All of them, in colours and in white on a button, to look at; and no two are the same. */
+    @Test
+    fun theDevicePicturesAreAllDifferent() {
+        val glyphs = CustomGlyphId.entries
+        val screen = on("M3E", 1250) {
+            Column {
+                listOf(null, Color.White).forEach { tint ->
+                    FlowRow(Modifier.background(if (tint == null) Color(0xFFF8FAFC) else Color(0xFF4338CA)).padding(6.dp)) {
+                        glyphs.forEach { CustomGlyphIcon(it.key, Modifier.padding(5.dp), size = 36.dp, tintOverride = tint) }
+                    }
+                }
+            }
+        }
+        screen.picture("glyphs")
+        screen.stage.close()
+        fun drawn(id: CustomGlyphId): List<Int> {
+            val stage = Stage(64, 64, Density(1f)) { CustomGlyphIcon(id.key, size = 64.dp) }
+            val image = stage.render(0)
+            val bitmap = org.jetbrains.skia.Bitmap.makeFromImage(image)
+            return (0 until 64 * 64).map { bitmap.getColor(it % 64, it / 64) }.also { image.close(); stage.close() }
+        }
+        // These are the same thing under two names.
+        val twins = setOf(CustomGlyphId.TRAVEL_TRAIN, CustomGlyphId.MOON_FULL)
+        val same = glyphs.filterNot { it in twins }.groupBy { drawn(it) }.values.filter { it.size > 1 }
+        assertEquals(emptyList<List<CustomGlyphId>>(), same)
     }
 
     @Test
