@@ -225,6 +225,7 @@ UIスタイル => UI style
 スマホの壁紙から配色を作ります => Takes the colors from your phone's wallpaper
 Googleのガイドラインに沿った部品・文字・動き => Parts, type and motion after Google's guidelines
 完全独自 => Our own
+出発 => Depart
 流れる背景・グラデーション・光る縁・島型バー => Flowing background, gradients, glowing edges and floating bars
 後ろの景色が屈折して見えるガラス素材 => Glass that bends what lies behind it
 充電器・ケーブル（コンセント） => Chargers and cables (sockets)
