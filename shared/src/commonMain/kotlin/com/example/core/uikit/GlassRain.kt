@@ -60,8 +60,8 @@ half4 main(float2 p) {
         float k = float(i);
         float cell = (21.0 + 17.0 * k) * dp;
         float2 g = floor(q / cell + k * 0.37);
-        float2 h = two(g + k * 57.0);
         if (one(g.x * 3.1 + g.y * 7.7 + k * 5.3) < 0.52) continue;
+        float2 h = two(g + k * 57.0);
         float r = max(cell * (0.055 + 0.15 * h.x * h.y), 0.9 * dp);
         float4 d = bead(q - (g - k * 0.37 + 0.28 + 0.44 * h) * cell, r);
         if (d.w > found.w) found = d;
@@ -73,6 +73,10 @@ half4 main(float2 p) {
         float w = (61.0 + 34.0 * k) * dp;
         float col = floor(q.x / w + k * 0.5);
         float seed = one(col * 1.7 + k * 31.3);
+        float middle = (col - k * 0.5 + 0.5) * w;
+        float r = (4.6 + 4.8 * seed) * dp;
+        // Nothing of this column reaches further to the side: a drop and its way there, or a bead of its track.
+        if (abs(q.x - middle) > 5.0 * dp + 1.2 * r) continue;
         float s2 = one(seed * 61.0 + 3.0);
         // It sticks, gathers and lets go: most of the time it does not move at all.
         float beat = time * (0.16 + 0.17 * s2) + seed * 23.0;
@@ -81,15 +85,15 @@ half4 main(float2 p) {
         float quick = 4.0 * go * (1.0 - go);
         float way = (floor(beat) + go) * (0.11 + 0.15 * s2) + seed * 7.0;
         float y = fract(way) * high - 90.0 * dp;
-        float middle = (col - k * 0.5 + 0.5) * w;
-        float r = (4.6 + 4.8 * seed) * dp;
+        float up = y - q.y;
+        float tail = (70.0 + 110.0 * s2) * dp;
+        // Nor above its track, or below the drop, which is a little longer while it runs.
+        if (up > tail || up < -1.75 * r) continue;
         float2 at = float2(middle + 5.0 * dp * sin(y / (37.0 * dp) + seed * 40.0), y);
         float2 v = q - at;
         v.y *= 1.0 - 0.20 * quick;
         float4 d = bead(v, r);
 
-        float up = at.y - q.y;
-        float tail = (70.0 + 110.0 * s2) * dp;
         if (d.w < 0.5 && up > 0.0 && up < tail) {
             float x = q.x - (middle + 5.0 * dp * sin(q.y / (37.0 * dp) + seed * 40.0));
             float left = 1.0 - up / tail;

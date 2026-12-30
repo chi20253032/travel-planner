@@ -124,21 +124,22 @@ if ! device "test -w $FILE && echo yes" | grep -q yes; then
   echo "::warning::The settings cannot be changed on this device; the liquid glass was not opened."; exit 0
 fi
 device am force-stop "$APP"
+device wm size 540x1140; device wm density 210
 device "printf '\\012\\024\\012\\010ui_style\\022\\010\\052\\006LIQUID' >> $FILE"
 device am start -W -n "$APP/com.example.MainActivity" | grep -E "Status|TotalTime" || true
 sleep "$((WAIT * 3))"
 PID="$(device pidof "$APP" || true)"
 [ -n "$PID" ] || { problems; echo "::error::The app did not start with the liquid glass."; exit 1; }
 
-# How long the picture of each tab takes, on a graphics chip made of software.
+# How long the picture of each tab takes, on a graphics chip made of software: a quarter of the dots, so that it keeps up.
+X=(325 56 183 230 294 425 484)
 for turn in 1 2 3; do for number in "${!TABS[@]}"; do
-  words > /dev/null
-  at=""; for try in 1 2 3; do at="$(tab "${TABS[$number]}")"; [ -z "$at" ] || break; sleep 2; words > /dev/null; done
-  [ -n "$at" ] || { echo "WEIGH ${TABS[$number]} not found"; continue; }
+  device input tap "${X[$number]}" 1024; sleep 4
   device dumpsys gfxinfo "$APP" reset >/dev/null
-  device input tap $at; sleep 9
+  for _ in 1 2 3; do device input swipe 270 800 270 300 700; device input swipe 270 300 270 800 700; done
+  sleep 2
   device dumpsys gfxinfo "$APP" > /tmp/gfx.txt || true
-  echo "WEIGH $turn ${TABS[$number]}: $(grep -E 'Total frames|percentile' /tmp/gfx.txt | tr '\n' ' ')"
-  [ "$turn$number" != 10 ] || sed 's/^/GFX /' /tmp/gfx.txt | head -70
-  problems | grep Reason || true
+  echo "WEIGH $turn ${TABS[$number]}: $(grep -E 'Total frames|percentile' /tmp/gfx.txt | sed -E 's/percentile/p/; s/Total frames rendered/frames/' | tr '\n' ' ')"
+  [ "$turn" != 1 ] || "$ADB" exec-out screencap -p > "$PICTURES/weigh_$number.png" || true
+  problems | grep Reason || true; "$ADB" logcat -c
 done; done
