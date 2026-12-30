@@ -67,6 +67,7 @@ import com.example.core.uikit.BluetoothSyncSectionUi
 import com.example.domain.withTripAppUi
 import com.example.service.AppUpdateManager
 import com.example.service.LiveUpdatesManager
+import com.example.service.ShioriServerService
 import com.example.service.ShizukuManager
 import com.example.service.shiori.ShioriPrintManager
 import com.example.ui.features.KeepAndroidOpenBanner
@@ -155,6 +156,17 @@ class MainActivity : ComponentActivity() {
                 contract = ActivityResultContracts.RequestMultiplePermissions()
             ) {
                 viewModel.refreshLocation()
+            }
+
+            // Asked only once the page is switched on, when it is plain what it is for.
+            val pageIsOn by ShioriServerService.isServiceRunning.collectAsStateWithLifecycle()
+            val nearbyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+                if (!allowed) viewModel.showToast("許可がないため、ほかのスマホからはこのページを開けません。スマホの設定で「付近のデバイス」を許可してください")
+            }
+            LaunchedEffect(pageIsOn) {
+                if (pageIsOn && Build.VERSION.SDK_INT >= 37 &&
+                    ContextCompat.checkSelfPermission(this@MainActivity, NEARBY_NETWORK) != PackageManager.PERMISSION_GRANTED
+                ) runCatching { nearbyLauncher.launch(NEARBY_NETWORK) }
             }
 
             LaunchedEffect(state.prefs.onboardingCompleted, showSplash) {
@@ -577,6 +589,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_RETURN_TO_TAB = "return_to_tab"
+        private const val NEARBY_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -455,6 +455,7 @@ Googleのガイドラインに沿った部品・文字・動き => Parts, type a
 旅の写真 => Trip photo
 日時の分からない写真 => Photos without a date
 お風呂タイマー => Bath timer
+許可がないため、ほかのスマホからはこのページを開けません。スマホの設定で「付近のデバイス」を許可してください => Without the permission no other phone can open this page. Please allow "Nearby devices" in the settings of the phone
 ファイルが大きすぎます。8MBまで読めます => The file is too large. Up to 8 MB can be read
 このファイルは開けませんでした => This file could not be opened
 このスマホでは印刷を開けませんでした => printing could not be opened on this phone
