@@ -289,6 +289,15 @@ fun ItineraryScreen(
                                     )
                                 }
                                 Spacer(Modifier.height(8.dp))
+                                ExpressiveGlassTextField(
+                                    value = inputActivity,
+                                    onValueChange = { inputActivity = it },
+                                    label = { Text(strings.itinerary.scheduleTitleLabel) },
+                                    singleLine = true,
+                                    shape = styleShape(18.dp),
+                                    modifier = Modifier.fillMaxWidth().testTag("timeline_activity_input")
+                                )
+                                Spacer(Modifier.height(8.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     ExpressiveGlassTextField(
                                         value = inputDay,
@@ -307,17 +316,6 @@ fun ItineraryScreen(
                                         modifier = Modifier.width(110.dp)
                                     )
                                     ExpressiveGlassTextField(
-                                        value = inputActivity,
-                                        onValueChange = { inputActivity = it },
-                                        label = { Text(strings.itinerary.scheduleTitleLabel) },
-                                        singleLine = true,
-                                        shape = styleShape(18.dp),
-                                        modifier = Modifier.weight(1f).testTag("timeline_activity_input")
-                                    )
-                                }
-                                Spacer(Modifier.height(8.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    ExpressiveGlassTextField(
                                         value = inputNote,
                                         onValueChange = { inputNote = it },
                                         label = { Text(strings.itinerary.noteInputHint) },
@@ -325,33 +323,34 @@ fun ItineraryScreen(
                                         shape = styleShape(18.dp),
                                         modifier = Modifier.weight(1f)
                                     )
-                                    ExpressiveGradientButton(
-                                        text = strings.itinerary.addBtn,
-                                        icon = Icons.Default.Add,
-                                        onClick = {
-                                            // "3時にカフェ" typed as a title carries its time with it.
-                                            if (SpokenPlan.parse(inputActivity, today)?.time != null) fillFrom(inputActivity)
-                                            if (inputActivity.isBlank()) {
-                                                controller.showToast(strings.itinerary.toastEnterScheduleTitle)
-                                            } else {
-                                                val day = (inputDay.toIntOrNull() ?: 1).coerceIn(1, 99)
-                                                controller.addTimelineItem(
-                                                    day = day,
-                                                    time = inputTime,
-                                                    activity = inputActivity,
-                                                    note = inputNote
-                                                )
-                                                inputActivity = ""
-                                                inputNote = ""
-                                                // What was just added is there to see, and the next stop does not begin at the same minute.
-                                                if (dayFilter != 0) dayFilter = day
-                                                TripAnalyticsEngine.parseTimeMinutes(inputTime)?.takeIf { it < 22 * 60 }
-                                                    ?.let { inputTime = TripAnalyticsEngine.formatTimeMinutes(it + 60) }
-                                            }
-                                        },
-                                        modifier = Modifier.testTag("timeline_add_button")
-                                    )
                                 }
+                                Spacer(Modifier.height(8.dp))
+                                ExpressiveGradientButton(
+                                    text = strings.itinerary.addBtn,
+                                    icon = Icons.Default.Add,
+                                    onClick = {
+                                        // "3時にカフェ" typed as a title carries its time with it.
+                                        if (SpokenPlan.parse(inputActivity, today)?.time != null) fillFrom(inputActivity)
+                                        if (inputActivity.isBlank()) {
+                                            controller.showToast(strings.itinerary.toastEnterScheduleTitle)
+                                        } else {
+                                            val day = (inputDay.toIntOrNull() ?: 1).coerceIn(1, 99)
+                                            controller.addTimelineItem(
+                                                day = day,
+                                                time = inputTime,
+                                                activity = inputActivity,
+                                                note = inputNote
+                                            )
+                                            inputActivity = ""
+                                            inputNote = ""
+                                            // What was just added is there to see, and the next stop does not begin at the same minute.
+                                            if (dayFilter != 0) dayFilter = day
+                                            TripAnalyticsEngine.parseTimeMinutes(inputTime)?.takeIf { it < 22 * 60 }
+                                                ?.let { inputTime = TripAnalyticsEngine.formatTimeMinutes(it + 60) }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth().testTag("timeline_add_button")
+                                )
                                 if (listen != null) {
                                     Spacer(Modifier.height(8.dp))
                                     ExpressiveTonalButton(

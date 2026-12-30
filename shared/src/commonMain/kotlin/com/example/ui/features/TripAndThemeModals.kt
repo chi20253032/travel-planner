@@ -358,7 +358,7 @@ fun ThemeSettingsModal(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(strings.modals.settingsHapticsLabel, style = MaterialTheme.typography.titleSmall)
+                    Text(strings.modals.settingsHapticsLabel, modifier = Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.titleSmall)
                     ExpressiveGlassSwitch(
                         checked = prefs.hapticsEnabled,
                         onCheckedChange = { controller.setHapticsEnabled(it) },
@@ -370,7 +370,7 @@ fun ThemeSettingsModal(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(strings.modals.settingsFlowBgLabel, style = MaterialTheme.typography.titleSmall)
+                    Text(strings.modals.settingsFlowBgLabel, modifier = Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.titleSmall)
                     ExpressiveGlassSwitch(
                         checked = prefs.flowingGradientsEnabled,
                         onCheckedChange = { controller.setFlowingGradients(it, prefs.gradientFlowSpeed) },
@@ -386,11 +386,11 @@ fun ThemeSettingsModal(
                     )
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(strings.darkGlassLabel, style = MaterialTheme.typography.titleSmall)
+                    Text(strings.darkGlassLabel, modifier = Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.titleSmall)
                     ExpressiveGlassSwitch(checked = prefs.isDarkMode, onCheckedChange = { controller.setDarkMode(it) })
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(strings.modals.settingsOledLabel, style = MaterialTheme.typography.titleSmall)
+                    Text(strings.modals.settingsOledLabel, modifier = Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.titleSmall)
                     ExpressiveGlassSwitch(checked = prefs.oledBlack, onCheckedChange = { controller.setOledBlack(it) })
                 }
                 Text(strings.modals.settingsFontScaleFmt.fmt(prefs.fontScale), style = MaterialTheme.typography.titleSmall)

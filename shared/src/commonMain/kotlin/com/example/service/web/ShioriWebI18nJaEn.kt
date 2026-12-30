@@ -220,7 +220,7 @@ internal object ShioriWebI18nJaEn {
             aiReadyBadge = "Firebase AI Logic · Gemini Helium",
             aiOffBadge = "AI停止中",
             aiActiveOpt = "AI稼働中",
-            aiKillOpt = "緊急停止 (キルスイッチ)",
+            aiKillOpt = "AIを止める",
             aiSaveCfg = "AI設定保存",
             aiPromptHint = "例: 雨の日向けの午前プランを追加して、持ち物も教えて",
             aiAskBtn = "AIに質問",

@@ -188,7 +188,7 @@ class YokohamaScreensTest {
     fun nothingIsCutOffInLargeLetters() {
         val reader = Reader(wide = 360, letters = 1.3f)
         val cut = (everyWord("quick", listOf("LIQUID"), reader, windows = false, parts = false) + everyWord("quick", listOf("LIQUID"), reader, windows = true))
-            .filter { it.startsWith("CUT") || it.startsWith("NARROW") }
+            .filter { listOf("CUT", "NARROW", "BROKEN", "OUT").any(it::startsWith) }
         assertEquals(emptyList<String>(), cut)
     }
 
@@ -207,6 +207,8 @@ class YokohamaScreensTest {
         val met = HashSet<String>()
         fun note(what: String, where: String, text: String) { if (met.add("$what $text")) found += "$what $where: $text" }
         fun App.note(where: String) = all().forEach { node ->
+            // A switch that a long text pushes over the edge of its card.
+            if (node.config.getOrNull(SemanticsProperties.ToggleableState) != null && node.boundsInRoot.let { it.height > 1f && it.width < node.size.width - 1 }) note("OUT", where, words(node) ?: node.config.getOrNull(SemanticsProperties.TestTag) ?: "a switch")
             val text = node.config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }.orEmpty()
             val lines = ArrayList<TextLayoutResult>()
             node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(lines)

@@ -177,7 +177,7 @@ fun AiConciergeScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(strings.aiKillSwitch, style = MaterialTheme.typography.titleSmall, color = tokens.dangerColor)
+                            Text(strings.aiKillSwitch, modifier = Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.titleSmall, color = tokens.dangerColor)
                             ExpressiveGlassSwitch(
                                 checked = state.prefs.aiKillSwitchActive,
                                 onCheckedChange = {
@@ -187,7 +187,7 @@ fun AiConciergeScreen(
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = if (strings.language == com.example.core.i18n.AppLanguage.JA) "Gemini モデル切替:" else "Gemini Model:",
+                            text = if (strings.language == com.example.core.i18n.AppLanguage.JA) "使うAI:" else "Gemini Model:",
                             style = MaterialTheme.typography.labelMedium
                         )
                         Row(

@@ -222,7 +222,7 @@ Shizuku 経由でインストール中... => Installing through Shizuku...
 更新完了: {} => Updated: {}
 サイレント更新には Shizuku の接続が必要です => Silent updates need Shizuku
 AIに予定をまとめて直してもらう => Let the AI change the plan
-アプリ内AIや外部AIが書いたJSONスクリプトを安全に検証・実行・確認して、プランのどこでも一括変更できます => Check, run and review JSON scripts written by the built-in or another AI to change any part of the plan
+予定・持ち物・食事などを、言葉で頼んでまとめて変えられます => Say what you want and the plan, packing and meals are changed together
 開く => Open studio
 直前を戻す => Undo last
 直前のスクリプト実行を取り消しました => The last script was undone
@@ -619,6 +619,7 @@ Shizuku未接続のため端末ステータスを取得できません => Shizuk
 行きたい場所に「{}」を追加しました => Added "{}" to the places to go
 配信テンプレートからプランを作成しました: {} => Made a plan from the template: {}
 QRコードを出す => Show the QR code
+左右に分けて見る（VRゴーグル用） => Split for VR goggles
 使う道具 => Tools to show
 切った道具は、ホームや予定の画面から消えます。「さがす」からはいつでも開けます => A tool you switch off leaves the home and plan screens. The search still opens it
 """

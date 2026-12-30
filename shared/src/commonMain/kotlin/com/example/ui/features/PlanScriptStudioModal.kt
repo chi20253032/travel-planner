@@ -88,7 +88,7 @@ fun PlanScriptStudioLaunchCard(
         ExpressiveSectionHeader(
             title = if (isJa) "AIに予定をまとめて直してもらう" else "AI Code & Full Plan Editor",
             subtitle = if (isJa) {
-                "アプリ内AIや外部AIが書いたJSONスクリプトを安全に検証・実行・確認して、プランのどこでも一括変更できます"
+                "予定・持ち物・食事などを、言葉で頼んでまとめて変えられます"
             } else {
                 "Safely run & verify scripts from in-app or external AI to modify any part of your trip plan"
             },

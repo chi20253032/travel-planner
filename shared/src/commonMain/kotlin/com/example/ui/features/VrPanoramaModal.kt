@@ -106,7 +106,7 @@ fun VrPanoramaModal(onDismiss: () -> Unit) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Cardboard Stereo VR", style = MaterialTheme.typography.titleSmall)
+                Text(com.example.core.i18n.said("左右に分けて見る（VRゴーグル用）"), modifier = Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.titleSmall)
                 ExpressiveGlassSwitch(
                     checked = cardboardStereo,
                     onCheckedChange = { cardboardStereo = it },
