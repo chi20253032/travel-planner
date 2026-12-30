@@ -20,6 +20,7 @@ import com.example.data.catalog.ChildHealthPassport
 import com.example.data.catalog.TimeCapsuleEntry
 import com.example.data.models.Member
 import com.example.data.models.SettlementPayment
+import com.example.domain.AiChange
 import com.example.domain.Settlement
 import com.example.data.models.OnsenPlan
 import com.example.data.models.RoomAllocation
@@ -737,7 +738,9 @@ interface TripActions : TravelPlannerController {
         val s = strings
         val remembered = rememberProposals(listOf(proposal))
         desk.edit(travelId, feel = "SUCCESS") {
+            val before = rows(TripRows.TIMELINE, travelId)
             val added = remembered > 0 || addProposal(travelId, proposal)
+            if (rows(TripRows.TIMELINE, travelId) != before) desk.rememberForUndo(travelId, before)
             setPendingProposals { all -> all.filterNot { it == proposal } }
             showToast(
                 if (added) s.services.toastAiAppliedSingleFmt.fmt(proposal.title)
@@ -796,6 +799,16 @@ interface TripActions : TravelPlannerController {
                     )
                 )
                 true
+            }
+            AiChange.MOVE, AiChange.REMOVE -> {
+                val stops = rows(TripRows.TIMELINE, travelId)
+                val stop = AiChange.target(stops, p)
+                val moved = stop?.let { AiChange.moved(it, stops, p) }
+                when {
+                    stop == null || p.type.uppercase() == AiChange.MOVE && moved == stop -> false
+                    p.type.uppercase() == AiChange.REMOVE -> true.also { delete(stop) }
+                    else -> true.also { put(moved!!) }
+                }
             }
             else -> false
         }

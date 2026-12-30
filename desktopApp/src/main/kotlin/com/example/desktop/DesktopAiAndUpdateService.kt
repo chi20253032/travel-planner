@@ -170,6 +170,8 @@ object DesktopAiAndUpdateService {
             if (memories.isNotEmpty()) {
                 appendLine("Family notes: ${memories.joinToString { "${it.memoryKey}:${it.memoryValue}" }}")
             }
+            appendLine("Answer from the trip above, never repeat a stop that is already there, and say so when something is not planned.")
+            appendLine("Types: ADD_TIMELINE, ADD_CHECKLIST, ADD_FOOD, ADD_WISH, ADD_EXPENSE, SAVE_MEMORY, and only when the family asks for it MOVE_TIMELINE (exact name in title, new day and time) or REMOVE_TIMELINE (exact name in title, its day). They are shown as suggestions; never say that they are done.")
             appendLine("Optionally append ONE JSON array inside <db_actions>...</db_actions> at the end:")
             appendLine("<db_actions>[{\"type\":\"ADD_TIMELINE\",\"day\":1,\"time\":\"10:30\",\"title\":\"Spot\",\"note\":\"Details\"}]</db_actions>")
         }
@@ -544,8 +546,8 @@ object DesktopAiAndUpdateService {
                         proposals.add(
                             AiActionProposal(
                                 type = o["type"]?.jsonPrimitive?.content?.trim().orEmpty().ifBlank { "ADD_WISH" },
-                                day = (o["day"]?.jsonPrimitive?.intOrNull ?: 1).coerceAtLeast(1),
-                                time = o["time"]?.jsonPrimitive?.content?.trim().orEmpty().ifBlank { "12:00" },
+                                day = o["day"]?.jsonPrimitive?.intOrNull?.coerceAtLeast(1) ?: com.example.domain.AiChange.dayWhenNotSaid(o["type"]?.jsonPrimitive?.content),
+                                time = o["time"]?.jsonPrimitive?.content?.trim().orEmpty().ifBlank { com.example.domain.AiChange.timeWhenNotSaid(o["type"]?.jsonPrimitive?.content) },
                                 title = title,
                                 note = o["note"]?.jsonPrimitive?.content?.trim().orEmpty(),
                                 category = o["category"]?.jsonPrimitive?.content?.trim().orEmpty(),

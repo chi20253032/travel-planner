@@ -1557,6 +1557,14 @@ object ShioriWebApiHandler {
                         )
                         count++
                     }
+                    com.example.domain.AiChange.MOVE, com.example.domain.AiChange.REMOVE -> {
+                        val stops = req.dao.getTimelineForTravel(travelId).first()
+                        com.example.domain.AiChange.target(stops, p)?.let { stop ->
+                            if (actionType == com.example.domain.AiChange.REMOVE) req.dao.deleteTimelineItem(stop)
+                            else req.dao.updateTimelineItem(com.example.domain.AiChange.moved(stop, stops, p))
+                            count++
+                        }
+                    }
                     "SAVE_MEMORY" -> {
                         req.dao.insertAgentMemory(AiAgentMemory(category = p.category.ifBlank { "FAMILY_PREFERENCE" }, memoryKey = p.title, memoryValue = p.note.ifBlank { p.title }))
                         count++

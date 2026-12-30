@@ -66,6 +66,8 @@ fun AppStrings.localizeAiProposalType(type: String): String {
         "ADD_WISH" -> extra.searchTypeWish
         "ADD_EXPENSE" -> extra.searchTypeExpense
         "SAVE_MEMORY" -> aiMemoryTitle
+        com.example.domain.AiChange.MOVE -> SaidText.say("予定を動かす", language)
+        com.example.domain.AiChange.REMOVE -> SaidText.say("予定を消す", language)
         else -> type
     }
 }

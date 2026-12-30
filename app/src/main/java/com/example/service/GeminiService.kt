@@ -9,6 +9,7 @@ import com.example.core.firebase.refreshAppCheckTokenOrNull
 import com.example.core.foundation.AppDiagnosticsLog
 import com.example.core.foundation.DiagnosticCategory
 import com.example.core.i18n.AppLanguage
+import com.example.domain.AiChange
 import com.example.core.i18n.AppLocalization
 import com.example.core.i18n.V61Translations
 import com.example.core.i18n.bcp47Locale
@@ -307,11 +308,15 @@ object GeminiService {
             - Prioritize family safety, kid/elderly accessibility, realistic transit buffers, and practical weather contingencies.
             - The trip context above is what the family has really planned. Answer from it, never repeat a stop that is already there, and say so when something is not planned.
             - Remember previous conversation turns in this session and refine recommendations collaboratively.
-            - Whenever you can suggest concrete database additions (itinerary stops, packing items, meals, wish spots, expenses, or family preferences),
+            - Each suggestion is shown to the family and only done when they press it, so never say that it is done already.
+            - Move or remove a stop only when they ask for it.
+            - Whenever you can suggest concrete changes (itinerary stops, packing items, meals, wish spots, expenses, or family preferences),
               append ONE valid JSON array inside <db_actions>...</db_actions> at the very end of your reply:
             <db_actions>
             [
               {"type":"ADD_TIMELINE","day":1,"time":"10:30","title":"Spot name","note":"Details"},
+              {"type":"MOVE_TIMELINE","title":"Exact name of a stop that is planned","day":2,"time":"11:00"},
+              {"type":"REMOVE_TIMELINE","title":"Exact name of a stop that is planned","day":1},
               {"type":"ADD_CHECKLIST","title":"Packing item"},
               {"type":"ADD_FOOD","day":1,"category":"Lunch","title":"Restaurant","note":"Details"},
               {"type":"ADD_WISH","category":"Sightseeing","title":"Place name","note":"Details"},
@@ -920,8 +925,8 @@ object GeminiService {
                         proposals.add(
                             AiActionProposal(
                                 type = dto.type?.trim().orEmpty().ifBlank { "ADD_WISH" },
-                                day = (dto.day ?: 1).coerceAtLeast(1),
-                                time = dto.time?.trim().orEmpty().ifBlank { "12:00" },
+                                day = dto.day?.coerceAtLeast(1) ?: AiChange.dayWhenNotSaid(dto.type),
+                                time = dto.time?.trim().orEmpty().ifBlank { AiChange.timeWhenNotSaid(dto.type) },
                                 title = title,
                                 note = dto.note?.trim().orEmpty(),
                                 category = dto.category?.trim().orEmpty(),

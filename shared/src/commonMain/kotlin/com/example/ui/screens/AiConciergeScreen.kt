@@ -403,6 +403,13 @@ fun AiConciergeScreen(
                                                 style = MaterialTheme.typography.labelLarge,
                                                 fontWeight = FontWeight.SemiBold
                                             )
+                                            // Without the day and the time one would say yes to something one cannot see.
+                                            val whenIt = listOfNotNull(
+                                                strings.itinerary.dayLabelFmt.fmt(prop.day).takeIf { prop.day > 0 }, prop.time.takeIf { it.isNotBlank() && !prop.type.startsWith("REMOVE") }
+                                            ).joinToString(" ")
+                                            if (("TIMELINE" in prop.type || "FOOD" in prop.type) && whenIt.isNotEmpty()) {
+                                                Text(whenIt, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                            }
                                             if (noteSuffix.isNotBlank()) {
                                                 Text(
                                                     text = prop.note,

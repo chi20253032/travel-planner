@@ -2422,7 +2422,7 @@ class DesktopPlannerController(
             applyPlanScriptSnapshot(report.resultSnapshot, source)
             showToast(
                 if (AppLanguage.resolveEffective(currentLanguage()) == AppLanguage.JA) {
-                    "スクリプト実行完了（${report.diffs.size}件変更）"
+                    "${report.diffs.size}件を変えました"
                 } else {
                     "Applied ${report.diffs.size} script change(s)"
                 }

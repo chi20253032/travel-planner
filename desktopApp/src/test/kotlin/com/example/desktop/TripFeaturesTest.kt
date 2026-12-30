@@ -610,4 +610,20 @@ class TripFeaturesTest {
         listOf("Now: 2027-08-06 14:05", "right now, on day 1", "10:00 赤レンガ倉庫 [done]", "Day 2 (2027-08-07) - forecast: ", "rain 70%", "09:30 GREEN×EXPO [if it rains: 技術館]", "Still to pack: 帽子", "3200").forEach { assertTrue("$it in\n$brief", it in brief) }
         assertTrue("no booking numbers", "SECRET" !in brief)
     }
+
+    @Test
+    fun theAiMovesTheStopThatIsMeantAndNoOther() {
+        fun stop(id: Int, day: Int, time: String, name: String) = com.example.data.models.TimelineItem(id = id, travelId = 1, day = day, time = time, activity = name, sortOrder = id)
+        val stops = listOf(stop(1, 1, "10:00", "赤レンガ倉庫"), stop(2, 1, "12:00", "昼ごはん"), stop(3, 2, "12:00", "昼ごはん"))
+        fun ask(type: String, title: String, day: Int, time: String = "11:00") = com.example.service.AiActionProposal(type = type, title = title, day = day, time = time)
+        val change = com.example.domain.AiChange
+        val move = ask(change.MOVE, "赤レンガ 倉庫", 2)
+        val moved = change.moved(change.target(stops, move)!!, stops, move)
+        assertEquals(listOf(1, 2, "11:00"), listOf(moved.id, moved.day, moved.time))
+        val later = change.moved(stops[0], stops, ask(change.MOVE, "赤レンガ倉庫", change.dayWhenNotSaid(change.MOVE), "15:30"))
+        assertEquals(1 to "15:30", later.day to later.time)
+        assertEquals("two lunches: which one?", null, change.target(stops, ask(change.MOVE, "昼ごはん", 2)))
+        assertEquals(3, change.target(stops, ask(change.REMOVE, "昼ごはん", 2))?.id)
+        assertEquals(null, change.target(stops, ask(change.REMOVE, "水族館", 1)))
+    }
 }
