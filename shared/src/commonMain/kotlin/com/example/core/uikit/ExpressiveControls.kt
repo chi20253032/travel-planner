@@ -448,14 +448,14 @@ fun ExpressiveSegmentedGroup(
                     interactionSource = interactionSource
                 ) {
                     Box(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = if (scrollable) 16.dp else 6.dp, vertical = 10.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = label,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -535,7 +535,7 @@ fun ExpressiveBadgeChip(
                 text = text,
                 color = fg,
                 style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -852,7 +852,7 @@ fun ExpressiveDialogShell(
                                                 text = subtitle,
                                                 color = headerInk.copy(alpha = 0.8f),
                                                 style = MaterialTheme.typography.bodySmall,
-                                                maxLines = 2,
+                                                maxLines = 3,
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }

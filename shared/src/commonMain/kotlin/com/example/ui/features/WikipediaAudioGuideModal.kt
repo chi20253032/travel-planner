@@ -2,6 +2,7 @@ package com.example.ui.features
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -164,7 +165,7 @@ fun WikipediaAudioGuideModal(
                     Spacer(Modifier.height(10.dp))
                     Text("${strings.extra.modalWikiSpeechRateLabel}: ${speechRate.formatDecimal(1)}x", style = MaterialTheme.typography.labelMedium)
                     ExpressiveGlassSlider(value = speechRate, onValueChange = { speechRate = it }, valueRange = 0.6f..1.6f)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         ExpressiveGradientButton(
                             text = strings.toolsGames.wikiSpeakBtn,
                             icon = Icons.Default.RecordVoiceOver,
@@ -178,9 +179,7 @@ fun WikipediaAudioGuideModal(
                                     controller.showToast(strings.services.syncErrorShort)
                                 }
                             },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("wiki_tts_play_button")
+                            modifier = Modifier.testTag("wiki_tts_play_button")
                         )
                         ExpressiveTonalButton(
                             text = strings.toolsGames.wikiStopSpeakBtn,

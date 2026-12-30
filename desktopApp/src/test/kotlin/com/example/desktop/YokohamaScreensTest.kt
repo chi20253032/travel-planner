@@ -159,49 +159,62 @@ class YokohamaScreensTest {
 
     /** Every screen and every window in Japanese: what is cut off and what is still English is listed in build/ui-trip/words.txt. */
     @Test
-    fun everyWordOnEveryScreen() = everyWord("words", listOf("LIQUID", "M3E+ORIGINAL"), Reader())
+    fun everyWordOnTheTabs() = everyWord("words", listOf("LIQUID", "M3E+ORIGINAL"), Reader(), windows = false)
 
     @Test
-    fun everyWordInLargeLetters() = everyWord("large", listOf("LIQUID"), Reader(wide = 360, letters = 1.3f))
+    fun everyWordInTheWindows() = everyWord("words", listOf("LIQUID", "M3E+ORIGINAL"), Reader(), windows = true)
+
+    // A narrow phone whose owner has set large letters.
+    @Test
+    fun everyLargeWordOnTheTabs() = everyWord("large", listOf("LIQUID"), Reader(wide = 360, letters = 1.3f), windows = false)
 
     @Test
-    fun everyWordInEnglish() = everyWord("english", listOf("LIQUID"), Reader(language = AppLanguage.EN))
+    fun everyLargeWordInTheWindows() = everyWord("large", listOf("LIQUID"), Reader(wide = 360, letters = 1.3f), windows = true)
 
-    private fun everyWord(name: String, styles: List<String>, reader: Reader) {
+    @Test
+    fun everyEnglishWordOnTheTabs() = everyWord("english", listOf("LIQUID"), Reader(language = AppLanguage.EN), windows = false)
+
+    @Test
+    fun everyEnglishWordInTheWindows() = everyWord("english", listOf("LIQUID"), Reader(language = AppLanguage.EN), windows = true)
+
+    private fun everyWord(name: String, styles: List<String>, reader: Reader, windows: Boolean) {
         val controller = trip()
         val english = reader.language == AppLanguage.EN
         if (english) java.util.Locale.setDefault(java.util.Locale.US)
         val found = sortedSetOf<String>()
+        // What stands on every screen, like the bar at the top, is listed where it is met first.
+        val met = HashSet<String>()
+        fun note(what: String, where: String, text: String) { if (met.add("$what $text")) found += "$what $where: $text" }
         fun App.note(where: String) = all().forEach { node ->
             val text = node.config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }.orEmpty()
             val lines = ArrayList<TextLayoutResult>()
             node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(lines)
-            if (lines.any { it.multiParagraph.didExceedMaxLines || (0 until it.lineCount).any(it::isLineEllipsized) }) found += "CUT $where: $text"
+            if (lines.any { it.multiParagraph.didExceedMaxLines || (0 until it.lineCount).any(it::isLineEllipsized) }) note("CUT", where, text)
             // A word that has no room stands in a column of single letters.
-            if (lines.any { it.lineCount >= 4 && text.length <= it.lineCount * 3 }) found += "NARROW $where: $text"
+            if (lines.any { it.lineCount >= 4 && text.length <= it.lineCount * 3 }) note("NARROW", where, text)
             if (english) {
-                if (text.any { it in '\u3040'..'\u9fff' }) found += "JAPANESE $where: $text"
-            } else if (Regex("[A-Za-z]{3,} [A-Za-z]{2,}").containsMatchIn(text) && text.none { it in '\u3040'..'\u9fff' }) found += "ENGLISH $where: $text"
+                if (text.any { it in '\u3040'..'\u9fff' }) note("JAPANESE", where, text)
+            } else if (Regex("[A-Za-z]{3,} [A-Za-z]{2,}").containsMatchIn(text) && text.none { it in '\u3040'..'\u9fff' }) note("ENGLISH", where, text)
         }
         for (style in styles) {
-            for (tab in MainTab.entries) open("2027-08-07T12:20", controller, style, tab, high = 5000, reader = reader) {
+            if (!windows) for (tab in MainTab.entries) open("2027-08-07T12:20", controller, style, tab, high = 5000, reader = reader) {
                 note("$style $tab")
                 val parts = all().filter { it.config.getOrNull(SemanticsProperties.Selected) != null && it.boundsInRoot.top < 600 && it.config.getOrNull(SemanticsActions.OnClick) != null && it.boundsInRoot.height < 160 }
                     .mapNotNull(::words)
                 for (part in parts.distinct()) runCatching { tap(part); wait(6); note("$style $tab/$part"); if (style == "LIQUID") picture("${name}_part_${tab}_${parts.indexOf(part)}") }
                     .onFailure { found += "TAP $style $tab/$part: $it" }
             }
-            val windows = listOf(
+            val all = listOf(
                 ModalFeature.InteractiveMap, ModalFeature.TaxiDispatch, ModalFeature.CrowdGuardian, ModalFeature.VrPanorama, ModalFeature.DriverHud, ModalFeature.TelemetryAstronomy,
                 ModalFeature.WikipediaAudioGuide, ModalFeature.BluetoothAndShare, ModalFeature.MiniGamesHub, ModalFeature.FeatureCatalog, ModalFeature.ThemeSettings, ModalFeature.RoomManager,
                 ModalFeature.TodayMode, ModalFeature.DelayDay, ModalFeature.TripRecap, ModalFeature.Bookings, ModalFeature.DeviceCheck, ModalFeature.EarlierTrip, ModalFeature.CommandPalette,
                 ModalFeature.ShioriStudio(), ModalFeature.TripEditor(false), ModalFeature.TripEditor(true)
             )
-            for ((i, window) in windows.withIndex()) open("2027-08-07T12:20", controller, style, high = 2400, modal = window, reader = reader) {
+            if (windows) for ((i, window) in all.withIndex()) open("2027-08-07T12:20", controller, style, high = 2400, modal = window, reader = reader) {
                 note("$style $window")
                 if (style == "LIQUID") picture("${name}_window_$i")
             }
         }
-        File(out, "$name.txt").writeText(found.joinToString("\n"))
+        File(out, "$name-${if (windows) "windows" else "tabs"}.txt").writeText(found.joinToString("\n"))
     }
 }

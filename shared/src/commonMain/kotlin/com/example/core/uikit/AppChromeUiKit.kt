@@ -84,6 +84,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
@@ -230,8 +231,10 @@ fun DynamicLiquidTopIsland(
         BoxWithConstraints {
           val roomForAll = maxWidth >= 600.dp
           // On a phone "undo" and "redo" take the places of two buttons, which go in the menu meanwhile.
-          val mapInMenu = !roomForAll && (canUndo || canRedo)
-          val searchInMenu = !roomForAll && canRedo
+          // So does the name of the trip on a narrow phone or in large letters: one more goes there then.
+          val cramped = maxWidth < 380.dp && LocalDensity.current.fontScale > 1.1f || LocalDensity.current.fontScale > 1.25f
+          val mapInMenu = !roomForAll && (canUndo || canRedo || cramped)
+          val searchInMenu = !roomForAll && (canRedo || cramped)
           val badge: @Composable () -> Unit = {
               if (daysBadge != null && !flatBar) {
                   LiquidText(

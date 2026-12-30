@@ -606,19 +606,17 @@ fun ThemeSettingsModal(
                     ExpressiveLoadingPulse(strings.collab.cloudCommunicating)
                 }
                 Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ExpressiveGradientButton(
                         text = strings.collab.backupNowBtn,
                         icon = Icons.Default.Backup,
                         enabled = !isCloudBackupBusy,
-                        onClick = { controller.backupAllToCloudNow() },
-                        modifier = Modifier.weight(1f)
+                        onClick = { controller.backupAllToCloudNow() }
                     )
                     ExpressiveTonalButton(
                         text = strings.collab.restoreNowBtn,
                         icon = Icons.Default.CloudDownload,
-                        onClick = { controller.restoreAllFromCloudNow() },
-                        modifier = Modifier.weight(1f)
+                        onClick = { controller.restoreAllFromCloudNow() }
                     )
                 }
             }

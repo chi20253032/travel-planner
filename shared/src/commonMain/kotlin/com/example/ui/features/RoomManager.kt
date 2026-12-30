@@ -111,7 +111,7 @@ fun RoomEditor(controller: TravelPlannerController, modifier: Modifier = Modifie
             ExpressiveGlassTextField(
                 value = number,
                 onValueChange = { number = it },
-                label = { Text(strings.collab.roomNumHint, maxLines = 1) },
+                label = { Text(strings.collab.roomNumHint, maxLines = 2) },
                 singleLine = true,
                 shape = fieldShape,
                 modifier = Modifier.width(120.dp).testTag("room_number")
@@ -119,7 +119,7 @@ fun RoomEditor(controller: TravelPlannerController, modifier: Modifier = Modifie
             ExpressiveGlassTextField(
                 value = members,
                 onValueChange = { members = it },
-                label = { Text(strings.collab.roomMembersHint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                label = { Text(strings.collab.roomMembersHint, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                 singleLine = true,
                 shape = fieldShape,
                 modifier = Modifier.weight(1f).testTag("room_members")
@@ -129,7 +129,7 @@ fun RoomEditor(controller: TravelPlannerController, modifier: Modifier = Modifie
             ExpressiveGlassTextField(
                 value = type,
                 onValueChange = { type = it },
-                label = { Text(strings.services.defaultRoomName, maxLines = 1) },
+                label = { Text(strings.services.defaultRoomName, maxLines = 2) },
                 singleLine = true,
                 shape = fieldShape,
                 modifier = Modifier.width(120.dp).testTag("room_type")
@@ -137,7 +137,7 @@ fun RoomEditor(controller: TravelPlannerController, modifier: Modifier = Modifie
             ExpressiveGlassTextField(
                 value = note,
                 onValueChange = { note = it },
-                label = { Text(strings.itinerary.scheduleNoteLabel, maxLines = 1) },
+                label = { Text(strings.itinerary.scheduleNoteLabel, maxLines = 2) },
                 singleLine = true,
                 shape = fieldShape,
                 modifier = Modifier.weight(1f).testTag("room_note")

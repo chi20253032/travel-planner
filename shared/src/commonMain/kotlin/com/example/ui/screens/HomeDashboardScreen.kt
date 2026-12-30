@@ -412,7 +412,7 @@ fun HomeDashboardScreen(
                                 .align(Alignment.BottomStart)
                                 .padding(18.dp)
                         ) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 val (countdownLabel, countdownGlyph) = when {
                                     daysUntil == null -> strings.extra.homeDaysAdjusting to "calendar"
                                     daysUntil > 0 -> strings.daysLeftTemplate.fmt(daysUntil.toInt()) to "capsule"
@@ -523,7 +523,7 @@ fun HomeDashboardScreen(
                                                     text = strings.extra.homeNewPlanBtn,
                                                     style = MaterialTheme.typography.labelLarge,
                                                     fontWeight = FontWeight.Bold,
-                                                    maxLines = 1,
+                                                    maxLines = 2,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
                                             }
@@ -1322,7 +1322,7 @@ private fun WeatherMiniTile(
             )
             .padding(12.dp)
     ) {
-        Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             CustomGlyphIcon(glyph = glyph, size = 26.dp, contentDescription = detail)
@@ -1349,7 +1349,7 @@ private fun NewTripSplitButton(menuOpen: Boolean, onNewTrip: () -> Unit, onToggl
             ) {
                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(SplitButtonDefaults.LeadingIconSize))
                 Spacer(Modifier.width(8.dp))
-                Text(strings.extra.homeNewPlanBtn, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(strings.extra.homeNewPlanBtn, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         },
         trailingButton = {

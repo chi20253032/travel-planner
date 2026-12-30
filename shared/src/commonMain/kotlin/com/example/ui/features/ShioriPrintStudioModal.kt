@@ -388,7 +388,7 @@ fun ShioriPrintStudioModal(
                                                 Text(
                                                     text = tplTitle,
                                                     style = MaterialTheme.typography.labelLarge,
-                                                    maxLines = 2,
+                                                    maxLines = 3,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
                                             }
@@ -396,7 +396,7 @@ fun ShioriPrintStudioModal(
                                                 text = tplSub,
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 2,
+                                                maxLines = 3,
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }
@@ -879,7 +879,7 @@ fun ShioriPrintStudioModal(
                                                                 text = edition.title,
                                                                 style = MaterialTheme.typography.titleSmall,
                                                                 fontWeight = FontWeight.Bold,
-                                                                maxLines = 2,
+                                                                maxLines = 3,
                                                                 overflow = TextOverflow.Ellipsis
                                                             )
                                                         }

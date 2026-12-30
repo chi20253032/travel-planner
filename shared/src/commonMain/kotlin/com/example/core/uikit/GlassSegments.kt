@@ -46,6 +46,7 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
@@ -194,7 +195,7 @@ internal fun GlassSegmentedGroup(
                             shape = RoundedCornerShape(24.dp),
                             color = Color.Transparent,
                             contentColor = scheme.onSurfaceVariant
-                        ) { SegmentLabel(label, chosen = false) } }
+                        ) { SegmentLabel(label, chosen = false, tight = !scrollable) } }
                     }
                 }
                 // The lens itself stays clear; the accent is in the words it shows.
@@ -214,7 +215,7 @@ internal fun GlassSegmentedGroup(
                 ) {
                     CompositionLocalProvider(LocalContentColor provides scheme.primary) {
                         options.forEach { label ->
-                            Box(cellWidth(scrollable).heightIn(min = 48.dp), contentAlignment = Alignment.Center) { SegmentLabel(label, chosen = true) }
+                            Box(cellWidth(scrollable).heightIn(min = 48.dp), contentAlignment = Alignment.Center) { SegmentLabel(label, chosen = true, tight = !scrollable) }
                         }
                     }
                 }
@@ -245,15 +246,15 @@ private fun RowScope.cellWidth(scrollable: Boolean): Modifier = if (scrollable) 
 
 /** As wide as the bold word in both rows, so that the two lie exactly on each other. */
 @Composable
-private fun SegmentLabel(label: String, chosen: Boolean) {
-    Box(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+private fun SegmentLabel(label: String, chosen: Boolean, tight: Boolean) {
+    Box(Modifier.padding(horizontal = if (tight) 6.dp else 16.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
         if (!chosen) Text(
             label, Modifier.alpha(0f).clearAndSetSemantics { },
-            style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
+            style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = if (tight) 2 else 1, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis
         )
         Text(
             label, style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis
+            fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium, maxLines = if (tight) 2 else 1, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis
         )
     }
 }

@@ -165,7 +165,7 @@ fun ExpressiveStatPill(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 LiquidText(
@@ -264,7 +264,7 @@ fun ExpressiveQuickSearchBar(
                     text = resolvedPlaceholder,
                     style = if (plain) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -350,7 +350,7 @@ fun TripHealthDiagnosticsCard(
                             text = "${ui.diagNextPrefix} ${strings.itinerary.dayLabelFmt.fmt(next.day)} ${next.time} ${next.activity}",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -430,7 +430,7 @@ fun TripHealthDiagnosticsCard(
                                         text = alert.title,
                                         style = MaterialTheme.typography.labelLarge,
                                         color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
