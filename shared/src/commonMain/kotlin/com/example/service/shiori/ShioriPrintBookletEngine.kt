@@ -221,7 +221,6 @@ object ShioriPrintBookletEngine {
         appendLine("${strings.extra.printMetaDates}: ${p.startDateString.ifBlank { p.year }} / ${p.days}")
         appendLine("${strings.extra.printMetaTransport}: ${p.transport} / ${strings.extra.printMetaLodging}: ${p.accommodation} (${p.reservationStatus})")
         if (p.memo.isNotBlank()) appendLine("${strings.extra.printColNote}: ${p.memo}")
-        if (snapshot.familyGroupCode.isNotBlank()) appendLine("${strings.extra.printMetaGroup}: ${snapshot.familyGroupCode}")
 
         if (snapshot.members.isNotEmpty()) {
             appendLine("\n[${strings.extra.printTocMembers} (${snapshot.members.size})]")
@@ -229,7 +228,7 @@ object ShioriPrintBookletEngine {
         }
         if (snapshot.timeline.isNotEmpty()) {
             appendLine("\n[${strings.extra.printTocTimeline} (${snapshot.timeline.size})]")
-            snapshot.timeline.sortedWith(compareBy({ it.day }, { it.time })).forEach { t ->
+            com.example.domain.TripAnalyticsEngine.sortTimelineForDisplay(snapshot.timeline).forEach { t ->
                 appendLine("- ${strings.itinerary.dayLabelFmt.fmt(t.day)} ${t.time} ${t.activity}${if (t.note.isNotBlank()) " (${t.note})" else ""}")
             }
         }
