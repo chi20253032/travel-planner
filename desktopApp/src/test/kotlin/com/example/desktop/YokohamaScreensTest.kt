@@ -149,6 +149,9 @@ class YokohamaScreensTest {
         assertEquals(7, controller.uiState.value.timeline.size)
     }
 
+    private fun words(node: SemanticsNode): String? =
+        node.config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text } ?: node.children.firstNotNullOfOrNull(::words)
+
     /** Every screen and every window in Japanese: what is cut off and what is still English is listed in build/ui-trip/words.txt. */
     @Test
     fun everyWordOnEveryScreen() {
@@ -165,7 +168,7 @@ class YokohamaScreensTest {
             for (tab in MainTab.entries) open("2027-08-07T12:20", controller, style, tab, high = 5000) {
                 note("$style $tab")
                 val parts = all().filter { it.config.getOrNull(SemanticsProperties.Selected) != null && it.boundsInRoot.top < 600 && it.config.getOrNull(SemanticsActions.OnClick) != null && it.boundsInRoot.height < 160 }
-                    .mapNotNull { node -> fun words(n: SemanticsNode): String? = n.config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text } ?: n.children.firstNotNullOfOrNull(::words); words(node) }
+                    .mapNotNull(::words)
                 for (part in parts.distinct()) runCatching { tap(part); wait(6); note("$style $tab/$part"); if (style == "LIQUID") picture("part_${tab}_${parts.indexOf(part)}") }
                     .onFailure { found += "TAP $style $tab/$part: $it" }
             }
