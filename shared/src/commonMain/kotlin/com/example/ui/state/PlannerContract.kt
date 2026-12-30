@@ -178,6 +178,9 @@ interface TravelPlannerController {
     val pendingSyncConflicts: StateFlow<List<SyncConflictUi>>
 
     fun consumeToast()
+    /** What was deleted last, for as long as it can be brought back. */
+    val deletedRow: StateFlow<DeletedRow?>
+    fun bringBackDeleted()
     fun showToast(msg: String)
     fun selectPlan(planId: Int)
     fun setTheme(id: ExpressiveThemeId)

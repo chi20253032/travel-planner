@@ -43,6 +43,15 @@ A family-first **Android & Windows Desktop** travel planning suite—bringing it
 
 **The Yokohama trip again, by the clock.** The home screen was opened at ten moments, from the evening before until the day after, and left open until the night bus arrived: what is now, what comes next and how long is left were right each time.
 
+**Put right what was entered.** Expenses, meals, places to go, things to pack and members can be changed afterwards; a member's new name is taken over wherever the old one stood.
+
+- Tick off a payment of the settlement once it was made: everyone is even, and the trip did not get dearer.
+- A new meal goes to the day you choose, at the usual hour of that meal, instead of always at noon today.
+- Times are understood however they are typed ("9時半", "930", "3 pm"), and adding the same thing twice says so.
+- A child's health card (age, weight, medicine, allergies) can be written in the app itself.
+
+**Calendars that agree.** A trip that starts near the end of a month was exported with wrong dates; that is fixed. The whole trip now goes into the calendar with all its days, and files from Google, Apple or Outlook come in on the right day and at the right hour.
+
 ### v28.0.0
 
 **A whole trip, played through.** Two adults and a child, a night bus out, a flower expo, a bullet train back: the trip was planned, travelled and looked back on in tests from the first screen to the last, and what got in the way was fixed.

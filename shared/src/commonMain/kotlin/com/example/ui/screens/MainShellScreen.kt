@@ -57,7 +57,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import com.example.core.uikit.StyledSurface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -251,9 +253,14 @@ fun MainShellScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val haptic = LocalHapticFeedback.current
 
+    val undoWord = com.example.core.i18n.said("元に戻す")
     LaunchedEffect(toastMsg) {
         toastMsg?.let {
-            snackbarHostState.showSnackbar(it)
+            // A deleted row can be brought back for as long as the message is there.
+            val gone = controller.deletedRow.value?.takeIf { row -> row.message == it }
+            val answer = if (gone == null) snackbarHostState.showSnackbar(it)
+            else snackbarHostState.showSnackbar(it, actionLabel = undoWord, duration = SnackbarDuration.Long)
+            if (gone != null && answer == SnackbarResult.ActionPerformed) controller.bringBackDeleted()
             controller.consumeToast()
         }
     }

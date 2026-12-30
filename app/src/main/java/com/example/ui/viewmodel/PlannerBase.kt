@@ -254,6 +254,7 @@ abstract class PlannerBase(application: Application) : AndroidViewModel(applicat
 
         override val copies = AppCopyFolder(java.io.File(appContext.filesDir, "trip_copies"))
         override val savedCopies = MutableStateFlow<List<SavedCopy>>(emptyList())
+        override val deleted = MutableStateFlow<com.example.ui.state.DeletedRow?>(null)
 
         override suspend fun rememberForUndo(travelId: Int, timeline: List<TimelineItem>) =
             ShioriSyncBridge.pushUndoSnapshot(travelId, timeline)

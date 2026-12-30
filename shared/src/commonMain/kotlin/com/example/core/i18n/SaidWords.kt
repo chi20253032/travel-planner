@@ -2,6 +2,8 @@ package com.example.core.i18n
 
 /** One sentence a line, Japanese => English, with {} for what changes. */
 internal const val SAID = """
+「{}」を消しました => "{}" was deleted
+消しました => Deleted
 平熱 {}℃、いま {}℃ => Usually {}°C, now {}°C
 お子さまの健康メモを足す => Add a child's health card
 お子さまの健康メモを直す => Change the child's health card

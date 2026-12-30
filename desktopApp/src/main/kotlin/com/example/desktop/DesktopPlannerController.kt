@@ -790,6 +790,7 @@ class DesktopPlannerController(
 
         override val copies = DesktopCopyFolder(storagePath.toAbsolutePath().resolveSibling("copies"))
         override val savedCopies = MutableStateFlow<List<SavedCopy>>(emptyList())
+        override val deleted = MutableStateFlow<com.example.ui.state.DeletedRow?>(null)
 
         override suspend fun rememberForUndo(travelId: Int, timeline: List<TimelineItem>) {
             undoStacks.getOrPut(travelId) { ArrayDeque() }.keep(timeline)

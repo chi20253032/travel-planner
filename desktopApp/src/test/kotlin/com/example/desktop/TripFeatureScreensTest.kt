@@ -246,6 +246,16 @@ class TripFeatureScreensTest {
         assertEquals("37.2", state().prefs.childPassports.single { it.memberName == "そら" }.latestTempC.toString())
         care.stage.close()
 
+        // A slip of the finger: what was deleted comes back as it was.
+        val lunch = state().expenses.single { it.title == "ひるごはん" }
+        controller.deleteExpense(lunch)
+        assertEquals("「ひるごはん」を消しました", controller.toastEvent.value)
+        assertTrue(state().expenses.none { it.title == "ひるごはん" })
+        controller.bringBackDeleted()
+        assertEquals(lunch, state().expenses.single { it.title == "ひるごはん" })
+        controller.bringBackDeleted()
+        assertEquals("only once", 1, state().expenses.count { it.title == "ひるごはん" })
+
         // The same thing twice is said, not swallowed.
         controller.addChecklistItem("帽子")
         assertEquals(1, state().checklist.size)

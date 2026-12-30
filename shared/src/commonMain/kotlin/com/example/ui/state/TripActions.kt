@@ -63,6 +63,9 @@ import com.example.service.RemoteSeasonalSpot
 import com.example.service.RemoteTemplateBlueprint
 import com.example.service.shiori.ShioriTripSnapshot
 
+/** A row that was just deleted, and what was said about it. */
+data class DeletedRow(val row: TripRow, val shared: Boolean, val message: String)
+
 /** What an app has to offer so that [TripActions] can work on its trips. */
 interface TripDesk {
     /** The trip on screen, or null when there is none. */
@@ -86,6 +89,7 @@ interface TripDesk {
 
     val copies: CopyFolder
     val savedCopies: MutableStateFlow<List<SavedCopy>>
+    val deleted: MutableStateFlow<DeletedRow?>
 
     suspend fun rememberForUndo(travelId: Int, timeline: List<TimelineItem>)
     suspend fun takeUndo(travelId: Int, timeline: List<TimelineItem>): List<TimelineItem>?
@@ -121,9 +125,40 @@ interface TripActions : TravelPlannerController {
     private fun <T : TripRow> remove(kind: TripRows<T>, row: T, shared: Boolean = true) =
         desk.edit(row.travelId, shared, feel = null) {
             // Only the row that was pressed: a second press must not take away another one that says the same.
-            delete(rows(kind, row.travelId).find { it.id == row.id } ?: return@edit false)
+            val saved = rows(kind, row.travelId).find { it.id == row.id } ?: return@edit false
+            delete(saved)
+            offerBack(saved, shared)
             true
         }
+
+    /** One slip of a finger takes a row away, so the message about it can bring it back. */
+    private fun offerBack(row: TripRow, shared: Boolean) {
+        val name = when (row) {
+            is TimelineItem -> row.activity
+            is ChecklistItem -> row.name
+            is FoodPlan -> row.restaurantName
+            is WishPlace -> row.name
+            is StickyNote -> row.content
+            is RoomAllocation -> row.roomNumber
+            is ExpenseRecord -> row.title
+            is TravelStamp -> row.title
+            else -> ""
+        }.trim().replace('\n', ' ').let { if (it.length > 24) it.take(23) + "…" else it }
+        val message = com.example.core.i18n.SaidText.say(if (name.isEmpty()) "消しました" else "「$name」を消しました", language)
+        desk.deleted.value = DeletedRow(row, shared, message)
+        showToast(message)
+    }
+
+    override val deletedRow: StateFlow<DeletedRow?> get() = desk.deleted
+
+    override fun bringBackDeleted() {
+        val gone = desk.deleted.value ?: return
+        desk.deleted.value = null
+        desk.edit(gone.row.travelId, gone.shared) {
+            put(gone.row)
+            true
+        }
+    }
 
     private fun <T : TripRow> rewrite(kind: TripRows<T>, original: T, updated: T) = desk.edit(original.travelId, feel = "SUCCESS") {
         // Removed by the family while it was being edited: what the user just wrote is kept.
@@ -177,6 +212,7 @@ interface TripActions : TravelPlannerController {
             val saved = before.find { it.id == item.id } ?: return@edit false
             desk.rememberForUndo(travelId, before)
             delete(saved)
+            offerBack(saved, shared = true)
             true
         }
     }
