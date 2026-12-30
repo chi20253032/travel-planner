@@ -57,6 +57,7 @@ import com.example.core.designsystem.LiquidGlassCard
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.designsystem.styleShape
 import com.example.core.i18n.LocalAppStrings
+import com.example.core.i18n.SaidText
 import com.example.core.i18n.said
 import com.example.core.platform.PlatformPhotoImage
 import com.example.core.platform.fmt
@@ -258,8 +259,6 @@ fun TripBoardGame(title: String, members: List<Member>, stops: List<String>, onB
         val use = stops.take(free.size)
         use.mapIndexed { i, name -> free[i * free.size / use.size.coerceAtLeast(1)] to name }.toMap()
     }
-    val arrivedAt = said("に着いた！")
-    val goal = said("がゴール！")
     val all = said("みんなゴール！")
 
     LiquidGlassCard(cornerRadius = 24.dp, strong = true) {
@@ -330,12 +329,12 @@ fun TripBoardGame(title: String, members: List<Member>, stops: List<String>, onB
                     walk(landed.at[turn])
                     val square = landed.at[turn]
                     TripBoard.eventAt(square)?.let { says = strings.extra.sugorokuEvents.getOrNull(it).orEmpty() }
-                        ?: places[square]?.let { says = "「$it」$arrivedAt" }
+                        ?: places[square]?.let { says = SaidText.say("「$it」に着いた！", strings.language) }
                         ?: run { says = strings.extra.sugorokuStepFmt.fmt(square) }
                     if (TripBoard.stepAt(square) != 0) delay(450)
                     val settled = landed.settle()
                     walk(settled.at[turn])
-                    if (turn in settled.home) says = if (settled.isOver && pieces.size > 1) all else "$name$goal"
+                    if (turn in settled.home) says = if (settled.isOver && pieces.size > 1) all else SaidText.say("${name}がゴール！", strings.language)
                     platformPlayHaptic(if (turn in settled.home) "CELEBRATE" else "CLICK")
                     board = settled
                     busy = false
