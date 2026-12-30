@@ -105,7 +105,7 @@ class UiStyleRenderTest {
         val controller = DesktopPlannerController(dir.resolve("s.json"), DesktopFirebaseSyncService(dir.resolve("a.json")))
         UiStyle.ALL.filter { it.liquid }.forEach { style ->
             listOf(false, true).forEach { dark ->
-                render("home_${style.code.replace('+', '-')}_${if (dark) "dark" else "light"}", 411, 1720, 2f) {
+                render("home_${style.code.replace('+', '-')}_${if (dark) "dark" else "light"}", 411, 1720) {
                     Themed(style, dark) { MainShellScreen(controller, PlannerWidthClass.COMPACT) }
                 }
             }
@@ -140,7 +140,7 @@ class UiStyleRenderTest {
         val controller = DesktopPlannerController(dir.resolve("s.json"), DesktopFirebaseSyncService(dir.resolve("a.json")))
         listOf(false, true).forEach { dark ->
             listOf(MainTab.HOME, MainTab.ITINERARY).forEach { tab ->
-                val scene = Stage(822, 1720, Density(2f)) {
+                val scene = Stage(411, 860, Density(1f)) {
                     Themed(UiStyle.fromCode("LIQUID"), dark) {
                         MainShellScreen(controller, PlannerWidthClass.COMPACT, desktopSignal = com.example.ui.screens.DesktopCommandSignal(nonce = 1, targetTab = tab))
                     }
@@ -157,13 +157,13 @@ class UiStyleRenderTest {
                     }
                     frames(40)
                     val still = frames(1).encodeToData(EncodedImageFormat.PNG)!!.bytes
-                    scene.sendPointerEvent(PointerEventType.Press, Offset(20f, 1200f), timeMillis = now / 1_000_000, type = PointerType.Touch)
+                    scene.sendPointerEvent(PointerEventType.Press, Offset(10f, 600f), timeMillis = now / 1_000_000, type = PointerType.Touch)
                     for (step in 1..15) {
                         frames(1)
-                        scene.sendPointerEvent(PointerEventType.Move, Offset(20f, 1200f - step * 26f), timeMillis = now / 1_000_000, type = PointerType.Touch)
+                        scene.sendPointerEvent(PointerEventType.Move, Offset(10f, 600f - step * 13f), timeMillis = now / 1_000_000, type = PointerType.Touch)
                     }
                     frames(4)
-                    scene.sendPointerEvent(PointerEventType.Release, Offset(20f, 810f), timeMillis = now / 1_000_000, type = PointerType.Touch)
+                    scene.sendPointerEvent(PointerEventType.Release, Offset(10f, 405f), timeMillis = now / 1_000_000, type = PointerType.Touch)
                     val moved = frames(15).encodeToData(EncodedImageFormat.PNG)!!.bytes
                     val name = "scroll_${tab.route}_${if (dark) "dark" else "light"}"
                     File(out, "$name.png").writeBytes(moved)

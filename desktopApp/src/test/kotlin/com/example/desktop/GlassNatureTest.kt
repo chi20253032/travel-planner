@@ -59,8 +59,8 @@ class GlassNatureTest {
     private class Film(val stage: Stage) {
         var now = 0L
         val shots = mutableListOf<Image>()
-        fun run(frames: Int, every: Int = 0) = repeat(frames) {
-            now += 16_000_000L
+        fun run(frames: Int, every: Int = 0, millis: Long = 16) = repeat(frames) {
+            now += millis * 1_000_000L
             val image = stage.render(now)
             if (every > 0 && it % every == 0) shots += image else image.close()
         }
@@ -319,11 +319,12 @@ class GlassNatureTest {
             touch(PointerEventType.Release, at)
             run(1, 1)
             assertTrue("it is clear where the finger was", changed(fogged, shots.last()) > 12_000)
-            run(150, every = 75)
-            repeat(9) { run(120) }
+            // Nothing is asked of the time in between, so it goes by in fewer pictures.
+            run(38, every = 19, millis = 64)
+            run(270, millis = 64)
             run(1, 1)
             assertTrue("and has nearly closed again", changed(fogged, shots.last()) < 4_000)
-            repeat(4) { run(120) }
+            run(120, millis = 64)
             run(1, 1)
             // The rims of the cards may catch the light a little differently once nobody has touched them for long.
             assertEquals("and then lies still as before, not at ${where(fogged, shots.last())}", 0, changed(fogged, shots.last()) { _, y -> y in 110..300 })

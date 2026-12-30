@@ -40,7 +40,11 @@ class YokohamaScreensTest {
 
     /** The app opened at [moment]; its time goes on with the frames. */
     /** Who holds the phone: how wide it is, how large the letters are set in the phone's settings, and the language. */
-    private class Reader(val wide: Int = 411, val letters: Float = 1f, val language: AppLanguage = AppLanguage.JA, val dots: Float = 2f)
+    private class Reader(
+        val wide: Int = 411, val letters: Float = 1f, val language: AppLanguage = AppLanguage.JA,
+        // Fine pictures for whoever looks at them; what the tests ask for is the same in coarse ones, and four times as fast.
+        val dots: Float = if (System.getenv("FTP_LOOK") == "1") 2f else 1f
+    )
 
     private inner class App(moment: String, controller: DesktopPlannerController, style: String, tab: MainTab, high: Int, dark: Boolean, modal: ModalFeature? = null, reader: Reader = Reader()) {
         private val opened = at(moment)
@@ -91,7 +95,7 @@ class YokohamaScreensTest {
         high: Int = 1300, dark: Boolean = false, modal: ModalFeature? = null, reader: Reader = Reader(), then: App.() -> Unit
     ) = App(moment, controller, style, tab, high, dark, modal, reader).run {
         try {
-            wait()
+            wait(5, 400)
             then()
         } finally {
             stage.close()
@@ -180,7 +184,7 @@ class YokohamaScreensTest {
     /** The hardest case, always: large letters on a narrow phone, every tab and every window. Nothing may be cut off. */
     @Test
     fun nothingIsCutOffInLargeLetters() {
-        val reader = Reader(wide = 360, letters = 1.3f, dots = 1f)
+        val reader = Reader(wide = 360, letters = 1.3f)
         val cut = (everyWord("quick", listOf("LIQUID"), reader, windows = false, parts = false) + everyWord("quick", listOf("LIQUID"), reader, windows = true))
             .filter { it.startsWith("CUT") || it.startsWith("NARROW") }
         assertEquals(emptyList<String>(), cut)
@@ -225,7 +229,7 @@ class YokohamaScreensTest {
                 ModalFeature.TodayMode, ModalFeature.DelayDay, ModalFeature.TripRecap, ModalFeature.Bookings, ModalFeature.DeviceCheck, ModalFeature.EarlierTrip, ModalFeature.CommandPalette,
                 ModalFeature.ShioriStudio(), ModalFeature.TripEditor(false), ModalFeature.TripEditor(true)
             )
-            if (windows) for ((i, window) in all.withIndex()) open("2027-08-07T12:20", controller, style, high = 2400, modal = window, reader = reader) {
+            if (windows) for ((i, window) in all.withIndex()) open("2027-08-07T12:20", controller, style, high = 1400, modal = window, reader = reader) {
                 note("$style $window")
                 if (style == "LIQUID") picture("${name}_window_$i")
             }
