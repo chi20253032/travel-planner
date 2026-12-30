@@ -451,6 +451,7 @@ QR・バーコードの画像を選ぶ => Choose a picture of the code
 QRコード => QR code
 家族旅行プランナー 実機チェック => Family Travel Planner device check
 うまくいかない => Does not work
+天気はまだ届いていません => No weather yet
 窓の外の天気 => Weather in the window
 実際の天気 => As it is
 晴れ => Clear

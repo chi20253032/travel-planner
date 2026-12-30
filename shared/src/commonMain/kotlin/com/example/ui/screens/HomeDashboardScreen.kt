@@ -736,7 +736,7 @@ fun HomeDashboardScreen(
                                     )
                                     val full = "$desc · $metrics"
                                     if (w.isFromCache) strings.extra.weatherCacheNoteFmt.fmt(full) else full
-                                } ?: strings.extra.homeWeatherOfflineCacheHint,
+                                } ?: com.example.core.i18n.said("天気はまだ届いていません"),
                                 modifier = Modifier.weight(1f)
                             )
                             WeatherMiniTile(
@@ -752,7 +752,7 @@ fun HomeDashboardScreen(
                                     )
                                     val full = "$desc · $metrics"
                                     if (w.isFromCache) strings.extra.weatherCacheNoteFmt.fmt(full) else full
-                                } ?: strings.extra.homeWeatherOfflineCacheHint,
+                                } ?: com.example.core.i18n.said("天気はまだ届いていません"),
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -1330,7 +1330,7 @@ private fun WeatherMiniTile(
             Text(temp, style = MaterialTheme.typography.titleLarge, fontWeight = titleWeight())
         }
         Spacer(Modifier.height(2.dp))
-        Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+        Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3)
     }
 }
 
