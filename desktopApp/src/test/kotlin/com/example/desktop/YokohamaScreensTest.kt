@@ -40,7 +40,7 @@ class YokohamaScreensTest {
 
     /** The app opened at [moment]; its time goes on with the frames. */
     /** Who holds the phone: how wide it is, how large the letters are set in the phone's settings, and the language. */
-    private class Reader(val wide: Int = 411, val letters: Float = 1f, val language: AppLanguage = AppLanguage.JA)
+    private class Reader(val wide: Int = 411, val letters: Float = 1f, val language: AppLanguage = AppLanguage.JA, val dots: Float = 2f)
 
     private inner class App(moment: String, controller: DesktopPlannerController, style: String, tab: MainTab, high: Int, dark: Boolean, modal: ModalFeature? = null, reader: Reader = Reader()) {
         private val opened = at(moment)
@@ -50,7 +50,7 @@ class YokohamaScreensTest {
             DesktopClock.millis = { opened + now / 1_000_000 }
         }
 
-        val stage = Stage(reader.wide * 2, high * 2, Density(2f, reader.letters)) {
+        val stage = Stage((reader.wide * reader.dots).toInt(), (high * reader.dots).toInt(), Density(reader.dots, reader.letters)) {
             FamilyTravelExpressiveTheme(
                 themeId = ExpressiveThemeId.SAKURA_INDIGO, isDark = dark, oledBlack = false, fontScale = 1f,
                 uiStyle = UiStyle.fromCode(style), appLanguage = reader.language
@@ -159,25 +159,40 @@ class YokohamaScreensTest {
 
     /** Every screen and every window in Japanese: what is cut off and what is still English is listed in build/ui-trip/words.txt. */
     @Test
-    fun everyWordOnTheTabs() = everyWord("words", listOf("LIQUID", "M3E+ORIGINAL"), Reader(), windows = false)
+    fun everyWordOnTheTabs() = lookThrough("words", listOf("LIQUID", "M3E+ORIGINAL"), Reader(), windows = false)
 
     @Test
-    fun everyWordInTheWindows() = everyWord("words", listOf("LIQUID", "M3E+ORIGINAL"), Reader(), windows = true)
+    fun everyWordInTheWindows() = lookThrough("words", listOf("LIQUID", "M3E+ORIGINAL"), Reader(), windows = true)
 
     // A narrow phone whose owner has set large letters.
     @Test
-    fun everyLargeWordOnTheTabs() = everyWord("large", listOf("LIQUID"), Reader(wide = 360, letters = 1.3f), windows = false)
+    fun everyLargeWordOnTheTabs() = lookThrough("large", listOf("LIQUID"), Reader(wide = 360, letters = 1.3f), windows = false)
 
     @Test
-    fun everyLargeWordInTheWindows() = everyWord("large", listOf("LIQUID"), Reader(wide = 360, letters = 1.3f), windows = true)
+    fun everyLargeWordInTheWindows() = lookThrough("large", listOf("LIQUID"), Reader(wide = 360, letters = 1.3f), windows = true)
 
     @Test
-    fun everyEnglishWordOnTheTabs() = everyWord("english", listOf("LIQUID"), Reader(language = AppLanguage.EN), windows = false)
+    fun everyEnglishWordOnTheTabs() = lookThrough("english", listOf("LIQUID"), Reader(language = AppLanguage.EN), windows = false)
 
     @Test
-    fun everyEnglishWordInTheWindows() = everyWord("english", listOf("LIQUID"), Reader(language = AppLanguage.EN), windows = true)
+    fun everyEnglishWordInTheWindows() = lookThrough("english", listOf("LIQUID"), Reader(language = AppLanguage.EN), windows = true)
 
-    private fun everyWord(name: String, styles: List<String>, reader: Reader, windows: Boolean) {
+    /** The hardest case, always: large letters on a narrow phone, every tab and every window. Nothing may be cut off. */
+    @Test
+    fun nothingIsCutOffInLargeLetters() {
+        val reader = Reader(wide = 360, letters = 1.3f, dots = 1f)
+        val cut = (everyWord("quick", listOf("LIQUID"), reader, windows = false, parts = false) + everyWord("quick", listOf("LIQUID"), reader, windows = true))
+            .filter { it.startsWith("CUT") || it.startsWith("NARROW") }
+        assertEquals(emptyList(), cut)
+    }
+
+    /** Reads everything twice over in all languages: half an hour and more. Set FTP_LOOK=1 after changing texts or layouts; the lists are in build/ui-trip. */
+    private fun lookThrough(name: String, styles: List<String>, reader: Reader, windows: Boolean) {
+        org.junit.Assume.assumeTrue("set FTP_LOOK=1 to read every word", System.getenv("FTP_LOOK") == "1")
+        everyWord(name, styles, reader, windows)
+    }
+
+    private fun everyWord(name: String, styles: List<String>, reader: Reader, windows: Boolean, parts: Boolean = true): Set<String> {
         val controller = trip()
         val english = reader.language == AppLanguage.EN
         if (english) java.util.Locale.setDefault(java.util.Locale.US)
@@ -199,9 +214,9 @@ class YokohamaScreensTest {
         for (style in styles) {
             if (!windows) for (tab in MainTab.entries) open("2027-08-07T12:20", controller, style, tab, high = 5000, reader = reader) {
                 note("$style $tab")
-                val parts = all().filter { it.config.getOrNull(SemanticsProperties.Selected) != null && it.boundsInRoot.top < 600 && it.config.getOrNull(SemanticsActions.OnClick) != null && it.boundsInRoot.height < 160 }
+                val names = all().filter { it.config.getOrNull(SemanticsProperties.Selected) != null && it.boundsInRoot.top < 600 && it.config.getOrNull(SemanticsActions.OnClick) != null && it.boundsInRoot.height < 160 }
                     .mapNotNull(::words)
-                for (part in parts.distinct()) runCatching { tap(part); wait(6); note("$style $tab/$part"); if (style == "LIQUID") picture("${name}_part_${tab}_${parts.indexOf(part)}") }
+                if (parts) for (part in names.distinct()) runCatching { tap(part); wait(6); note("$style $tab/$part"); if (style == "LIQUID") picture("${name}_part_${tab}_${names.indexOf(part)}") }
                     .onFailure { found += "TAP $style $tab/$part: $it" }
             }
             val all = listOf(
@@ -216,5 +231,6 @@ class YokohamaScreensTest {
             }
         }
         File(out, "$name-${if (windows) "windows" else "tabs"}.txt").writeText(found.joinToString("\n"))
+        return found
     }
 }

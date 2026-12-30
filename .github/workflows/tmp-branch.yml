@@ -16,6 +16,7 @@ jobs:
           - {name: app, run: "DesktopAppTest DesktopCloudSyncTest SyncTortureTest TripCopiesTest"}
           - {name: screens, run: "TripFeatureScreensTest TripFeaturesTest MapTilesTest"}
           - {name: yokohama, run: "YokohamaTripTest YokohamaScreensTest.theHome* YokohamaScreensTest.aDay*"}
+          - {name: all, run: "*"}
           - {name: words-tabs, run: "YokohamaScreensTest.everyWordOnTheTabs"}
           - {name: words-windows, run: "YokohamaScreensTest.everyWordInTheWindows"}
           - {name: large-tabs, run: "YokohamaScreensTest.everyLargeWordOnTheTabs"}
@@ -34,7 +35,8 @@ jobs:
           sudo apt-get install -y fonts-noto-cjk fonts-noto-color-emoji imagemagick >/dev/null
       - uses: gradle/actions/setup-gradle@v6
         with: {gradle-version: "9.9.4", cache-provider: basic}
-      - run: gradle --no-daemon --console=plain :desktopApp:test --continue $(for t in ${{ matrix.part.run }}; do echo "--tests *.$t"; done)
+      - env: {FTP_LOOK: "${{ (startsWith(matrix.part.name, 'words') || startsWith(matrix.part.name, 'large') || startsWith(matrix.part.name, 'english')) && '1' || '' }}"}
+        run: gradle --no-daemon --console=plain :desktopApp:test --continue $(for t in ${{ matrix.part.run }}; do echo "--tests *.$t"; done)
       - name: Results
         if: always()
         run: |

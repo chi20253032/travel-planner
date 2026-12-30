@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -764,20 +765,21 @@ fun FeatureCatalogModal(
             )
             filtered.forEach { item ->
                 LiquidGlassCard(cornerRadius = 20.dp, onClick = item.onClick) {
-                    Row(
+                    // The name keeps room for its words; where there is too little, the group goes below it.
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).widthIn(min = 160.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             CustomGlyphIcon(glyph = item.glyph, size = 20.dp)
                             Text(item.label, style = MaterialTheme.typography.titleSmall)
                         }
-                        Spacer(Modifier.width(6.dp))
                         ExpressiveBadgeChip(item.category)
                     }
                 }
