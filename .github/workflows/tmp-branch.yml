@@ -103,7 +103,7 @@ jobs:
           ram-size: 4096M
           disable-animations: false
           emulator-options: -no-window -gpu ${{ matrix.p.gpu }} -noaudio -no-boot-anim -no-snapshot
-          script: bash scripts/open-every-tab.sh "$(ls apk/*.apk | head -1)" build/ui-tabs
+          script: APP_LOCALE=${{ matrix.p.name != 'atd34' && 'ja-JP' || '' }} bash scripts/open-every-tab.sh "$(ls apk/*.apk | head -1)" build/ui-tabs
       - if: always()
         run: |
           for f in build/ui-tabs/*.txt; do echo "WORDS $f: $(tr '\n' ' ' < $f | cut -c1-600)"; done

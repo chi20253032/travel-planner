@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Opens every tab of the app on a running emulator, twice, and fails when it crashes, stops answering or a tab does
 # not open; then once more with only the liquid glass switched on.  Usage: open-every-tab.sh APK [PICTURE_FOLDER] [SECONDS_PER_TAB]
+# APP_LOCALE=ja-JP opens it in Japanese.
 set -euo pipefail
 APK="$1"; PICTURES="${2:-tab-pictures}"; WAIT="${3:-5}"
 ADB="${ADB:-adb}"; APP=com.aistudio.familytravelplanner.pvmkyb
@@ -55,6 +56,7 @@ device wm size 1080x2280 >/dev/null; device wm density 420 >/dev/null
 for permission in POST_NOTIFICATIONS ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION; do
   device pm grant "$APP" "android.permission.$permission"
 done
+if [ "${APP_LOCALE:-}" = ja-JP ]; then device cmd locale set-app-locales "$APP" --user 0 --locales ja-JP; fi
 "$ADB" logcat -c
 device am start -W -n "$APP/com.example.MainActivity" | grep -E "Status|TotalTime" || true
 for _ in $(seq 90); do alive; words | grep -q 'text="STEP ' && break; sleep 2; done
@@ -71,6 +73,7 @@ tab() {
     awk '{y=int(($2+$4)/2); if (y > 1950 && y >= low) {low=y; at=int(($1+$3)/2) " " y}} END {print at}' || true
 }
 TABS=("Wallet &amp; Log" "Home" "Itinerary" "Family &amp; Safety" "Food &amp; Gear" "Share &amp; Lab" "AI Agent")
+if [ "${APP_LOCALE:-}" = ja-JP ]; then TABS=("財布・思い出" "ホーム" "行程・移動" "家族・安全" "食・持ち物" "共有・ラボ" "AI旅ナビ"); fi
 
 # open_tabs NAME ROUNDS: the seven tabs of the bar, each found by its name. The first is not the one already open.
 open_tabs() {
