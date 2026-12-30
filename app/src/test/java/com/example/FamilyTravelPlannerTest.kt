@@ -987,6 +987,9 @@ class FamilyTravelPlannerTest {
             if (name == "MiniGamesHub") {
                 composeRule.runOnUiThread { currentCase = name }
                 composeRule.waitForIdle()
+                // The last of the games lies below the edge of the window.
+                composeRule.onNodeWithText("トラベル・ベッドウォーズ (オフライン戦術バトル)").performScrollTo()
+                composeRule.waitForIdle()
                 composeRule.mainClock.autoAdvance = false
                 try {
                     composeRule.onNodeWithText("トラベル・ベッドウォーズ (オフライン戦術バトル)").performClick()
