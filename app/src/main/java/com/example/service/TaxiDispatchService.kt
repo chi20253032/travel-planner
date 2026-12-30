@@ -17,13 +17,15 @@ object TaxiDispatchService {
         destination: String,
         distanceKm: Double,
         hasChildSeat: Boolean,
-        language: AppLanguage = AppLanguage.JA
+        language: AppLanguage = AppLanguage.JA,
+        to: Pair<Double, Double>? = null
     ): List<TaxiProviderQuote> = SharedTaxiCatalog.buildQuotes(
         origin = origin,
         destination = destination,
         distanceKm = distanceKm,
         hasChildSeat = hasChildSeat,
         language = language,
+        to = to,
         isAppInstalled = { pkg -> isPackageInstalled(context, pkg) }
     )
 
@@ -37,10 +39,9 @@ object TaxiDispatchService {
     fun launchDispatch(context: Context, quote: TaxiProviderQuote): Boolean {
         val tryApp = if (quote.isAppInstalled) {
             runCatching {
-                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(quote.deepLinkUrl)).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                context.startActivity(intent)
+                val intent = if (quote.deepLinkUrl.isNotBlank()) Intent(Intent.ACTION_VIEW, Uri.parse(quote.deepLinkUrl))
+                else checkNotNull(context.packageManager.getLaunchIntentForPackage(quote.packageName))
+                context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 true
             }.getOrDefault(false)
         } else {

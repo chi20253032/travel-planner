@@ -423,81 +423,42 @@ object TravelGeoMath {
 
 object SharedTaxiCatalog {
 
+    /** The apps that send a taxi in Japan, with a rough fare for [distanceKm]; [to] is where the ride ends, if that is known. */
     fun buildQuotes(
         origin: String,
         destination: String,
         distanceKm: Double,
         hasChildSeat: Boolean,
         language: AppLanguage = AppLanguage.JA,
+        to: Pair<Double, Double>? = null,
         isAppInstalled: (String) -> Boolean = { false }
     ): List<TaxiProviderQuote> {
         val strings = AppLocalization.stringsFor(language)
-        val safeKm = distanceKm.coerceIn(1.0, 120.0)
-        val encOrigin = platformUrlEncode(origin)
-        val encDest = platformUrlEncode(destination)
-        val childSeatExtra = if (hasChildSeat) 500L else 0L
-
-        val baseGo = 500 + (safeKm * 410).roundToInt() + childSeatExtra
-        val baseUber = 550 + (safeKm * 430).roundToInt() + childSeatExtra
-        val baseDidi = 480 + (safeKm * 395).roundToInt() + childSeatExtra
-        val baseWaymo = (600 + (safeKm * 440).roundToInt()).toLong()
-
-        val etaMin = (safeKm / 26.0 * 60.0).roundToInt().coerceIn(5, 180)
-        val vehicleLabel = if (hasChildSeat) {
-            strings.extra.taxiVehicleChildSeat
-        } else {
-            strings.extra.taxiVehicleStandard
-        }
-
+        val km = distanceKm.coerceIn(1.0, 120.0)
+        val seat = if (hasChildSeat) 500L else 0L
+        val minutes = (km / 26.0 * 60.0).roundToInt().coerceIn(5, 180)
+        // Only Uber takes a destination along, and it goes by the place: the name is for the eye.
+        val dropOff = listOfNotNull(
+            to?.let { "dropoff%5Blatitude%5D=${it.first}" }, to?.let { "dropoff[longitude]=${it.second}" },
+            "dropoff%5Bnickname%5D=${platformUrlEncode(destination)}"
+        ).joinToString("&")
+        fun quote(id: String, name: String, base: Int, perKm: Int, wait: Int, app: String, link: String, web: String) = TaxiProviderQuote(
+            providerId = id,
+            displayName = name,
+            vehicleType = if (hasChildSeat) strings.extra.taxiVehicleChildSeat else strings.extra.taxiVehicleStandard,
+            estimatedFareJpy = base + (km * perKm).roundToInt() + seat,
+            estimatedMinutes = minutes + wait,
+            areaNote = strings.extra.taxiAreaRegional,
+            packageName = app,
+            isAppInstalled = isAppInstalled(app),
+            deepLinkUrl = link,
+            webFallbackUrl = web
+        )
         return listOf(
-            TaxiProviderQuote(
-                providerId = "GO",
-                displayName = strings.extra.taxiGoName,
-                vehicleType = vehicleLabel,
-                estimatedFareJpy = baseGo,
-                estimatedMinutes = etaMin,
-                areaNote = strings.extra.taxiAreaRegional,
-                packageName = "com.dena.automotive.taxibell",
-                isAppInstalled = isAppInstalled("com.dena.automotive.taxibell"),
-                deepLinkUrl = "taxibell://",
-                webFallbackUrl = "https://go.goinc.jp/"
-            ),
-            TaxiProviderQuote(
-                providerId = "Uber",
-                displayName = strings.extra.taxiUberName,
-                vehicleType = vehicleLabel,
-                estimatedFareJpy = baseUber,
-                estimatedMinutes = etaMin + 2,
-                areaNote = strings.extra.taxiAreaTokyo,
-                packageName = "com.ubercab",
-                isAppInstalled = isAppInstalled("com.ubercab"),
-                deepLinkUrl = "uber://?action=setPickup&pickup=my_location&dropoff[nickname]=$encDest",
-                webFallbackUrl = "https://m.uber.com/ul/?action=setPickup&dropoff[nickname]=$encDest"
-            ),
-            TaxiProviderQuote(
-                providerId = "DiDi",
-                displayName = strings.extra.taxiDidiName,
-                vehicleType = vehicleLabel,
-                estimatedFareJpy = baseDidi,
-                estimatedMinutes = etaMin + 1,
-                areaNote = strings.extra.taxiAreaOsaka,
-                packageName = "com.didiglobal.passenger",
-                isAppInstalled = isAppInstalled("com.didiglobal.passenger"),
-                deepLinkUrl = "didipas://",
-                webFallbackUrl = "https://didimobility.co.jp/"
-            ),
-            TaxiProviderQuote(
-                providerId = "Waymo",
-                displayName = "Waymo One",
-                vehicleType = "EV / Autonomous",
-                estimatedFareJpy = baseWaymo,
-                estimatedMinutes = etaMin + 3,
-                areaNote = strings.extra.taxiAreaTokyo,
-                packageName = "com.waymo.carapp",
-                isAppInstalled = isAppInstalled("com.waymo.carapp"),
-                deepLinkUrl = "https://waymo.com/waymo-one/",
-                webFallbackUrl = "https://waymo.com/waymo-one/?origin=$encOrigin"
-            )
+            quote("GO", strings.extra.taxiGoName, 500, 410, 0, "com.dena.automotive.taxibell", "", "https://go.goinc.jp/"),
+            quote("Uber", strings.extra.taxiUberName, 550, 430, 2, "com.ubercab", "uber://?action=setPickup&pickup=my_location&$dropOff", "https://m.uber.com/ul/?action=setPickup&pickup=my_location&$dropOff"),
+            quote("S.RIDE", strings.extra.taxiSrideName, 500, 410, 1, "jp.sride.userapp", "", "https://www.sride.jp/jp/"),
+            quote("DiDi", strings.extra.taxiDidiName, 480, 395, 1, "com.didiglobal.passenger", "", "https://didimobility.co.jp/")
         )
     }
 }

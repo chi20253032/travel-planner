@@ -187,14 +187,16 @@ abstract class PlannerRecords(application: Application) : PlannerSettings(applic
         destination: String,
         distanceKm: Double,
         hasChildSeat: Boolean,
-        language: AppLanguage
+        language: AppLanguage,
+        to: Pair<Double, Double>?
     ): List<TaxiProviderQuote> = TaxiDispatchService.buildQuotes(
         context = appContext,
         origin = origin,
         destination = destination,
         distanceKm = distanceKm,
         hasChildSeat = hasChildSeat,
-        language = language
+        language = language,
+        to = to
     )
 
     override fun recordTaxiBooking(quote: TaxiProviderQuote, origin: String, destination: String, hasChildSeat: Boolean) {

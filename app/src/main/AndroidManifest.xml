@@ -39,6 +39,11 @@
         <package android:name="moe.shizuku.privileged.api" />
         <package android:name="dev.imranr.obtainium" />
         <package android:name="dev.imranr.obtainium.fdroid" />
+        <!-- The taxi apps: without these lines the phone says that none of them is installed. -->
+        <package android:name="com.dena.automotive.taxibell" />
+        <package android:name="com.ubercab" />
+        <package android:name="jp.sride.userapp" />
+        <package android:name="com.didiglobal.passenger" />
     </queries>
 
     <application

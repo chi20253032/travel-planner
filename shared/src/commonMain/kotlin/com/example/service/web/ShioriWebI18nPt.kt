@@ -153,7 +153,7 @@ internal object ShioriWebI18nPt {
             walletExpCatHint = "Categoria",
             walletExpBtn = "+ Registrar",
             walletPaidByFmt = "Pago por: %s (%s)",
-            walletTaxiHeader = "Táxi e histórico (GO / Uber / DiDi / Waymo)",
+            walletTaxiHeader = "Táxi e histórico (GO / Uber / S.RIDE / DiDi)",
             walletTaxiCompare = "Comparar",
             walletTaxiChildSeat = "Cadeirinha",
             walletTaxiOriginHint = "Origem",

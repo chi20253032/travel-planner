@@ -1002,12 +1002,13 @@ class DesktopPlannerController(
         return photo.copy(takenAt = info?.takenAt ?: PhotoInfo.UNKNOWN, latitude = info?.latitude, longitude = info?.longitude)
     }
 
-    override fun buildTaxiQuotes(origin: String, destination: String, distanceKm: Double, hasChildSeat: Boolean, language: AppLanguage): List<TaxiProviderQuote> =
-        SharedTaxiCatalog.buildQuotes(origin, destination, distanceKm, hasChildSeat, language)
+    override fun buildTaxiQuotes(origin: String, destination: String, distanceKm: Double, hasChildSeat: Boolean, language: AppLanguage, to: Pair<Double, Double>?): List<TaxiProviderQuote> =
+        SharedTaxiCatalog.buildQuotes(origin, destination, distanceKm, hasChildSeat, language, to)
 
     override fun recordTaxiBooking(quote: TaxiProviderQuote, origin: String, destination: String, hasChildSeat: Boolean) {
         val tid = _uiState.value.activePlan?.id ?: return
         mutate { it.copy(taxiBookings = it.taxiBookings + TaxiBooking(id = nextEntityId(), travelId = tid, provider = quote.displayName, origin = origin, destination = destination, estimatedFareJpy = quote.estimatedFareJpy, estimatedMinutes = quote.estimatedMinutes, vehicleType = quote.vehicleType, hasChildSeat = hasChildSeat, status = currentStrings().services.defaultTaxCalledStatus, deepLinkUrl = quote.deepLinkUrl, webFallbackUrl = quote.webFallbackUrl)) }
+        platformOpenExternalUrl(quote.webFallbackUrl)
     }
 
     private fun setHydration(change: (Int) -> Int) {

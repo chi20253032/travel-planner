@@ -192,7 +192,7 @@ object ShioriWebTools {
             <div class="glass-row">
                 <span class="time-pill">${esc(b.provider)}</span>
                 <div class="row-body">
-                    <div class="row-title">${esc(b.origin)} → ${esc(b.destination)} (~¥${b.estimatedFareJpy.formatGrouped()})</div>
+                    <div class="row-title">${esc(b.origin)} → ${esc(b.destination)} ${if (b.estimatedFareJpy > 0) "(~¥${b.estimatedFareJpy.formatGrouped()})" else ""}</div>
                     <div class="row-note">${esc(b.vehicleType)} / ${esc(etaStr)} / ${esc(seatText)}</div>
                 </div>
             </div>

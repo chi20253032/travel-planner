@@ -34,11 +34,14 @@ import com.example.core.designsystem.ExpressiveGradientButton
 import com.example.core.designsystem.LiquidGlassCard
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.i18n.LocalAppStrings
+import com.example.core.i18n.said
 import com.example.core.platform.fmt
+import com.example.service.SharedTravelApisService
 import com.example.service.TravelGeoMath
 import com.example.core.platform.formatDecimal
 import com.example.domain.TripDay
 import com.example.ui.state.TravelPlannerController
+import kotlinx.coroutines.delay
 
 @Composable
 fun TaxiDispatchModal(
@@ -58,22 +61,33 @@ fun TaxiDispatchModal(
     LaunchedEffect(strings.language) {
         if (destination.isBlank()) destination = strings.services.defaultPlanDest
     }
-    // By road it is about a third longer than straight across.
-    val straight = remember(userLoc) {
-        nextStop?.takeIf { userLoc.isLiveGps }?.let { TravelGeoMath.calculateDistanceKm(userLoc.latitude, userLoc.longitude, it.latitude!!, it.longitude!!) }
+    // Where the ride ends: the next stop, or what was typed once the typing has paused.
+    var goal by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    LaunchedEffect(destination) {
+        goal = nextStop?.takeIf { it.activity == destination }?.let { it.latitude!! to it.longitude!! }
+        if (goal == null && destination.isNotBlank()) {
+            delay(900)
+            goal = SharedTravelApisService.geocodePlaceNominatim(destination, strings.language).getOrNull()
+        }
+    }
+    // By road it is about a third longer than straight across. Further than 200 km nobody goes by taxi: then it is the trip that is far off.
+    val straight = remember(userLoc, goal) {
+        goal?.takeIf { userLoc.isLiveGps }?.let { TravelGeoMath.calculateDistanceKm(userLoc.latitude, userLoc.longitude, it.first, it.second) }?.takeIf { it < 200 }
     }
     var typedDistance by remember { mutableStateOf<String?>(null) }
-    val distanceText = typedDistance ?: straight?.let { (it * 1.3).coerceAtLeast(0.5).formatDecimal(1) } ?: "4.5"
+    val distanceText = typedDistance ?: straight?.let { (it * 1.3).coerceAtLeast(0.5).formatDecimal(1) }.orEmpty()
+    val km = distanceText.toDoubleOrNull()?.takeIf { it > 0 }
     var hasChildSeat by remember { mutableStateOf(true) }
 
-    val quotes = remember(origin, destination, distanceText, hasChildSeat, strings.language) {
+    val quotes = remember(origin, destination, km, goal, hasChildSeat, strings.language) {
         controller.buildTaxiQuotes(
             origin = origin,
             destination = destination,
-            distanceKm = distanceText.toDoubleOrNull() ?: 4.5,
+            distanceKm = km ?: 1.0,
             hasChildSeat = hasChildSeat,
-            language = strings.language
-        )
+            language = strings.language,
+            to = goal
+        ).map { if (km == null) it.copy(estimatedFareJpy = 0) else it }
     }
 
     ExpressiveDialogShell(
@@ -139,6 +153,7 @@ fun TaxiDispatchModal(
                 }
             }
 
+            if (km == null) Text(said("距離を入れると、料金の目安が出ます"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             quotes.forEach { quote ->
                 LiquidGlassCard(cornerRadius = 24.dp, strong = quote.providerId == "GO") {
                     Row(
@@ -150,18 +165,18 @@ fun TaxiDispatchModal(
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(quote.displayName, style = MaterialTheme.typography.titleMedium)
                                 ExpressiveBadgeChip(
-                                    text = if (quote.isAppInstalled) "APP" else "WEB",
+                                    text = said(if (quote.isAppInstalled) "入っています" else "Webで開きます"),
                                     color = if (quote.isAppInstalled) tokens.successColor else MaterialTheme.colorScheme.primary
                                 )
                             }
                             Text(quote.vehicleType, style = MaterialTheme.typography.bodySmall)
                             Text(
-                                "${strings.extra.modalTaxiQuoteEtaFmt.fmt(quote.estimatedMinutes)} | ${strings.toolsGames.taxiAreaNoteFmt.fmt(quote.areaNote)}",
+                                (if (km == null) "" else "${strings.extra.modalTaxiQuoteEtaFmt.fmt(quote.estimatedMinutes)} | ") + "${strings.toolsGames.taxiAreaNoteFmt.fmt(quote.areaNote)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Text(
+                        if (km != null) Text(
                             strings.extra.modalTaxiQuoteFareFmt.fmt(quote.estimatedFareJpy),
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.primary
@@ -179,10 +194,11 @@ fun TaxiDispatchModal(
 
             if (state.taxiBookings.isNotEmpty()) {
                 Text(strings.toolsGames.taxiHistoryTitle, style = MaterialTheme.typography.titleSmall)
-                state.taxiBookings.take(4).forEach { b ->
+                state.taxiBookings.sortedByDescending { it.id }.take(4).forEach { b ->
                     LiquidGlassCard(cornerRadius = 18.dp) {
                         Text(
-                            strings.extra.modalTaxiHistoryRowFmt.fmt(b.provider, b.origin, b.destination, b.estimatedFareJpy),
+                            if (b.estimatedFareJpy > 0) strings.extra.modalTaxiHistoryRowFmt.fmt(b.provider, b.origin, b.destination, b.estimatedFareJpy)
+                            else "${b.provider}: ${b.origin} → ${b.destination}",
                             style = MaterialTheme.typography.bodySmall
                         )
                     }

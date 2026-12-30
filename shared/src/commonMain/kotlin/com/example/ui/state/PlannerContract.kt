@@ -322,7 +322,8 @@ interface TravelPlannerController {
         destination: String,
         distanceKm: Double,
         hasChildSeat: Boolean,
-        language: AppLanguage
+        language: AppLanguage,
+        to: Pair<Double, Double>? = null
     ): List<TaxiProviderQuote>
     fun recordTaxiBooking(quote: TaxiProviderQuote, origin: String, destination: String, hasChildSeat: Boolean)
 

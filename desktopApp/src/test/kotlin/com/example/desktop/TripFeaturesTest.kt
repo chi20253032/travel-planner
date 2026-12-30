@@ -561,4 +561,14 @@ class TripFeaturesTest {
         assertEquals("moon_full" to 100, moon("2025-03-14"))
         assertEquals("half a moon", 50.0, moon("2027-08-09").second.toDouble(), 6.0)
     }
+
+    /** Only apps that really send a taxi in Japan, and Uber is told the place and not only its name. */
+    @Test
+    fun theTaxiAppsAreRealAndUberKnowsWhereToGo() {
+        val quotes = com.example.service.SharedTaxiCatalog.buildQuotes("駅", "赤レンガ倉庫", 5.0, false, to = 35.4526 to 139.6429)
+        assertEquals(listOf("GO", "Uber", "S.RIDE", "DiDi"), quotes.map { it.providerId })
+        val uber = quotes.single { it.providerId == "Uber" }
+        assertTrue(uber.deepLinkUrl, "dropoff%5Blatitude%5D=35.4526&dropoff%5Blongitude%5D=139.6429" in uber.deepLinkUrl)
+        quotes.forEach { java.net.URI(it.webFallbackUrl) }
+    }
 }
