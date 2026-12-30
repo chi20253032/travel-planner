@@ -764,7 +764,8 @@ fun HomeDashboardScreen(
                             )
                         }
                         activePlan?.let { plan ->
-                            com.example.ui.features.TripWeatherStrip(plan, TripDay.length(plan, state.timeline), tripForecast, clock.dateIso, Modifier.padding(top = 12.dp))
+                            com.example.ui.features.TripWeatherStrip(plan, TripDay.length(plan, state.timeline), tripForecast, clock.dateIso, Modifier.padding(top = 12.dp),
+                                state.checklist.map { it.name }) { it.forEach(controller::addChecklistItem) }
                         }
                     }
                 }

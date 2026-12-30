@@ -259,6 +259,12 @@ class TripFeatureScreensTest {
         val strip = on("LIQUID", 500) { TripWeatherStrip(plan, 3, controller._tripForecast.value, LocalDate.now().toString()) }
         assertTrue(strip.has("trip_weather") && strip.has("trip_weather_rain"))
         strip.picture("trip_weather")
+        var asked = emptyList<String>()
+        val pack = on("LIQUID", 600) { TripWeatherStrip(plan, 3, controller._tripForecast.value, LocalDate.now().toString(), packed = listOf("帽子")) { asked = it } }
+        pack.picture("trip_weather_pack")
+        pack.tap("trip_weather_pack")
+        assertEquals(listOf("折りたたみ傘", "日焼け止め"), asked)
+        pack.stage.close()
         strip.stage.close()
         val early = on("LIQUID", 300) { TripWeatherStrip(plan.copy(startDateString = LocalDate.now().plusDays(20).toString()), 3, controller._tripForecast.value, LocalDate.now().toString()) }
         assertTrue(early.says("旅行の日の天気は、5日後から出ます"))

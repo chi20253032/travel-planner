@@ -20,7 +20,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.core.designsystem.CustomGlyphIcon
+import com.example.core.designsystem.ExpressiveTonalButton
 import com.example.core.designsystem.styleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import com.example.core.i18n.LocalAppStrings
 import com.example.core.i18n.said
 import com.example.core.i18n.weatherForCode
@@ -59,7 +62,10 @@ fun DayHead(day: Int, start: String?, forecast: TripForecast?) {
 
 /** The weather of every day of the trip, or when it can be known. */
 @Composable
-fun TripWeatherStrip(plan: TravelPlan, length: Int, forecast: TripForecast?, today: String, modifier: Modifier = Modifier) {
+fun TripWeatherStrip(
+    plan: TravelPlan, length: Int, forecast: TripForecast?, today: String, modifier: Modifier = Modifier,
+    packed: List<String> = emptyList(), onPack: ((List<String>) -> Unit)? = null
+) {
     val strings = LocalAppStrings.current
     val wait = remember(plan.startDateString, length, today) { TripForecast.daysUntilKnown(plan.startDateString, length, today) } ?: return
     val days = (1..length).mapNotNull { day -> forecast?.on(TripForecast.dateOf(plan.startDateString, day))?.let { day to it } }
@@ -91,6 +97,16 @@ fun TripWeatherStrip(plan: TravelPlan, length: Int, forecast: TripForecast?, tod
         // The first wet day says when; the others are asked for when they come.
         days.firstNotNullOfOrNull { (day, weather) -> TripForecast.rainSays(weather)?.let { day to it } }?.let { (day, says) ->
             Text("${TripDay.dayLabel(day, strings)}：${said(says)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("trip_weather_rain"))
+        }
+        if (onPack != null) {
+            val need = remember(forecast, plan.startDateString, length, packed) { TripForecast.toPack(days.map { it.second }.filter { it.dateIso >= today }, packed) }
+            if (need.isNotEmpty()) {
+                val names = need.map { said(it) }
+                ExpressiveTonalButton(
+                    text = said("持ち物に足す") + "：" + names.joinToString("・"), icon = Icons.Default.Add,
+                    onClick = { onPack(names) }, modifier = Modifier.testTag("trip_weather_pack")
+                )
+            }
         }
     }
 }
