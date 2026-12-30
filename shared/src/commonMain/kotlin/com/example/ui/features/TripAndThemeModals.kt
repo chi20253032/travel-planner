@@ -392,7 +392,7 @@ fun ThemeSettingsModal(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CustomGlyphIcon(glyph = "avatar_family", size = 22.dp)
                         Text(strings.modals.settingsAccountTitle, style = MaterialTheme.typography.titleMedium)
                     }

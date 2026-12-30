@@ -338,7 +338,7 @@ fun InteractiveMapModal(
                 )
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ExpressiveTonalButton(
                     text = strings.toolsGames.mapGpsRefreshBtn,
                     icon = Icons.Default.MyLocation,
@@ -347,14 +347,13 @@ fun InteractiveMapModal(
                         centerLat = userLoc.latitude
                         centerLon = userLoc.longitude
                         controller.refreshLocation()
-                    },
-                    modifier = Modifier.weight(1f)
+                    }
                 )
                 ExpressiveTonalButton(
                     text = v70.resolveCoordsBtn,
                     icon = Icons.Default.Route,
                     onClick = { controller.resolveTimelineCoordinatesForPlan() },
-                    modifier = Modifier.weight(1f).testTag("map_resolve_route_button")
+                    modifier = Modifier.testTag("map_resolve_route_button")
                 )
                 ExpressiveGradientButton(
                     text = strings.extra.modalMapOpenExternalNavBtn,
@@ -364,8 +363,7 @@ fun InteractiveMapModal(
                         if (!controller.launchExternalMapNavigation(centerLat, centerLon, destQuery, turnByTurn = false)) {
                             controller.showToast(strings.toolsGames.hudNoNavApp)
                         }
-                    },
-                    modifier = Modifier.weight(1.1f)
+                    }
                 )
             }
 

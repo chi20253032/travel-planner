@@ -73,6 +73,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -82,6 +84,16 @@ import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.i18n.LocalAppStrings
 import com.example.core.platform.platformClickableCursor
 import com.example.core.platform.platformPlayHaptic
+
+/** The words of a button: in one line where there is room, and rather in two than cut off. */
+@Composable
+private fun ButtonWords(text: String) = Text(
+    text = text,
+    style = MaterialTheme.typography.labelLarge.copy(lineBreak = LineBreak.Heading),
+    textAlign = TextAlign.Center,
+    maxLines = 2,
+    overflow = TextOverflow.Ellipsis
+)
 
 /** The main action: an official M3E button, a flowing gradient, or tinted glass, depending on the style. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -107,7 +119,7 @@ fun ExpressiveGradientButton(
             Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(text = text, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        ButtonWords(text)
     }
     if (style.plainM3e && LocalDialogActions.current) {
         val container = scheme.surfaceContainerHigh
@@ -234,7 +246,7 @@ fun ExpressiveTonalButton(
             Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(text = text, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        ButtonWords(text)
     }
     if (LocalUiStyle.current.plainM3e && LocalDialogActions.current) {
         DialogTextButton(text, click, modifier, enabled, readableOn(tint, scheme.surfaceContainerHigh))
@@ -832,7 +844,7 @@ fun ExpressiveDialogShell(
                                             color = headerInk,
                                             style = if (style.m3e) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
                                             fontWeight = if (style.plainM3e) null else FontWeight.Bold,
-                                            maxLines = if (style.plainM3e) 2 else 1,
+                                            maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         if (!subtitle.isNullOrBlank()) {
@@ -840,7 +852,7 @@ fun ExpressiveDialogShell(
                                                 text = subtitle,
                                                 color = headerInk.copy(alpha = 0.8f),
                                                 style = MaterialTheme.typography.bodySmall,
-                                                maxLines = 1,
+                                                maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }

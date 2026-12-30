@@ -5,6 +5,7 @@ import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -33,6 +34,7 @@ import com.example.core.designsystem.ExpressiveGradientButton
 import com.example.core.designsystem.ExpressiveTonalButton
 import com.example.core.designsystem.LiquidGlassCard
 import com.example.core.designsystem.LocalLiquidGlassTokens
+import com.example.core.i18n.CatalogTranslationsHud
 import com.example.core.i18n.LocalAppStrings
 import com.example.core.platform.fmt
 import com.example.core.platform.rememberPlatformTtsPlayer
@@ -76,7 +78,13 @@ fun DriverHudModal(
     } else null
     val effectiveSpeedKmh = if (userLoc.isLiveGps && userLoc.speedKmh > 2f) userLoc.speedKmh else 0f
     val etaMin = if (distKm != null) {
-        val refSpeed = if (effectiveSpeedKmh > 5f) effectiveSpeedKmh.toDouble() else 35.0
+        val refSpeed = when {
+            effectiveSpeedKmh > 5f -> effectiveSpeedKmh.toDouble()
+            // Not under way yet: in town, on country roads, on the motorway.
+            distKm < 15 -> 25.0
+            distKm < 80 -> 40.0
+            else -> 75.0
+        }
         ((distKm / refSpeed) * 60.0).roundToInt().coerceAtLeast(1)
     } else null
 
@@ -96,10 +104,11 @@ fun DriverHudModal(
                     .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(
+                // The two stand side by side where there is room for both, and below each other otherwise.
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Column {
                         Text(strings.toolsGames.hudSpeedLabel, color = Color(0xFF94A3B8), style = MaterialTheme.typography.labelMedium)
@@ -110,10 +119,10 @@ fun DriverHudModal(
                             fontWeight = FontWeight.Bold
                         )
                     }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(strings.toolsGames.hudDistanceLabel, color = Color(0xFF94A3B8), style = MaterialTheme.typography.labelMedium)
+                    Column {
+                        Text(CatalogTranslationsHud.timeLabel(strings.language), color = Color(0xFF94A3B8), style = MaterialTheme.typography.labelMedium)
                         Text(
-                            text = etaMin?.let { strings.extra.modalTaxiQuoteEtaFmt.fmt(it) } ?: "--",
+                            text = etaMin?.let { CatalogTranslationsHud.time(it, strings.language) } ?: "--",
                             color = Color(0xFF34D399),
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = titleWeight()
@@ -150,7 +159,7 @@ fun DriverHudModal(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ExpressiveTonalButton(
                     text = strings.toolsGames.mapGpsRefreshBtn,
                     icon = Icons.Default.MyLocation,

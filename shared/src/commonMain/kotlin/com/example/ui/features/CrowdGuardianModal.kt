@@ -12,6 +12,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -235,7 +236,7 @@ fun CrowdGuardianModal(
                 )
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ExpressiveGradientButton(
                     text = if (sosAudioActive) strings.care.emergencySirenStop else strings.care.whistleBtn,
                     icon = Icons.AutoMirrored.Filled.VolumeUp,
@@ -243,8 +244,7 @@ fun CrowdGuardianModal(
                     onClick = {
                         sosAudioActive = !sosAudioActive
                         platformPlayHaptic("HEAVY")
-                    },
-                    modifier = Modifier.weight(1f)
+                    }
                 )
                 ExpressiveTonalButton(
                     text = if (strobeActive) strings.care.flashOff else strings.care.flashOn,

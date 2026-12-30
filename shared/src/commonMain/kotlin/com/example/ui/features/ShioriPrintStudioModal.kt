@@ -298,7 +298,7 @@ fun ShioriPrintStudioModal(
                 ),
                 selectedIndex = activeTab,
                 onSelect = { activeTab = it },
-                scrollable = false,
+                scrollable = true,
                 modifier = Modifier.testTag("shiori_studio_tabs")
             )
 
@@ -388,7 +388,7 @@ fun ShioriPrintStudioModal(
                                                 Text(
                                                     text = tplTitle,
                                                     style = MaterialTheme.typography.labelLarge,
-                                                    maxLines = 1,
+                                                    maxLines = 2,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
                                             }
@@ -879,7 +879,7 @@ fun ShioriPrintStudioModal(
                                                                 text = edition.title,
                                                                 style = MaterialTheme.typography.titleSmall,
                                                                 fontWeight = FontWeight.Bold,
-                                                                maxLines = 1,
+                                                                maxLines = 2,
                                                                 overflow = TextOverflow.Ellipsis
                                                             )
                                                         }
@@ -916,10 +916,10 @@ fun ShioriPrintStudioModal(
                 }
             }
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 ExpressiveGradientButton(
                     text = strings.modals.shioriPrintBtn,
@@ -934,7 +934,7 @@ fun ShioriPrintStudioModal(
                             onStatus = { msg -> controller.showToast(msg) }
                         )
                     },
-                    modifier = Modifier.weight(1.25f).testTag("shiori_print_button")
+                    modifier = Modifier.testTag("shiori_print_button")
                 )
                 ExpressiveTonalButton(
                     text = strings.modals.shioriShareHtmlBtn,
@@ -947,7 +947,7 @@ fun ShioriPrintStudioModal(
                             onStatus = { msg -> controller.showToast(msg) }
                         )
                     },
-                    modifier = Modifier.weight(1f).testTag("shiori_share_html_button")
+                    modifier = Modifier.testTag("shiori_share_html_button")
                 )
                 ExpressiveTonalButton(
                     text = strings.modals.shioriSaveBtn,

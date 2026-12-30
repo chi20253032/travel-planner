@@ -1824,7 +1824,7 @@ class FamilyTravelPlannerTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("AIコードしおり").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("プレビュー・保存庫").performClick()
+        composeRule.onNodeWithText("プレビュー・保存庫").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("dialog_close_button").performClick()
         composeRule.waitForIdle()

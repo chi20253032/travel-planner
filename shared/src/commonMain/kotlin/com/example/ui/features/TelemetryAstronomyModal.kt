@@ -79,7 +79,7 @@ fun TelemetryAstronomyModal(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                         ExpressiveCircularWavyProgress(
                             progress = (telemetry.batteryPercent / 100f).coerceIn(0f, 1f),
                             size = 44.dp
