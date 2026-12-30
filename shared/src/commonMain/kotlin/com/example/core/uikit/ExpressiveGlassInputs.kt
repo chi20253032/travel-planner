@@ -655,7 +655,13 @@ fun ExpressiveGlassSnackbarHost(
 @Composable
 private fun StyledSnackbar(data: SnackbarData) {
         if (LocalUiStyle.current.plainM3e) {
-            Snackbar(snackbarData = data, modifier = Modifier.widthIn(max = 600.dp))
+            val label = data.visuals.actionLabel
+            Snackbar(
+                modifier = Modifier.widthIn(max = 600.dp).padding(12.dp),
+                action = if (label.isNullOrBlank()) null else {
+                    { TextButton(onClick = { data.performAction() }) { Text(label, color = MaterialTheme.colorScheme.inversePrimary) } }
+                }
+            ) { Text(com.example.core.i18n.said(data.visuals.message)) }
             return
         }
         val scheme = MaterialTheme.colorScheme
