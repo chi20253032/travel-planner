@@ -62,10 +62,10 @@ PID="$(device pidof "$APP" || true)"
 
 # open_tabs NAME ROUNDS: the seven tabs of the bar, starting in the middle so that each tap changes the tab.
 open_tabs() {
-  local name="$1" rounds="$2" seen round x now found mark different
+  local name="$1" rounds="$2" seen round x now found mark different last="" try
   seen="$(mktemp)"
   for round in $(seq "$rounds"); do
-    for x in 722 352 475 598 846 970 114; do
+    for x in 685 257 399 542 827 970 114; do
       device input tap "$x" 2175
       sleep "$WAIT"
       now="$(device pidof "$APP" || true)"
@@ -75,15 +75,21 @@ open_tabs() {
         echo "$found"; echo "::error::The app crashed or stopped answering at x=$x in $name $round."; exit 1
       fi
       if [ "$round" = 1 ]; then
-        words > "$PICTURES/${name}_x${x}.txt"
-        mark="$(md5sum < "$PICTURES/${name}_x${x}.txt" | cut -c1-8)"
+        # A slow emulator may still show the tab before.
+        for try in 1 2 3; do
+          words > "$PICTURES/${name}_x${x}.txt"
+          mark="$(md5sum < "$PICTURES/${name}_x${x}.txt" | cut -c1-8)"
+          [ "$mark" = "$last" ] || break
+          sleep "$WAIT"
+        done
+        last="$mark"
         echo "$mark" >> "$seen"; echo "$name x=$x words $mark"
       fi
     done
   done
   different="$(sort -u "$seen" | wc -l)"
   echo "$name: $different different screens, no crash"
-  [ "$different" -ge 6 ] || { echo "::error::Only $different of 7 tabs opened in $name."; exit 1; }
+  [ "$different" -eq 7 ] || { echo "::error::Only $different of 7 tabs opened in $name."; exit 1; }
 }
 
 open_tabs round 2
