@@ -626,4 +626,19 @@ class TripFeaturesTest {
         assertEquals(3, change.target(stops, ask(change.REMOVE, "昼ごはん", 2))?.id)
         assertEquals(null, change.target(stops, ask(change.REMOVE, "水族館", 1)))
     }
+
+    @Test
+    fun thePageOnTheWifiOpensOnlyWithItsKey() {
+        val door = com.example.service.web.WebDoor("abc123def456")
+        val address = door.address("http://192.168.1.20:8080")
+        assertEquals("http://192.168.1.20:8080/?k=abc123def456", address)
+        assertEquals("http://127.0.0.1:8080/?k=abc123def456", com.example.service.web.WebDoor.onThisDevice(address))
+        assertEquals(com.example.service.web.WebDoor.Answer.WELCOME, door.answer("/?k=abc123def456", null))
+        assertEquals(com.example.service.web.WebDoor.Answer.OPEN, door.answer("/api/version", "a=b; tabi_key=abc123def456"))
+        listOf("/", "/?k=", "/?k=abc123def45", "/?k=abc123def4567", "/?key=abc123def456", "/k=abc123def456").forEach {
+            assertEquals(it, com.example.service.web.WebDoor.Answer.SHUT, door.answer(it, "tabi_key=; k=abc123def456"))
+        }
+        assertEquals(12, com.example.service.web.WebDoor.newKey().length)
+        assertTrue(com.example.service.web.WebDoor.newKey() != com.example.service.web.WebDoor.newKey())
+    }
 }

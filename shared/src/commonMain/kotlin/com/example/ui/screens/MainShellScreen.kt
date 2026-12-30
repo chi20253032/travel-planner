@@ -422,7 +422,7 @@ fun MainShellScreen(
                             },
                             onToggleServer = { controller.toggleShioriServer() },
                             onOpenServerBrowser = {
-                                if (serverUrl.isNotBlank()) openUrlRespectingPrefs("Web Shiori", serverUrl)
+                                if (serverUrl.isNotBlank()) openUrlRespectingPrefs("Web Shiori", com.example.service.web.WebDoor.onThisDevice(serverUrl))
                             },
                             onHydrationBoost = { controller.addHydration(200) },
                             onOpenMap = { activeModal = ModalFeature.InteractiveMap },

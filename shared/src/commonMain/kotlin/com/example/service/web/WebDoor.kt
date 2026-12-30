@@ -37,6 +37,9 @@ class WebDoor(private val key: String) {
 
         fun newKey(): String = platformUuid().filter { it.isLetterOrDigit() }.lowercase().take(12)
 
+        /** The page as the phone or the computer that serves it opens it: inside the device, the Wi-Fi is not needed. */
+        fun onThisDevice(address: String): String = address.replace(Regex("^http://[^:/]+:"), "http://127.0.0.1:")
+
         fun shutPage(japanese: Boolean): String {
             val (title, text) = if (japanese) "このしおりには鍵がかかっています" to "家族の画面に出ているQRコードを読むか、アドレスを最後まで全部入れて開いてください。"
             else "This travel page is locked" to "Scan the QR code on your family's screen, or open the whole address up to its last letter."

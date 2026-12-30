@@ -228,6 +228,7 @@ actual fun PlatformWebBrowserContent(
             modifier = modifier
         )
     } else {
+        var canGoBack by remember(url) { mutableStateOf(false) }
         val createdWebView = remember(url) {
             runCatching {
                 WebView(context).apply {
@@ -235,8 +236,13 @@ actual fun PlatformWebBrowserContent(
                     settings.javaScriptEnabled = true
                     settings.allowFileAccess = false
                     settings.allowContentAccess = false
-                    settings.domStorageEnabled = false
+                    // Many pages stay blank without a place to remember things in.
+                    settings.domStorageEnabled = true
                     webViewClient = object : WebViewClient() {
+                        override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                            canGoBack = view?.canGoBack() == true
+                        }
+
                         override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                             val target = request?.url?.toString().orEmpty()
                             return !isAllowedBrowserUrl(target)
@@ -250,6 +256,8 @@ actual fun PlatformWebBrowserContent(
             }
         }
         if (createdWebView != null) {
+            // Back goes to the page before, and only from the first one out of the window.
+            PlatformBackHandler(enabled = canGoBack) { createdWebView.goBack() }
             AndroidView(
                 factory = { createdWebView },
                 onRelease = { webView ->

@@ -896,13 +896,13 @@ fun CollabAndToolsScreen(
                                             text = strings.collab.copyUrlBtn,
                                             onClick = {
                                                 platformCopyToClipboard("Shiori URL", serverUrl)
-                                                controller.showToast(strings.collab.toastCopiedUrlFmt.fmt(serverUrl))
+                                                controller.showToast(strings.collab.toastCopiedUrlFmt.fmt(serverUrl.substringBefore("/?")))
                                             }
                                         )
                                         ExpressiveTonalButton(
                                             text = strings.collab.openInBrowserBtn,
                                             icon = Icons.Default.Public,
-                                            onClick = { onOpenModal(ModalFeature.InAppBrowser(strings.extra.webAppTitle, serverUrl)) }
+                                            onClick = { onOpenModal(ModalFeature.InAppBrowser(strings.extra.webAppTitle, com.example.service.web.WebDoor.onThisDevice(serverUrl))) }
                                         )
                                     }
                                     Spacer(Modifier.height(10.dp))
