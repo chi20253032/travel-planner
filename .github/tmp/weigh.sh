@@ -131,15 +131,14 @@ sleep "$((WAIT * 3))"
 PID="$(device pidof "$APP" || true)"
 [ -n "$PID" ] || { problems; echo "::error::The app did not start with the liquid glass."; exit 1; }
 
-# How long the picture of each tab takes, on a graphics chip made of software: a quarter of the dots, so that it keeps up.
-X=(325 56 183 230 294 425 484)
-for turn in 1 2 3; do for number in "${!TABS[@]}"; do
-  device input tap "${X[$number]}" 1024; sleep 4
+# How long the picture of the home screen takes while it is moved, on a graphics chip made of software: a quarter of
+# the dots, so that it keeps up. The finger moves beside the cards, where it presses nothing.
+sleep 20
+for turn in 1 2 3 4; do
   device dumpsys gfxinfo "$APP" reset >/dev/null
-  for _ in 1 2 3; do device input swipe 270 800 270 300 700; device input swipe 270 300 270 800 700; done
-  sleep 2
+  for _ in 1 2 3 4 5; do device input swipe 536 800 536 400 1500; device input swipe 536 400 536 800 1500; done
   device dumpsys gfxinfo "$APP" > /tmp/gfx.txt || true
-  echo "WEIGH $turn ${TABS[$number]}: $(grep -E 'Total frames|percentile' /tmp/gfx.txt | sed -E 's/percentile/p/; s/Total frames rendered/frames/' | tr '\n' ' ')"
-  [ "$turn" != 1 ] || "$ADB" exec-out screencap -p > "$PICTURES/weigh_$number.png" || true
+  echo "WEIGH $NAME $turn: $(grep -E 'Total frames|percentile' /tmp/gfx.txt | grep -v gpu | sed -E 's/percentile/p/; s/Total frames rendered/frames/' | tr '\n' ' ')"
+  [ "$turn" != 1 ] || "$ADB" exec-out screencap -p > "$PICTURES/weigh_$NAME.png" || true
   problems | grep Reason || true; "$ADB" logcat -c
-done; done
+done

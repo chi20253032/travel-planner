@@ -111,21 +111,39 @@ jobs:
         run: |
           for f in build/ui-tabs/*.txt; do echo "WORDS $f: $(tr '\n' ' ' < $f | cut -c1-600)"; done
           python3 .github/tmp/shots.py build || true
-  weigh:
-    name: Weigh ${{ matrix.v }} ${{ matrix.gpu }}
-    needs: apk
-    strategy:
-      fail-fast: false
-      matrix: {v: [v24.0.0, v28.0.0, next], gpu: [swangle_indirect, lavapipe]}
+  release:
+    name: Release APK
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
-      - if: matrix.v == 'next'
-        uses: actions/download-artifact@v8
-        with: {name: apk, path: apk}
-      - if: matrix.v != 'next'
-        run: mkdir apk; curl -sSfL -o apk/a.apk https://github.com/${{ github.repository }}/releases/download/${{ matrix.v }}/travel-planner.apk
+      - uses: actions/setup-java@v6
+        with: {distribution: temurin, java-version: "25"}
+      - run: |
+          (yes || true) | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "platforms;android-37.2" "platforms;android-37.0" "build-tools;37.0.0" >/dev/null
+          keytool -genkeypair -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          keytool -genkeypair -keystore $RUNNER_TEMP/k.jks -storepass android -alias upload -keypass android -keyalg RSA -keysize 2048 -validity 100 -dname "CN=Test"
+      - uses: gradle/actions/setup-gradle@v6
+        with: {gradle-version: "9.9.4", cache-provider: basic}
+      - env: {G: "${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}"}
+        run: if [ -n "$G" ]; then printf '%s' "$G" | tr -d '[:space:]' | base64 --decode > app/google-services.json; fi
+      - run: KEYSTORE_PATH=$RUNNER_TEMP/k.jks STORE_PASSWORD=android KEY_PASSWORD=android gradle --no-daemon --console=plain :app:assembleRelease && cp app/build/outputs/apk/release/*.apk next.apk
+      - uses: actions/upload-artifact@v7
+        with: {name: release-apk, path: next.apk, retention-days: 1}
+  weigh:
+    name: Weigh ${{ matrix.gpu }}
+    needs: release
+    strategy:
+      fail-fast: false
+      matrix: {gpu: [swangle_indirect, lavapipe]}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: {name: release-apk, path: apk}
+      - run: for v in v24.0.0 v28.0.0; do curl -sSfL -o apk/$v.apk https://github.com/${{ github.repository }}/releases/download/$v/travel-planner.apk; done; ls -la apk
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
@@ -139,7 +157,7 @@ jobs:
           ram-size: 4096M
           disable-animations: false
           emulator-options: -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim -no-snapshot
-          script: APP_LOCALE=ja-JP bash .github/tmp/weigh.sh "$(ls apk/*.apk | head -1)" build/ui-tabs
+          script: for v in v24.0.0 v28.0.0 next v24.0.0 v28.0.0 next; do NAME=$v APP_LOCALE=ja-JP bash .github/tmp/weigh.sh apk/$v.apk build/ui-tabs || true; done
       - if: always()
         run: |
           sudo apt-get install -y imagemagick >/dev/null
