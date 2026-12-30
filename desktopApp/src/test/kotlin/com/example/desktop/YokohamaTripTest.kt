@@ -1,8 +1,11 @@
 package com.example.desktop
 
+import com.example.data.models.ExpenseRecord
 import com.example.data.models.TimelineItem
+import com.example.data.models.TravelBudget
 import com.example.data.models.TravelPlan
 import com.example.data.prefs.AppPreferencesState
+import com.example.domain.BudgetOutlook
 import com.example.domain.TodayGuide
 import com.example.domain.TripAutoAction
 import com.example.domain.TripAutoMode
@@ -90,6 +93,26 @@ class YokohamaTripTest {
         val on = AppPreferencesState(tripAutoMode = true, tripModeEnabled = true, tripAutoActiveKey = TripAutoMode.tripKey(plan))
         assertFalse(TripAutoMode.decide(on, listOf(plan), false, null, timeline, lastDay) is TripAutoAction.TurnOff)
         assertTrue(TripAutoMode.decide(on, listOf(plan), false, null, timeline) { -3L } is TripAutoAction.TurnOff)
+    }
+
+    @Test
+    fun aWordInTimeBeforeTheBudgetIsGone() {
+        // 80,000 yen in all, of which this is for eating, souvenirs and the rest.
+        val budget = TravelBudget(travelId = 7, transportCost = 42_000, accommodationCost = 12_000, foodCost = 16_000, souvenirCost = 6_000, otherCost = 4_000)
+        fun spent(amount: Long, category: String, date: String) = ExpenseRecord(travelId = 7, title = "x", amount = amount, category = category, date = date)
+        val bus = spent(500, "食費", "2027-08-06")
+        fun outlook(day: Int, today: String, vararg more: ExpenseRecord): BudgetOutlook? {
+            val status = on(day, 20, 0)
+            return TripDay.budgetOutlook(budget, TripDay.dailyBudget(budget, listOf(bus) + more, status, today), status)
+        }
+        assertNull("nothing to say yet", outlook(1, "2027-08-06"))
+        assertNull("an ordinary day", outlook(2, "2027-08-07", spent(14_000, "食費", "2027-08-07")))
+        val word = outlook(2, "2027-08-07", spent(20_000, "食費", "2027-08-07"))!!
+        assertEquals(20_500L + 10_250 - 26_000, word.over)
+        assertEquals("what is left for the last day", 5_500L, word.perDay)
+        assertNull("fares were planned apart", outlook(2, "2027-08-07", spent(20_000, "交通", "2027-08-07")))
+        assertNull("said elsewhere once it is gone", outlook(2, "2027-08-07", spent(40_000, "食費", "2027-08-07")))
+        assertNull("too late to change", outlook(3, "2027-08-08", spent(20_000, "食費", "2027-08-07"), spent(4_000, "食費", "2027-08-08")))
     }
 
     @Test

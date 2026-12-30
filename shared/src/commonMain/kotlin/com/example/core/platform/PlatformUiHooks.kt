@@ -162,6 +162,12 @@ expect fun platformIsPromotedLiveUpdatesSupported(): Boolean
 
 expect fun platformOpenPromotedNotificationSettings()
 
+/** Asks the home screen to take the widget of the trip. False where it cannot be asked. */
+expect fun platformPinTripWidget(): Boolean
+
+/** Maker, model and version of what this runs on. */
+expect fun platformDeviceName(): String
+
 @Composable
 expect fun Modifier.platformClickableCursor(enabled: Boolean = true): Modifier
 

@@ -210,6 +210,18 @@ fun TripDayCard(controller: TravelPlannerController, status: TripDayStatus, modi
             )
         }
 
+        remember(state.budget, money, status) { TripDay.budgetOutlook(state.budget, money, status) }?.let {
+            Text(
+                "このままだと、予算を約 ¥${it.over.grouped()} 超えそうです",
+                style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = tokens.warningColor,
+                modifier = Modifier.testTag("trip_day_budget_outlook")
+            )
+            Text(
+                "明日から1日 ¥${it.perDay.grouped()} までにすると、予算に収まります",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
         if (status.isCheckoutDay && status.nowMinutes < CHECKOUT_UNTIL_MINUTES) CheckoutSection(controller)
 
         if (status.nowMinutes >= EVENING_MINUTES && !status.isLastDay) {

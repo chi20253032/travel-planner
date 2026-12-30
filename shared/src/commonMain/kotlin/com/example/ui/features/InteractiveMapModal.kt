@@ -71,6 +71,7 @@ import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.i18n.LocalAppStrings
 import com.example.core.i18n.V70Translations
 import com.example.core.i18n.localizeOsmCategory
+import com.example.core.i18n.said
 import com.example.core.platform.PlatformOsmTileImage
 import com.example.core.platform.fmt
 import com.example.core.platform.platformIsDesktopTarget
@@ -327,6 +328,11 @@ fun InteractiveMapModal(
                 }
                 Text(
                     strings.extra.modalMapOsmAttribution,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    said("一度見た場所は、圏外でも表示できます"),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

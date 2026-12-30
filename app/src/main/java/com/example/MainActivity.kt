@@ -48,9 +48,6 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
-import coil3.network.NetworkHeaders
-import coil3.network.httpHeaders
-import coil3.request.ImageRequest
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.LottieConstants
@@ -70,7 +67,6 @@ import com.example.service.AppUpdateManager
 import com.example.service.LiveUpdatesManager
 import com.example.service.ShizukuManager
 import com.example.service.shiori.ShioriPrintManager
-import com.example.shared.AppBuildInfo
 import com.example.ui.features.KeepAndroidOpenBanner
 import com.example.ui.features.KeepAndroidOpenCard
 import com.example.optimize.rememberOptimization
@@ -290,22 +286,6 @@ class MainActivity : ComponentActivity() {
         PlatformAndroidUiBridge.photoImageProvider = { uriString, contentDescription, modifier ->
             AsyncImage(
                 model = uriString,
-                contentDescription = contentDescription,
-                contentScale = ContentScale.Crop,
-                modifier = modifier
-            )
-        }
-        PlatformAndroidUiBridge.osmTileImageProvider = { x, y, z, contentDescription, modifier ->
-            val ctx = LocalContext.current
-            AsyncImage(
-                model = ImageRequest.Builder(ctx)
-                    .data("https://tile.openstreetmap.org/$z/$x/$y.png")
-                    .httpHeaders(
-                        NetworkHeaders.Builder()
-                            .set("User-Agent", "FamilyTravelPlanner/${AppBuildInfo.APP_VERSION_NAME}")
-                            .build()
-                    )
-                    .build(),
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
                 modifier = modifier
@@ -570,6 +550,11 @@ class MainActivity : ComponentActivity() {
         }
         PlatformAndroidUiBridge.openPromotedNotificationSettingsHandler = { ctx ->
             LiveUpdatesManager.openPromotedNotificationSettings(ctx)
+        }
+        PlatformAndroidUiBridge.pinTripWidgetHandler = { ctx ->
+            val widgets = android.appwidget.AppWidgetManager.getInstance(ctx)
+            widgets.isRequestPinAppWidgetSupported &&
+                widgets.requestPinAppWidget(android.content.ComponentName(ctx, com.example.widget.TripWidget::class.java), null, null)
         }
     }
 

@@ -41,6 +41,8 @@ import com.example.domain.RainPlan
 import com.example.domain.SavedCopy
 import com.example.domain.TripCopies
 import com.example.domain.TripCopy
+import com.example.domain.TripRows
+import com.example.core.platform.platformFormatIntGrouped
 import com.example.domain.TripRoles
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -430,9 +432,20 @@ interface TripActions : TravelPlannerController {
                     splitForMembers = splitFor, category = category, date = platformCurrentDateIso()
                 )
             )
-            showToast(s.services.toastExpenseSavedFmt.fmt(amount))
+            val warning = budgetWarning(travelId)
+            showToast(s.services.toastExpenseSavedFmt.fmt(amount) + if (warning == null) "" else "\n$warning")
             true
         }
+    }
+
+    /** What to say when the trip under way heads over its budget, as soon as that shows. */
+    private suspend fun TripStore.budgetWarning(travelId: Int): String? {
+        val plan = uiState.value.activePlan?.takeIf { it.id == travelId } ?: return null
+        val status = TripDay.status(plan, rows(TripRows.TIMELINE, travelId), TripDay.nowMinutes()) ?: return null
+        val budget = budget(travelId)
+        val money = TripDay.dailyBudget(budget, rows(TripRows.EXPENSES, travelId), status)
+        val outlook = TripDay.budgetOutlook(budget, money, status) ?: return null
+        return com.example.core.i18n.SaidText.say("このままだと、予算を約 ¥${platformFormatIntGrouped(outlook.over)} 超えそうです", language)
     }
 
     override fun deleteExpense(record: ExpenseRecord) = remove(TripRows.EXPENSES, record)
