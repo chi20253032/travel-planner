@@ -415,9 +415,9 @@ class MainActivity : ComponentActivity() {
                             runCatching {
                                 ctx.contentResolver.openInputStream(uri)?.use { stream ->
                                     val bytes = readBoundedBytes(stream, 8 * 1024 * 1024)
-                                        ?: error("File exceeds 8 MB limit")
+                                        ?: error("ファイルが大きすぎます。8MBまで読めます")
                                     String(bytes, Charsets.UTF_8)
-                                } ?: error("Unable to open file")
+                                } ?: error("このファイルは開けませんでした")
                             }
                         }
                         result.onSuccess { currentOnLoaded(it) }
@@ -489,7 +489,7 @@ class MainActivity : ComponentActivity() {
                                     Triple(displayName, null as String?, "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP))
                                 } else {
                                     val bytes = ctx.contentResolver.openInputStream(uri)?.use { stream ->
-                                        readBoundedBytes(stream, 8 * 1024 * 1024) ?: error("File exceeds 8 MB limit")
+                                        readBoundedBytes(stream, 8 * 1024 * 1024) ?: error("ファイルが大きすぎます。8MBまで読めます")
                                     } ?: ByteArray(0)
                                     val text = String(bytes, Charsets.UTF_8)
                                     Triple(displayName, text, null as String?)
