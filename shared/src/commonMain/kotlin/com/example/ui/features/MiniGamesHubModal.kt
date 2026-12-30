@@ -66,7 +66,7 @@ fun MiniGamesHubModal(controller: TravelPlannerController? = null, onDismiss: ()
         listOf(3, 4).forEach { side ->
             add(Game("puzzle_$side", "puzzle", "$puzzle $side×$side", if (photos.isEmpty()) withNumbers else withPhoto) { SlidePuzzleGame("$puzzle $side×$side", side, photos, it) })
         }
-        add(Game("bedwars", "sword", strings.toolsGames.bedwarsTitle, said("相手のベッドを先にこわすと勝ち")) { BedwarsGameCanvas(onBack = it) })
+        add(Game("bedwars", "sword", strings.toolsGames.bedwarsTitle, said("橋をかけて、相手のベッドをこわしに行きます")) { BedwarsGameCanvas(onBack = it) })
     }
 
     ExpressiveDialogShell(wide = true, title = strings.toolsGames.gamesHubTitle, subtitle = said("移動中や待ち時間に、通信なしで遊べます"), emoji = "gamepad", onDismiss = onDismiss) {

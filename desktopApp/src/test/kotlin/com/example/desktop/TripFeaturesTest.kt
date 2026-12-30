@@ -765,4 +765,31 @@ class TripFeaturesTest {
         val mark = java.util.Base64.getEncoder().encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(script.toByteArray()))
         assertTrue(page.take(900), "script-src 'sha256-$mark'" in page && "print()" in script)
     }
+
+    @Test
+    fun bedwarsIsAGameWithBridgesAndAnEnd() {
+        val game = com.example.domain.Bedwars(com.example.domain.Bedwars.Level.EASY, 3)
+        val void = com.example.domain.Bedwars.Tile.VOID
+        assertFalse("no way over the deep without wool", (1..12).any { game.tick(); game.tick(); game.tick(); game.walk(1, 0); game.blue.x > 3 })
+        game.go(1, 2)
+        repeat(120) { game.tick() }
+        assertEquals("beside the oven", 1 to 2, game.blue.x to game.blue.y)
+        assertTrue("${game.blue.iron}", game.blue.iron >= 16)
+        repeat(3) { assertTrue(game.buy(com.example.domain.Bedwars.Ware.WOOL)) }
+        assertEquals(12, game.blue.wool)
+        game.go(com.example.domain.Bedwars.RED_BED.first, com.example.domain.Bedwars.RED_BED.second)
+        while (game.red.bed && game.winner == null && game.ticks < 3_000) {
+            game.tick()
+            if (game.goal == null && game.blue.alive) if (game.blue.wool < 7 && game.blue.x <= 3 && !game.buy(com.example.domain.Bedwars.Ware.WOOL)) game.go(1, 2)
+            else game.go(com.example.domain.Bedwars.RED_BED.first, com.example.domain.Bedwars.RED_BED.second)
+        }
+        assertFalse("the red bed", game.red.bed)
+        assertTrue("a bridge stands", (4..6).any { x -> (0 until com.example.domain.Bedwars.H).any { game.tile(x, it) != void } })
+        // Whoever only stands there loses in the end.
+        com.example.domain.Bedwars.Level.entries.forEach { level ->
+            val left = com.example.domain.Bedwars(level, 5)
+            while (left.winner == null && left.ticks < 6_000) left.tick()
+            assertEquals("$level", false, left.winner)
+        }
+    }
 }

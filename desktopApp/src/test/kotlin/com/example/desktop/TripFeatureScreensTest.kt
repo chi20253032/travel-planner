@@ -353,6 +353,15 @@ class TripFeatureScreensTest {
             screen.picture("game_quiz_$style")
             repeat(8) { if (screen.has("quiz_next")) { screen.tap("quiz_next"); if (screen.has("quiz_option_1")) screen.tap("quiz_option_1") } }
             screen.stage.close()
+            val war = on(style, 1100) { com.example.ui.features.games.BedwarsGameCanvas {} }
+            war.picture("game_bedwars_$style")
+            war.tap("bedwars_start_easy")
+            repeat(20) { war.wait(3) }
+            war.tap("bedwars_up")
+            repeat(20) { war.wait(3) }
+            war.tap("bedwars_buy_wool")
+            war.picture("game_bedwars_played_$style")
+            war.stage.close()
         }
     }
 
