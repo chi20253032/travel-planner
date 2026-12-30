@@ -6,7 +6,16 @@ permissions: {contents: read}
 concurrency: {group: "tmp-${{ github.sha }}", cancel-in-progress: true}
 jobs:
   desktop:
-    name: Desktop tests
+    name: Desktop tests ${{ matrix.part.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - {name: styles, run: "UiStyleRenderTest"}
+          - {name: glass, run: "GlassNatureTest GlassMotionTest"}
+          - {name: app, run: "DesktopAppTest DesktopCloudSyncTest SyncTortureTest TripCopiesTest"}
+          - {name: screens, run: "TripFeatureScreensTest TripFeaturesTest MapTilesTest"}
+          - {name: yokohama, run: "YokohamaTripTest"}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -19,7 +28,7 @@ jobs:
           sudo apt-get install -y fonts-noto-cjk fonts-noto-color-emoji >/dev/null
       - uses: gradle/actions/setup-gradle@v6
         with: {gradle-version: "9.9.4", cache-provider: basic}
-      - run: gradle --no-daemon --console=plain :desktopApp:test --continue
+      - run: gradle --no-daemon --console=plain :desktopApp:test --continue $(for t in ${{ matrix.part.run }}; do echo "--tests *.$t"; done)
       - name: Results
         if: always()
         run: |
