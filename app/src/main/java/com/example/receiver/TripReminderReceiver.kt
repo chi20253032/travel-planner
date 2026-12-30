@@ -78,7 +78,7 @@ class TripReminderReceiver : BroadcastReceiver() {
 
         private fun all(plans: List<TravelPlan>, timeline: List<TimelineItem>, zone: ZoneId): List<Pair<Long, TripReminder>> =
             plans.filter(TripAutoMode::isDecided).flatMap { plan ->
-                val start = runCatching { LocalDate.parse(plan.startDateString.trim()) }.getOrNull() ?: return@flatMap emptyList()
+                val start = runCatching { LocalDate.parse(com.example.domain.TripDates.kept(plan.startDateString)) }.getOrNull() ?: return@flatMap emptyList()
                 TripReminders.forTrip(plan, timeline.filter { it.travelId == plan.id }).map { reminder ->
                     val at: ZonedDateTime = start.plusDays(reminder.minute / 1440L)
                         .atTime(reminder.minute % 1440 / 60, reminder.minute % 60).atZone(zone)

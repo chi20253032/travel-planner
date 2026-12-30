@@ -67,7 +67,7 @@ object CalendarIntegrationHelper {
     ): Boolean {
         val strings = AppLocalization.stringsFor(language)
         // All days of the trip. Calendars count whole days from midnight in world time.
-        val first = runCatching { LocalDate.parse(plan.startDateString.trim()) }.getOrElse { LocalDate.now().plusDays(1) }
+        val first = runCatching { LocalDate.parse(com.example.domain.TripDates.kept(plan.startDateString)) }.getOrElse { LocalDate.now().plusDays(1) }
         val startMillis = first.toEpochDay() * 86_400_000L
         val endMillis = startMillis + days * 86_400_000L
         return runCatching {

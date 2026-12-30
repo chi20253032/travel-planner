@@ -60,7 +60,7 @@ actual fun platformAddDaysIsoDate(daysToAdd: Long): String = LocalDate.now().plu
 
 actual fun platformDaysBetweenIsoDate(startDateIso: String): Long? = runCatching {
     if (startDateIso.isBlank()) return@runCatching null
-    val start = LocalDate.parse(startDateIso.trim())
+    val start = LocalDate.parse(com.example.domain.TripDates.kept(startDateIso) ?: return@runCatching null)
     ChronoUnit.DAYS.between(LocalDate.now(), start)
 }.getOrNull()
 

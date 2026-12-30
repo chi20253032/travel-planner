@@ -48,7 +48,7 @@ actual fun platformAddDaysIsoDate(daysToAdd: Long): String = DesktopClock.now().
 
 actual fun platformDaysBetweenIsoDate(startDateIso: String): Long? = runCatching {
     if (startDateIso.isBlank()) return@runCatching null
-    val start = LocalDate.parse(startDateIso.trim())
+    val start = LocalDate.parse(com.example.domain.TripDates.kept(startDateIso) ?: return@runCatching null)
     ChronoUnit.DAYS.between(DesktopClock.now().toLocalDate(), start)
 }.getOrNull()
 

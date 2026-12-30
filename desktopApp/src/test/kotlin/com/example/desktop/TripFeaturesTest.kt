@@ -217,6 +217,8 @@ class TripFeaturesTest {
             "5月2日" to "2027-05-02", "12/31" to "2026-12-31", "1/1" to "2027-01-01", "2/29" to "2028-02-29", "2027-02-30" to "2027-02-30", "春ごろ" to "春ごろ", "" to ""
         ).forEach { (typed, iso) -> assertEquals(typed, iso, TripDates.tidy(typed, today = "2026-12-31")) }
         assertEquals(listOf(true, false, false), listOf("2027-05-02", "2027-02-30", "春ごろ").map(TripDates::isDate))
+        assertEquals(listOf("2027-05-02", "2027-05-02", null, null), listOf("2027-05-02", "2027/5/2", "5月2日", "").map(TripDates::kept))
+        assertEquals(1L, com.example.core.platform.platformDaysBetweenIsoDate(java.time.LocalDate.now().plusDays(1).toString().replace("-", "/")))
         // Every day from 1999 to 2101 there and back, against the calendar of Java.
         var day = java.time.LocalDate.of(1999, 1, 1)
         while (day.year < 2101) {

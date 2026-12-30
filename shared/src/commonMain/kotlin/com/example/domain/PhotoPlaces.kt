@@ -18,7 +18,7 @@ object PhotoPlaces {
     fun dayAndMinutes(plan: TravelPlan, takenAt: String, daysBetween: (String, String) -> Long?): Pair<Int, Int>? {
         val date = takenAt.substringBefore('T').takeIf { it.length == 10 } ?: return null
         val minutes = TripAnalyticsEngine.parseTimeMinutes(takenAt.substringAfter('T', "")) ?: return null
-        val day = (daysBetween(plan.startDateString.trim(), date) ?: return null).toInt() + 1
+        val day = (daysBetween(TripDates.kept(plan.startDateString) ?: return null, date) ?: return null).toInt() + 1
         return if (minutes < 4 * 60) (day - 1) to minutes + 24 * 60 else day to minutes
     }
 

@@ -57,7 +57,7 @@ object TripIcs {
         TripAnalyticsEngine.parseTimeMinutes(item.time)?.let { (item.day - 1).coerceAtLeast(0) * MINUTES_PER_DAY + it }
 
     private fun firstDay(plan: TravelPlan?): Int =
-        epochDay((plan?.startDateString?.trim()?.takeIf { it.matches(ISO_DATE) } ?: platformCurrentDateIso()))
+        epochDay((plan?.startDateString?.let(TripDates::kept) ?: platformCurrentDateIso()))
 
     private fun moment(first: Int, minutes: Int): String {
         val time = minutes % MINUTES_PER_DAY

@@ -18,7 +18,7 @@ object TripDates {
      */
     fun tidy(raw: String, today: String = platformCurrentDateIso()): String {
         val text = raw.map { if (it in '０'..'９') '0' + (it - '０') else if (it == '／') '/' else it }.joinToString("").trim()
-        (FULL.matchEntire(text) ?: DIGITS.matchEntire(text))?.destructured?.let { (y, m, d) -> return of(y.toInt(), m.toInt(), d.toInt()) ?: text }
+        if (FULL.matches(text) || DIGITS.matches(text)) return full(text) ?: text
         SHORT.matchEntire(text)?.destructured?.let { (m, d) ->
             val year = today.take(4).toInt()
             // The 29th of February waits for a year that has one.
@@ -26,6 +26,12 @@ object TripDates {
         }
         return text
     }
+
+    /** The day a trip kept with [date] begins, or null: trips from before the calendar may hold "2027/5/2". */
+    fun kept(date: String): String? = date.trim().let { if (isDate(it)) it else full(it) }
+
+    private fun full(text: String): String? =
+        (FULL.matchEntire(text) ?: DIGITS.matchEntire(text))?.destructured?.let { (y, m, d) -> of(y.toInt(), m.toInt(), d.toInt()) }
 
     private fun of(year: Int, month: Int, day: Int): String? =
         if (month !in 1..12 || day !in 1..monthLength(year, month)) null else "${year.toString().padStart(4, '0')}-${two(month)}-${two(day)}"
