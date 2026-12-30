@@ -108,8 +108,8 @@ fun CrowdGuardianModal(
         netLabel = label
         netGlyph = glyph
         netColor = when (statusKey) {
-            "offline" -> tokens.dangerColor
-            "slow" -> tokens.warningColor
+            "danger" -> tokens.dangerColor
+            "warn" -> tokens.warningColor
             else -> tokens.successColor
         }
     }

@@ -52,6 +52,8 @@ import com.example.service.shiori.ShioriHtmlSanitizer
 import com.example.service.shiori.ShioriPaperSize
 import com.example.ui.state.TravelPlannerController
 import kotlin.math.PI
+import kotlin.math.asin
+import kotlin.math.atan2
 import kotlin.math.roundToInt
 
 /**
@@ -358,14 +360,17 @@ actual fun rememberPlatformRotationSensor(highRate: Boolean): Pair<Pair<Float, F
         } else {
             val listener = object : SensorEventListener {
                 val rMat = FloatArray(9)
-                val orient = FloatArray(3)
                 override fun onSensorChanged(event: SensorEvent) {
                     if (event.sensor.type == Sensor.TYPE_ROTATION_VECTOR) {
                         runCatching {
                             SensorManager.getRotationMatrixFromVector(rMat, event.values)
-                            SensorManager.getOrientation(rMat, orient)
-                            yawDeg = ((orient[0] * 180.0 / PI).toFloat() + 360f) % 360f
-                            pitchDeg = (orient[1] * 180.0 / PI).toFloat()
+                            // The columns of the matrix are the sides of the phone: its right, its top edge, and what looks
+                            // out of the screen. Whoever looks around sees what lies behind the phone. A compass goes by the
+                            // top edge while it lies in the hand and by what is behind it once it is held up; both together
+                            // never lose their direction, as the usual angles do when the phone stands upright.
+                            val (east, north, up) = if (highRate) Triple(-rMat[2], -rMat[5], -rMat[8]) else Triple(rMat[1] - rMat[2], rMat[4] - rMat[5], 0f)
+                            yawDeg = ((atan2(east, north) * 180.0 / PI).toFloat() + 360f) % 360f
+                            pitchDeg = (asin(up.coerceIn(-1f, 1f)) * 180.0 / PI).toFloat()
                         }
                     }
                 }
