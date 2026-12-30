@@ -817,7 +817,7 @@ class DesktopPlannerController(
 
     /** Only while the app runs; the phone app also reminds when it is closed. */
     private fun showDueTripReminders() {
-        val trip = TripAutoMode.ongoingTrip(store.plans) ?: return
+        val trip = TripAutoMode.ongoingTrip(store.plans, store.timeline) ?: return
         val day = TripAutoMode.dayNumber(trip) ?: return
         val now = (day - 1) * 24 * 60 + TripDay.nowMinutes()
         val clock = platformCurrentTimeMillis() / 60_000L
@@ -2507,10 +2507,10 @@ class DesktopPlannerController(
     }
 
     private fun ongoingTripKey(state: DesktopPlannerState): String =
-        TripAutoMode.ongoingTrip(state.plans)?.let { TripAutoMode.tripKey(it) }.orEmpty()
+        TripAutoMode.ongoingTrip(state.plans, state.timeline)?.let { TripAutoMode.tripKey(it) }.orEmpty()
 
     private fun smartTripPreset(): TripModePreset {
-        val trip = TripAutoMode.ongoingTrip(store.plans)
+        val trip = TripAutoMode.ongoingTrip(store.plans, store.timeline)
         return TripAutoMode.smartPreset(
             current = TripModePreset.fromCode(store.prefs.tripModePreset),
             day = trip?.let { TripAutoMode.dayNumber(it) },
@@ -2556,7 +2556,7 @@ class DesktopPlannerController(
     private fun runTripAutoMode() {
         val prefs = store.prefs
         val smart = if (prefs.tripSmartMode) smartTripPreset() else null
-        when (val action = TripAutoMode.decide(prefs, store.plans, phoneReachable = false, smartPreset = smart)) {
+        when (val action = TripAutoMode.decide(prefs, store.plans, phoneReachable = false, smartPreset = smart, timeline = store.timeline)) {
             is TripAutoAction.Adopt -> mutate { it.copy(prefs = it.prefs.copy(tripAutoActiveKey = action.tripKey)) }
             is TripAutoAction.TurnOn -> {
                 val preset = smart ?: TripAutoMode.autoPreset(prefs)

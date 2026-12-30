@@ -13,11 +13,22 @@ data class DepartureHint(val leaveAtMinutes: Int, val minutesLeft: Int, val trav
 object TodayGuide {
     const val PREPARE_MINUTES = 10
     private const val WALK_KM = 1.5
+    /** Up to here in town traffic, beyond it on a fast road or line. */
+    private const val TOWN_KM = 60.0
+    /** Farther than this one flies or takes a fast train, which the plan knows better than a distance does. */
+    private const val MAX_KM = 200.0
 
-    /** Rough time for the way between two places: on foot when near, else by car or train with a wait. */
+    /**
+     * Rough time for the way between two places: on foot when near, else by car or train with a wait.
+     * Null after a ride: the ride itself is the way, and its position is only where one got on.
+     */
     fun travelMinutes(from: TimelineItem?, to: TimelineItem): Int? {
-        val km = distanceKm(from, to) ?: return null
-        val minutes = if (km <= WALK_KM) km / 4.0 * 60 else 10 + km / 30.0 * 60
+        if (TripRide.isRide(from)) return null
+        val km = distanceKm(from, to)?.takeIf { it <= MAX_KM } ?: return null
+        val minutes = when {
+            km <= WALK_KM -> km / 4.0 * 60
+            else -> 10 + minOf(km, TOWN_KM) / 30.0 * 60 + (km - TOWN_KM).coerceAtLeast(0.0) / 60.0 * 60
+        }
         return ceil(minutes / 5.0).toInt().coerceAtLeast(1) * 5
     }
 
@@ -55,6 +66,7 @@ object TodayGuide {
     }.distinct()
 
     private val PLACES = listOf(
+        listOf("夜行", "夜間バス", "深夜バス") to "ネックピロー・アイマスク・耳栓・歯みがき",
         listOf("新幹線", "特急", "飛行機", "フェリー") to "きっぷ・予約の画面",
         listOf("温泉", "銭湯", "足湯") to "タオル",
         listOf("海水浴", "ビーチ", "海で", "海へ", "プール", "川遊び", "水族館") to "着替え・タオル",

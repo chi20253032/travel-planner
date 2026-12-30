@@ -87,7 +87,7 @@ object TripModeController {
 
     private suspend fun smartPreset(context: Context, prefs: AppPreferencesState): TripModePreset {
         val dao = AppDatabase.getDatabase(context).travelDao()
-        val trip = TripAutoMode.ongoingTrip(dao.getAllTravelPlans().first())
+        val trip = TripAutoMode.ongoingTrip(dao.getAllTravelPlans().first(), dao.getAllTimelineItemsOnce())
         val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
         val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
@@ -130,12 +130,13 @@ object TripModeController {
     suspend fun runAuto(context: Context, settings: AppSettingsDataStore): Outcome? = exclusive {
         val prefs = settings.stateFlow.first()
         val language = AppLanguage.fromCode(prefs.appLanguageCode)
-        val plans = AppDatabase.getDatabase(context).travelDao().getAllTravelPlans().first()
+        val dao = AppDatabase.getDatabase(context).travelDao()
+        val plans = dao.getAllTravelPlans().first()
         // After a failure, retry the phone only now and then instead of on every check.
         val phoneReady = ShizukuManager.isConnected() &&
             SystemClock.elapsedRealtime().let { phoneFailedAtMs == 0L || it - phoneFailedAtMs >= PHONE_RETRY_MS }
         val smart = if (prefs.tripSmartMode) smartPreset(context, prefs) else null
-        when (val action = TripAutoMode.decide(prefs, plans, phoneReady, smart)) {
+        when (val action = TripAutoMode.decide(prefs, plans, phoneReady, smart, dao.getAllTimelineItemsOnce())) {
             TripAutoAction.None -> null
             is TripAutoAction.Adopt -> {
                 settings.setTripAutoKeys(activeKey = action.tripKey)
@@ -159,8 +160,8 @@ object TripModeController {
     }
 
     private suspend fun ongoingKey(context: Context): String {
-        val plans = AppDatabase.getDatabase(context).travelDao().getAllTravelPlans().first()
-        return TripAutoMode.ongoingTrip(plans)?.let { TripAutoMode.tripKey(it) }.orEmpty()
+        val dao = AppDatabase.getDatabase(context).travelDao()
+        return TripAutoMode.ongoingTrip(dao.getAllTravelPlans().first(), dao.getAllTimelineItemsOnce())?.let { TripAutoMode.tripKey(it) }.orEmpty()
     }
 
     private suspend fun activate(

@@ -87,8 +87,14 @@ object TripDay {
         val stops = timed(timeline)
         val next = nextStop(timeline, day, nowMinutes)
         // Late-night stops such as "25:00" belong to the evening before, so yesterday's last stop may still be on.
+        // So may a night bus, until it arrives at the first stop of the morning.
+        val nightRide = TripRide.nightRide(timeline, day - 1)
         val current = stops.lastOrNull { (at, item) ->
-            at <= now && !item.isDone && (item.day == day || (at >= (day - 1) * MINUTES_PER_DAY && now - at <= LATE_NIGHT_MINUTES))
+            at <= now && !item.isDone && (
+                item.day == day ||
+                    (at >= (day - 1) * MINUTES_PER_DAY && now - at <= LATE_NIGHT_MINUTES) ||
+                    (item.id == nightRide?.id && now - at <= TripRide.MAX_NIGHT_RIDE_MINUTES)
+                )
         }?.second
         // Someone who never ticks anything off has not missed everything.
         val tickedDays = timeline.filter { it.isDone }.map { it.day }.toSet()
