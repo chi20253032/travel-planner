@@ -698,4 +698,48 @@ class TripFeaturesTest {
         timer.reset()
         assertEquals(com.example.domain.BathTimer.WHOLE_MS, timer.left(0))
     }
+
+    @Test
+    fun theAudioGuideKnowsThePlacesOfTheTrip() {
+        fun stop(day: Int, time: String, what: String) = com.example.data.models.TimelineItem(travelId = 1, day = day, time = time, activity = what)
+        val guide = com.example.domain.PlaceGuide
+        val trip = listOf(
+            stop(1, "08:00", "新大阪から新幹線で出発"), stop(1, "11:00", "兼六園を散策"), stop(1, "12:30", "昼食（近江町市場）"),
+            stop(1, "14:00", "金沢21世紀美術館（予約済み）を見学"), stop(2, "09:00", "ひがし茶屋街"), stop(2, "15:00", "兼六園"), stop(2, "18:00", "帰宅")
+        )
+        assertEquals(listOf("兼六園", "金沢21世紀美術館", "ひがし茶屋街"), guide.places(trip))
+        assertEquals("ひがし茶屋街", guide.places(trip, day = 2).first())
+        assertEquals("兼六園。兼六園は、石川県金沢市にある庭園。", guide.aloud("兼六園", "兼六園（けんろくえん、英: Kenroku-en (garden)）は、石川県金沢市にある庭園。"))
+        val long = "庭園の池に石がある。".repeat(500)
+        assertTrue(guide.pieces(long).all { it.length <= 1_000 && it.endsWith("。") })
+        assertEquals("nothing is left out", long, guide.pieces(long).joinToString(""))
+        assertEquals(3, guide.pieces("あ".repeat(2_500)).size)
+    }
+
+    @Test
+    fun aPageOfWikipediaIsReadWhole() {
+        val read = com.example.service.SharedTravelApisService::readWikiPage
+        val page = read("""{"batchcomplete":true,"query":{"pages":[{"pageid":1,"ns":0,"title":"兼六園","extract":"兼六園は庭園。\n二段落目。","thumbnail":{"source":"https://upload.wikimedia.org/a.jpg","width":640,"height":480},"fullurl":"https://ja.wikipedia.org/wiki/%E5%85%BC","canonicalurl":"x"}]}}""")!!
+        assertEquals("兼六園は庭園。\n二段落目。", page.extract)
+        assertEquals("https://upload.wikimedia.org/a.jpg", page.thumbnailUrl)
+        assertNull("no such page", read("""{"batchcomplete":true,"query":{"pages":[{"ns":0,"title":"ない","missing":true}]}}"""))
+        assertNull("a list of namesakes", read("""{"query":{"pages":[{"title":"清水","extract":"清水とは","pageprops":{"disambiguation":""}}]}}"""))
+        assertNull("nothing found", read("""{"batchcomplete":true}"""))
+    }
+
+    /** The words of an article must never become part of a command. */
+    @Test
+    fun theComputerReadsAFileAndRunsNothingElse() {
+        val file = java.io.File("C:\\Users\\O’Brien; 花子\\guide.txt")
+        val command = com.example.core.platform.spokenBy(true, file, 1.2f, "ja-JP")
+        val script = String(java.util.Base64.getDecoder().decode(command.last()), Charsets.UTF_16LE)
+        assertTrue(script, "Brien" !in script && "'ja-JP'" in script && "Rate=2;" in script)
+        if (System.getProperty("os.name").lowercase().contains("win")) {
+            val parse = "[void][scriptblock]::Create([Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('${command.last()}'))); exit 0"
+            val run = ProcessBuilder("powershell.exe", "-NoProfile", "-Command", parse).redirectErrorStream(true).start()
+            val said = run.inputStream.bufferedReader().readText()
+            assertEquals(said, 0, run.waitFor())
+            assertEquals("", said.trim())
+        }
+    }
 }

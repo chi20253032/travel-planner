@@ -321,10 +321,14 @@ actual fun rememberPlatformTtsPlayer(
                 val engine = ttsEngine
                 if (ttsReady && engine != null) {
                     runCatching {
-                        engine.language = locale
+                        if (engine.setLanguage(locale) < TextToSpeech.LANG_AVAILABLE) {
+                            currentOnError(com.example.core.i18n.SaidText.say("スマホに日本語の声が入っていません。設定の「テキスト読み上げ」で入れられます", language))
+                            return@runCatching false
+                        }
                         engine.setSpeechRate(rate)
-                        engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "travel_tts")
-                        true
+                        com.example.domain.PlaceGuide.pieces(text).mapIndexed { i, piece ->
+                            engine.speak(piece, if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "travel_tts_$i")
+                        }.all { it == TextToSpeech.SUCCESS }
                     }.getOrElse {
                         currentOnError(it.localizedMessage ?: "TTS")
                         false

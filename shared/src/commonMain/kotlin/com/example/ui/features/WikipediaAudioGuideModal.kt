@@ -41,6 +41,8 @@ import com.example.core.designsystem.ExpressiveTonalButton
 import com.example.core.designsystem.LiquidGlassCard
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.i18n.LocalAppStrings
+import com.example.core.i18n.SaidText
+import com.example.domain.PlaceGuide
 import com.example.core.platform.formatDecimal
 import com.example.core.platform.platformPlayHaptic
 import com.example.core.platform.rememberPlatformTtsPlayer
@@ -61,9 +63,11 @@ fun WikipediaAudioGuideModal(
     val strings = LocalAppStrings.current
     val scope = rememberCoroutineScope()
 
+    // The places of the trip themselves, not only the town.
+    val places = remember(state.timeline) { PlaceGuide.places(state.timeline) }
     var query by remember {
         mutableStateOf(
-            state.activePlan?.destinations
+            places.firstOrNull() ?: state.activePlan?.destinations
                 ?.split("・", " ", "　", ",", "/")
                 ?.firstOrNull()
                 ?.takeIf { it.isNotBlank() }
@@ -95,9 +99,14 @@ fun WikipediaAudioGuideModal(
         searchJob = scope.launch {
             loading = true
             errorMsg = null
+            summary = null
             SharedTravelApisService.fetchWikipediaSummary(trimmed, strings.language)
                 .onSuccess { summary = it }
-                .onFailure { errorMsg = it.message ?: strings.services.syncErrorShort }
+                .onFailure { e ->
+                    // Its own words where the page was not found; those of the network say nothing to a reader.
+                    errorMsg = if (e is IllegalStateException) e.message ?: strings.services.syncErrorShort
+                    else SaidText.say("つながりませんでした。電波のある所でもう一度試してください", strings.language)
+                }
             loading = false
         }
     }
@@ -138,6 +147,15 @@ fun WikipediaAudioGuideModal(
                 )
             }
 
+            if (places.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                places.forEach { place ->
+                    ExpressiveTonalButton(text = place, onClick = {
+                        query = place
+                        tts.stop()
+                        fetchWiki(place)
+                    })
+                }
+            }
             if (loading) {
                 ExpressiveLoadingPulse(strings.toolsGames.wikiLoading)
             }
@@ -172,7 +190,7 @@ fun WikipediaAudioGuideModal(
                             onClick = {
                                 if (!tts.isReady) {
                                     controller.showToast(strings.toolsGames.wikiLoading)
-                                } else if (tts.speak("${wiki.title}. ${wiki.extract}", speechRate)) {
+                                } else if (tts.speak(PlaceGuide.aloud(wiki.title, wiki.extract), speechRate)) {
                                     platformPlayHaptic("SUCCESS")
                                 } else {
                                     platformPlayHaptic("WARNING")

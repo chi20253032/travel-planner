@@ -80,6 +80,8 @@ import java.util.Base64
 import java.util.Locale
 import javax.sound.sampled.AudioFormat
 import javax.sound.sampled.AudioSystem
+import com.example.core.i18n.bcp47Locale
+import kotlin.math.roundToInt
 import kotlin.concurrent.thread
 
 private object DesktopResourceHelper
@@ -399,6 +401,21 @@ actual fun PlatformWebBrowserContent(
     }
 }
 
+/**
+ * The command that reads [file] aloud. The text goes by a file, never inside the command: PowerShell takes the curly
+ * quotes of an article for its own, and would run what stands behind them.
+ */
+fun spokenBy(isWindows: Boolean, file: File, rate: Float, languageTag: String): List<String> {
+    if (!isWindows) return listOf("say", "-r", (180 * rate).toInt().toString(), "-f", file.absolutePath)
+    val speed = ((rate - 1.0f) * 10f).roundToInt().coerceIn(-6, 6)
+    val script = "Add-Type -AssemblyName System.Speech; " +
+        "\$s=New-Object System.Speech.Synthesis.SpeechSynthesizer; " +
+        "try { \$s.SelectVoiceByHints('NotSet','NotSet',0,[Globalization.CultureInfo]'$languageTag') } catch {}; " +
+        "\$s.Rate=$speed; \$s.Speak([IO.File]::ReadAllText([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" +
+        Base64.getEncoder().encodeToString(file.absolutePath.toByteArray()) + "'))))"
+    return listOf("powershell.exe", "-NoProfile", "-EncodedCommand", Base64.getEncoder().encodeToString(script.toByteArray(Charsets.UTF_16LE)))
+}
+
 @Composable
 actual fun rememberPlatformTtsPlayer(
     language: AppLanguage,
@@ -413,22 +430,14 @@ actual fun rememberPlatformTtsPlayer(
         PlatformTtsPlayer(
             isReady = true,
             speak = { text, rate ->
-                if (isWindows) {
-                    runCatching {
-                        speechHolder[0]?.destroyForcibly()
-                        val safe = text.replace("'", "''").take(600)
-                        val sapiRate = ((rate - 1.0f) * 5f).toInt().coerceIn(-6, 6)
-                        val cmd = "Add-Type -AssemblyName System.Speech; " +
-                            "\$s=New-Object System.Speech.Synthesis.SpeechSynthesizer; " +
-                            "\$s.Rate=$sapiRate; \$s.Speak('$safe')"
-                        speechHolder[0] = ProcessBuilder("powershell.exe", "-NoProfile", "-Command", cmd).start()
-                        true
-                    }.getOrElse {
-                        onError(it.localizedMessage ?: "TTS")
-                        false
-                    }
-                } else {
+                runCatching {
+                    speechHolder[0]?.destroyForcibly()
+                    val file = File.createTempFile("guide", ".txt").apply { deleteOnExit(); writeText(text) }
+                    speechHolder[0] = ProcessBuilder(spokenBy(isWindows, file, rate, AppLocalization.stringsFor(language).bcp47Locale().toLanguageTag())).start()
                     true
+                }.getOrElse {
+                    onError(com.example.core.i18n.SaidText.say("このパソコンでは声を出せませんでした", language))
+                    false
                 }
             },
             stop = {

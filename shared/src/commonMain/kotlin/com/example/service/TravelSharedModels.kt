@@ -583,7 +583,17 @@ object SharedTravelApisService {
         val sub = strings.services.wikiLangSubdomain
         return runCatching {
             val clean = query.trim().ifBlank { strings.extra.modalWikiDefaultQuery }
-            val encoded = platformUrlEncode(clean)
+            // An encoded blank is "+", which is a plus in the path of an address.
+            val encoded = platformUrlEncode(clean).replace("+", "%20")
+            // The whole introduction instead of its first lines; first by its name, then by what the page is about.
+            listOf("titles=$encoded", "generator=search&gsrlimit=1&gsrsearch=$encoded").forEach { asked ->
+                val answer = platformHttpGetText(
+                    "https://$sub.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&prop=extracts%7Cpageimages%7Cpageprops%7Cinfo" +
+                        "&exintro=1&explaintext=1&inprop=url&ppprop=disambiguation&piprop=thumbnail&pithumbsize=640&redirects=1&$asked",
+                    "FamilyTravelPlanner/${AppBuildInfo.APP_VERSION_NAME}"
+                ).getOrNull()
+                if (answer != null && answer.first in 200..299) readWikiPage(answer.second)?.let { return@runCatching it }
+            }
             val directRes = platformHttpGetText(
                 "https://$sub.wikipedia.org/api/rest_v1/page/summary/$encoded",
                 "FamilyTravelPlanner/${AppBuildInfo.APP_VERSION_NAME}"
@@ -611,7 +621,7 @@ object SharedTravelApisService {
             val titlesArr = searchArr.getOrNull(1)?.jsonArray
             val bestTitle = titlesArr?.firstOrNull()?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
                 ?: error(strings.extra.wikiNotFound)
-            val secondEncoded = platformUrlEncode(bestTitle)
+            val secondEncoded = platformUrlEncode(bestTitle).replace("+", "%20")
             val (sumCode, sumBody) = platformHttpGetText(
                 "https://$sub.wikipedia.org/api/rest_v1/page/summary/$secondEncoded",
                 "FamilyTravelPlanner/${AppBuildInfo.APP_VERSION_NAME}"
@@ -627,6 +637,19 @@ object SharedTravelApisService {
             )
         }
     }
+
+    /** The one page in an answer of Wikipedia; null where there is none, or only a list of things of that name. */
+    fun readWikiPage(body: String): WikipediaSummary? = runCatching {
+        val page = jsonParser.parseToJsonElement(body).jsonObject["query"]!!.jsonObject["pages"]!!.jsonArray.first().jsonObject
+        fun word(name: String) = page[name]?.jsonPrimitive?.content.orEmpty().trim()
+        if (page["pageprops"]?.jsonObject?.containsKey("disambiguation") == true) return null
+        WikipediaSummary(
+            title = word("title"),
+            extract = word("extract").ifEmpty { return null },
+            pageUrl = word("fullurl"),
+            thumbnailUrl = page["thumbnail"]?.jsonObject?.get("source")?.jsonPrimitive?.content.orEmpty()
+        )
+    }.getOrNull()
 
     suspend fun geocodePlaceNominatim(
         query: String,
