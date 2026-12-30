@@ -439,7 +439,7 @@ object SharedTaxiCatalog {
         val minutes = (km / 26.0 * 60.0).roundToInt().coerceIn(5, 180)
         // Only Uber takes a destination along, and it goes by the place: the name is for the eye.
         val dropOff = listOfNotNull(
-            to?.let { "dropoff%5Blatitude%5D=${it.first}" }, to?.let { "dropoff[longitude]=${it.second}" },
+            to?.let { "dropoff%5Blatitude%5D=${it.first}" }, to?.let { "dropoff%5Blongitude%5D=${it.second}" },
             "dropoff%5Bnickname%5D=${platformUrlEncode(destination)}"
         ).joinToString("&")
         fun quote(id: String, name: String, base: Int, perKm: Int, wait: Int, app: String, link: String, web: String) = TaxiProviderQuote(
