@@ -30,6 +30,7 @@ A family-first **Android & Windows Desktop** travel planning suite—bringing it
 - **On Windows** the app looks for a new version when it starts, fetches the installer, checks it, closes, is replaced and opens again.
 - What is new can be read before updating, and when something goes wrong the card says what, with a button to try again and one for the browser.
 - **Installing the Windows version over the old one** put the look, the language and dark mode back to the beginning, and broke the app when it was still open. Now it asks nothing it knows already, waits until the app is closed, and leaves no parts of the old version behind.
+- **On a computer** the window has the paper plane of the phone instead of the cup of Java, opens in the middle and never larger than the screen; the menu beside the clock speaks the language of the app; and a button under the mouse can still be read, where a grey block used to hide its words.
 
 ### v28.1.0
 
