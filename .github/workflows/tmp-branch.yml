@@ -107,6 +107,9 @@ jobs:
         run: .\.github\tmp\update_e2e.ps1
       - if: always()
         shell: pwsh
+        run: .\.github\tmp\windows_look.ps1
+      - if: always()
+        shell: pwsh
         run: |
           foreach ($p in Get-ChildItem pics\ui-e2e\*.png) {
             magick $p.FullName -resize 900x -quality 70 s.jpg
