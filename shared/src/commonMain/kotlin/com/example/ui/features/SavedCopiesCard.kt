@@ -80,7 +80,7 @@ fun SavedCopiesCard(controller: TravelPlannerController, modifier: Modifier = Mo
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            said("毎日、その日の最初に旅行の内容を自動でこの端末へしまいます。ログインも電波もいりません（${TripCopies.DAYS_KEPT}日分）。"),
+            said("毎日、その日の最初に旅行の内容を自動でこの端末へしまいます。サインインも電波もいりません（${TripCopies.DAYS_KEPT}日分）。"),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
