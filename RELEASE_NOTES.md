@@ -9,6 +9,7 @@
 - 行き先をまだ決めていない旅行に、知らない町の天気が出ていたのを直しました
 - 金額・日にち・時刻を入れるとき、数字のキーボードが開くようになりました（前は、いつも日本語のキーボードでした）。時刻は「1030」と打てば10:30になります
 - チャット、持ち物、検索などで、Enterキーだけで送信・追加できるようになりました。パソコンのAIの欄では、Shiftを押しながらEnterで改行です
+- 予約メールの読み取りが、じゃらん・楽天トラベル・スマートEX・えきねっと・ANA・高速バスなどの形でも、名前・時刻・予約番号を正しく拾うようになりました（前は、宿の名前が「名」になったり、申し込んだ時刻が出発の時刻になったりしていました）
 - 画面に出るお知らせを、だれでも分かる言葉に直しました（「リアルタイム同期」「昇格通知」「ドライラン」など、約200か所）
 - ホームの天気に「最終更新 晴れ」と出ていたのを、「行き先は今 晴れ」に直しました
 - 旅行を作る画面で、Enterを押すと旅行の名前の中で改行されるのを直しました。パソコンでは、Tabで次の欄へ進めます
@@ -40,6 +41,7 @@
 - A trip without a destination no longer shows the weather of some unknown town
 - Amounts, days and times open the keyboard with the digits (before, it was always the one for words); "1030" becomes 10:30
 - Enter sends a chat message, adds an item and opens what a search found. In the AI field on a computer, Shift+Enter starts a new line
+- Booking mails are read right in more of the shapes shops write them: the name, the time and the number (before, the time of ordering could become the time of leaving)
 - The weather on the home screen said "Updated sunny"; now it says "Sunny there now"
 - Plain words, in every language, where the trip goes into the notifications (no more "Android 16 Promoted")
 - Enter no longer breaks the line inside the name of a trip, and Tab goes on to the next field
