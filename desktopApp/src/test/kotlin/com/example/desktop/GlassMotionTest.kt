@@ -606,6 +606,27 @@ class GlassMotionTest {
         }
     }
 
+    /** The name of the day in the plan lies on no card: at night it was black on a dark wallpaper. */
+    @Test
+    fun wordsOnTheWallpaperCanBeRead() {
+        for (style in listOf("LIQUID", "ORIGINAL", "M3E")) for (dark in listOf(false, true)) {
+            var ink = Color.Unspecified
+            var behind = Color.Unspecified
+            val scene = Stage(200, 200, Density(1f)) {
+                FamilyTravelExpressiveTheme(ExpressiveThemeId.SAKURA_INDIGO, dark, false, 1f, uiStyle = UiStyle.fromCode(style), appLanguage = AppLanguage.JA) {
+                    ink = androidx.compose.material3.LocalContentColor.current
+                    behind = androidx.compose.material3.MaterialTheme.colorScheme.background
+                }
+            }
+            try {
+                scene.render(0).close()
+                assertTrue("$style dark=$dark: $ink on $behind", contrastRatio(ink, behind) >= 7f)
+            } finally {
+                scene.close()
+            }
+        }
+    }
+
     /** A window in the task bar stands still, whatever the look: nothing on it has moved seconds later. */
     @OptIn(ExperimentalComposeUiApi::class)
     @Test

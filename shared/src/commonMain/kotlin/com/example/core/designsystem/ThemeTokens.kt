@@ -3,6 +3,7 @@ package com.example.core.designsystem
 import androidx.compose.ui.graphics.lerp
 import com.example.core.uikit.pureLiquid
 import com.example.core.uikit.GlassIndication
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.animation.core.CubicBezierEasing
@@ -797,8 +798,11 @@ fun FamilyTravelExpressiveTheme(
             typography = remember(uiStyle.m3e, fontScale) { (if (uiStyle.m3e) buildM3Typography(fontScale, RoundedAppFontFamily) else buildExpressiveTypography(fontScale)).brokenBetweenWords() }
         ) {
             // Liquid Glass alone knows no ripples: what is pressed lights up and gives way.
-            if (pureLiquid) CompositionLocalProvider(LocalIndication provides GlassIndication, LocalRippleConfiguration provides null) { StyleStage(content) }
-            else StyleStage(content)
+            // Words that lie on no card at all would else be black, at night as well.
+            CompositionLocalProvider(LocalContentColor provides finalScheme.onBackground) {
+                if (pureLiquid) CompositionLocalProvider(LocalIndication provides GlassIndication, LocalRippleConfiguration provides null) { StyleStage(content) }
+                else StyleStage(content)
+            }
         }
     }
 }
