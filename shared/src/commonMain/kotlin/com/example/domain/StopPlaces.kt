@@ -28,7 +28,8 @@ object StopPlaces {
     )
     private val CENTRES = TOWNS.values.toSet()
     private val SLEEPS = Regex("チェックイン|宿へ|旅館へ|ホテルへ|check.?in", RegexOption.IGNORE_CASE)
-    private val LOOSE = charArrayOf(' ', '　', ':', '：', '・', '、', '-', '〜', '/', '「', '」', 'と', 'の', 'は', 'を', 'で', 'に')
+    private val MARKS = charArrayOf(' ', '　', ':', '：', '・', '、', '-', '〜', '/', '「', '」')
+    private val PARTICLES = charArrayOf('と', 'の', 'は', 'を', 'で', 'に') + MARKS
 
     /** The name alone may be that of a place at the other end of the country. */
     private const val NEAR_KM = 120.0
@@ -42,13 +43,15 @@ object StopPlaces {
     }
 
     internal fun towns(destinations: String): List<String> =
-        destinations.asPlace().split("・", "、", ",", "/", "／", "→", "〜", "&", "＆", "と", " ", "　").map { it.trim() }.filter { it.length >= 2 }.distinct().take(3)
+        destinations.asPlace().split("・", "、", ",", "/", "／", "→", "〜", "&", "＆", " ", "　").map { it.trim() }.filter { it.length >= 2 }.distinct().take(3)
 
     /** What to look for, or nothing where a stop is no place: a train, a rest, getting up. */
     internal fun nameOf(stop: TimelineItem, accommodation: String): String {
         if (TripRide.isRide(stop)) return ""
         if (SLEEPS.containsMatchIn(stop.activity) && accommodation.asPlace().isNotEmpty()) return PlaceGuide.placeIn(accommodation)
-        return PlaceGuide.placeIn(stop.activity.replace(PlaceGuide.NO_PLACE, " ").trim(*LOOSE)).trim(*LOOSE).takeIf { it.length in 2..40 }.orEmpty()
+        // "昼食：まるや" is about まるや; a name that begins with a particle, as のと里山 does, stays whole.
+        val rest = if (PlaceGuide.NO_PLACE.containsMatchIn(stop.activity)) stop.activity.replace(PlaceGuide.NO_PLACE, " ").trim(*PARTICLES) else stop.activity
+        return PlaceGuide.placeIn(rest).trim(*MARKS).takeIf { it.length in 2..40 }.orEmpty()
     }
 
     /**

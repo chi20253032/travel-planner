@@ -10,6 +10,8 @@
 - パソコンでマウスを乗せると、ボタンの文字が灰色にかくれていたのを直しました
 - パソコンに出るQRコードをスマホで読むだけで、パソコンもサインインできます（前は、パソコンのGoogleサインインはエラーになって使えませんでした）
 - パソコンでもAIに相談できます。はじめの1回だけ、Googleで作った鍵を貼りつけます（前は、パソコンの中の設定を書きかえないと使えませんでした）
+- 「予定の場所を地図に出す」が、予定ごとに本当の場所を探します（前は、東京・箱根・熱海・大阪・京都などの旅行で、全部が町のまん中の1点に重なっていました）
+- 行き先をまだ決めていない旅行に、知らない町の天気が出ていたのを直しました
 - 時計のとなりのメニューが、アプリと同じ言葉になりました
 
 ## English
@@ -22,4 +24,6 @@
 - The mouse no longer hides the words of a button behind a grey block
 - Scan the code on the computer with your phone and the computer is signed in too (before, signing in with Google on the computer ended in an error)
 - The AI can be asked on the computer too: paste a key made at Google once (before, the settings of the computer itself had to be changed)
+- "Put the places on the map" looks for each stop itself (before, all stops of a trip to Tokyo, Hakone, Atami, Osaka or Kyoto lay on one point in the middle of the town)
+- A trip without a destination no longer shows the weather of some unknown town
 - The menu beside the clock speaks the language of the app
