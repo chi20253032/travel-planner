@@ -16,6 +16,7 @@
 - Windows版のアイコンが、スマホと同じ紙飛行機になりました。小さい画面でも窓がはみ出しません
 - パソコンでマウスを乗せると、ボタンの文字が灰色にかくれていたのを直しました
 - パソコンで、さわっていない間や窓をしまっている間の動きを止めて、軽くしました
+- パソコンで初めて使うときの見本の旅行に、「予約済み」や18,500円の支払いが勝手に入っていたのを直しました。見本と分かる名前になり、自分の旅行を作ると消えます
 - パソコンで写真やファイルを選ぶ窓が、アプリのうしろに隠れなくなりました
 - 時計のとなりのメニューが、アプリと同じ言葉になりました
 
@@ -35,5 +36,6 @@
 - On Windows the app has the icon of the phone, and its window fits on small screens
 - The mouse no longer hides the words of a button behind a grey block
 - On a computer nothing moves while you do not touch the app or its window is put away, so it is lighter
+- The first trip on a computer is an example that says so (before, it claimed to be booked and to have cost 18,500 yen), and it leaves when you make your own
 - On a computer the windows for choosing photos and files no longer hide behind the app
 - The menu beside the clock speaks the language of the app
