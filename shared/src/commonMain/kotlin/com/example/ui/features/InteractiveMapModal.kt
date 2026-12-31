@@ -6,6 +6,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.unit.IntSize
 import com.example.data.models.TimelineItem
 import com.example.domain.MapSight
+import com.example.core.uikit.pureLiquid
 import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
