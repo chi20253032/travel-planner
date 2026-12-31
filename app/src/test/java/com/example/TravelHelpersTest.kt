@@ -169,7 +169,7 @@ class TravelHelpersTest {
             listOf(
                 ExpenseRecord(1, 1, "昼", 3_000, category = "飲食", date = "2026-05-02"), ExpenseRecord(2, 1, "宿", 20_000, category = "宿泊", date = "2026-05-03"),
                 ExpenseRecord(3, 1, "きっぷ", 9_000, category = "交通", date = "2026-04-01")
-            ), between
+            ), daysBetween = between
         )
         assertEquals(listOf("お城", "海"), recap.days.flatMap { it.stops }.map { it.activity })
         assertEquals(listOf(3_000L, 20_000L), recap.days.map { it.spent })
@@ -177,7 +177,11 @@ class TravelHelpersTest {
         assertEquals(listOf("宿泊", "交通", "飲食"), recap.byCategory.map { it.first })
         assertEquals(1, recap.undatedPhotos.size)
         assertEquals(38.7, recap.distanceKm!!, 2.0)
-        assertTrue(TripRecap.build(plan, emptyList(), emptyList(), emptyList(), between).isEmpty)
+        assertTrue(TripRecap.build(plan, emptyList(), emptyList(), emptyList(), daysBetween = between).isEmpty)
+        fun been(now: Pair<Int, Int>) = TripRecap.build(plan, stops.map { it.copy(isDone = false) }, emptyList(), emptyList(), now, between).days.flatMap { it.stops }.map { it.activity }
+        assertEquals("before it begins", emptyList<String>(), been(-3 to 700))
+        assertEquals("nobody has been where the plan goes only later", listOf("お城"), been(1 to 11 * 60))
+        assertEquals(listOf("お城", "行けなかった店", "海"), been(2 to 9 * 60))
     }
 
     // Spoken stops

@@ -27,12 +27,14 @@ object TripRecap {
         timeline: List<TimelineItem>,
         photos: List<TravelPhoto>,
         expenses: List<ExpenseRecord>,
+        /** While the trip is still ahead or under way: its day (0 or less before it begins) and the minute of that day. */
+        now: Pair<Int, Int>? = null,
         daysBetween: ((String, String) -> Long?)? = null
     ): TripRecapData {
         @Suppress("NAME_SHADOWING") val expenses = Settlement.costs(expenses)
         val ticked = timeline.filter { it.isDone }.map { it.day }.toSet()
         // On a day where nothing was ticked off, the plan itself is the best that is known.
-        val visited = TripAnalyticsEngine.sortTimelineForDisplay(timeline.filter { it.isDone || it.day !in ticked })
+        val visited = TripAnalyticsEngine.sortTimelineForDisplay(timeline.filter { it.isDone || it.day !in ticked && begun(it, now) })
         val groups = if (daysBetween == null) PhotoPlaces.group(plan, timeline, photos)
         else PhotoPlaces.group(plan, timeline, photos, daysBetween)
         fun dayOf(date: String) = PhotoPlaces.dayAndMinutes(plan, "${date.trim()}T12:00", daysBetween ?: PhotoPlaces.isoDays)?.first
@@ -55,5 +57,12 @@ object TripRecap {
             distanceKm = places.zipWithNext { a, b -> TodayGuide.distanceKm(a, b) ?: 0.0 }.takeIf { it.isNotEmpty() }?.sum(),
             undatedPhotos = groups.filter { it.day == null }.flatMap { it.photos }
         )
+    }
+
+    /** Nobody has been to a stop that is still to come. */
+    private fun begun(stop: TimelineItem, now: Pair<Int, Int>?): Boolean {
+        val (day, minute) = now ?: return true
+        if (stop.day != day) return stop.day < day
+        return (TripDay.absoluteMinutes(stop) ?: return false) <= (day - 1) * 1440 + minute
     }
 }

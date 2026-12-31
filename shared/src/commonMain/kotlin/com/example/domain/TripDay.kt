@@ -67,7 +67,7 @@ object TripDay {
     fun length(plan: TravelPlan, timeline: List<TimelineItem> = emptyList()): Int =
         maxOf(TripAutoMode.tripLengthDays(plan.days), timeline.maxOfOrNull { it.day } ?: 1)
 
-    private fun absoluteMinutes(item: TimelineItem): Int? =
+    internal fun absoluteMinutes(item: TimelineItem): Int? =
         TripAnalyticsEngine.parseTimeMinutes(item.time)?.let { (item.day - 1) * MINUTES_PER_DAY + it }
 
     private fun timed(timeline: List<TimelineItem>): List<Pair<Int, TimelineItem>> =

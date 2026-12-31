@@ -38,6 +38,8 @@ import com.example.core.platform.PlatformPhotoImage
 import com.example.core.platform.formatGrouped
 import com.example.core.platform.rememberPlatformImagePicker
 import com.example.data.models.TravelPhoto
+import com.example.core.platform.platformDaysBetweenIsoDate
+import com.example.domain.TripDay
 import com.example.domain.TripRecap
 import com.example.ui.state.TravelPlannerController
 import kotlin.math.roundToInt
@@ -54,7 +56,8 @@ fun TripRecapModal(controller: TravelPlannerController, onDismiss: () -> Unit) {
         picked.forEach { controller.addPhotoUri(it.uriString) }
     }
     val recap = remember(plan, state.timeline, state.photos, state.expenses) {
-        TripRecap.build(plan, state.timeline, state.photos, state.expenses)
+        val day = platformDaysBetweenIsoDate(plan.startDateString)?.let { 1 - it.toInt() }
+        TripRecap.build(plan, state.timeline, state.photos, state.expenses, day?.takeIf { it <= TripDay.length(plan, state.timeline) }?.let { it to TripDay.nowMinutes() })
     }
     var open by remember { mutableStateOf<Int?>(null) }
     open?.let { PhotoViewer(it, controller) { open = null } }
