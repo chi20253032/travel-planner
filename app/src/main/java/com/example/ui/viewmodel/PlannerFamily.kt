@@ -1,5 +1,12 @@
 package com.example.ui.viewmodel
 
+import com.example.core.i18n.PlainErrors
+import com.example.core.i18n.SaidText
+import com.example.service.pc.PcInvitation
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import java.io.IOException
 import android.app.Application
 import android.content.Context
 import androidx.lifecycle.viewModelScope
@@ -23,6 +30,9 @@ import com.example.ui.state.GoogleAuthUiState
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -392,6 +402,43 @@ abstract class PlannerFamily(application: Application) : PlannerSync(application
                     AppHapticsManager.play(appContext, HapticPattern.WARNING)
                     showToast(err.localizedMessage ?: s.services.toastSignInError)
                 }
+        }
+    }
+
+    override val signsInComputers: Boolean get() = true
+
+    override fun signInComputer() {
+        PlatformAndroidBridge.computerSignInHandler?.invoke()
+    }
+
+    /** Reads the code on the computer's screen, lets the person choose the account, and hands the computer the proof. */
+    fun signInComputer(activityContext: Context) {
+        if (_googleAuthState.value.isBusy) return
+        val lang = currentLanguage()
+        fun say(text: String) = showToast(PlainErrors.plain(SaidText.say(text, lang), lang))
+        viewModelScope.launch {
+            val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).enableAutoZoom().build()
+            val read = try {
+                GmsBarcodeScanning.getClient(activityContext, options).startScan().await().rawValue.orEmpty()
+            } catch (e: CancellationException) {
+                return@launch
+            } catch (e: Exception) {
+                return@launch say("コードを読むカメラの準備ができていません。電波のある所で、少し待ってからもう一度試してください")
+            }
+            val computer = PcInvitation.read(read) ?: return@launch say("パソコンのアプリの「スマホで」の画面に出ているQRコードを読んでください")
+            _googleAuthState.value = _googleAuthState.value.copy(isBusy = true)
+            try {
+                val proof = GoogleAuthAndCredHelper.askGoogle(activityContext, lang).getOrElse { return@launch say(it.localizedMessage.orEmpty()) }
+                val problem = try {
+                    withContext(Dispatchers.IO) { computer.hand(proof) }
+                } catch (e: IOException) {
+                    "パソコンに届きませんでした。スマホとパソコンを同じWi-Fiにつなぎ、パソコンに「許可」の窓が出ていたら許可してください"
+                }
+                AppHapticsManager.play(appContext, if (problem == null) HapticPattern.SUCCESS else HapticPattern.WARNING)
+                say(problem ?: "パソコン「${computer.name}」でもサインインしました")
+            } finally {
+                _googleAuthState.value = _googleAuthState.value.copy(isBusy = false)
+            }
         }
     }
 

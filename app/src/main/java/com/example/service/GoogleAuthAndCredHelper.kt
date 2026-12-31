@@ -39,7 +39,16 @@ object GoogleAuthAndCredHelper {
     suspend fun signInInteractiveWithGoogle(
         activityContext: Context,
         language: AppLanguage = AppLanguage.JA
-    ): Result<FirebaseUser> {
+    ): Result<FirebaseUser> = askGoogle(activityContext, language).mapCatching { idToken ->
+        FirebaseAuth.getInstance().signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).await().user
+            ?: error(AppLocalization.stringsFor(language).extra.authErrNoAccount)
+    }.onFailure { if (it is CancellationException) throw it }
+
+    /** Lets the person choose an account; Google answers with a proof of who it is, good for an hour. */
+    suspend fun askGoogle(
+        activityContext: Context,
+        language: AppLanguage = AppLanguage.JA
+    ): Result<String> {
         val extra = AppLocalization.stringsFor(language).extra
         if (!isFirebaseAvailable(activityContext)) {
             return Result.failure(IllegalStateException(extra.authErrNotInit))
@@ -67,11 +76,7 @@ object GoogleAuthAndCredHelper {
             val cred = result.credential
             if (cred is CustomCredential && cred.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val googleIdCred = GoogleIdTokenCredential.createFrom(cred.data)
-                val firebaseCred = GoogleAuthProvider.getCredential(googleIdCred.idToken, null)
-                val authResult = FirebaseAuth.getInstance().signInWithCredential(firebaseCred).await()
-                val user = authResult.user
-                    ?: return Result.failure(IllegalStateException(extra.authErrNoAccount))
-                Result.success(user)
+                Result.success(googleIdCred.idToken)
             } else {
                 Result.failure(IllegalStateException(extra.authErrFailedFmt.format(cred.type)))
             }

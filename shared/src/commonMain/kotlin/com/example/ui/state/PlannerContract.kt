@@ -393,6 +393,10 @@ interface TravelPlannerController {
     fun deleteShioriEdition(id: String)
 
     fun requestGoogleSignIn()
+
+    /** A phone can sign in the family's computer: it reads the code on the computer's screen. */
+    val signsInComputers: Boolean get() = false
+    fun signInComputer() = Unit
     fun signOutFromGoogle()
     fun createFamilyGroup(groupName: String)
     fun selectFamilyGroup(code: String)

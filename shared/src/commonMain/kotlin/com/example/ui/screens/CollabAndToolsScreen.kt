@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
@@ -368,6 +369,16 @@ fun CollabAndToolsScreen(
                                         ) {
                                             Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = strings.collab.signOutDesc)
                                         }
+                                    }
+                                    if (controller.signsInComputers) {
+                                        Spacer(Modifier.height(8.dp))
+                                        ExpressiveTonalButton(
+                                            text = com.example.core.i18n.said("パソコンもサインインする"),
+                                            icon = Icons.Default.Computer,
+                                            enabled = !googleAuthState.isBusy,
+                                            onClick = controller::signInComputer,
+                                            modifier = Modifier.testTag("sign_in_computer")
+                                        )
                                     }
 
                                     activeFamilyGroup?.let { group ->

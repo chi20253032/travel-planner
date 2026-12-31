@@ -31,8 +31,11 @@ class SaidTextTest {
         val cards = listOf("TripModeControlCenterCard", "UnifiedUpdateCenterCard", "AppUpdateSteps", "AiKeyCard", "TripDayCard", "MealGuardCard", "UiStyleCard", "PlanScriptStudioModal", "QuickDataUpdateUi", "TodayModeModal", "TripRecapModal", "BookingsModal", "EarlierTripModal", "SavedCopiesCard", "DeviceCheckModal")
         val plain = Regex("\"([^\"\\\\$]*[ぁ-んァ-ヶ一-龠][^\"\\\\$]*)\"")
         val samples = setOf("2日目", "出発", "配信", " 未取得", "新幹線")
-        val missing = cards.flatMap { card ->
-            val source = root.resolve("$card.kt").readLines().filterNot { it.trim().startsWith("//") }.joinToString("\n")
+        val desktop = root.parentFile.parentFile.parentFile.parentFile.parentFile.parentFile.parentFile.parentFile
+            .resolve("desktopApp/src/main/kotlin/com/example/desktop")
+        val files = cards.map { root.resolve("$it.kt") } + listOf("DesktopSignInDialog", "SignInProblem", "DesktopAiKey").map { desktop.resolve("$it.kt") }
+        val missing = files.flatMap { file ->
+            val source = file.readLines().filterNot { it.trim().startsWith("//") }.joinToString("\n")
             // The pieces of longer sentences are put together before they are shown.
             source.split("\n").filter { "\${" !in it && "append(" !in it && " + " !in it }.flatMap { l -> plain.findAll(l).map { it.groupValues[1] } }
         }.filter { it !in samples && en(it) == it }

@@ -15,9 +15,7 @@ import com.example.service.web.WebDoor
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import kotlinx.serialization.encodeToString
-import java.net.Inet4Address
 import java.net.InetSocketAddress
-import java.net.NetworkInterface
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -215,21 +213,5 @@ internal class DesktopShioriHttpServer(
         const val MAX_BODY = 8 * 1024 * 1024
     }
 
-    private fun resolveLocalIpv4(): String {
-        runCatching {
-            val interfaces = NetworkInterface.getNetworkInterfaces()
-            while (interfaces.hasMoreElements()) {
-                val iface = interfaces.nextElement()
-                if (!iface.isUp || iface.isLoopback) continue
-                val addrs = iface.inetAddresses
-                while (addrs.hasMoreElements()) {
-                    val addr = addrs.nextElement()
-                    if (addr is Inet4Address && addr.isSiteLocalAddress) {
-                        return addr.hostAddress ?: "127.0.0.1"
-                    }
-                }
-            }
-        }
-        return "127.0.0.1"
-    }
+    private fun resolveLocalIpv4(): String = com.example.service.pc.homePlaces().firstOrNull() ?: "127.0.0.1"
 }

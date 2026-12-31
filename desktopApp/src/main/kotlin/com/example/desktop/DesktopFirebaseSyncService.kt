@@ -348,6 +348,9 @@ class DesktopFirebaseSyncService(
             }
         }
 
+    /** Google lets a browser come back to a computer only for a client made for computers; the app's own is one for the web. */
+    fun hasClientForComputers(): Boolean = effectiveGoogleClientId() != DEFAULT_GOOGLE_WEB_CLIENT_ID
+
     private fun loadSession(): DesktopAuthSession {
         if (!Files.exists(sessionPath)) return DesktopAuthSession()
         return runCatching {

@@ -96,6 +96,7 @@ dependencies {
   implementation(libs.androidx.credentials)
   implementation(libs.androidx.credentials.play.services)
   implementation(libs.googleid)
+  implementation(libs.play.services.code.scanner)
   implementation(libs.androidx.car.app)
   implementation(libs.androidx.car.app.projected)
   implementation(libs.shizuku.api)

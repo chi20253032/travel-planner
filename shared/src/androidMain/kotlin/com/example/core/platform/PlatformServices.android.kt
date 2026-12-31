@@ -36,6 +36,8 @@ object PlatformAndroidBridge {
     var hapticCallback: ((String) -> Unit)? = null
     @Volatile
     var googleSignInHandler: (() -> Unit)? = null
+    @Volatile
+    var computerSignInHandler: (() -> Unit)? = null
 
     fun bindContext(context: Context) {
         contextRef = WeakReference(context.applicationContext ?: context)

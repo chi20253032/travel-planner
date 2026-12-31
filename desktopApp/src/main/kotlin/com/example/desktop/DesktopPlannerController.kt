@@ -1,5 +1,6 @@
 package com.example.desktop
 
+import com.example.service.pc.PcHost
 import com.example.data.catalog.ChildHealthPassport
 import com.example.data.prefs.UiStyle
 import com.example.core.foundation.AppDiagnosticsLog
@@ -1356,10 +1357,43 @@ class DesktopPlannerController(
         _showSignInDialog.value = true
     }
 
+    /** Closing it also ends the waiting for a browser that was closed long ago. */
     fun dismissSignInDialog() {
-        if (!_googleAuthState.value.isBusy) {
+        signInJob?.cancel()
+        signInJob = null
+        _googleAuthState.value = _googleAuthState.value.copy(isBusy = false)
+        _showSignInDialog.value = false
+        _signInError.value = null
+    }
+
+    val canSignInWithBrowser: Boolean get() = syncService.hasClientForComputers()
+
+    /** Shows the phone the way in; [PcHost.close] when the code leaves the screen. */
+    fun hostPhoneSignIn(): PcHost = PcHost(System.getenv("COMPUTERNAME")?.ifBlank { null } ?: System.getProperty("os.name")) { proof ->
+        beginSignIn()
+        val result = kotlinx.coroutines.runBlocking { syncService.signInWithGoogleIdTokenPaste(proof) }
+        signedIn(result)
+        result.exceptionOrNull()?.let { signInProblem(it.message.orEmpty()) }
+    }
+
+    private var signInJob: Job? = null
+
+    private fun signedIn(result: Result<DesktopAuthSession>) {
+        result.onSuccess { sess ->
+            onSignedInSessionReady(sess, quiet = false)
             _showSignInDialog.value = false
-            _signInError.value = null
+        }.onFailure { err ->
+            _googleAuthState.value = _googleAuthState.value.copy(isBusy = false)
+            _signInError.value = signInProblem(err.message.orEmpty())
+        }
+    }
+
+    private fun trySignIn(way: suspend () -> Result<DesktopAuthSession>) {
+        beginSignIn()
+        signInJob?.cancel()
+        signInJob = scope.launch {
+            val result = way()
+            if (isActive) signedIn(result)
         }
     }
 
@@ -1369,50 +1403,14 @@ class DesktopPlannerController(
         _googleAuthState.value = _googleAuthState.value.copy(isBusy = true)
     }
 
-    fun signInWithGoogleBrowser(clientId: String = "", clientSecret: String = "") {
-        beginSignIn()
-        scope.launch {
-            syncService.signInWithGoogleBrowserLoopback(clientId, clientSecret, currentLanguage())
-                .onSuccess { sess ->
-                    onSignedInSessionReady(sess, quiet = false)
-                    _showSignInDialog.value = false
-                }
-                .onFailure { err ->
-                    _googleAuthState.value = _googleAuthState.value.copy(isBusy = false)
-                    _signInError.value = err.message ?: "Google Sign-In failed"
-                }
-        }
-    }
+    fun signInWithGoogleBrowser(clientId: String = "", clientSecret: String = "") =
+        trySignIn { syncService.signInWithGoogleBrowserLoopback(clientId, clientSecret, currentLanguage()) }
 
-    fun signInWithEmail(email: String, password: String, createAccount: Boolean, displayNameHint: String = "") {
-        beginSignIn()
-        scope.launch {
-            syncService.signInWithEmailPassword(email, password, createAccount, displayNameHint)
-                .onSuccess { sess ->
-                    onSignedInSessionReady(sess, quiet = false)
-                    _showSignInDialog.value = false
-                }
-                .onFailure { err ->
-                    _googleAuthState.value = _googleAuthState.value.copy(isBusy = false)
-                    _signInError.value = err.message ?: "Authentication failed"
-                }
-        }
-    }
+    fun signInWithEmail(email: String, password: String, createAccount: Boolean, displayNameHint: String = "") =
+        trySignIn { syncService.signInWithEmailPassword(email, password, createAccount, displayNameHint) }
 
-    fun signInWithGoogleIdToken(rawIdToken: String) {
-        beginSignIn()
-        scope.launch {
-            syncService.signInWithGoogleIdTokenPaste(rawIdToken)
-                .onSuccess { sess ->
-                    onSignedInSessionReady(sess, quiet = false)
-                    _showSignInDialog.value = false
-                }
-                .onFailure { err ->
-                    _googleAuthState.value = _googleAuthState.value.copy(isBusy = false)
-                    _signInError.value = err.message ?: "ID token sign-in failed"
-                }
-        }
-    }
+    fun signInWithGoogleIdToken(rawIdToken: String) =
+        trySignIn { syncService.signInWithGoogleIdTokenPaste(rawIdToken) }
 
     private fun onSignedInSessionReady(sess: DesktopAuthSession, quiet: Boolean) {
         _googleAuthState.value = GoogleAuthUiState(

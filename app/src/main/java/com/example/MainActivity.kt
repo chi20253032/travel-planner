@@ -163,6 +163,15 @@ class MainActivity : ComponentActivity() {
             val nearbyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
                 if (!allowed) viewModel.showToast("許可がないため、ほかのスマホからはこのページを開けません。スマホの設定で「付近のデバイス」を許可してください")
             }
+            val computerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+                if (allowed) viewModel.signInComputer(this@MainActivity)
+                else viewModel.showToast("許可がないため、パソコンに届きません。スマホの設定で「付近のデバイス」を許可してください")
+            }
+            PlatformAndroidBridge.computerSignInHandler = {
+                if (Build.VERSION.SDK_INT >= 37 && ContextCompat.checkSelfPermission(this@MainActivity, NEARBY_NETWORK) != PackageManager.PERMISSION_GRANTED) {
+                    computerLauncher.launch(NEARBY_NETWORK)
+                } else viewModel.signInComputer(this@MainActivity)
+            }
             LaunchedEffect(pageIsOn) {
                 if (pageIsOn && Build.VERSION.SDK_INT >= 37 &&
                     ContextCompat.checkSelfPermission(this@MainActivity, NEARBY_NETWORK) != PackageManager.PERMISSION_GRANTED

@@ -224,6 +224,11 @@
             android:enabled="true"
             android:exported="false" />
 
+        <!-- The reader for the code on the computer's screen comes from Google Play, and needs no permission for the camera. -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="barcode_ui" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

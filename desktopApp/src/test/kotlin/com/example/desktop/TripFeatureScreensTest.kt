@@ -240,6 +240,17 @@ class TripFeatureScreensTest {
     }
 
     @Test
+    fun theDeviceShowsThePhoneTheWayIn() {
+        val controller = planner()
+        listOf("M3E", "LIQUID").forEach { style ->
+            val screen = on(style, 900) { DesktopSignInDialog(controller, isBusy = false, authError = null, onDismiss = {}) }
+            assertTrue(screen.says("スマホで") && screen.says("メールで"))
+            screen.picture("sign_in_phone_$style")
+            screen.stage.close()
+        }
+    }
+
+    @Test
     fun theDeviceSaysHowToGetTheAiReady() {
         val controller = planner()
         listOf("M3E", "LIQUID").forEach { style ->
