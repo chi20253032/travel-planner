@@ -259,7 +259,7 @@ fun PlanScriptStudioModal(
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = if (isJa) {
-                                "変更可能: プラン本体 / タイムライン / 持ち物 / グルメ / 行きたい場所 / 出費 / 予算 / メンバー / 部屋割り / 付箋 / 温泉 / スタンプ / チャット / AI記憶 / 設定"
+                                "変えられるもの：予定、持ち物、食事、行きたい場所、出費、予算、家族、部屋割り、付せん、温泉、スタンプ、チャット、AIが覚えていること、設定"
                             } else {
                                 "Editable: plan, timeline, checklist, food, wish, expense, budget, member, room, sticky, onsen, stamp, chat, memory, prefs"
                             },
@@ -272,7 +272,7 @@ fun PlanScriptStudioModal(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             ExpressiveTonalButton(
-                                text = if (isJa) "外部AI用プロンプトをコピー" else "Copy Prompt for External AI",
+                                text = if (isJa) "ほかのAIに渡す文をコピー" else "Copy Prompt for External AI",
                                 icon = Icons.Default.ContentCopy,
                                 onClick = {
                                     val snap = controller.buildPlanScriptSnapshot()
@@ -284,14 +284,14 @@ fun PlanScriptStudioModal(
                                     )
                                     platformCopyToClipboard("PlanScript Prompt", promptText)
                                     controller.showToast(
-                                        if (isJa) "現在のプラン情報付きプロンプトをコピーしました"
+                                        if (isJa) "今の予定つきの文をコピーしました。ほかのAIに貼ってください"
                                         else "Copied schema + plan prompt to clipboard"
                                     )
                                 },
                                 modifier = Modifier.testTag("plan_script_copy_prompt_btn")
                             )
                             ExpressiveTonalButton(
-                                text = if (isJa) "サンプル挿入" else "Insert Sample",
+                                text = if (isJa) "見本を入れる" else "Insert Sample",
                                 icon = Icons.Default.Code,
                                 onClick = {
                                     val snap = controller.buildPlanScriptSnapshot()
@@ -347,7 +347,7 @@ fun PlanScriptStudioModal(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             ExpressiveTonalButton(
-                                text = if (isJa) "検証（ドライラン）" else "Dry-Run & Verify",
+                                text = if (isJa) "試してみる" else "Dry-Run & Verify",
                                 icon = Icons.Default.Verified,
                                 enabled = scriptText.isNotBlank(),
                                 onClick = {
@@ -364,12 +364,12 @@ fun PlanScriptStudioModal(
                                     val result = controller.applyPlanScript(scriptText)
                                     report = result
                                     appliedBanner = if (result.errors.isEmpty() && result.hasChanges) {
-                                        if (isJa) "${result.diffs.size} 件の変更を適用し、検証を完了しました。"
+                                        if (isJa) "${result.diffs.size}件を変えました"
                                         else "Applied ${result.diffs.size} change(s) and verified."
                                     } else if (result.errors.isNotEmpty()) {
                                         null
                                     } else {
-                                        if (isJa) "変更対象はありませんでした。" else "No changes detected."
+                                        if (isJa) "変わるところはありませんでした" else "No changes detected."
                                     }
                                 },
                                 modifier = Modifier.testTag("plan_script_apply_btn")
@@ -380,7 +380,7 @@ fun PlanScriptStudioModal(
                                 enabled = canUndo,
                                 onClick = {
                                     if (controller.undoLastPlanScript()) {
-                                        appliedBanner = if (isJa) "直前の実行前の状態に復元しました。" else "Restored plan before last run."
+                                        appliedBanner = if (isJa) "元に戻しました" else "Restored plan before last run."
                                         controller.showToast(appliedBanner!!)
                                     }
                                 },
@@ -408,15 +408,15 @@ fun PlanScriptStudioModal(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = if (isJa) "3. 実行・検証レポート" else "3. Execution & Verification Report",
+                                    text = if (isJa) "3. 結果" else "3. Execution & Verification Report",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold
                                 )
                                 ExpressiveBadgeChip(
                                     text = if (currentReport.allPassed) {
-                                        if (isJa) "検証合格" else "VERIFIED"
+                                        if (isJa) "問題なし" else "VERIFIED"
                                     } else {
-                                        if (isJa) "要確認" else "CHECK NEEDED"
+                                        if (isJa) "見直しが必要" else "CHECK NEEDED"
                                     },
                                     glyph = if (currentReport.allPassed) "check" else "sparkles",
                                     selected = true,
@@ -461,7 +461,7 @@ fun PlanScriptStudioModal(
                             if (currentReport.diffs.isNotEmpty()) {
                                 Spacer(Modifier.height(8.dp))
                                 Text(
-                                    text = if (isJa) "変更差分 (${currentReport.diffs.size}件):" else "Diffs (${currentReport.diffs.size}):",
+                                    text = if (isJa) "変わるところ (${currentReport.diffs.size}件):" else "Diffs (${currentReport.diffs.size}):",
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -497,7 +497,7 @@ fun PlanScriptStudioModal(
                             if (currentReport.assertionResults.isNotEmpty()) {
                                 Spacer(Modifier.height(8.dp))
                                 Text(
-                                    text = if (isJa) "検証チェック (${currentReport.assertionResults.count { it.passed }}/${currentReport.assertionResults.size} 合格):"
+                                    text = if (isJa) "確かめたこと (${currentReport.assertionResults.count { it.passed }}/${currentReport.assertionResults.size} 合格):"
                                     else "Assertions (${currentReport.assertionResults.count { it.passed }}/${currentReport.assertionResults.size} passed):",
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold
@@ -528,13 +528,13 @@ fun PlanScriptStudioModal(
                             if (currentReport.operationLogs.isNotEmpty()) {
                                 Spacer(Modifier.height(8.dp))
                                 Text(
-                                    text = if (isJa) "実行ログ (${currentReport.operationLogs.size}件):" else "Execution Log:",
+                                    text = if (isJa) "したこと (${currentReport.operationLogs.size}件):" else "Execution Log:",
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 currentReport.operationLogs.forEach { log ->
                                     Text(
-                                        text = "#${log.index} [${log.status}] ${log.target}.${log.op}: ${log.message}",
+                                        text = if (isJa) "・${log.message}" else "#${log.index} [${log.status}] ${log.target}.${log.op}: ${log.message}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = when (log.status) {
                                             "ERROR" -> tokens.dangerColor
