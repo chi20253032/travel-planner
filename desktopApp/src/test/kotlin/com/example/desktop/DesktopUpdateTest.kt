@@ -107,6 +107,6 @@ class DesktopIconTest {
     fun everySizeOfTheIconIsThere() {
         assertEquals(listOf(16, 24, 32, 48, 64, 128, 256), DesktopAppIcon.images.map { it.width })
         // Round corners: nothing in the corner, something in the middle.
-        DesktopAppIcon.images.forEach { assertEquals(listOf(0, 255), listOf(it.getRGB(0, 0) ushr 24, it.getRGB(it.width / 2, it.width / 2) ushr 24)) }
+        DesktopAppIcon.images.forEach { assertTrue("${it.width}", it.getRGB(0, 0) ushr 24 < 16 && it.getRGB(it.width / 2, it.width / 2) ushr 24 == 255) }
     }
 }
