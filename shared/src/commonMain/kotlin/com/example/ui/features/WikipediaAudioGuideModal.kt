@@ -15,7 +15,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.foundation.text.KeyboardActions
 import com.example.core.uikit.SearchKeys
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.MaterialTheme
@@ -135,7 +134,7 @@ fun WikipediaAudioGuideModal(
                     value = query,
                     onValueChange = { query = it },
                     keyboardOptions = SearchKeys,
-                    keyboardActions = KeyboardActions(onSearch = { fetchWiki(query) }),
+                    onEnter = { fetchWiki(query) },
                     label = { Text(strings.toolsGames.wikiQueryHint) },
                     singleLine = true,
                     modifier = Modifier

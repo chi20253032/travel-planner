@@ -261,9 +261,17 @@ fun CrowdGuardianModal(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                val keepSpot: () -> Unit = {
+                    if (customSpotName.isNotBlank()) {
+                        keepHere(customSpotName)
+                    } else {
+                        controller.showToast(strings.toolsGames.crowdCustomNameHint)
+                    }
+                }
                 ExpressiveGlassTextField(
                     value = customSpotName,
                     onValueChange = { customSpotName = it },
+                    onEnter = keepSpot,
                     label = { Text(strings.toolsGames.crowdCustomNameHint) },
                     singleLine = true,
                     modifier = Modifier.weight(1f)
@@ -271,13 +279,7 @@ fun CrowdGuardianModal(
                 ExpressiveTonalButton(
                     text = strings.save,
                     icon = Icons.Default.AddLocationAlt,
-                    onClick = {
-                        if (customSpotName.isNotBlank()) {
-                            keepHere(customSpotName)
-                        } else {
-                            controller.showToast(strings.toolsGames.crowdCustomNameHint)
-                        }
-                    }
+                    onClick = keepSpot
                 )
             }
 

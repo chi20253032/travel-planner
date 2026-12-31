@@ -1,5 +1,12 @@
 package com.example.core.uikit
 
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.LayoutCoordinates
 import com.example.core.designsystem.LocalLiquidGlassTokens
@@ -184,11 +191,24 @@ fun ExpressiveGlassTextField(
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     visualTransformation: VisualTransformation = VisualTransformation.None,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    /** What the button beside the field does, for whoever presses Enter instead. */
+    onEnter: (() -> Unit)? = null,
     shape: Shape? = null
 ) {
+    val keyboardActions = if (onEnter == null) KeyboardActions.Default else KeyboardActions(onAny = {
+        // The keyboard makes room for what was looked up. After an item or a message the next one may follow.
+        if (keyboardOptions.imeAction == ImeAction.Search) defaultKeyboardAction(ImeAction.Done)
+        onEnter()
+    })
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
+    // A field of several lines keeps Enter with Shift for the next line.
+    @Suppress("NAME_SHADOWING")
+    val modifier = if (onEnter == null || singleLine) modifier else modifier.onPreviewKeyEvent {
+        val enter = it.key == Key.Enter && !it.isShiftPressed
+        if (enter && it.type == KeyEventType.KeyDown) onEnter()
+        enter
+    }
 
     val cornerDp by animateDpAsState(
         targetValue = if (isFocused && !LocalUiStyle.current.pureLiquid) 14.dp else 20.dp,

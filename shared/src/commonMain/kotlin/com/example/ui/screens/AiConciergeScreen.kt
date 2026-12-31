@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.platform.isDesktopPlatform
 import com.example.core.i18n.SaidText
 import com.example.core.uikit.secondaryGlow
 import com.example.core.uikit.Bursts
@@ -595,9 +596,15 @@ fun AiConciergeScreen(
                         ) {
                             Icon(Icons.Default.AddPhotoAlternate, contentDescription = strings.aiPhotoAttachedBadge, tint = MaterialTheme.colorScheme.primary)
                         }
+                        val ask: () -> Unit = {
+                            controller.sendAiPrompt(prompt, attachedImageBase64)
+                            prompt = ""
+                            attachedImageBase64 = null
+                        }
                         ExpressiveGlassTextField(
                             value = prompt,
                             onValueChange = { prompt = it },
+                            onEnter = ask.takeIf { isDesktopPlatform && !isThinking },
                             label = { Text(strings.aiPromptLabel) },
                             shape = styleShape(20.dp),
                             modifier = Modifier.weight(1f).testTag("ai_prompt_input")
@@ -606,11 +613,7 @@ fun AiConciergeScreen(
                             text = strings.aiSendBtn,
                             icon = Icons.AutoMirrored.Filled.Send,
                             enabled = !isThinking,
-                            onClick = {
-                                controller.sendAiPrompt(prompt, attachedImageBase64)
-                                prompt = ""
-                                attachedImageBase64 = null
-                            },
+                            onClick = ask,
                             modifier = Modifier.testTag("ai_send_button")
                         )
                     }

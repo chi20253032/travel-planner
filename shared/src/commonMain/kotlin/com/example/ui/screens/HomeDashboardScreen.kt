@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.platform.isDesktopPlatform
 import com.example.core.uikit.NumberKeys
 import com.example.domain.asPlace
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -1090,9 +1091,18 @@ fun HomeDashboardScreen(
                     )
                     Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val addWish: () -> Unit = {
+                            if (newWishName.isNotBlank()) {
+                                controller.addWishPlace(newWishName, newWishCat, activePlan?.destinations ?: "", 3, "")
+                                newWishName = ""
+                            } else {
+                                controller.showToast(strings.home.wishNameHint)
+                            }
+                        }
                         ExpressiveGlassTextField(
                             value = newWishName,
                             onValueChange = { newWishName = it },
+                            onEnter = addWish.takeIf { isDesktopPlatform },
                             label = { Text(strings.extra.homeAddSpotTitleHint) },
                             singleLine = true,
                             shape = styleShape(20.dp),
@@ -1100,14 +1110,7 @@ fun HomeDashboardScreen(
                         )
                         ExpressiveGradientButton(
                             text = strings.extra.homeAddPoiBtn,
-                            onClick = {
-                                if (newWishName.isNotBlank()) {
-                                    controller.addWishPlace(newWishName, newWishCat, activePlan?.destinations ?: "", 3, "")
-                                    newWishName = ""
-                                } else {
-                                    controller.showToast(strings.home.wishNameHint)
-                                }
-                            }
+                            onClick = addWish
                         )
                     }
                     Spacer(Modifier.height(8.dp))

@@ -1,5 +1,7 @@
 package com.example.ui.features
 
+import com.example.core.uikit.SearchKeys
+import com.example.core.platform.isDesktopPlatform
 import com.example.core.uikit.insetPanel
 import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.layout.Arrangement
@@ -98,9 +100,58 @@ fun GlobalCommandPaletteModal(
         emoji = "sparkles",
         onDismiss = onDismiss
     ) {
+        val open: (GlobalSearchHit) -> Unit = { hit ->
+            when (val act = hit.action) {
+                is GlobalSearchAction.NavigateTab -> {
+                    val tab = MainTab.entries.find { it.route == act.route } ?: MainTab.HOME
+                    onNavigateTab(tab)
+                    onDismiss()
+                }
+                is GlobalSearchAction.SelectPlan -> {
+                    controller.selectPlan(act.planId)
+                    onNavigateTab(MainTab.HOME)
+                    onDismiss()
+                }
+                is GlobalSearchAction.OpenModalKey -> {
+                    when (act.modalKey) {
+                        "shiori_print" -> onOpenModal(ModalFeature.ShioriStudio(initialAiMode = false))
+                        "shiori_ai" -> onOpenModal(ModalFeature.ShioriStudio(initialAiMode = true))
+                        "crowd_guardian" -> onOpenModal(ModalFeature.CrowdGuardian)
+                        "map" -> onOpenModal(ModalFeature.InteractiveMap)
+                        "new_trip" -> onOpenModal(ModalFeature.TripEditor(isEditExisting = false))
+                        "theme_settings" -> onOpenModal(ModalFeature.ThemeSettings)
+                        "bookings" -> onOpenModal(ModalFeature.Bookings)
+                        "earlier_trip" -> onOpenModal(ModalFeature.EarlierTrip)
+                        "rooms" -> onOpenModal(ModalFeature.RoomManager)
+                        "games" -> onOpenModal(ModalFeature.MiniGamesHub)
+                        "taxi" -> onOpenModal(ModalFeature.TaxiDispatch)
+                        "hud" -> onOpenModal(ModalFeature.DriverHud)
+                        "wiki" -> onOpenModal(ModalFeature.WikipediaAudioGuide)
+                        "astro" -> onOpenModal(ModalFeature.TelemetryAstronomy)
+                        "vr" -> onOpenModal(ModalFeature.VrPanorama)
+                        "share" -> onOpenModal(ModalFeature.BluetoothAndShare)
+                        "recap" -> onOpenModal(ModalFeature.TripRecap)
+                        "device_check" -> onOpenModal(ModalFeature.DeviceCheck)
+                        else -> onDismiss()
+                    }
+                }
+                is GlobalSearchAction.QuickCommand -> {
+                    when (act.commandId) {
+                        "sort_timeline" -> controller.autoSortTimelineChronologically()
+                        "rainy_reroute" -> controller.applyRainyDayReroute()
+                        "deduplicate" -> controller.deduplicateCurrentTrip()
+                        "sync_now" -> controller.syncNow()
+                    }
+                    onDismiss()
+                }
+            }
+        }
         ExpressiveGlassTextField(
             value = query,
             onValueChange = { query = it },
+            keyboardOptions = SearchKeys,
+            // With a keyboard the first one found is an Enter away. On a phone the key only makes room for the list.
+            onEnter = { if (isDesktopPlatform && query.isNotBlank()) hits.firstOrNull()?.let(open) },
             label = { Text(strings.modals.cmdSearchHint) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             trailingIcon = {
@@ -166,52 +217,7 @@ fun GlobalCommandPaletteModal(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .insetPanel(hitShape, tokens.glassContainerStrong, border = tokens.glassBorderStart.copy(alpha = 0.45f), onClick = {
-                                when (val act = hit.action) {
-                                    is GlobalSearchAction.NavigateTab -> {
-                                        val tab = MainTab.entries.find { it.route == act.route } ?: MainTab.HOME
-                                        onNavigateTab(tab)
-                                        onDismiss()
-                                    }
-                                    is GlobalSearchAction.SelectPlan -> {
-                                        controller.selectPlan(act.planId)
-                                        onNavigateTab(MainTab.HOME)
-                                        onDismiss()
-                                    }
-                                    is GlobalSearchAction.OpenModalKey -> {
-                                        when (act.modalKey) {
-                                            "shiori_print" -> onOpenModal(ModalFeature.ShioriStudio(initialAiMode = false))
-                                            "shiori_ai" -> onOpenModal(ModalFeature.ShioriStudio(initialAiMode = true))
-                                            "crowd_guardian" -> onOpenModal(ModalFeature.CrowdGuardian)
-                                            "map" -> onOpenModal(ModalFeature.InteractiveMap)
-                                            "new_trip" -> onOpenModal(ModalFeature.TripEditor(isEditExisting = false))
-                                            "theme_settings" -> onOpenModal(ModalFeature.ThemeSettings)
-                                            "bookings" -> onOpenModal(ModalFeature.Bookings)
-                                            "earlier_trip" -> onOpenModal(ModalFeature.EarlierTrip)
-                                            "rooms" -> onOpenModal(ModalFeature.RoomManager)
-                                            "games" -> onOpenModal(ModalFeature.MiniGamesHub)
-                                            "taxi" -> onOpenModal(ModalFeature.TaxiDispatch)
-                                            "hud" -> onOpenModal(ModalFeature.DriverHud)
-                                            "wiki" -> onOpenModal(ModalFeature.WikipediaAudioGuide)
-                                            "astro" -> onOpenModal(ModalFeature.TelemetryAstronomy)
-                                            "vr" -> onOpenModal(ModalFeature.VrPanorama)
-                                            "share" -> onOpenModal(ModalFeature.BluetoothAndShare)
-                                            "recap" -> onOpenModal(ModalFeature.TripRecap)
-                                            "device_check" -> onOpenModal(ModalFeature.DeviceCheck)
-                                            else -> onDismiss()
-                                        }
-                                    }
-                                    is GlobalSearchAction.QuickCommand -> {
-                                        when (act.commandId) {
-                                            "sort_timeline" -> controller.autoSortTimelineChronologically()
-                                            "rainy_reroute" -> controller.applyRainyDayReroute()
-                                            "deduplicate" -> controller.deduplicateCurrentTrip()
-                                            "sync_now" -> controller.syncNow()
-                                        }
-                                        onDismiss()
-                                    }
-                                }
-                            })
+                            .insetPanel(hitShape, tokens.glassContainerStrong, border = tokens.glassBorderStart.copy(alpha = 0.45f), onClick = { open(hit) })
                             .testTag("cmd_hit_${hit.id}")
                     ) {
                         Row(

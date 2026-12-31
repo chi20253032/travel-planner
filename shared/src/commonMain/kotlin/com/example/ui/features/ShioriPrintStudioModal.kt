@@ -717,9 +717,24 @@ fun ShioriPrintStudioModal(
                             }
                             Spacer(Modifier.height(8.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                val refine: () -> Unit = {
+                                    aiErrorMessage = null
+                                    scope.launch {
+                                        val res = controller.refineAiCodedShiori(currentHtml, aiRefinePrompt)
+                                        if (res.errorMessage != null) {
+                                            aiErrorMessage = res.errorMessage
+                                        } else if (res.html.isNotBlank()) {
+                                            pushHtmlUpdate(res.html, "AI_CODED", res.summary)
+                                            aiRefinePrompt = ""
+                                            previewSubTab = 0
+                                            activeTab = 2
+                                        }
+                                    }
+                                }
                                 ExpressiveGlassTextField(
                                     value = aiRefinePrompt,
                                     onValueChange = { aiRefinePrompt = it },
+                                    onEnter = refine.takeIf { !isGeneratingAi && aiRefinePrompt.isNotBlank() },
                                     label = { Text(strings.modals.shioriRefineHint) },
                                     singleLine = true,
                                     modifier = Modifier.weight(1f).testTag("shiori_ai_refine_input")
@@ -728,20 +743,7 @@ fun ShioriPrintStudioModal(
                                     text = if (isGeneratingAi) strings.modals.shioriRefining else strings.modals.shioriRefineBtn,
                                     icon = Icons.Default.Code,
                                     enabled = !isGeneratingAi,
-                                    onClick = {
-                                        aiErrorMessage = null
-                                        scope.launch {
-                                            val res = controller.refineAiCodedShiori(currentHtml, aiRefinePrompt)
-                                            if (res.errorMessage != null) {
-                                                aiErrorMessage = res.errorMessage
-                                            } else if (res.html.isNotBlank()) {
-                                                pushHtmlUpdate(res.html, "AI_CODED", res.summary)
-                                                aiRefinePrompt = ""
-                                                previewSubTab = 0
-                                                activeTab = 2
-                                            }
-                                        }
-                                    },
+                                    onClick = refine,
                                     modifier = Modifier.testTag("shiori_ai_refine_button")
                                 )
                             }

@@ -20,3 +20,6 @@ val LinkKeys = KeyboardOptions(autoCorrectEnabled = false, keyboardType = Keyboa
 
 /** With a magnifying glass where the return key is. */
 val SearchKeys = KeyboardOptions(imeAction = ImeAction.Search)
+
+/** With an arrow where the return key is. */
+val SendKeys = KeyboardOptions(imeAction = ImeAction.Send)

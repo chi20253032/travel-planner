@@ -463,9 +463,18 @@ fun FoodAndShoppingScreen(
                                 }
                                 Spacer(Modifier.height(10.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    val addThing: () -> Unit = {
+                                        if (newCheckItem.isNotBlank()) {
+                                            controller.addChecklistItem(newCheckItem)
+                                            newCheckItem = ""
+                                        } else {
+                                            controller.showToast(strings.itinerary.toastEnterItemName)
+                                        }
+                                    }
                                     ExpressiveGlassTextField(
                                         value = newCheckItem,
                                         onValueChange = { newCheckItem = it },
+                                        onEnter = addThing,
                                         label = { Text(strings.itinerary.packingNameHint) },
                                         singleLine = true,
                                         shape = styleShape(18.dp),
@@ -474,14 +483,7 @@ fun FoodAndShoppingScreen(
                                     ExpressiveGradientButton(
                                         text = strings.itinerary.addBtn,
                                         icon = Icons.Default.Add,
-                                        onClick = {
-                                            if (newCheckItem.isNotBlank()) {
-                                                controller.addChecklistItem(newCheckItem)
-                                                newCheckItem = ""
-                                            } else {
-                                                controller.showToast(strings.itinerary.toastEnterItemName)
-                                            }
-                                        },
+                                        onClick = addThing,
                                         modifier = Modifier.testTag("checklist_add_button")
                                     )
                                 }

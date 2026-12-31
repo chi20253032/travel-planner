@@ -3,7 +3,11 @@ package com.example.desktop
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.unit.Density
@@ -41,6 +45,12 @@ class Stage(width: Int, height: Int, density: Density, content: @Composable () -
     fun sendPointerEvent(eventType: PointerEventType, position: Offset, timeMillis: Long, type: PointerType) = onWindowThread {
         scene.sendPointerEvent(eventType, position, timeMillis = timeMillis, type = type)
         Unit
+    }
+
+    /** A key of the keyboard, down and up. */
+    @OptIn(InternalComposeUiApi::class)
+    fun press(key: Key, shift: Boolean = false) = onWindowThread {
+        listOf(KeyEventType.KeyDown, KeyEventType.KeyUp).forEach { scene.sendKeyEvent(KeyEvent(key = key, type = it, isShiftPressed = shift)) }
     }
 
     fun close() = onWindowThread { scene.close() }

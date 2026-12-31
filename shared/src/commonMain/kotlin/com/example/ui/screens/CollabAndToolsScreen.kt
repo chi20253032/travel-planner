@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import com.example.core.uikit.CodeKeys
+import com.example.core.uikit.SendKeys
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.example.core.i18n.said
 import com.example.data.catalog.TripTool
@@ -457,9 +458,14 @@ fun CollabAndToolsScreen(
 
                                     Spacer(Modifier.height(10.dp))
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        val createGroup: () -> Unit = {
+                                            controller.createFamilyGroup(newGroupName)
+                                            newGroupName = ""
+                                        }
                                         ExpressiveGlassTextField(
                                             value = newGroupName,
                                             onValueChange = { newGroupName = it },
+                                            onEnter = createGroup.takeIf { !isFamilySyncBusy },
                                             label = { Text(strings.collab.newGroupHint) },
                                             singleLine = true,
                                             shape = styleShape(16.dp),
@@ -469,19 +475,25 @@ fun CollabAndToolsScreen(
                                             text = strings.collab.createFamBtn,
                                             icon = Icons.Default.GroupAdd,
                                             enabled = !isFamilySyncBusy,
-                                            onClick = {
-                                                controller.createFamilyGroup(newGroupName)
-                                                newGroupName = ""
-                                            }
+                                            onClick = createGroup
                                         )
                                     }
                                 }
 
                                 Spacer(Modifier.height(10.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    val joinFamily: () -> Unit = {
+                                        if (inviteCodeInput.isNotBlank()) {
+                                            controller.redeemInviteCode(inviteCodeInput)
+                                            inviteCodeInput = ""
+                                        } else {
+                                            controller.showToast(strings.collab.toastEnterFamCode)
+                                        }
+                                    }
                                     ExpressiveGlassTextField(
                                         value = inviteCodeInput,
                                         onValueChange = { inviteCodeInput = it.uppercase() },
+                                        onEnter = joinFamily,
                                         keyboardOptions = CodeKeys,
                                         label = { Text(strings.collab.joinCodeHint) },
                                         singleLine = true,
@@ -491,14 +503,7 @@ fun CollabAndToolsScreen(
                                     ExpressiveGradientButton(
                                         text = strings.collab.joinBtn,
                                         icon = Icons.Default.CloudDone,
-                                        onClick = {
-                                            if (inviteCodeInput.isNotBlank()) {
-                                                controller.redeemInviteCode(inviteCodeInput)
-                                                inviteCodeInput = ""
-                                            } else {
-                                                controller.showToast(strings.collab.toastEnterFamCode)
-                                            }
-                                        },
+                                        onClick = joinFamily,
                                         modifier = Modifier.testTag("redeem_fam_code_button")
                                     )
                                 }
@@ -747,9 +752,18 @@ fun CollabAndToolsScreen(
 
                                 Spacer(Modifier.height(12.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    val invite: () -> Unit = {
+                                        if (inviteContact.isNotBlank()) {
+                                            controller.addInvite(inviteContact, "家族", "編集可")
+                                            inviteContact = ""
+                                        } else {
+                                            controller.showToast(strings.collab.toastEnterInvite)
+                                        }
+                                    }
                                     ExpressiveGlassTextField(
                                         value = inviteContact,
                                         onValueChange = { inviteContact = it },
+                                        onEnter = invite,
                                         label = { Text(strings.collab.inviteHint) },
                                         singleLine = true,
                                         shape = styleShape(16.dp),
@@ -757,14 +771,7 @@ fun CollabAndToolsScreen(
                                     )
                                     ExpressiveTonalButton(
                                         text = strings.collab.issueInviteBtn,
-                                        onClick = {
-                                            if (inviteContact.isNotBlank()) {
-                                                controller.addInvite(inviteContact, "家族", "編集可")
-                                                inviteContact = ""
-                                            } else {
-                                                controller.showToast(strings.collab.toastEnterInvite)
-                                            }
-                                        }
+                                        onClick = invite
                                     )
                                 }
                                 state.invites.forEach { inv ->
@@ -1225,9 +1232,18 @@ fun CollabAndToolsScreen(
                                     ExpressiveSectionHeader(title = strings.collab.customStickerTitle, emoji = "palette")
                                     Spacer(Modifier.height(8.dp))
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        val addSticker: () -> Unit = {
+                                            if (customStickerInput.isNotBlank()) {
+                                                controller.addCustomSticker(customStickerInput)
+                                                customStickerInput = ""
+                                            } else {
+                                                controller.showToast(strings.collab.toastEnterSticker)
+                                            }
+                                        }
                                         ExpressiveGlassTextField(
                                             value = customStickerInput,
                                             onValueChange = { customStickerInput = it },
+                                            onEnter = addSticker,
                                             label = { Text(strings.collab.customStickerHint) },
                                             singleLine = true,
                                             shape = styleShape(18.dp),
@@ -1236,14 +1252,7 @@ fun CollabAndToolsScreen(
                                         ExpressiveTonalButton(
                                             text = strings.collab.addBtn,
                                             icon = Icons.Default.Add,
-                                            onClick = {
-                                                if (customStickerInput.isNotBlank()) {
-                                                    controller.addCustomSticker(customStickerInput)
-                                                    customStickerInput = ""
-                                                } else {
-                                                    controller.showToast(strings.collab.toastEnterSticker)
-                                                }
-                                            }
+                                            onClick = addSticker
                                         )
                                     }
                                     Spacer(Modifier.height(8.dp))
@@ -1350,6 +1359,7 @@ private fun StickyBoardCard(
             ExpressiveGlassTextField(
                 value = stickyContent,
                 onValueChange = onContentChange,
+                onEnter = onAddSticky,
                 label = { Text(strings.collab.stickyHint) },
                 singleLine = true,
                 shape = styleShape(18.dp),
@@ -1456,6 +1466,8 @@ private fun FamilyChatCard(
             ExpressiveGlassTextField(
                 value = chatInput,
                 onValueChange = onChatInputChange,
+                keyboardOptions = SendKeys,
+                onEnter = onSend,
                 label = { Text(strings.collab.chatInputHint) },
                 singleLine = true,
                 shape = styleShape(18.dp),

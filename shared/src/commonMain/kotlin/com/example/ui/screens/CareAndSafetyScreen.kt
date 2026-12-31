@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.platform.isDesktopPlatform
 import com.example.core.uikit.Bursts
 import com.example.core.uikit.contentTop
 import com.example.core.uikit.styledItem
@@ -340,9 +341,18 @@ fun CareAndSafetyScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val addBath: () -> Unit = {
+                            if (newBathTypeName.isNotBlank()) {
+                                controller.addBathType(newBathTypeName)
+                                newBathTypeName = ""
+                            } else {
+                                controller.showToast(strings.services.toastEnterBathType)
+                            }
+                        }
                         ExpressiveGlassTextField(
                             value = newBathTypeName,
                             onValueChange = { newBathTypeName = it },
+                            onEnter = addBath,
                             label = { Text(strings.care.bathTypeHint) },
                             singleLine = true,
                             shape = styleShape(18.dp),
@@ -351,14 +361,7 @@ fun CareAndSafetyScreen(
                         ExpressiveTonalButton(
                             text = strings.collab.addBtn,
                             icon = Icons.Default.Add,
-                            onClick = {
-                                if (newBathTypeName.isNotBlank()) {
-                                    controller.addBathType(newBathTypeName)
-                                    newBathTypeName = ""
-                                } else {
-                                    controller.showToast(strings.services.toastEnterBathType)
-                                }
-                            },
+                            onClick = addBath,
                             modifier = Modifier.testTag("add_bath_type_button")
                         )
                     }
@@ -534,9 +537,18 @@ fun CareAndSafetyScreen(
                     ExpressiveSectionHeader(title = strings.care.addMemberTitle, emoji = "avatar_family")
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val addPerson: () -> Unit = {
+                            if (newMemberName.isNotBlank()) {
+                                controller.addMember(newMemberName, newMemberRole, "avatar_member", "#6366F1")
+                                newMemberName = ""
+                            } else {
+                                controller.showToast(strings.care.toastEnterMemberName)
+                            }
+                        }
                         ExpressiveGlassTextField(
                             value = newMemberName,
                             onValueChange = { newMemberName = it },
+                            onEnter = addPerson.takeIf { isDesktopPlatform },
                             label = { Text(strings.care.memberNameHint) },
                             singleLine = true,
                             shape = styleShape(18.dp),
@@ -545,14 +557,7 @@ fun CareAndSafetyScreen(
                         ExpressiveGradientButton(
                             text = strings.collab.addBtn,
                             icon = Icons.Default.Add,
-                            onClick = {
-                                if (newMemberName.isNotBlank()) {
-                                    controller.addMember(newMemberName, newMemberRole, "avatar_member", "#6366F1")
-                                    newMemberName = ""
-                                } else {
-                                    controller.showToast(strings.care.toastEnterMemberName)
-                                }
-                            }
+                            onClick = addPerson
                         )
                     }
                     Spacer(Modifier.height(8.dp))

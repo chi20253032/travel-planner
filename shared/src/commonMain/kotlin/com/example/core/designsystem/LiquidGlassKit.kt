@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -344,7 +343,7 @@ fun ExpressiveGlassTextField(
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     visualTransformation: VisualTransformation = VisualTransformation.None,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    onEnter: (() -> Unit)? = null,
     shape: Shape? = null
 ) = UiKitExpressiveGlassTextField(
     value = value,
@@ -362,7 +361,7 @@ fun ExpressiveGlassTextField(
     maxLines = maxLines,
     visualTransformation = visualTransformation,
     keyboardOptions = keyboardOptions,
-    keyboardActions = keyboardActions,
+    onEnter = onEnter,
     shape = shape
 )
 

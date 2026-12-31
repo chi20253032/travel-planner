@@ -2,6 +2,7 @@ package com.example.desktop
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.semantics.SemanticsActions
@@ -16,6 +17,7 @@ import com.example.core.designsystem.FamilyTravelExpressiveTheme
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.AppLocalization
 import com.example.data.catalog.TripTool
+import com.example.ui.navigation.MainTab
 import com.example.ui.screens.AiConciergeScreen
 import com.example.ui.screens.CollabAndToolsScreen
 import com.example.ui.screens.HomeDashboardScreen
@@ -29,6 +31,7 @@ import com.example.service.GitHubReleaseInfo
 import com.example.ui.features.AppUpdateSteps
 import com.example.ui.features.BookingsModal
 import com.example.ui.features.EarlierTripModal
+import com.example.ui.features.GlobalCommandPaletteModal
 import com.example.ui.features.DeviceCheck
 import com.example.ui.features.DeviceCheckModal
 import com.example.ui.features.InteractiveMapModal
@@ -105,6 +108,16 @@ class TripFeatureScreensTest {
             all().mapNotNull { it.config.getOrNull(SemanticsActions.ScrollBy) }.forEach { it.action?.invoke(0f, by) }
             wait()
         }
+
+        /** Presses Enter in the field [tag]. */
+        fun enter(tag: String, shift: Boolean = false) {
+            checkNotNull(within(tagged(tag)).firstNotNullOfOrNull { it.config.getOrNull(SemanticsActions.RequestFocus) }) { "$tag takes no focus" }.action!!.invoke()
+            wait(2)
+            stage.press(Key.Enter, shift)
+            wait(2)
+        }
+
+        fun written(tag: String) = within(tagged(tag)).firstNotNullOf { it.config.getOrNull(SemanticsProperties.EditableText) }.text
 
         fun type(tag: String, text: String) {
             checkNotNull(within(tagged(tag)).firstNotNullOfOrNull { it.config.getOrNull(SemanticsActions.SetText) }).action!!.invoke(AnnotatedString(text))
@@ -259,6 +272,32 @@ class TripFeatureScreensTest {
             screen.type("ai_key_field", "AIza1234")
             screen.picture("ai_key_$style")
             screen.stage.close()
+        }
+    }
+
+    @Test
+    fun theDeviceTakesEnterForTheButtonBesideAField() {
+        val controller = planner()
+        listOf("M3E", "LIQUID").forEach { style ->
+            var opened: MainTab? = null
+            var screen = on(style) { GlobalCommandPaletteModal(controller, { opened = it }, {}, {}) }
+            screen.type("command_palette_search_input", "割り勘")
+            screen.enter("command_palette_search_input")
+            assertEquals(MainTab.WALLET, opened)
+            screen.stage.close()
+
+            screen = on(style, 1000) { AiConciergeScreen(bottomPadding = 0.dp, controller = controller) }
+            screen.bring("ai_prompt_input")
+            screen.type("ai_prompt_input", "雨の日の案 $style")
+            screen.enter("ai_prompt_input", shift = true)
+            assertFalse(controller.aiMessages.value.any { it.isUser && style in it.text })
+            assertTrue("no new line", '\n' in screen.written("ai_prompt_input"))
+            screen.type("ai_prompt_input", "雨の日の案 $style")
+            screen.enter("ai_prompt_input")
+            assertTrue(controller.aiMessages.value.any { it.isUser && it.text == "雨の日の案 $style" })
+            assertEquals("", screen.written("ai_prompt_input"))
+            screen.stage.close()
+            repeat(100) { if (controller.isAiThinking.value) Thread.sleep(100) }
         }
     }
 

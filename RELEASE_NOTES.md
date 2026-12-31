@@ -8,6 +8,7 @@
 - 暗い画面で、行程の「1日目」などの見出しと、地図の拡大ボタンが読めなかったのを直しました
 - 行き先をまだ決めていない旅行に、知らない町の天気が出ていたのを直しました
 - 金額・日にち・時刻を入れるとき、数字のキーボードが開くようになりました（前は、いつも日本語のキーボードでした）。時刻は「1030」と打てば10:30になります
+- チャット、持ち物、検索などで、Enterキーだけで送信・追加できるようになりました。パソコンのAIの欄では、Shiftを押しながらEnterで改行です
 - 予算の「その他」を、画面から直せるようになりました（前は、数字だけ出ていて直せませんでした）
 - 検索で「割り勘」「天気」「忘れ物」「温泉」「為替」などと入れると、その場所へ行けるようになりました
 - 旅の途中で「旅の振り返り」を開いても、まだ行っていない場所を「行った場所」に数えなくなりました
@@ -35,6 +36,7 @@
 - In dark mode the headings of the days in the plan and the buttons on the map can be read
 - A trip without a destination no longer shows the weather of some unknown town
 - Amounts, days and times open the keyboard with the digits (before, it was always the one for words); "1030" becomes 10:30
+- Enter sends a chat message, adds an item and opens what a search found. In the AI field on a computer, Shift+Enter starts a new line
 - The part "Other" of the budget can be changed on the screen (before, it was only shown)
 - Searching for "split", "weather", "packing", "onsen" or "currency" leads to where they are
 - Looking back during the trip counts no place that is still ahead
