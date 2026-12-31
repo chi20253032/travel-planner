@@ -189,7 +189,7 @@ abstract class PlannerTrips(application: Application) : PlannerFamily(applicatio
                     reservationStatus = reservationStatus,
                     memo = memo,
                     startDateString = start,
-                    homeLocation = homeLocation.ifBlank { defaultStationName(lang) }
+                    homeLocation = homeLocation.ifBlank { homeOf(uiState.value.plans, uiState.value.activePlan?.id) }
                 )
             ).toInt()
             repo.dao.insertBudget(TravelBudget(travelId = newId))
