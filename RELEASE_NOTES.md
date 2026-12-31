@@ -9,7 +9,7 @@
 - リンクで旅行を送るとき、中身に鍵をかけるようになりました。リンクをもらった人だけが読めます（受け取る人も28.2.0以上が必要です。前は、鍵なしで外の置き場所に置いていました）
 - パソコンに出るQRコードをスマホで読むだけで、パソコンもサインインできます（前は、パソコンのGoogleサインインはエラーになって使えませんでした）
 - パソコンでもAIに相談できます。はじめの1回だけ、Googleで作った鍵を貼りつけます（前は、パソコンの中の設定を書きかえないと使えませんでした）
-- Windows版も同じです。起動したときに新しい版を探し、いったん閉じて入れ替え、また開きます
+- Windows版もアプリの中だけで更新できます。起動したときに新しい版を探し、いったん閉じて入れ替え、また開きます
 - Windows版を上から入れ直しても、見た目・言葉・名前が初めの設定に戻らなくなりました
 - 更新の前に、新しくなったことを読めます
 - Windows版のアイコンが、スマホと同じ紙飛行機になりました。小さい画面でも窓がはみ出しません
@@ -27,7 +27,7 @@
 - A trip sent as a link is locked now: only who has the link can read it, and needs 28.2.0 or later (before, it lay open on a public server)
 - Scan the code on the computer with your phone and the computer is signed in too (before, signing in with Google on the computer ended in an error)
 - The AI can be asked on the computer too: paste a key made at Google once (before, the settings of the computer itself had to be changed)
-- The Windows version does the same: it looks for a new version at the start, closes, is replaced and opens again
+- The Windows version updates itself too: it looks for a new version at the start, closes, is replaced and opens again
 - Installing the Windows version over the old one no longer puts the look, the language and the name back to the beginning
 - What is new can be read before updating
 - On Windows the app has the icon of the phone, and its window fits on small screens
