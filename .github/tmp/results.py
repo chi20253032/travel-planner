@@ -10,5 +10,5 @@ for p in sorted(glob.glob(sys.argv[1]+'/*.xml')):
 for p in sorted(glob.glob(sys.argv[1]+'/*.xml')):
     for o in T.parse(p).getroot().iter('system-out'):
         for l in (o.text or '').split('\n'):
-            if l.startswith('STILL'): print(l)
+            if l.startswith(('STILL', 'FAINT')): print(l)
 print('RTOTAL',n,'failed',f)
