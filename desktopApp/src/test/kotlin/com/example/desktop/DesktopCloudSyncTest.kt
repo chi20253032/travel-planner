@@ -113,11 +113,14 @@ class DesktopCloudSyncTest {
         until("both rooms on both PCs") { papa.rooms(title).toSet() == four && mama.rooms(title).toSet() == four }
         assertTrue((papa.app.pendingSyncConflicts.value + mama.app.pendingSyncConflicts.value).isEmpty())
 
-        // Both change the same thing: whoever is second is asked, nothing is lost.
+        // Both change the same thing: whoever is second is asked, nothing is lost. Neither hears from the other in
+        // between, however slow this computer is: who knows of a change and makes another is not asked.
+        fake?.trouble = { Trouble.REFUSED }
         listOf(papa, mama).forEach { pc ->
             val room = pc.app.uiState.value.roomAllocations.single { it.roomNumber == "P1" }
             pc.app.updateRoomAllocation(room, room.copy(members = "${pc.uid} 変更"))
         }
+        fake?.trouble = { Trouble.NONE }
         until("a question on one PC") {
             papa.app.pendingSyncConflicts.value.size + mama.app.pendingSyncConflicts.value.size == 1
         }

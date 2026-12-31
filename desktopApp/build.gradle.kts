@@ -36,6 +36,8 @@ tasks.test {
     // The screens are drawn by the processor, one core for each class of tests.
     maxParallelForks = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 4)
     maxHeapSize = "2g"
+    // What went wrong stands in the log, and not only where.
+    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
 
 compose.desktop {
