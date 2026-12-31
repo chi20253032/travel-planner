@@ -4,6 +4,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import com.example.core.uikit.GlassContentScope
 import androidx.compose.ui.draw.drawBehind
 import com.example.core.uikit.dyedGlass
+import com.example.core.uikit.nightDye
 import com.example.core.uikit.solveDye
 import com.example.core.uikit.solveGlassTint
 import com.example.core.uikit.lightAngle
@@ -330,6 +331,23 @@ class GlassMotionTest {
             }
         }
         assertEquals(null, solveDye(Color(0xFFE8EAF6), Color(0xFF14172B), behind, 4.5f))
+    }
+
+    /** At night too: deep colors with white words, not a pale veil. */
+    @Test
+    fun dyedGlassIsDeepAtNight() {
+        val behind = listOf(Color(0xFF0B5F4A), Color(0xFF7A1F57), Color(0xFF0B1FB0), Color(0xFF05060C), Color(0xFF9CA3AF))
+        for (color in listOf(Color(0xFFC0C1FF), Color(0xFFFFB4AB), Color(0xFF7EDCB0), Color(0xFFFFB1C8), Color(0xFFFFB960))) {
+            val deep = nightDye(color, Color(0xFF1B1B4B))!!
+            val dye = solveDye(deep, Color.White, behind, 4.5f, night = true)!!
+            for (b in behind) {
+                val seen = dyedGlass(dye, b)
+                assertTrue("unreadable: $color before $b", contrastRatio(Color.White, seen) >= 4.5f)
+                assertTrue("pale: $color before $b", 1f - minOf(seen.red, seen.green, seen.blue) / maxOf(seen.red, seen.green, seen.blue) > 0.5f)
+            }
+            assertEquals("deep already", null, nightDye(deep, Color.White))
+        }
+        assertEquals("gray is no color", null, nightDye(Color(0xFFE3E2E9), Color(0xFF1B1B1F)))
     }
 
     @Test

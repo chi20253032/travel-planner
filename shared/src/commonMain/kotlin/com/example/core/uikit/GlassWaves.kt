@@ -181,24 +181,48 @@ private fun Color.isDeepDye(): Boolean = alpha >= DEEP - 0.01f && maxOf(red, gre
 private fun Color.swallowing(): Color = if (isDeepDye()) lerp(copy(alpha = 1f), Color.White, LEAKS) else Color.White
 
 /** And what falls onto it from the front makes it glow in its own color. */
-private fun Color.glowing(): Color = if (isDeepDye()) copy(alpha = GLOWS) else this
+private fun Color.glowing(): Color = if (isDeepDye()) copy(alpha = if (alpha > 0.7f) GLOWS_AT_NIGHT else GLOWS) else this
 
 internal const val DEEP = 0.62f
 private const val LEAKS = 0.14f
 private const val GLOWS = 0.52f
 
+/** Before a dark wallpaper little light comes through from behind, so the dye itself has to shine. */
+internal const val DEEP_AT_NIGHT = 0.80f
+private const val GLOWS_AT_NIGHT = 0.80f
+
+/** True for a strong color that white words stand on, whatever it lies on. */
+internal fun isDyed(color: Color, ink: Color): Boolean = color.alpha > 0.99f && ink.luminance() > 0.9f && color.isDeepDye()
+
+/**
+ * At night Material makes its strong colors pale, with dark words on them. As glass that is a milky veil; dyed glass is
+ * as deep at night as by day, and the words on it are white. Null for what is no strong color or is deep already.
+ */
+fun nightDye(color: Color, ink: Color): Color? {
+    val high = maxOf(color.red, color.green, color.blue)
+    val low = minOf(color.red, color.green, color.blue)
+    if (color.alpha < 0.99f || high - low < 0.13f || color.luminance() < 0.28f || ink.luminance() > 0.25f) return null
+    // The same hue, but pure and a shade darker.
+    val pure = ((high - low) / high * 2.9f).coerceIn(0.70f, 0.90f)
+    fun part(c: Float) = 0.86f * (1f - pure * (high - c) / (high - low))
+    var dye = Color(part(color.red), part(color.green), part(color.blue))
+    // Yellow and green are bright even when they are pure.
+    while (dye.luminance() > 0.28f) dye = lerp(dye, Color.Black, 0.06f)
+    return dye
+}
+
 /** What deeply dyed glass of [color] looks like in front of [behind], with the light on it where the words stand. */
 fun dyedGlass(color: Color, behind: Color): Color {
     val through = lerp(color.copy(alpha = 1f), Color.White, LEAKS).let { Color(it.red * behind.red, it.green * behind.green, it.blue * behind.blue) }
-    return Color.White.copy(alpha = 0.05f).compositeOver(color.copy(alpha = GLOWS).compositeOver(through))
+    return Color.White.copy(alpha = 0.05f).compositeOver(color.glowing().compositeOver(through))
 }
 
 /** [color] as deep dye that [ink], which is light, can be read on in front of all of [behind]; null when that is not what it is. */
-fun solveDye(color: Color, ink: Color, behind: List<Color>, contrast: Float): Color? {
+fun solveDye(color: Color, ink: Color, behind: List<Color>, contrast: Float, night: Boolean = false): Color? {
     if (ink.luminance() < 0.6f || !color.copy(alpha = DEEP).isDeepDye()) return null
     for (step in 0..24) {
-        val dye = lerp(color.copy(alpha = 1f), Color.Black, step / 32f)
-        if (behind.all { contrastRatio(ink, dyedGlass(dye, it)) >= contrast }) return dye.copy(alpha = DEEP)
+        val dye = lerp(color.copy(alpha = 1f), Color.Black, step / 32f).copy(alpha = if (night) DEEP_AT_NIGHT else DEEP)
+        if (behind.all { contrastRatio(ink, dyedGlass(dye, it)) >= contrast }) return dye
     }
     return null
 }

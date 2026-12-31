@@ -519,7 +519,7 @@ fun ExpressiveBadgeChip(
     val usePrimaryDefault = color == MaterialTheme.colorScheme.primary
     // On a picture the glass is smoky and the writing light, so that the picture is seen through it.
     val smoky = style.pureLiquid && LocalOnPicture.current && !selected
-    val bg = when {
+    val plainBg = when {
         smoky -> Color(0xFF0B1220)
         // White on a slightly deeper mid-tone reads better than black on it.
         selected && !usePrimaryDefault && contrastRatio(Color.White, color) >= 3f -> readableOn(color, Color.White)
@@ -527,14 +527,18 @@ fun ExpressiveBadgeChip(
         usePrimaryDefault -> MaterialTheme.colorScheme.secondaryContainer
         else -> color.copy(alpha = 0.14f).compositeOver(MaterialTheme.colorScheme.surfaceContainerLow)
     }
-    val fg = when {
+    val plainFg = when {
         smoky -> lerp(if (usePrimaryDefault) MaterialTheme.colorScheme.primaryContainer else color, Color.White, 0.66f)
         selected && usePrimaryDefault -> MaterialTheme.colorScheme.onPrimary
-        selected -> inkOn(bg)
+        selected -> inkOn(plainBg)
         usePrimaryDefault -> MaterialTheme.colorScheme.onSecondaryContainer
         color == Color.White && style.pureLiquid -> MaterialTheme.colorScheme.onSurface
-        else -> readableOn(color, bg)
+        else -> readableOn(color, plainBg)
     }
+    // The words of a chip have their color from here, so the deep dye of the night is chosen here as well.
+    val night = if (selected && isPureGlass() && LocalLiquidGlassTokens.current.isDark) nightDye(plainBg, plainFg) else null
+    val bg = night ?: plainBg
+    val fg = if (night != null) Color.White else plainFg
     val border = if (selected || style.liquid || !style.original) null else BorderStroke(0.9.dp, color.copy(alpha = 0.28f))
 
     val chipContent: @Composable () -> Unit = {

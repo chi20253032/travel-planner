@@ -382,7 +382,7 @@ internal fun glassTint(color: Color, ink: Color, floating: Boolean = false): Col
     }
     val start = when {
         // Colored glass, for the actions that matter, is deeply dyed.
-        contrastRatio(color.copy(alpha = 1f), scheme.surface) >= 3f -> if (isPureGlass()) DEEP else 0.80f
+        contrastRatio(color.copy(alpha = 1f), scheme.surface) >= 3f || isPureGlass() && isDyed(color, ink) -> if (isPureGlass()) DEEP else 0.80f
         isPureGlass() && !floating -> if (inGlass) 0.22f else CLEAR
         floating && LocalInOverlay.current -> if (tokens.isDark) 0.50f else 0.60f
         floating -> 0.38f
@@ -392,7 +392,7 @@ internal fun glassTint(color: Color, ink: Color, floating: Boolean = false): Col
     // Quieter text in the variant color stands on neutral glass as well, so its main ink needs room to spare.
     val contrast = if (ink == scheme.onSurface) (if (floating || isPureGlass()) 7f else 9f) else MIN_TEXT_CONTRAST
     val deep = start == DEEP
-    return remember(color, ink, behind, start, contrast) { (if (deep) solveDye(color, ink, behind, contrast) else null) ?: solveGlassTint(color, ink, behind, start, contrast) }
+    return remember(color, ink, behind, start, contrast, tokens.isDark) { (if (deep) solveDye(color, ink, behind, contrast, tokens.isDark) else null) ?: solveGlassTint(color, ink, behind, start, contrast) }
 }
 
 @Composable
@@ -437,13 +437,14 @@ private fun rememberAdaptiveTint(color: Color, ink: Color, floating: Boolean, fi
     val scope = rememberCoroutineScope()
     // Once the wallpaper is measured, everything looks again at what it lies in front of.
     val measured = light.cells
-    val dyed = contrastRatio(color.copy(alpha = 1f), scheme.surface) >= 3f
+    val dyed = contrastRatio(color.copy(alpha = 1f), scheme.surface) >= 3f || isDyed(color, ink)
+    val dark = LocalLiquidGlassTokens.current.isDark
     val start = if (dyed) DEEP else if (floating) 0.30f else CLEAR
     val contrast = if (ink == scheme.onSurface) 7f else MIN_TEXT_CONTRAST
-    return remember(light, measured, color, ink, start, contrast, first) {
+    return remember(light, measured, color, ink, start, contrast, first, dark) {
         AdaptiveTint(scope, first, light) { low, high ->
             val behind = listOf(gray(low), gray(high));
-            (if (dyed) solveDye(color, ink, behind, contrast) else null) ?: solveGlassTint(color, ink, behind, start, contrast, 0.01f)
+            (if (dyed) solveDye(color, ink, behind, contrast, dark) else null) ?: solveGlassTint(color, ink, behind, start, contrast, 0.01f)
         }
     }
 }
@@ -634,8 +635,11 @@ private fun GlassBox(
     content: @Composable () -> Unit
 ) {
     val exported = if (nestsGlass) rememberLayerBackdrop() else null
-    val tint = glassTint(color, contentColor, floating)
     val pure = isPureGlass()
+    val night = if (pure && brush == null && LocalLiquidGlassTokens.current.isDark) nightDye(color, contentColor) else null
+    @Suppress("NAME_SHADOWING") val color = night ?: color
+    @Suppress("NAME_SHADOWING") val contentColor = if (night != null) Color.White else contentColor
+    val tint = glassTint(color, contentColor, floating)
     val dye = if (pure && brush == null) rememberDye(color, contentColor) else null
     val around = LocalGlassGroup.current.takeIf { pure && LocalInGlass.current && touch != null && brush == null }
     val member = remember(around, touch) { if (around != null && touch != null) GlassGroup.Member(touch, around) else null }
@@ -644,7 +648,7 @@ private fun GlassBox(
     if (member != null && around != null) {
         SideEffect {
             member.tint = tint
-            member.dyed = color.takeIf { it.alpha > 0.6f && contrastRatio(it.copy(alpha = 1f), scheme.surface) >= 3f }
+            member.dyed = color.takeIf { it.alpha > 0.6f && (contrastRatio(it.copy(alpha = 1f), scheme.surface) >= 3f || isDyed(it, contentColor)) }
         }
         DisposableEffect(around, member) {
             around.add(member)
