@@ -3,7 +3,7 @@ package com.example.core.i18n
 internal object I18nPacksItinerary {
     fun itinerary(lang: AppLanguage): ItineraryStrings = when (lang) {
         AppLanguage.JA -> ItineraryStrings(
-            subTabTimeline = "タイムライン",
+            subTabTimeline = "予定の表",
             subTabTrain = "新幹線・雛形",
             subTabSpots = "周辺スポット",
             addScheduleTitle = "予定を足す",
