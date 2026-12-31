@@ -48,7 +48,7 @@
 - The part "Other" of the budget can be changed on the screen (before, it was only shown)
 - Searching for "split", "weather", "packing", "onsen" or "currency" leads to where they are
 - Looking back during the trip counts no place that is still ahead
-- When a stop is added in words, more ways of saying it are understood in Japanese ("9時出発", "10時から12時まで", a date of the trip, "今夜7時")
+- When a stop is added in words, more ways of saying it are understood in Japanese (from one hour until another, a date of the trip, tonight at 7)
 - A new trip sets out from where the last one did (before, always from Tokyo Station)
 - The rate of the Taiwan dollar is that of the day (before, it was roughly worked out from the US dollar)
 - A trip sent as a link is locked now: only who has the link can read it, and needs 28.2.0 or later (before, it lay open on a public server)
