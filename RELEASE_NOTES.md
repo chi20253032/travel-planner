@@ -3,35 +3,35 @@
 ## 日本語
 
 - アプリの中だけで更新できます。新しい版が出るとホームに知らせが出て、「更新する」を押すと、受け取って確かめて入れるところまで進みます
+- 「予定の場所を地図に出す」が、予定ごとに本当の場所を探します（前は、東京・箱根・熱海・大阪・京都などの旅行で、全部が町のまん中の1点に重なっていました）
+- リキッドグラスのみの見た目で、色のついたボタンが本物の色ガラスのように澄んだ色になりました（前は、うしろの色とまざって茶色や灰色にくすんでいました）。横のメニューには名前もつきました
+- 行き先をまだ決めていない旅行に、知らない町の天気が出ていたのを直しました
+- リンクで旅行を送るとき、中身に鍵をかけるようになりました。リンクをもらった人だけが読めます（受け取る人も28.2.0以上が必要です。前は、鍵なしで外の置き場所に置いていました）
+- パソコンに出るQRコードをスマホで読むだけで、パソコンもサインインできます（前は、パソコンのGoogleサインインはエラーになって使えませんでした）
+- パソコンでもAIに相談できます。はじめの1回だけ、Googleで作った鍵を貼りつけます（前は、パソコンの中の設定を書きかえないと使えませんでした）
 - Windows版も同じです。起動したときに新しい版を探し、いったん閉じて入れ替え、また開きます
 - Windows版を上から入れ直しても、見た目・言葉・名前が初めの設定に戻らなくなりました
 - 更新の前に、新しくなったことを読めます
 - Windows版のアイコンが、スマホと同じ紙飛行機になりました。小さい画面でも窓がはみ出しません
 - パソコンでマウスを乗せると、ボタンの文字が灰色にかくれていたのを直しました
-- パソコンに出るQRコードをスマホで読むだけで、パソコンもサインインできます（前は、パソコンのGoogleサインインはエラーになって使えませんでした）
-- パソコンでもAIに相談できます。はじめの1回だけ、Googleで作った鍵を貼りつけます（前は、パソコンの中の設定を書きかえないと使えませんでした）
-- 「予定の場所を地図に出す」が、予定ごとに本当の場所を探します（前は、東京・箱根・熱海・大阪・京都などの旅行で、全部が町のまん中の1点に重なっていました）
-- 行き先をまだ決めていない旅行に、知らない町の天気が出ていたのを直しました
-- リキッドグラスのみの見た目で、色のついたボタンが本物の色ガラスのように澄んだ色になりました（前は、うしろの色とまざって茶色や灰色にくすんでいました）。横のメニューには名前もつきました
 - パソコンで、さわっていない間や窓をしまっている間の動きを止めて、軽くしました
 - パソコンで写真やファイルを選ぶ窓が、アプリのうしろに隠れなくなりました
-- リンクで旅行を送るとき、中身に鍵をかけるようになりました。リンクをもらった人だけが読めます（受け取る人も28.2.0以上が必要です。前は、鍵なしで外の置き場所に置いていました）
 - 時計のとなりのメニューが、アプリと同じ言葉になりました
 
 ## English
 
 - The app updates itself: when there is a new version the home screen says so, and one button fetches it, checks it and installs it
+- "Put the places on the map" looks for each stop itself (before, all stops of a trip to Tokyo, Hakone, Atami, Osaka or Kyoto lay on one point in the middle of the town)
+- In the look of Liquid Glass alone, colored buttons are clear like dyed glass (before, they mixed with what is behind them and turned brown or gray), and the menu at the side says what its pictures mean
+- A trip without a destination no longer shows the weather of some unknown town
+- A trip sent as a link is locked now: only who has the link can read it, and needs 28.2.0 or later (before, it lay open on a public server)
+- Scan the code on the computer with your phone and the computer is signed in too (before, signing in with Google on the computer ended in an error)
+- The AI can be asked on the computer too: paste a key made at Google once (before, the settings of the computer itself had to be changed)
 - The Windows version does the same: it looks for a new version at the start, closes, is replaced and opens again
 - Installing the Windows version over the old one no longer puts the look, the language and the name back to the beginning
 - What is new can be read before updating
 - On Windows the app has the icon of the phone, and its window fits on small screens
 - The mouse no longer hides the words of a button behind a grey block
-- Scan the code on the computer with your phone and the computer is signed in too (before, signing in with Google on the computer ended in an error)
-- The AI can be asked on the computer too: paste a key made at Google once (before, the settings of the computer itself had to be changed)
-- "Put the places on the map" looks for each stop itself (before, all stops of a trip to Tokyo, Hakone, Atami, Osaka or Kyoto lay on one point in the middle of the town)
-- A trip without a destination no longer shows the weather of some unknown town
-- In the look of Liquid Glass alone, colored buttons are clear like dyed glass (before, they mixed with what is behind them and turned brown or gray), and the menu at the side says what its pictures mean
 - On a computer nothing moves while you do not touch the app or its window is put away, so it is lighter
 - On a computer the windows for choosing photos and files no longer hide behind the app
-- A trip sent as a link is locked now: only who has the link can read it, and needs 28.2.0 or later (before, it lay open on a public server)
 - The menu beside the clock speaks the language of the app
