@@ -27,7 +27,6 @@ import com.example.domain.TripDay
 import com.example.core.i18n.SaidText
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.AppLocalization
-import com.example.core.i18n.SaidText
 import com.example.core.i18n.localizeCrowdSpotCategory
 import com.example.data.catalog.RendezvousSpot
 import com.example.data.db.AppDatabase
