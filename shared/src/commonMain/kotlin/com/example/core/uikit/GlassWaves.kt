@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Density
@@ -182,6 +183,12 @@ private fun Color.swallowing(): Color = if (isDeepDye()) lerp(copy(alpha = 1f), 
 
 /** And what falls onto it from the front makes it glow in its own color. */
 private fun Color.glowing(): Color = if (isDeepDye()) copy(alpha = if (alpha > 0.7f) GLOWS_AT_NIGHT else GLOWS) else this
+
+/** [path] filled with [color], as dyed glass where it is a deep dye: a label that only shows something is of the same glass as a button. */
+internal fun DrawScope.drawDyed(path: Path, color: Color) {
+    if (color.isDeepDye()) drawPath(path, color.swallowing(), blendMode = BlendMode.Multiply)
+    drawPath(path, color.glowing())
+}
 
 internal const val DEEP = 0.62f
 private const val LEAKS = 0.14f

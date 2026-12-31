@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.SaidText
 import com.example.core.i18n.AppLocalization
+import com.example.core.i18n.AppStrings
 import com.example.core.i18n.localizeExpenseCategory
 import com.example.core.i18n.localizeMealType
 import com.example.core.i18n.localizeWishCategory
@@ -228,7 +229,31 @@ object GlobalSearchEngine {
                 glyph = "device",
                 action = GlobalSearchAction.OpenModalKey("device_check")
             )
-        )
+        ) + listOf(
+            // What stands on a tab is no window of its own, but one looks for it all the same.
+            OnTab("money", strings.wallet.splitBillTitle, "お金 予算 割り勘 わりかん 精算 清算 支払い 支出 立替 レシート 家計 money budget split bill expense receipt", "wallet", "wallet_log"),
+            OnTab("photos", strings.wallet.photoAlbumTitle, "写真 フォト アルバム スタンプ ビンゴ タイムカプセル photo stamp capsule", "camera", "wallet_log"),
+            OnTab("packing", strings.extra.foodSubPacking, "持ち物 荷物 忘れ物 チェックリスト かばん 準備 packing luggage checklist", "backpack", "food_goods"),
+            OnTab("meals", strings.food.mealPlanTitle, "食事 ごはん ご飯 朝食 昼食 夕食 名物 駅弁 グルメ アレルギー food meal lunch dinner allergy", "food_bento", "food_goods"),
+            OnTab("health", strings.care.triageTitle, "病院 体調 けが 怪我 熱 薬 救急 健康 酔い 手当て hospital health sick medicine doctor", "shield", "care"),
+            OnTab("water", strings.care.hydrationCardTitle, "水分 水 熱中症 飲み物 water drink", "water", "care"),
+            OnTab("bath", strings.care.onsenTitle, "温泉 お風呂 風呂 入浴 のぼせ 露天 onsen bath spa", "travel_onsen", "care"),
+            OnTab("weather", strings.home.weatherTitle, "天気 気温 傘 予報 台風 weather forecast umbrella temperature", "weather_cloud", "home"),
+            OnTab("currency", strings.food.currencyTitle, "為替 両替 レート ドル ユーロ ウォン 通貨 currency exchange rate dollar euro", "currency", "home"),
+            OnTab("family", strings.collab.famGroupTitle, "家族 グループ チャット メモ 付箋 招待 family group chat memo", "globe", "collab_tools"),
+            OnTab("ai", strings.aiTitle, "AI 相談 質問 おすすめ 聞く gemini ask assistant", "sparkles", "ai_concierge")
+        ).map { CommandTemplate("cmd_tab_${it.id}", it.title, tabName(strings, it.tab), it.keywords, it.glyph, GlobalSearchAction.NavigateTab(it.tab)) }
+    }
+
+    private class OnTab(val id: String, val title: String, val keywords: String, val glyph: String, val tab: String)
+
+    private fun tabName(strings: AppStrings, tab: String): String = when (tab) {
+        "wallet_log" -> strings.tabWalletLog
+        "food_goods" -> strings.tabFoodGoods
+        "care" -> strings.tabCare
+        "collab_tools" -> strings.tabCollabTools
+        "ai_concierge" -> strings.tabAiConcierge
+        else -> strings.tabHome
     }
 
     /** One way of writing: small letters, half-width, hiragana, single spaces. "トマト" finds "とまと" and "ＢＢＱ" finds "bbq". */

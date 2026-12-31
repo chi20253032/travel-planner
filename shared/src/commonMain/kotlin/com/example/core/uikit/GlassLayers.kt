@@ -73,7 +73,7 @@ internal fun Modifier.hollow(shape: Shape, color: Color, dark: Boolean, brush: (
         )
         val bloom = obtainGraphicsLayer().apply { renderEffect = BlurEffect(line * 7f, line * 7f, TileMode.Decal) }
         onDrawWithContent {
-            if (brush != null) drawPath(path, brush()) else drawPath(path, color)
+            if (brush != null) drawPath(path, brush()) else drawDyed(path, color)
             drawPath(path, inner)
             val shine = glow()
             if (shine.alpha > 0.004f) {

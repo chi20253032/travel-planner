@@ -1,5 +1,6 @@
 package com.example.core.uikit
 
+import kotlin.math.roundToInt
 import com.example.core.i18n.said
 import androidx.compose.foundation.layout.widthIn
 import com.example.core.designsystem.styleShape
@@ -530,7 +531,7 @@ fun BudgetBreakdownBar(
                             .background(Color(seg.colorHex))
                     )
                     Text(
-                        text = "${seg.label} ${(seg.ratio * 100).toInt()}% (¥${seg.amount.formatGrouped()})",
+                        text = "${seg.label} ${(seg.ratio * 100).roundToInt()}% (¥${seg.amount.formatGrouped()})",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

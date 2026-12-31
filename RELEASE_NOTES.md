@@ -8,6 +8,7 @@
 - 暗い画面で、行程の「1日目」などの見出しと、地図の拡大ボタンが読めなかったのを直しました
 - 行き先をまだ決めていない旅行に、知らない町の天気が出ていたのを直しました
 - 予算の「その他」を、画面から直せるようになりました（前は、数字だけ出ていて直せませんでした）
+- 検索で「割り勘」「天気」「忘れ物」「温泉」「為替」などと入れると、その場所へ行けるようになりました
 - 旅の途中で「旅の振り返り」を開いても、まだ行っていない場所を「行った場所」に数えなくなりました
 - 予定を文で足すとき、「今夜7時に花火」も分かるようになりました。「明日香村」を「明日」と読みまちがえなくなりました
 - 新しい旅行の出発地が、いつも「東京駅」になっていたのをやめ、前の旅行と同じ出発地が入るようにしました
@@ -33,6 +34,7 @@
 - In dark mode the headings of the days in the plan and the buttons on the map can be read
 - A trip without a destination no longer shows the weather of some unknown town
 - The part "Other" of the budget can be changed on the screen (before, it was only shown)
+- Searching for "split", "weather", "packing", "onsen" or "currency" leads to where they are
 - Looking back during the trip counts no place that is still ahead
 - "Tonight at 7" is understood in Japanese too when a stop is added in words
 - A new trip sets out from where the last one did (before, always from Tokyo Station)

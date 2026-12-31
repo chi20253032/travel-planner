@@ -255,6 +255,8 @@ class TripFeaturesTest {
         ).map { it.id }
         mapOf("クイズ" to "cmd_games", "たくしー" to "cmd_taxi", "ドライブ" to "cmd_hud", "日の出" to "cmd_astro", "あるばむ" to "cmd_recap", "招待" to "cmd_share")
             .forEach { (query, id) -> assertTrue("$query finds ${tool(query)}", id in tool(query)) }
+        mapOf("割り勘" to "money", "天気" to "weather", "忘れ物" to "packing", "為替" to "currency", "温泉" to "bath", "熱中症" to "water", "スタンプ" to "photos")
+            .forEach { (query, id) -> assertTrue("$query finds ${tool(query)}", "cmd_tab_$id" in tool(query)) }
         assertEquals(listOf("tl_1"), found("とまと"))
         assertEquals(listOf("tl_1"), found("bbq"))
         assertEquals(listOf("tl_1"), found("ab-7731"))
