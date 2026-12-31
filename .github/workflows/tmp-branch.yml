@@ -11,7 +11,7 @@ jobs:
       fail-fast: false
       matrix:
         part:
-          - {name: app, run: "DesktopAppTest DesktopUpdateTest"}
+          - {name: app, run: "DesktopAppTest DesktopUpdateTest DesktopIconTest"}
           - {name: screens-a, run: "TripFeatureScreensTest.theDevice*"}
     runs-on: ubuntu-latest
     timeout-minutes: 70
@@ -45,7 +45,7 @@ jobs:
           keytool -genkeypair -keystore my-upload-key.jks -storepass android -alias upload -keypass android -keyalg RSA -keysize 2048 -validity 100 -dname "CN=E2E"
           sed -i 's#"https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases/latest"#"http://127.0.0.1:8765/latest.json"#; s#startsWith("https://")#startsWith("http://")#' app/src/main/java/com/example/service/AppUpdateManager.kt
           grep -n '8765\|startsWith("http' app/src/main/java/com/example/service/AppUpdateManager.kt
-          echo '{"project_info": {"project_number": "1", "project_id": "e2e", "storage_bucket": "e2e"}, "client": [{"client_info": {"mobilesdk_app_id": "1:1:android:1", "android_client_info": {"package_name": "com.aistudio.familytravelplanner.pvmkyb"}}, "oauth_client": [], "api_key": [{"current_key": "none"}], "services": {"appinvite_service": {"other_platform_oauth_client": []}}}], "configuration_version": "1"}' > app/google-services.json
+          echo '{"project_info": {"project_number": "1", "project_id": "e2e", "storage_bucket": "e2e"}, "client": [{"client_info": {"mobilesdk_app_id": "1:1:android:1", "android_client_info": {"package_name": "com.aistudio.familytravelplanner.pvmkyb"}}, "oauth_client": [{"client_id": "1-e2e.apps.googleusercontent.com", "client_type": 3}], "api_key": [{"current_key": "none"}], "services": {"appinvite_service": {"other_platform_oauth_client": []}}}], "configuration_version": "1"}' > app/google-services.json
       - uses: gradle/actions/setup-gradle@v6
         with: {gradle-version: "9.9.4", cache-provider: basic}
       - env: {STORE_PASSWORD: android, KEY_PASSWORD: android}
@@ -87,15 +87,6 @@ jobs:
           script: python3 .github/tmp/update_e2e.py e2e/90.0.0.apk e2e/90.0.1.apk e2e/90.0.2.apk
       - if: always()
         run: python3 .github/tmp/shots.py pics || true
-  published:
-    name: Published windows
-    runs-on: windows-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - shell: pwsh
-        env: {GH_TOKEN: "${{ github.token }}"}
-        run: .\.github\tmp\published.ps1
   windows:
     name: E2E windows
     runs-on: windows-latest

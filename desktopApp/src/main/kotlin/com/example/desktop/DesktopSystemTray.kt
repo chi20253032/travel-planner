@@ -1,10 +1,10 @@
 package com.example.desktop
 
-import java.awt.Color
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.SaidText
 import java.awt.GraphicsEnvironment
 import java.awt.MenuItem
 import java.awt.PopupMenu
-import java.awt.RenderingHints
 import java.awt.SystemTray
 import java.awt.TrayIcon
 import java.awt.image.BufferedImage
@@ -25,6 +25,7 @@ object DesktopSystemTray {
 
     fun install(
         appTitle: String,
+        language: AppLanguage,
         onShowMainWindow: () -> Unit,
         onSyncNow: () -> Unit,
         onOpenDetached: (String) -> Unit,
@@ -37,30 +38,31 @@ object DesktopSystemTray {
                 runCatching { tray.remove(old) }
             }
 
+            fun words(text: String) = SaidText.say(text, language)
             val popup = PopupMenu().apply {
-                add(MenuItem("Open $appTitle").apply {
+                add(MenuItem(words("アプリを開く")).apply {
                     addActionListener { onShowMainWindow() }
                 })
-                add(MenuItem("Sync Family Now").apply {
+                add(MenuItem(words("家族といま合わせる")).apply {
                     addActionListener { onSyncNow() }
                 })
                 addSeparator()
-                add(MenuItem("Pop-Out Route Map").apply {
+                add(MenuItem(words("地図を別の窓で開く")).apply {
                     addActionListener { onOpenDetached("map") }
                 })
-                add(MenuItem("Pop-Out Shiori Preview").apply {
+                add(MenuItem(words("しおりを別の窓で開く")).apply {
                     addActionListener { onOpenDetached("shiori") }
                 })
-                add(MenuItem("Pop-Out Family Chat").apply {
+                add(MenuItem(words("チャットを別の窓で開く")).apply {
                     addActionListener { onOpenDetached("chat") }
                 })
                 addSeparator()
-                add(MenuItem("Exit").apply {
+                add(MenuItem(words("終わる")).apply {
                     addActionListener { onExit() }
                 })
             }
 
-            val icon = TrayIcon(renderTrayGlyphImage(), appTitle, popup).apply {
+            val icon = TrayIcon(trayImage(tray), appTitle, popup).apply {
                 isImageAutoSize = true
                 addActionListener { onShowMainWindow() }
             }
@@ -86,21 +88,6 @@ object DesktopSystemTray {
         }
     }
 
-    private fun renderTrayGlyphImage(): BufferedImage {
-        val size = 32
-        val img = BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB)
-        val g = img.createGraphics()
-        try {
-            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-            g.color = Color(0x4F, 0x46, 0xE5)
-            g.fillRoundRect(2, 2, size - 4, size - 4, 10, 10)
-            g.color = Color(0xFF, 0xFF, 0xFF)
-            g.fillOval(9, 8, 14, 14)
-            g.color = Color(0xEA, 0x58, 0x0C)
-            g.fillOval(13, 12, 6, 6)
-        } finally {
-            g.dispose()
-        }
-        return img
-    }
+    private fun trayImage(tray: SystemTray): BufferedImage =
+        DesktopAppIcon.images.run { firstOrNull { it.width >= tray.trayIconSize.width } ?: last() }
 }

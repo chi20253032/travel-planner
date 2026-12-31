@@ -5,12 +5,14 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -19,9 +21,9 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.example.domain.withTripAppUi
@@ -90,7 +92,7 @@ internal fun parseDesktopLaunchFlags(
                 update = true
                 setupMode = true
             }
-            "--install-dir" -> if (i + 1 < args.size) installDir = Path.of(args[++i])
+            "--install-dir" -> if (i + 1 < args.size) installDir = runCatching { Path.of(args[++i]) }.getOrNull()
             "--smoke-test" -> smokeTest = true
             "--setup" -> setupMode = true
             "--uninstall" -> {
@@ -128,12 +130,14 @@ internal fun launchDesktopSetupWindow(
 ) {
     val resolvedSource = sourceDir ?: DesktopInstallerOps.detectOwnAppImageDir()
     application {
-        val windowState = rememberWindowState(size = DpSize(940.dp, 680.dp))
+        val windowState = rememberWindowState(position = WindowPosition(Alignment.Center), size = fitted(940, 680))
         Window(
             onCloseRequest = ::exitApplication,
             state = windowState,
-            title = "Family Travel Planner Setup v${AppBuildInfo.APP_VERSION_NAME}"
+            title = "${DesktopSetupI18n.stringsFor(AppLanguage.SYSTEM).title} ${AppBuildInfo.APP_VERSION_NAME}",
+            icon = DesktopAppIcon.painter
         ) {
+            LaunchedEffect(window) { DesktopAppIcon.putOn(window) }
             window.minimumSize = Dimension(780, 560)
             if (updateDir != null) DesktopUpdateScreen(resolvedSource, updateDir, onExit = ::exitApplication)
             else DesktopSetupScreen(
@@ -209,10 +213,10 @@ fun main(args: Array<String>) {
         var showMapWindow by remember { mutableStateOf(false) }
         var showShioriWindow by remember { mutableStateOf(false) }
         var showChatWindow by remember { mutableStateOf(false) }
-        val windowState = rememberWindowState(size = DpSize(1340.dp, 880.dp))
-        val mapWindowState = rememberWindowState(size = DpSize(920.dp, 720.dp))
-        val shioriWindowState = rememberWindowState(size = DpSize(980.dp, 780.dp))
-        val chatWindowState = rememberWindowState(size = DpSize(680.dp, 760.dp))
+        val windowState = rememberWindowState(position = WindowPosition(Alignment.Center), size = fitted(1340, 880))
+        val mapWindowState = rememberWindowState(position = WindowPosition(Alignment.Center), size = fitted(920, 720))
+        val shioriWindowState = rememberWindowState(position = WindowPosition(Alignment.Center), size = fitted(980, 780))
+        val chatWindowState = rememberWindowState(position = WindowPosition(Alignment.Center), size = fitted(680, 760))
         val appScope = rememberCoroutineScope()
 
         fun openDetached(key: String): Boolean {
@@ -225,15 +229,29 @@ fun main(args: Array<String>) {
             return true
         }
 
-        DisposableEffect(Unit) {
-            PlatformDesktopUiBridge.openDetachedWindowHandler = ::openDetached
+        var mainWindow by remember { mutableStateOf<java.awt.Window?>(null) }
+
+        // The words of the tray follow the language of the app.
+        DisposableEffect(appLanguage) {
             DesktopSystemTray.install(
                 appTitle = strings.appTitle,
-                onShowMainWindow = { appScope.launch(Dispatchers.Main) { windowState.isMinimized = false } },
+                language = appLanguage,
+                onShowMainWindow = {
+                    appScope.launch(Dispatchers.Main) {
+                        windowState.isMinimized = false
+                        // It may be open behind the windows of other programs.
+                        mainWindow?.run { toFront(); requestFocus() }
+                    }
+                },
                 onSyncNow = { appScope.launch(Dispatchers.Main) { if (googleAuth.isSignedIn) controller.syncNow() } },
                 onOpenDetached = { key -> appScope.launch(Dispatchers.Main) { openDetached(key) } },
                 onExit = { appScope.launch(Dispatchers.Main) { exitApplication() } }
             )
+            onDispose { DesktopSystemTray.dispose() }
+        }
+
+        DisposableEffect(Unit) {
+            PlatformDesktopUiBridge.openDetachedWindowHandler = ::openDetached
             controller.setDesktopNotificationHandler { title, body, urgent ->
                 DesktopSystemTray.notify(title, body, urgent)
             }
@@ -243,7 +261,6 @@ fun main(args: Array<String>) {
                 controller.closeForUpdate = null
                 PlatformDesktopUiBridge.openDetachedWindowHandler = null
                 controller.setDesktopNotificationHandler(null)
-                DesktopSystemTray.dispose()
             }
         }
 
@@ -297,6 +314,7 @@ fun main(args: Array<String>) {
             onCloseRequest = ::exitApplication,
             state = windowState,
             title = "${strings.appTitle} v${AppBuildInfo.APP_VERSION_NAME}",
+            icon = DesktopAppIcon.painter,
             onPreviewKeyEvent = { event ->
                 if (event.type != KeyEventType.KeyDown || showSplash || !state.prefs.onboardingCompleted) {
                     false
@@ -392,6 +410,8 @@ fun main(args: Array<String>) {
             }
         ) {
             window.minimumSize = Dimension(920, 620)
+            LaunchedEffect(window) { DesktopAppIcon.putOn(window) }
+            SideEffect { mainWindow = window }
             DisposableEffect(window) {
                 val dropTarget = DropTarget(
                     window,
@@ -506,7 +526,8 @@ fun main(args: Array<String>) {
             Window(
                 onCloseRequest = { showMapWindow = false },
                 state = mapWindowState,
-                title = "${strings.toolsGames.mapTitle} — ${strings.appTitle}"
+                title = "${strings.toolsGames.mapTitle} — ${strings.appTitle}",
+                icon = DesktopAppIcon.painter
             ) {
                 window.minimumSize = Dimension(680, 520)
                 FamilyTravelExpressiveTheme(
@@ -534,7 +555,8 @@ fun main(args: Array<String>) {
             Window(
                 onCloseRequest = { showShioriWindow = false },
                 state = shioriWindowState,
-                title = "${strings.modals.shioriStudioTitle} — ${strings.appTitle}"
+                title = "${strings.modals.shioriStudioTitle} — ${strings.appTitle}",
+                icon = DesktopAppIcon.painter
             ) {
                 window.minimumSize = Dimension(720, 560)
                 FamilyTravelExpressiveTheme(
@@ -563,7 +585,8 @@ fun main(args: Array<String>) {
             Window(
                 onCloseRequest = { showChatWindow = false },
                 state = chatWindowState,
-                title = "${v70.checkInSectionTitle} — ${strings.appTitle}"
+                title = "${v70.checkInSectionTitle} — ${strings.appTitle}",
+                icon = DesktopAppIcon.painter
             ) {
                 window.minimumSize = Dimension(520, 520)
                 FamilyTravelExpressiveTheme(

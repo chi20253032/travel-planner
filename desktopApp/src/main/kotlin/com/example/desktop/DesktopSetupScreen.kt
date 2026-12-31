@@ -118,11 +118,6 @@ fun DesktopSetupScreen(
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.Bold
                                 )
-                                Text(
-                                    text = AppBuildInfo.ENGINE_LABEL,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
                             }
                             ExpressiveBadgeChip(
                                 text = "v${AppBuildInfo.APP_VERSION_NAME}",

@@ -42,3 +42,7 @@ if (-not $running) { throw "the new version did not open" }
 $running | Stop-Process
 Get-ChildItem $env:TEMP -Filter FTPSetup_* | ForEach-Object { Write-Host "left: $_" }
 Write-Host "UPDATE OK"
+# And the way by hand: over the app that is there, with its data known.
+$setup = Start-Process "dist\FamilyTravelPlanner-Setup.exe" -PassThru
+Start-Sleep 30; Pic "6_by_hand"
+Get-Process FamilyTravelPlanner* | Stop-Process -ErrorAction SilentlyContinue
