@@ -4,8 +4,8 @@
 
 - アプリの中だけで更新できます。新しい版が出るとホームに知らせが出て、「更新する」を押すと、受け取って確かめて入れるところまで進みます
 - 「予定の場所を地図に出す」が、予定ごとに本当の場所を探します（前は、東京・箱根・熱海・大阪・京都などの旅行で、全部が町のまん中の1点に重なっていました）
-- リキッドグラスのみの見た目で、色のついたボタンが本物の色ガラスのように澄んだ色になりました（前は、うしろの色とまざって茶色や灰色にくすんでいました）。横のメニューには名前もつきました
-- 暗い画面で、行程の「1日目」などの見出しが黒くて読めなかったのを直しました
+- リキッドグラスのみの見た目で、色のついたボタンが本物の色ガラスのように澄んだ色になりました（前は、うしろの色とまざって茶色や灰色にくすんでいました）。横のメニューには名前もつき、「保存しました」などのお知らせも、灰色の板でなく透明なガラスで出ます
+- 暗い画面で、行程の「1日目」などの見出しと、地図の拡大ボタンが読めなかったのを直しました
 - 行き先をまだ決めていない旅行に、知らない町の天気が出ていたのを直しました
 - 予算の「その他」を、画面から直せるようになりました（前は、数字だけ出ていて直せませんでした）
 - 旅の途中で「旅の振り返り」を開いても、まだ行っていない場所を「行った場所」に数えなくなりました
@@ -28,8 +28,8 @@
 
 - The app updates itself: when there is a new version the home screen says so, and one button fetches it, checks it and installs it
 - "Put the places on the map" looks for each stop itself (before, all stops of a trip to Tokyo, Hakone, Atami, Osaka or Kyoto lay on one point in the middle of the town)
-- In the look of Liquid Glass alone, colored buttons are clear like dyed glass (before, they mixed with what is behind them and turned brown or gray), and the menu at the side says what its pictures mean
-- In dark mode the headings of the days in the plan can be read (before, they were black on dark)
+- In the look of Liquid Glass alone, colored buttons are clear like dyed glass (before, they mixed with what is behind them and turned brown or gray), the menu at the side says what its pictures mean, and messages come in clear glass instead of a gray slab
+- In dark mode the headings of the days in the plan and the buttons on the map can be read
 - A trip without a destination no longer shows the weather of some unknown town
 - The part "Other" of the budget can be changed on the screen (before, it was only shown)
 - Looking back during the trip counts no place that is still ahead
