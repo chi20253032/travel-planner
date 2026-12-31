@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.core.uikit.CodeKeys
+import com.example.core.uikit.NumberKeys
 import com.example.core.uikit.Bursts
 import com.example.core.uikit.HeaderedScreen
 import com.example.core.uikit.contentTop
@@ -302,6 +304,7 @@ fun ItineraryScreen(
                                     ExpressiveGlassTextField(
                                         value = inputDay,
                                         onValueChange = { inputDay = it.filter { c -> c.isDigit() }.take(2) },
+                                        keyboardOptions = NumberKeys,
                                         label = { Text(strings.itinerary.dayInputHint) },
                                         singleLine = true,
                                         shape = styleShape(18.dp),
@@ -310,6 +313,7 @@ fun ItineraryScreen(
                                     ExpressiveGlassTextField(
                                         value = inputTime,
                                         onValueChange = { inputTime = it },
+                                        keyboardOptions = NumberKeys,
                                         label = { Text(strings.itinerary.scheduleTimeLabel) },
                                         singleLine = true,
                                         shape = styleShape(18.dp),
@@ -795,6 +799,7 @@ fun ItineraryScreen(
                         ExpressiveGlassTextField(
                             value = editDay,
                             onValueChange = { editDay = it.filter { c -> c.isDigit() }.take(2) },
+                            keyboardOptions = NumberKeys,
                             label = { Text(strings.itinerary.scheduleDayLabel) },
                             singleLine = true,
                             modifier = Modifier.width(80.dp)
@@ -802,6 +807,7 @@ fun ItineraryScreen(
                         ExpressiveGlassTextField(
                             value = editTime,
                             onValueChange = { editTime = it },
+                            keyboardOptions = NumberKeys,
                             label = { Text(strings.itinerary.scheduleTimeLabel) },
                             singleLine = true,
                             modifier = Modifier.weight(1f)
@@ -823,6 +829,7 @@ fun ItineraryScreen(
                     ExpressiveGlassTextField(
                         value = editBooking,
                         onValueChange = { editBooking = it },
+                        keyboardOptions = CodeKeys,
                         label = { SaidText("予約番号") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()

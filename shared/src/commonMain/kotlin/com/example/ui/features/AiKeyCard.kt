@@ -1,5 +1,6 @@
 package com.example.ui.features
 
+import com.example.core.uikit.SecretKeys
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -59,6 +60,7 @@ fun AiKeyCard(controller: TravelPlannerController, modifier: Modifier = Modifier
             ExpressiveGlassTextField(
                 value = key,
                 onValueChange = { key = it; problem = null },
+                keyboardOptions = SecretKeys,
                 label = { Text("AIの鍵") },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),

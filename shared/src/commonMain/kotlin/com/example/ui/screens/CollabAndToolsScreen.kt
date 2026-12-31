@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.uikit.CodeKeys
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.example.core.i18n.said
 import com.example.data.catalog.TripTool
@@ -481,6 +482,7 @@ fun CollabAndToolsScreen(
                                     ExpressiveGlassTextField(
                                         value = inviteCodeInput,
                                         onValueChange = { inviteCodeInput = it.uppercase() },
+                                        keyboardOptions = CodeKeys,
                                         label = { Text(strings.collab.joinCodeHint) },
                                         singleLine = true,
                                         shape = styleShape(16.dp),

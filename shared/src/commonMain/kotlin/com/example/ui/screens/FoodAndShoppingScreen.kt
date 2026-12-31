@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.uikit.NumberKeys
 import com.example.core.uikit.Bursts
 import com.example.core.uikit.HeaderedScreen
 import com.example.core.uikit.contentTop
@@ -240,6 +241,7 @@ fun FoodAndShoppingScreen(
                                     ExpressiveGlassTextField(
                                         value = mealTime,
                                         onValueChange = { mealTime = it },
+                                        keyboardOptions = NumberKeys,
                                         label = { Text(strings.itinerary.scheduleTimeLabel) },
                                         singleLine = true,
                                         shape = styleShape(18.dp),

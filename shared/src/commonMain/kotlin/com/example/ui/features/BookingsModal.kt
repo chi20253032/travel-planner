@@ -1,5 +1,7 @@
 package com.example.ui.features
 
+import com.example.core.uikit.CodeKeys
+import com.example.core.uikit.NumberKeys
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -243,15 +245,15 @@ private fun BookingEditor(controller: TravelPlannerController, start: TimelineIt
     )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ExpressiveGlassTextField(
-            value = day, onValueChange = { day = it.filter(Char::isDigit).take(2) }, label = { Text("日目") }, singleLine = true, modifier = Modifier.width(90.dp)
+            value = day, onValueChange = { day = it.filter(Char::isDigit).take(2) }, keyboardOptions = NumberKeys, label = { Text("日目") }, singleLine = true, modifier = Modifier.width(90.dp)
         )
-        ExpressiveGlassTextField(value = stop.time, onValueChange = { stop = stop.copy(time = it) }, label = { Text("時刻") }, singleLine = true, modifier = Modifier.weight(1f))
+        ExpressiveGlassTextField(value = stop.time, onValueChange = { stop = stop.copy(time = it) }, keyboardOptions = NumberKeys, label = { Text("時刻") }, singleLine = true, modifier = Modifier.weight(1f))
         ExpressiveGlassTextField(
-            value = stop.checkIn, onValueChange = { stop = stop.copy(checkIn = it) }, label = { Text("チェックイン") }, singleLine = true, modifier = Modifier.weight(1f)
+            value = stop.checkIn, onValueChange = { stop = stop.copy(checkIn = it) }, keyboardOptions = NumberKeys, label = { Text("チェックイン") }, singleLine = true, modifier = Modifier.weight(1f)
         )
     }
     ExpressiveGlassTextField(
-        value = stop.bookingNo, onValueChange = { stop = stop.copy(bookingNo = it) }, label = { Text("予約番号") }, singleLine = true,
+        value = stop.bookingNo, onValueChange = { stop = stop.copy(bookingNo = it) }, keyboardOptions = CodeKeys, label = { Text("予約番号") }, singleLine = true,
         modifier = Modifier.fillMaxWidth().testTag("booking_number")
     )
     ExpressiveGlassTextField(value = stop.note, onValueChange = { stop = stop.copy(note = it) }, label = { Text("メモ") }, modifier = Modifier.fillMaxWidth())

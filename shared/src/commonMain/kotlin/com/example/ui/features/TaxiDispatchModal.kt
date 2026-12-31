@@ -1,5 +1,6 @@
 package com.example.ui.features
 
+import com.example.core.uikit.DecimalKeys
 import com.example.domain.asPlace
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -125,6 +126,7 @@ fun TaxiDispatchModal(
             ) {
                 ExpressiveGlassTextField(
                     value = distanceText,
+                    keyboardOptions = DecimalKeys,
                     onValueChange = { raw ->
                         var dotSeen = false
                         typedDistance = buildString {

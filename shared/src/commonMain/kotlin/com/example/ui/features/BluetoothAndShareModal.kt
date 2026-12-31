@@ -1,5 +1,6 @@
 package com.example.ui.features
 
+import com.example.core.uikit.LinkKeys
 import com.example.core.uikit.insetPanel
 import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.layout.Arrangement
@@ -297,6 +298,7 @@ fun BluetoothAndShareModal(
                 ExpressiveGlassTextField(
                     value = importCodeInput,
                     onValueChange = { importCodeInput = it },
+                    keyboardOptions = LinkKeys,
                     label = { Text(strings.extra.modalBtImportHint) },
                     modifier = Modifier.fillMaxWidth().testTag("import_share_code_input")
                 )

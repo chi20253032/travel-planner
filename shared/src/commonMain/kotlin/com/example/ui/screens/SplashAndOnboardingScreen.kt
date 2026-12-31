@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.uikit.LinkKeys
 import com.example.core.i18n.said
 import com.example.ui.features.UiStylePreviews
 import com.example.data.prefs.UiStyle
@@ -611,6 +612,7 @@ fun UnifiedOnboardingScreen(
                                 ExpressiveGlassTextField(
                                     value = importShareCode,
                                     onValueChange = { importShareCode = it },
+                                    keyboardOptions = LinkKeys,
                                     label = { Text(V61Translations.onboardingRestoreHint(strings.language)) },
                                     maxLines = 3,
                                     shape = styleShape(22.dp),

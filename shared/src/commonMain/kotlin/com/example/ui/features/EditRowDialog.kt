@@ -1,5 +1,9 @@
 package com.example.ui.features
 
+import com.example.domain.TripDates
+import com.example.core.uikit.DecimalKeys
+import com.example.core.uikit.NumberKeys
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -85,8 +89,8 @@ private fun EditShell(title: String, glyph: String, ready: Boolean, onSave: () -
 }
 
 @Composable
-private fun Field(value: String, label: String, tag: String, onChange: (String) -> Unit) = ExpressiveGlassTextField(
-    value = value, onValueChange = onChange, label = { Text(label) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag(tag)
+private fun Field(value: String, label: String, tag: String, keys: KeyboardOptions = KeyboardOptions.Default, onChange: (String) -> Unit) = ExpressiveGlassTextField(
+    keyboardOptions = keys, value = value, onValueChange = onChange, label = { Text(label) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag(tag)
 )
 
 /** Chips of which one or, with an empty [chosen], none is on. */
@@ -127,13 +131,13 @@ private fun ExpenseEdit(row: ExpenseRecord, state: TravelUiState, controller: Tr
     val yen = amount.toLongOrNull() ?: 0L
     EditShell("記録した出費を直す", "coin", title.isNotBlank() && yen > 0L, {
         controller.updateExpense(row, row.copy(
-            title = title.trim(), amount = yen, date = date.trim(), paidByMember = paidBy, category = category,
+            title = title.trim(), amount = yen, date = TripDates.tidy(date), paidByMember = paidBy, category = category,
             splitForMembers = among.joinToString(",").ifEmpty { "全員" }
         ))
     }, onDone) {
         Field(title, strings.wallet.expenseTitleHint, "edit_expense_title") { title = it }
-        Field(amount, strings.wallet.expenseAmountHint, "edit_expense_amount") { text -> amount = text.filter { it.isDigit() }.take(12) }
-        Field(date, said("日付（例：2027-05-02）"), "edit_expense_date") { date = it }
+        Field(amount, strings.wallet.expenseAmountHint, "edit_expense_amount", NumberKeys) { text -> amount = text.filter { it.isDigit() }.take(12) }
+        Field(date, said("日付（例：2027-05-02）"), "edit_expense_date", NumberKeys) { date = it }
         ChoiceChips(strings.wallet.paidByLabel, people.map { it to it }, { it == paidBy.trim() }, "edit_paid") { paidBy = it }
         ChoiceChips("種類", (EXPENSE_CATEGORIES + category).distinct().map { it to strings.localizeExpenseCategory(it) }, { it == category }, "edit_category") { category = it }
         if (people.size > 1) ChoiceChips(
@@ -162,9 +166,9 @@ private fun FoodEdit(row: FoodPlan, state: TravelUiState, controller: TravelPlan
             options = MEAL_TYPES.map { strings.localizeMealType(it) }, selectedIndex = MEAL_TYPES.indexOf(meal).coerceAtLeast(0),
             onSelect = { meal = MEAL_TYPES[it] }, scrollable = false
         )
-        Field(time, strings.itinerary.scheduleTimeLabel, "edit_food_time") { time = it }
+        Field(time, strings.itinerary.scheduleTimeLabel, "edit_food_time", NumberKeys) { time = it }
         Field(note, strings.food.mealMenuHint, "edit_food_note") { note = it }
-        Field(cost, strings.wallet.expenseAmountHint, "edit_food_cost") { text -> cost = text.filter { it.isDigit() }.take(9) }
+        Field(cost, strings.wallet.expenseAmountHint, "edit_food_cost", NumberKeys) { text -> cost = text.filter { it.isDigit() }.take(9) }
     }
 }
 
@@ -242,8 +246,8 @@ fun EditPassportDialog(passport: ChildHealthPassport?, controller: TravelPlanner
     }, onDone) {
         Field(name, strings.care.memberNameHint, "passport_name") { name = it }
         Field(age, said("年齢（例：8歳）"), "passport_age") { age = it }
-        Field(weight, said("体重（kg）"), "passport_weight") { weight = it }
-        Field(normal, said("ふだんの体温（℃）"), "passport_normal") { normal = it }
+        Field(weight, said("体重（kg）"), "passport_weight", DecimalKeys) { weight = it }
+        Field(normal, said("ふだんの体温（℃）"), "passport_normal", DecimalKeys) { normal = it }
         Field(medicine, said("飲んでいる薬"), "passport_medicine") { medicine = it }
         Field(allergies, said("アレルギー"), "passport_allergies") { allergies = it }
         ExpressiveBadgeChip(text = said("乗り物に酔いやすい"), selected = sick, onClick = { sick = !sick }, modifier = Modifier.testTag("passport_sick"))

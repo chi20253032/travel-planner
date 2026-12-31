@@ -198,7 +198,7 @@ interface TripActions : TravelPlannerController {
             val before = rows(TripRows.TIMELINE, travelId)
             val fixed = updated.copy(
                 travelId = travelId, day = updated.day.coerceIn(1, 99), time = TripAnalyticsEngine.tidyTime(updated.time),
-                activity = updated.activity.trim(), note = updated.note.trim()
+                checkIn = TripAnalyticsEngine.tidyTime(updated.checkIn), activity = updated.activity.trim(), note = updated.note.trim()
             )
             val saved = current(TripRows.TIMELINE, fixed)
             desk.rememberForUndo(travelId, before)

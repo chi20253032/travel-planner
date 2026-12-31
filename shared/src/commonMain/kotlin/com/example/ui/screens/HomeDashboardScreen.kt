@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.uikit.NumberKeys
 import com.example.domain.asPlace
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.example.core.uikit.FoldCard
@@ -1036,6 +1037,7 @@ fun HomeDashboardScreen(
                             ExpressiveGlassTextField(
                                 value = jpyInput,
                                 onValueChange = { jpyInput = it.filter { ch -> ch.isDigit() }.take(12) },
+                                keyboardOptions = NumberKeys,
                                 label = { Text(strings.food.jpyAmountHint) },
                                 singleLine = true,
                                 shape = styleShape(20.dp),

@@ -1,5 +1,6 @@
 package com.example.ui.features
 
+import com.example.core.uikit.NumberKeys
 import com.example.domain.homeOf
 import com.example.domain.TripDates
 import androidx.compose.material.icons.filled.Event
@@ -521,6 +522,7 @@ fun ThemeSettingsModal(
                         ExpressiveGlassTextField(
                             value = accPin,
                             onValueChange = { accPin = it.take(8) },
+                            keyboardOptions = NumberKeys,
                             label = { Text("PIN") },
                             singleLine = true,
                             modifier = Modifier.weight(0.7f)

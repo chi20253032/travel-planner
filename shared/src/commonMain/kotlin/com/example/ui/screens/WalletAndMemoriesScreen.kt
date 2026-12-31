@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.core.uikit.NumberKeys
 import com.example.ui.features.PhotoViewer
 import com.example.data.catalog.TimeCapsuleEntry
 import com.example.core.platform.platformCurrentYear
@@ -300,6 +301,7 @@ fun WalletAndMemoriesScreen(
                                     ExpressiveGlassTextField(
                                         value = transCost,
                                         onValueChange = { transCost = it.filter { c -> c.isDigit() } },
+                                        keyboardOptions = NumberKeys,
                                         label = { Text(strings.wallet.transportLabel) },
                                         singleLine = true,
                                         shape = styleShape(16.dp),
@@ -308,6 +310,7 @@ fun WalletAndMemoriesScreen(
                                     ExpressiveGlassTextField(
                                         value = accomCost,
                                         onValueChange = { accomCost = it.filter { c -> c.isDigit() } },
+                                        keyboardOptions = NumberKeys,
                                         label = { Text(strings.wallet.lodgingLabel) },
                                         singleLine = true,
                                         shape = styleShape(16.dp),
@@ -319,6 +322,7 @@ fun WalletAndMemoriesScreen(
                                     ExpressiveGlassTextField(
                                         value = foodCost,
                                         onValueChange = { foodCost = it.filter { c -> c.isDigit() } },
+                                        keyboardOptions = NumberKeys,
                                         label = { Text(strings.wallet.foodLabel) },
                                         singleLine = true,
                                         shape = styleShape(16.dp),
@@ -327,6 +331,7 @@ fun WalletAndMemoriesScreen(
                                     ExpressiveGlassTextField(
                                         value = souvCost,
                                         onValueChange = { souvCost = it.filter { c -> c.isDigit() } },
+                                        keyboardOptions = NumberKeys,
                                         label = { Text(strings.wallet.souvenirLabel) },
                                         singleLine = true,
                                         shape = styleShape(16.dp),
@@ -337,6 +342,7 @@ fun WalletAndMemoriesScreen(
                                 ExpressiveGlassTextField(
                                     value = otherCost,
                                     onValueChange = { otherCost = it.filter { c -> c.isDigit() } },
+                                    keyboardOptions = NumberKeys,
                                     label = { Text(strings.localizeExpenseCategory("その他")) },
                                     singleLine = true,
                                     shape = styleShape(16.dp),
@@ -382,6 +388,7 @@ fun WalletAndMemoriesScreen(
                                     ExpressiveGlassTextField(
                                         value = expAmount,
                                         onValueChange = { expAmount = it.filter { c -> c.isDigit() } },
+                                        keyboardOptions = NumberKeys,
                                         label = { Text(strings.wallet.expenseAmountHint) },
                                         singleLine = true,
                                         shape = styleShape(18.dp),
@@ -806,6 +813,7 @@ fun WalletAndMemoriesScreen(
                                     ExpressiveGlassTextField(
                                         value = capYear,
                                         onValueChange = { capYear = it.filter { c -> c.isDigit() }.take(4) },
+                                        keyboardOptions = NumberKeys,
                                         label = { Text(strings.wallet.capsuleYearHint) },
                                         singleLine = true,
                                         shape = styleShape(18.dp),
