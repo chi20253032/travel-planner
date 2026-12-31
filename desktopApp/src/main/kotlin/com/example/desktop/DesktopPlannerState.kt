@@ -2,11 +2,10 @@ package com.example.desktop
 
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.AppLocalization
+import com.example.core.i18n.CatalogTranslationsB
 import com.example.core.platform.platformAddDaysIsoDate
-import com.example.core.platform.platformCurrentDateIso
 import com.example.core.platform.platformCurrentYear
 import com.example.core.platform.platformUuid
-import com.example.data.catalog.TravelCatalogs
 import com.example.data.models.AiAgentMemory
 import com.example.data.models.ChecklistItem
 import com.example.data.models.ExpenseRecord
@@ -69,6 +68,24 @@ data class DesktopPlannerState(
     /** Versions that were sent without an answer, so they may or may not be in the cloud. */
     val unansweredTrips: Map<String, List<DesktopSyncTripPayload>> = emptyMap()
 ) {
+    /** Without the trip and everything that was written for it. */
+    fun withoutTrip(planId: Int): DesktopPlannerState = copy(
+        plans = plans.filterNot { it.id == planId },
+        timeline = timeline.filterNot { it.travelId == planId },
+        checklist = checklist.filterNot { it.travelId == planId },
+        budgets = budgets.filterNot { it.travelId == planId },
+        foodPlans = foodPlans.filterNot { it.travelId == planId },
+        stickyNotes = stickyNotes.filterNot { it.travelId == planId },
+        roomAllocations = roomAllocations.filterNot { it.travelId == planId },
+        chatMessages = chatMessages.filterNot { it.travelId == planId },
+        wishPlaces = wishPlaces.filterNot { it.travelId == planId },
+        stamps = stamps.filterNot { it.travelId == planId },
+        expenses = expenses.filterNot { it.travelId == planId },
+        onsenPlans = onsenPlans.filterNot { it.travelId == planId },
+        photos = photos.filterNot { it.travelId == planId },
+        taxiBookings = taxiBookings.filterNot { it.travelId == planId }
+    )
+
     /** Everything of one trip that is shared with the family. */
     fun sharedTripContent(planId: Int): List<Any?> = listOf(
         plans.find { it.id == planId },
@@ -253,29 +270,30 @@ object DesktopStorage {
                     activeTravelId = -1,
                     selectedAccountId = "main_user"
                 ),
-                members = members,
+                // Whoever sets the app up; the others are added by name, or costs would be shared with nobody.
+                members = members.take(1),
                 accounts = accounts,
                 nextId = idGen
             )
         }
 
-        val bp = TravelCatalogs.tripBlueprints.firstOrNull()
+        // An example that says it is one: nothing in it is booked, nothing is paid, and the place is a real one.
+        val bp = CatalogTranslationsB.localizedTripBlueprints(eff).first()
         val planId = nextId()
         val plan = TravelPlan(
             id = planId,
-            title = sv.defaultPlanTitle,
-            destinations = sv.defaultPlanDest,
+            title = sampleMark(eff) + bp.title,
+            destinations = bp.destination,
             year = platformCurrentYear().toString(),
-            days = sv.defaultPlanDays,
-            transport = bp?.transport ?: sv.defaultPlanUnset,
-            accommodation = bp?.accommodation ?: sv.defaultPlanUnset,
-            reservationStatus = "予約済",
-            memo = bp?.description.orEmpty(),
+            days = bp.daysLabel,
+            transport = bp.transport,
+            accommodation = bp.accommodation,
+            reservationStatus = "計画中",
+            memo = bp.description,
             startDateString = platformAddDaysIsoDate(14),
-            homeLocation = sv.defaultPlanDest,
             syncId = platformUuid()
         )
-        val timeline = bp?.timelineSteps?.map { step ->
+        val timeline = bp.timelineSteps.map { step ->
             TimelineItem(
                 id = nextId(),
                 travelId = planId,
@@ -284,61 +302,16 @@ object DesktopStorage {
                 activity = step.activity,
                 note = step.note
             )
-        }.orEmpty()
-        val checklist = sv.checklistBasic.take(5).mapIndexed { idx, label ->
-            ChecklistItem(id = nextId(), travelId = planId, name = label, isChecked = idx == 0)
         }
-        val foodPlans = bp?.foodSuggestions?.map { fd ->
-            FoodPlan(
-                id = nextId(),
-                travelId = planId,
-                day = fd.day,
-                mealType = fd.mealType,
-                restaurantName = fd.restaurant,
-                time = "18:30",
-                isReserved = true,
-                note = fd.note,
-                cost = 9500L
-            )
-        }.orEmpty()
-        val wishPlaces = listOf(
-            WishPlace(
-                id = nextId(),
-                travelId = planId,
-                name = sv.defaultPlanDest,
-                category = "観光",
-                area = sv.defaultPlanDest,
-                priority = 5,
-                note = bp?.description.orEmpty()
-            )
-        )
+        val checklist = sv.checklistBasic.take(5).map { ChecklistItem(id = nextId(), travelId = planId, name = it) }
+        val foodPlans = bp.foodSuggestions.map { fd ->
+            FoodPlan(id = nextId(), travelId = planId, day = fd.day, mealType = fd.mealType, restaurantName = fd.restaurant, note = fd.note)
+        }
         val budget = TravelBudget(
             travelId = planId,
-            transportCost = bp?.estimatedTransportYen ?: 28000L,
-            accommodationCost = bp?.estimatedAccomYen ?: 64000L,
-            foodCost = bp?.estimatedFoodYen ?: 26000L,
-            souvenirCost = 10000L,
-            otherCost = 6000L
-        )
-        val expenses = listOf(
-            ExpenseRecord(
-                id = nextId(),
-                travelId = planId,
-                title = sv.defaultPlanTitle,
-                amount = 18500L,
-                paidByMember = members.first().name,
-                splitForMembers = "全員",
-                category = "交通",
-                date = platformCurrentDateIso()
-            )
-        )
-        val chats = listOf(
-            GroupChatMessage(
-                id = nextId(),
-                travelId = planId,
-                sender = members[1].name,
-                messageText = strings.appSubtitle
-            )
+            transportCost = bp.estimatedTransportYen,
+            accommodationCost = bp.estimatedAccomYen,
+            foodCost = bp.estimatedFoodYen
         )
 
         return DesktopPlannerState(
@@ -357,11 +330,28 @@ object DesktopStorage {
             checklist = checklist,
             budgets = listOf(budget),
             foodPlans = foodPlans,
-            chatMessages = chats,
-            wishPlaces = wishPlaces,
-            expenses = expenses,
             nextId = idGen
         )
+    }
+
+    /** What the title of the example trip begins with. */
+    private fun sampleMark(language: AppLanguage): String = when (language) {
+        AppLanguage.EN -> "(Example) "
+        AppLanguage.ZH_CN -> "（示例）"
+        AppLanguage.ZH_TW -> "（範例）"
+        AppLanguage.KO -> "(예시) "
+        AppLanguage.ES -> "(Ejemplo) "
+        AppLanguage.FR -> "(Exemple) "
+        AppLanguage.DE -> "(Beispiel) "
+        AppLanguage.PT -> "(Exemplo) "
+        else -> "（見本）"
+    }
+
+    /** The first trip of a family takes the place of the example, and of the family that was made up for it. */
+    fun withoutSample(state: DesktopPlannerState): DesktopPlannerState {
+        val sample = state.plans.filter { plan -> AppLanguage.entries.any { plan.title.startsWith(sampleMark(it)) } }
+        if (sample.isEmpty()) return state
+        return sample.fold(state) { now, plan -> now.withoutTrip(plan.id) }.copy(members = state.members.take(1))
     }
 
     fun writePreInstallConfig(
@@ -376,7 +366,6 @@ object DesktopStorage {
         val current = readExisting(storagePath)
         if (current == null && Files.exists(storagePath)) keepUnreadable(storagePath)
 
-        val fresh = current == null
         var base = current ?: createStarterState(
             language = language,
             includeStarterTrip = includeStarterTrip,
@@ -395,13 +384,6 @@ object DesktopStorage {
             listOf(base.accounts.first().copy(username = trimmedOwner)) + base.accounts.drop(1)
         } else base.accounts
 
-        val oldLeadName = base.members.firstOrNull()?.name
-        val updatedExpenses = if (fresh && trimmedOwner.isNotBlank() && oldLeadName != null) {
-            base.expenses.map {
-                if (it.paidByMember == oldLeadName) it.copy(paidByMember = trimmedOwner) else it
-            }
-        } else base.expenses
-
         base = base.copy(
             prefs = base.prefs.copy(
                 appLanguageCode = language.code,
@@ -411,8 +393,7 @@ object DesktopStorage {
                 onboardingCompleted = true
             ),
             members = updatedMembers,
-            accounts = updatedAccounts,
-            expenses = updatedExpenses
+            accounts = updatedAccounts
         )
         save(base, storagePath)
         return base

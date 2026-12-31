@@ -513,7 +513,9 @@ class DesktopPlannerController(
         importShareCode: String
     ) {
         val cleanName = name.trim().ifBlank { currentStrings().services.defaultRoleLeader }
-        mutate { st ->
+        val ownTrip = firstTripTitle.isNotBlank() || firstTripDest.isNotBlank()
+        mutate { before ->
+            val st = if (ownTrip) DesktopStorage.withoutSample(before) else before
             val firstAcc = st.accounts.firstOrNull()?.copy(
                 username = cleanName,
                 familyRole = familyRole,
@@ -535,11 +537,11 @@ class DesktopPlannerController(
             }
             var plans = st.plans
             var activeId = st.prefs.activeTravelId
-            if (firstTripTitle.isNotBlank()) {
+            if (ownTrip) {
                 val id = nextEntityId()
                 val newPlan = TravelPlan(
                     id = id,
-                    title = firstTripTitle.trim(),
+                    title = firstTripTitle.trim().ifBlank { currentStrings().services.defaultPlanTitle },
                     destinations = firstTripDest.trim().ifBlank { currentStrings().services.defaultPlanDest },
                     year = platformCurrentYear().toString(),
                     days = currentStrings().services.defaultPlanDays,
@@ -562,7 +564,10 @@ class DesktopPlannerController(
         }
         if (importShareCode.isNotBlank()) {
             com.example.service.CloudShareCodeManager.decodeAnyFromShareString(importShareCode, currentLanguage())
-                .onSuccess { importPortableBundles(it) }
+                .onSuccess { trips ->
+                    if (trips.isNotEmpty()) mutate { DesktopStorage.withoutSample(it) }
+                    importPortableBundles(trips)
+                }
                 .onFailure { showToast(it.message ?: "読みこめませんでした") }
         }
         showToast(currentStrings().services.toastWelcomeReady)
@@ -791,17 +796,7 @@ class DesktopPlannerController(
 
     override fun deleteTravelPlan(plan: TravelPlan) {
         mutate { st ->
-            val rem = st.plans.filterNot { it.id == plan.id }
-            st.copy(
-                plans = rem,
-                timeline = st.timeline.filterNot { it.travelId == plan.id },
-                checklist = st.checklist.filterNot { it.travelId == plan.id },
-                foodPlans = st.foodPlans.filterNot { it.travelId == plan.id },
-                wishPlaces = st.wishPlaces.filterNot { it.travelId == plan.id },
-                expenses = st.expenses.filterNot { it.travelId == plan.id },
-                budgets = st.budgets.filterNot { it.travelId == plan.id },
-                prefs = st.prefs.copy(activeTravelId = rem.firstOrNull()?.id ?: -1)
-            )
+            st.withoutTrip(plan.id).let { it.copy(prefs = it.prefs.copy(activeTravelId = it.plans.firstOrNull()?.id ?: -1)) }
         }
         showToast(currentStrings().services.toastPlanDeletedFmt.fmt(plan.title))
     }

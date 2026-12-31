@@ -6,6 +6,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineScope
 import com.example.core.i18n.AppLanguage
+import com.example.domain.asPlace
 import com.example.data.prefs.ExpressiveThemeId
 import com.example.service.CheckInStateCode
 import com.example.shared.AppBuildInfo
@@ -111,6 +112,31 @@ class DesktopAppTest {
         DesktopStorage.loadOrCreate(path)
         val kept = Files.list(dir).use { files -> files.filter { ".broken-" in it.fileName.toString() }.toList() }
         assertEquals("{ broken", Files.readString(kept.single()))
+    }
+
+    /** The first start shows an example. It claims nothing that never happened, and leaves when the family has a trip of its own. */
+    @Test
+    fun theExampleIsHonestAndMakesRoomForTheFirstTrip() {
+        for (language in AppLanguage.entries.filter { it != AppLanguage.SYSTEM }) {
+            val example = DesktopStorage.createStarterState(language)
+            val plan = example.plans.single()
+            assertEquals("計画中", plan.reservationStatus)
+            assertTrue(language.name, example.expenses.isEmpty() && example.wishPlaces.isEmpty() && example.chatMessages.isEmpty() && example.foodPlans.none { it.isReserved || it.cost > 0 })
+            assertTrue(plan.destinations, plan.destinations.asPlace().isNotEmpty())
+            assertTrue("${language.name}: ${plan.title}", DesktopStorage.withoutSample(example).plans.isEmpty())
+        }
+        val dir = Files.createTempDirectory("ftp_first_trip")
+        val controller = DesktopPlannerController(dir.resolve("state.json"), DesktopFirebaseSyncService(dir.resolve("auth.json")))
+        val example = controller.uiState.value.activePlan!!
+        // A place alone is enough, as on a phone.
+        controller.completeOnboarding("ケンジ", "パパ", "avatar_fox", "", "", "淡路島", "")
+        val now = controller.uiState.value
+        assertEquals(listOf("淡路島"), now.plans.map { it.destinations })
+        assertEquals("淡路島", now.activePlan!!.destinations)
+        assertEquals(listOf("ケンジ"), now.members.map { it.name })
+        assertTrue(now.timeline.isEmpty() && now.checklist.isEmpty())
+        val saved = Files.readString(dir.resolve("state.json"))
+        assertFalse("nothing of the example is left", example.title in saved)
     }
 
     @Test
