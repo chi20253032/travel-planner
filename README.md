@@ -22,7 +22,16 @@ A family-first **Android & Windows Desktop** travel planning suite—bringing it
 
 ---
 
-## What's New in v28.1.0
+## What's New in v28.2.0
+
+**The app updates itself.** Finding a new version was easy, getting it was not: without Shizuku the button in the settings led nowhere, and the one on the home screen left you with a file somewhere in the browser.
+
+- **On the phone** one button fetches the new version, checks that it is complete and signed by the same hand, and hands it to Android, which asks once. After the first time it does not even ask. Shizuku and Obtainium work as before.
+- **On Windows** the app looks for a new version when it starts, fetches the installer, checks it, closes, is replaced and opens again.
+- What is new can be read before updating, and when something goes wrong the card says what, with a button to try again and one for the browser.
+- **Installing the Windows version over the old one** put the look, the language and dark mode back to the beginning, and broke the app when it was still open. Now it asks nothing it knows already, waits until the app is closed, and leaves no parts of the old version behind.
+
+### v28.1.0
 
 **The window behind the glass has weather of its own** (with the style set to Liquid Glass only):
 
