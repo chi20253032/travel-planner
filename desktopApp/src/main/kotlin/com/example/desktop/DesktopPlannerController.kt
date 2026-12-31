@@ -560,7 +560,7 @@ class DesktopPlannerController(
         if (importShareCode.isNotBlank()) {
             com.example.service.CloudShareCodeManager.decodeAnyFromShareString(importShareCode, currentLanguage())
                 .onSuccess { importPortableBundles(it) }
-                .onFailure { showToast(it.message ?: "Import error") }
+                .onFailure { showToast(it.message ?: "読みこめませんでした") }
         }
         showToast(currentStrings().services.toastWelcomeReady)
     }
@@ -914,7 +914,7 @@ class DesktopPlannerController(
                     _shioriServerUrl.value = url
                     _isShioriServerRunning.value = true
                 }
-                .onFailure { showToast(it.message ?: "Server error") }
+                .onFailure { showToast(it.message ?: "始められませんでした") }
         }
     }
 
@@ -1135,7 +1135,13 @@ class DesktopPlannerController(
         lastAiPromptRequest = null
         showToast(currentStrings().services.toastAiReset)
     }
-    override fun requestAiReadinessOptimization() = sendAiPrompt("Please optimize today's itinerary, pacing, and packing checklist for our family trip.")
+    override fun requestAiReadinessOptimization() {
+        val state = uiState.value
+        val alerts = state.healthReport.alerts.take(3).joinToString("; ") { "${it.title}: ${it.detail}" }.ifBlank { "None" }
+        sendAiPrompt(
+            V61Translations.aiQuickFixPrompt(currentLanguage(), state.activePlan?.title ?: currentStrings().appTitle, state.healthReport.readinessScore, alerts)
+        )
+    }
 
     override fun clearAiError() {
         _aiErrorMessage.value = null

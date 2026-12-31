@@ -19,7 +19,13 @@ object PlainErrors {
         words("""permission.denied|missing or insufficient permissions""") to
             "許可がないため、できませんでした",
         words("""ENOSPC|no space left on device""") to
-            "空き容量が足りません"
+            "空き容量が足りません",
+        words("""not signed in|failed to refresh firebase token|TOKEN_EXPIRED|INVALID_REFRESH_TOKEN|INVALID_ID_TOKEN""") to
+            "サインインの期限が切れました。もう一度サインインしてください",
+        words("""family group \S+ not found|invalid group code""") to
+            "この家族コードのグループが見つかりませんでした",
+        words("""[\w ]*exceeds? \d+ ?[KM]B""") to
+            "大きすぎて扱えませんでした"
     )
 
     fun plain(text: String, language: AppLanguage): String {

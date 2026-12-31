@@ -1,5 +1,6 @@
 package com.example.desktop
 
+import com.example.core.i18n.SaidText
 import com.example.data.prefs.UiStyle
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -297,7 +298,7 @@ fun main(args: Array<String>) {
                 val planIds = state.plans.map { it.id }
                 val bundles = controller.buildPortableBundlesForPlans(planIds)
                 val jsonText = CloudShareCodeManager.exportMultiToJson(bundles)
-                val dlg = FileDialog(null as Frame?, "Export Travel Plans (.json)", FileDialog.SAVE).apply {
+                val dlg = FileDialog(null as Frame?, SaidText.say("旅行をファイルに書き出す", strings.language), FileDialog.SAVE).apply {
                     file = "family-travel-plans.json"
                     isVisible = true
                 }
