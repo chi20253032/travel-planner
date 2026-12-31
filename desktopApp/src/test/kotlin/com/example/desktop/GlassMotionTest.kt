@@ -2,6 +2,8 @@ package com.example.desktop
 
 import com.example.core.uikit.GlassContentScope
 import androidx.compose.ui.draw.drawBehind
+import com.example.core.uikit.dyedGlass
+import com.example.core.uikit.solveDye
 import com.example.core.uikit.solveGlassTint
 import com.example.core.uikit.lightAngle
 import com.example.core.uikit.gray
@@ -311,6 +313,22 @@ class GlassMotionTest {
             }
             assertEquals("easy to read in front of: nearly clear", 0.16f, solveGlassTint(color, ink, listOf(gray(if (dark) 0f else 1f)), 0.16f, 7f, 0.01f).alpha, 0.01f)
         }
+    }
+
+    /** Red glass before green stays red, where a veil of red would turn brown, and white words can be read on it anywhere. */
+    @Test
+    fun dyedGlassKeepsItsColor() {
+        val behind = listOf(Color.White, Color(0xFF59D9D9), Color(0xFFFAE0ED), Color(0xFF8C99FA), Color(0xFF101223))
+        for (color in listOf(Color(0xFF4338CA), Color(0xFFDC2626), Color(0xFF059669), Color(0xFFBE185D))) {
+            val dye = solveDye(color, Color.White, behind, 4.5f)!!
+            for (b in behind) {
+                val seen = dyedGlass(dye, b)
+                assertTrue("unreadable: $color before $b", contrastRatio(Color.White, seen) >= 4.5f)
+                fun purity(c: Color) = 1f - minOf(c.red, c.green, c.blue) / maxOf(c.red, c.green, c.blue)
+                if (b != behind.last()) assertTrue("muddy: $color before $b", purity(seen) >= purity(color.copy(alpha = 0.62f).compositeOver(b)))
+            }
+        }
+        assertEquals(null, solveDye(Color(0xFFE8EAF6), Color(0xFF14172B), behind, 4.5f))
     }
 
     @Test

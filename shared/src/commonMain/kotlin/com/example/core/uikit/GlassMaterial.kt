@@ -382,7 +382,7 @@ internal fun glassTint(color: Color, ink: Color, floating: Boolean = false): Col
     }
     val start = when {
         // Colored glass, for the actions that matter, is deeply dyed.
-        contrastRatio(color.copy(alpha = 1f), scheme.surface) >= 3f -> if (isPureGlass()) 0.62f else 0.80f
+        contrastRatio(color.copy(alpha = 1f), scheme.surface) >= 3f -> if (isPureGlass()) DEEP else 0.80f
         isPureGlass() && !floating -> if (inGlass) 0.22f else CLEAR
         floating && LocalInOverlay.current -> if (tokens.isDark) 0.50f else 0.60f
         floating -> 0.38f
@@ -391,7 +391,8 @@ internal fun glassTint(color: Color, ink: Color, floating: Boolean = false): Col
     }
     // Quieter text in the variant color stands on neutral glass as well, so its main ink needs room to spare.
     val contrast = if (ink == scheme.onSurface) (if (floating || isPureGlass()) 7f else 9f) else MIN_TEXT_CONTRAST
-    return remember(color, ink, behind, start, contrast) { solveGlassTint(color, ink, behind, start, contrast) }
+    val deep = start == DEEP
+    return remember(color, ink, behind, start, contrast) { (if (deep) solveDye(color, ink, behind, contrast) else null) ?: solveGlassTint(color, ink, behind, start, contrast) }
 }
 
 @Composable
@@ -437,10 +438,13 @@ private fun rememberAdaptiveTint(color: Color, ink: Color, floating: Boolean, fi
     // Once the wallpaper is measured, everything looks again at what it lies in front of.
     val measured = light.cells
     val dyed = contrastRatio(color.copy(alpha = 1f), scheme.surface) >= 3f
-    val start = if (dyed) 0.62f else if (floating) 0.30f else CLEAR
+    val start = if (dyed) DEEP else if (floating) 0.30f else CLEAR
     val contrast = if (ink == scheme.onSurface) 7f else MIN_TEXT_CONTRAST
     return remember(light, measured, color, ink, start, contrast, first) {
-        AdaptiveTint(scope, first, light) { low, high -> solveGlassTint(color, ink, listOf(gray(low), gray(high)), start, contrast, 0.01f) }
+        AdaptiveTint(scope, first, light) { low, high ->
+            val behind = listOf(gray(low), gray(high));
+            (if (dyed) solveDye(color, ink, behind, contrast) else null) ?: solveGlassTint(color, ink, behind, start, contrast, 0.01f)
+        }
     }
 }
 

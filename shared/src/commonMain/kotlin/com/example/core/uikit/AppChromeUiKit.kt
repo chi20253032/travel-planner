@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -83,6 +84,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.core.designsystem.CustomGlyphIcon
 import com.example.core.designsystem.LocalFlowGradientConfig
 import com.example.core.designsystem.LocalLiquidGlassTokens
@@ -860,10 +862,11 @@ fun ExpressiveNavigationRail(
 
             val pure = isPureGlass()
             val cells = remember { mutableStateMapOf<Int, Rect>() }
-            Box(Modifier.weight(1f)) { if (pure) GlassGlider(cells, currentTab.ordinal, MainTab.entries.lastIndex, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
+            // On a low window the last of them would lie below its edge.
+            Box(if (pure) Modifier.weight(1f).verticalScroll(rememberScrollState()) else Modifier.weight(1f)) { if (pure) GlassGlider(cells, currentTab.ordinal, MainTab.entries.lastIndex, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
             Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = if (pure) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(if (pure) 2.dp else 6.dp)
             ) {
                 MainTab.entries.forEach { tab ->
                     val selected = tab == currentTab
@@ -891,7 +894,22 @@ fun ExpressiveNavigationRail(
                         color = itemBg,
                         contentColor = itemFg
                     ) {
-                        Row(
+                        // A picture alone leaves the family guessing; the word below it does not.
+                        if (pure && !isExpanded) Column(
+                            modifier = Modifier.padding(horizontal = 1.dp, vertical = 5.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically)
+                        ) {
+                            Icon(tab.icon, contentDescription = null, modifier = Modifier.size(21.dp))
+                            Text(
+                                text = tab.localizedShortLabel(strings),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 13.sp, letterSpacing = 0.sp),
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        } else Row(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = if (isExpanded) {

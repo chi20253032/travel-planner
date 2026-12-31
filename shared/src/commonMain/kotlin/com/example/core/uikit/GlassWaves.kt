@@ -12,12 +12,18 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import com.example.core.designsystem.contrastRatio
 import com.kyant.backdrop.BackdropEffectScope
 import com.kyant.backdrop.RuntimeShader
 import com.kyant.backdrop.effects.runtimeShaderEffect
@@ -165,6 +171,38 @@ internal fun Modifier.rocking(wave: GlassWave): Modifier = drawWithCache {
 }
 
 /** A change of color runs through the glass from where it was touched, like ink through water. */
+/** Color that glass is deeply dyed with, so that white words stand on it. */
+private fun Color.isDeepDye(): Boolean = alpha >= DEEP - 0.01f && maxOf(red, green, blue) - minOf(red, green, blue) > 0.24f && luminance() < 0.32f
+
+/**
+ * Colored glass does not lie over what is behind it like a veil: it swallows every color but its own. A veil of red over
+ * green turns brown; red glass before green stays red, only darker.
+ */
+private fun Color.swallowing(): Color = if (isDeepDye()) lerp(copy(alpha = 1f), Color.White, LEAKS) else Color.White
+
+/** And what falls onto it from the front makes it glow in its own color. */
+private fun Color.glowing(): Color = if (isDeepDye()) copy(alpha = GLOWS) else this
+
+internal const val DEEP = 0.62f
+private const val LEAKS = 0.14f
+private const val GLOWS = 0.52f
+
+/** What deeply dyed glass of [color] looks like in front of [behind], with the light on it where the words stand. */
+fun dyedGlass(color: Color, behind: Color): Color {
+    val through = lerp(color.copy(alpha = 1f), Color.White, LEAKS).let { Color(it.red * behind.red, it.green * behind.green, it.blue * behind.blue) }
+    return Color.White.copy(alpha = 0.05f).compositeOver(color.copy(alpha = GLOWS).compositeOver(through))
+}
+
+/** [color] as deep dye that [ink], which is light, can be read on in front of all of [behind]; null when that is not what it is. */
+fun solveDye(color: Color, ink: Color, behind: List<Color>, contrast: Float): Color? {
+    if (ink.luminance() < 0.6f || !color.copy(alpha = DEEP).isDeepDye()) return null
+    for (step in 0..24) {
+        val dye = lerp(color.copy(alpha = 1f), Color.Black, step / 32f)
+        if (behind.all { contrastRatio(ink, dyedGlass(dye, it)) >= contrast }) return dye.copy(alpha = DEEP)
+    }
+    return null
+}
+
 internal class GlassDye {
     private val spread = Animatable(1f, 0.001f)
     private var color: Color? = null
@@ -232,13 +270,37 @@ internal class GlassDye {
         val t = progress()
         if (old == null || t >= 1f) {
             shown = now
-            drawRect(now)
+            if (now.isDeepDye()) {
+                drawRect(now.swallowing(), blendMode = BlendMode.Multiply)
+                drawRect(now.glowing())
+                drawRect(sheen(size.height))
+            } else drawRect(now)
             return@with
         }
         val at = from ?: center
         val soft = SOFT.toPx()
         val edge = edge(size, at, t)
-        drawRect(Brush.radialGradient(*blending(now, old, (edge - soft) / edge), center = at, radius = edge))
+        fun spreading(to: Color, was: Color) = Brush.radialGradient(*blending(to, was, (edge - soft) / edge), center = at, radius = edge)
+        if (now.isDeepDye() || old.isDeepDye()) {
+            drawRect(spreading(now.swallowing(), old.swallowing()), blendMode = BlendMode.Multiply)
+            drawRect(sheen(size.height), alpha = if (now.isDeepDye()) (if (old.isDeepDye()) 1f else t) else 1f - t)
+        }
+        drawRect(spreading(now.glowing(), old.glowing()))
+    }
+
+    private var sheenOf = -1f
+    private var sheen: Brush = SolidColor(Color.Transparent)
+
+    /** The upper side lies in the light, and what has gone through the glass gathers at the lower one. */
+    private fun sheen(height: Float): Brush {
+        if (sheenOf != height) {
+            sheenOf = height
+            sheen = Brush.verticalGradient(
+                0f to Color.White.copy(alpha = 0.16f), 0.18f to Color.White.copy(alpha = 0.10f), 0.40f to Color.White.copy(alpha = 0.03f), 0.58f to Color.White.copy(alpha = 0f),
+                0.76f to Color.White.copy(alpha = 0.02f), 1f to Color.White.copy(alpha = 0.12f), startY = 0f, endY = height
+            )
+        }
+        return sheen
     }
 
     private companion object {
