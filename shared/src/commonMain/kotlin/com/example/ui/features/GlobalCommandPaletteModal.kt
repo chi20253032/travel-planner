@@ -45,6 +45,7 @@ import com.example.core.designsystem.ExpressiveGlassIconButton
 import com.example.core.designsystem.ExpressiveGlassTextField
 import com.example.core.designsystem.LocalLiquidGlassTokens
 import com.example.core.i18n.LocalAppStrings
+import com.example.domain.GlobalSearchHit
 import com.example.domain.GlobalSearchAction
 import com.example.domain.GlobalSearchEngine
 import com.example.ui.navigation.MainTab
