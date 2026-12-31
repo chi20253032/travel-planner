@@ -104,6 +104,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.example.core.uikit.ExpressiveTonalButton
 import com.example.core.uikit.HapticUtils
+import com.example.domain.asPlace
 import com.example.domain.TripDay
 import com.example.ui.features.rememberTripClock
 import com.example.ui.features.BluetoothAndShareModal
@@ -371,10 +372,13 @@ fun MainShellScreen(
                                 null
                             }
                         }
-                        val weatherGlyphKey = destWeather?.emoji ?: homeWeather?.emoji ?: "pin"
+                        // Until its weather is known the bar names the place of the trip, and not the weather at home as if it were that of the trip.
+                        val place = facts.activePlan?.destinations.asPlace()
+                        val weatherGlyphKey = destWeather?.emoji ?: homeWeather?.emoji?.takeIf { place.isEmpty() } ?: "pin"
                         val weatherBadgeText = destWeather?.let { "${it.temperatureCelsius.formatDecimal(0)}°C ${strings.weatherForCode(it.weatherCode)}" }
+                            ?: place.ifEmpty { null }
                             ?: homeWeather?.let { "${it.temperatureCelsius.formatDecimal(0)}°C ${strings.weatherForCode(it.weatherCode)}" }
-                            ?: userLocation.addressName.take(10)
+                            ?: userLocation.addressName.takeIf { userLocation.isLiveGps }.orEmpty()
 
                         DynamicLiquidTopIsland(
                             tripTitle = facts.activePlan?.title ?: strings.tripNotCreated,

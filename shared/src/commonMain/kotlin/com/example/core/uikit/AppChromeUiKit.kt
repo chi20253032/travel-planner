@@ -295,9 +295,10 @@ fun DynamicLiquidTopIsland(
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                 // Beside the buttons of a phone the name of the trip needs the first line for itself.
                                 if (!roomForAll) badge()
-                                CustomGlyphIcon(glyph = weatherGlyph, size = 14.dp)
-                                LiquidText(
-                                    text = if (flatBar && daysBadge != null) "$daysBadge・$weatherBadge" else weatherBadge,
+                                val says = listOfNotNull(daysBadge.takeIf { flatBar }, weatherBadge.ifBlank { null }).joinToString("・")
+                                if (weatherBadge.isNotBlank()) CustomGlyphIcon(glyph = weatherGlyph, size = 14.dp)
+                                if (says.isNotEmpty()) LiquidText(
+                                    text = says,
                                     style = if (flatBar) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodySmall,
                                     color = if (flatBar) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
                                     maxLines = 1,

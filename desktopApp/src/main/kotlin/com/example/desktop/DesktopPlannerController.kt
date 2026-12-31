@@ -175,7 +175,8 @@ class DesktopPlannerController(
 
     private val _userLocation = MutableStateFlow(
         UserLocationData(
-            addressName = store.plans.firstOrNull()?.homeLocation?.ifBlank { "Tokyo, Japan" } ?: "Tokyo, Japan",
+            // A computer does not know where it is; at most it knows where the trip begins.
+            addressName = (store.plans.find { it.id == store.prefs.activeTravelId }?.homeLocation).asPlace().ifEmpty { currentStrings().extra.locUnacquired },
             isLiveGps = false,
             statusMessage = "Desktop Mode"
         )

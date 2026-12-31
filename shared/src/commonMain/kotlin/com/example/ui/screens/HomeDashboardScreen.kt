@@ -45,6 +45,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -433,6 +434,8 @@ fun HomeDashboardScreen(
                                         text = p.title,
                                         glyph = "travel_plane",
                                         selected = p.id == activePlan?.id,
+                                        // A long name goes on in a second line, so that the next trip can be seen beside it.
+                                        modifier = Modifier.widthIn(max = 250.dp),
                                         onClick = { controller.selectPlan(p.id) }
                                     )
                                 }
@@ -679,8 +682,10 @@ fun HomeDashboardScreen(
                             title = strings.home.weatherTitle,
                             subtitle = if (wSnap != null) {
                                 strings.home.weatherUpdatedFmt.fmt(strings.weatherForCode(wSnap.weatherCode))
-                            } else {
+                            } else if (homeWeather != null) {
                                 strings.extra.homeWeatherOfflineCacheHint
+                            } else {
+                                com.example.core.i18n.said("天気はまだ届いていません")
                             },
                             emoji = "weather_partly_cloudy"
                         ) {
