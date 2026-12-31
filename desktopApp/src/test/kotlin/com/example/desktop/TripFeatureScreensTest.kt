@@ -283,7 +283,7 @@ class TripFeatureScreensTest {
             var screen = on(style) { GlobalCommandPaletteModal(controller, { opened = it }, {}, {}) }
             screen.type("command_palette_search_input", "割り勘")
             screen.enter("command_palette_search_input")
-            assertEquals(MainTab.WALLET, opened)
+            assertEquals(MainTab.WALLET_LOG, opened)
             screen.stage.close()
 
             screen = on(style, 1000) { AiConciergeScreen(bottomPadding = 0.dp, controller = controller) }
