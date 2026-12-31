@@ -665,12 +665,14 @@ private fun StyledSnackbar(data: SnackbarData) {
             return
         }
         val scheme = MaterialTheme.colorScheme
+        // A message in clear glass like the bar it comes out of; the other styles set it apart by turning light and dark round.
+        val clear = LocalUiStyle.current.pureLiquid
         StyledSurface(
             modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
             floating = true,
             shape = if (LocalUiStyle.current.pureLiquid) RoundedCornerShape(30.dp) else styleShape(if (LocalUiStyle.current.original) 20.dp else 4.dp),
-            color = scheme.inverseSurface,
-            contentColor = scheme.inverseOnSurface,
+            color = if (clear) scheme.surface else scheme.inverseSurface,
+            contentColor = if (clear) scheme.onSurface else scheme.inverseOnSurface,
             shadowElevation = 6.dp
         ) {
             Row(
@@ -691,7 +693,7 @@ private fun StyledSnackbar(data: SnackbarData) {
                         modifier = Modifier.platformClickableCursor(),
                         shape = RoundedCornerShape(24.dp),
                         color = Color.Transparent,
-                        contentColor = scheme.inversePrimary,
+                        contentColor = if (clear) scheme.primary else scheme.inversePrimary,
                         role = Role.Button
                     ) {
                         Text(actionLabel, Modifier.padding(horizontal = 14.dp, vertical = 12.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
