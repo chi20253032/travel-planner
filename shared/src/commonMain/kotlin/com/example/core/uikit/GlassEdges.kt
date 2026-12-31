@@ -296,8 +296,12 @@ uniform float flow;
 
 half4 main(float2 p) {
     // Water bends light more the steeper it is, and where many rays meet a bright thread appears. Folding the plane
-    // over itself a few times finds those places: threads that branch, run together and are never alike.
+    // over itself a few times finds those places: threads that branch and run together.
     float2 q = p / cell;
+    // Folded alone they would come back every 6.28 cells, as three equal smudges under one card. Slow waves in the
+    // plane stretch and bend each stretch of it differently, and some places get more light than others.
+    float swell = 0.74 + 0.61 * sin(q.x * 0.53 + 1.0) * sin(q.x * 0.19 + 0.4);
+    q += float2(1.9 * sin(q.x * 0.23 + 0.6) + 1.3 * sin(q.x * 0.091 + 2.0), 1.6 * sin(q.x * 0.31 + q.y * 0.2) + 0.9 * sin(q.x * 0.127));
     float2 u = q;
     float t = flow * 0.8 + 23.0;
     float sum = 1.0;
@@ -308,7 +312,7 @@ half4 main(float2 p) {
         way = max(abs(way), float2(0.001));
         sum += 0.8 / length(1.0 / way);
     }
-    float net = pow(clamp(abs(1.17 - pow(sum / 5.0, 1.4)), 0.0, 1.0), 8.0);
+    float net = pow(clamp(abs(1.17 - pow(sum / 5.0, 1.4)), 0.0, 1.0), 8.0) * swell;
     float k = clamp(0.40 + net * 0.75, 0.0, 1.0);
     return half4(half3(mix(hue, float3(1.0), min(net * 0.55, 0.65)) * k), half(k));
 }"""
