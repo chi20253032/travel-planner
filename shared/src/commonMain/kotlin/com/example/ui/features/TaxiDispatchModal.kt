@@ -1,5 +1,6 @@
 package com.example.ui.features
 
+import com.example.domain.asPlace
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -57,10 +58,7 @@ fun TaxiDispatchModal(
     var typedOrigin by remember { mutableStateOf<String?>(null) }
     val origin = typedOrigin ?: userLoc.addressName.takeIf { userLoc.isLiveGps && it.isNotBlank() } ?: strings.extra.modalMapCenterBtn
     val nextStop = remember { TripDay.upcoming(state.activePlan, state.timeline)?.takeIf { it.latitude != null && it.longitude != null } }
-    var destination by remember { mutableStateOf(nextStop?.activity ?: state.activePlan?.destinations ?: strings.services.defaultPlanDest) }
-    LaunchedEffect(strings.language) {
-        if (destination.isBlank()) destination = strings.services.defaultPlanDest
-    }
+    var destination by remember { mutableStateOf(nextStop?.activity ?: state.activePlan?.destinations.asPlace()) }
     // Where the ride ends: the next stop, or what was typed once the typing has paused.
     var goal by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     LaunchedEffect(destination) {

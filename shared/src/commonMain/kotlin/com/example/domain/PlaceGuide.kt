@@ -4,7 +4,7 @@ import com.example.data.models.TimelineItem
 
 /** What the audio guide reads aloud: which places of the trip are worth hearing about, and their text as speech. Pure. */
 object PlaceGuide {
-    private val NO_PLACE = Regex(
+    internal val NO_PLACE = Regex(
         "朝食|昼食|夕食|ランチ|ディナー|食事|おやつ|休憩|チェックイン|チェックアウト|出発|帰宅|解散|集合|就寝|起床|自由時間|自宅|買い出し|お土産|荷物|" +
             """\b(?:breakfast|lunch|dinner|check.?in|check.?out|rest|depart|leave|home|meet|souvenir)""",
         RegexOption.IGNORE_CASE

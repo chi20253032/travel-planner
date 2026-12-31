@@ -1,5 +1,10 @@
 package com.example.ui.viewmodel
 
+import kotlinx.coroutines.Job
+import com.example.domain.StopPlaces
+import com.example.core.i18n.SaidText
+import com.example.core.i18n.PlainErrors
+import com.example.domain.asPlace
 import com.example.domain.TripForecast
 import android.app.Application
 import android.content.Context
@@ -78,22 +83,20 @@ abstract class PlannerTrips(application: Application) : PlannerFamily(applicatio
         }
         viewModelScope.launch {
             val s = AppLocalization.stringsFor(targetLang)
-            val fallbackCity = defaultCityQuery(targetLang)
             val plan = uiState.value.activePlan
-            val homeName = plan?.homeLocation?.ifBlank { fallbackCity } ?: fallbackCity
-            val destName = plan?.destinations?.ifBlank { fallbackCity } ?: fallbackCity
+            // Without a place there is no weather: that of Tokyo would pass for that of the trip.
+            val homeName = plan?.homeLocation.asPlace()
+            val destName = plan?.destinations.asPlace()
 
-            refreshForecast(plan?.destinations.orEmpty(), targetLang)
-            val hRes = WeatherService.fetchWeatherForLocation(appContext, homeName, targetLang)
-            val dRes = WeatherService.fetchWeatherForLocation(appContext, destName, targetLang)
+            refreshForecast(destName, targetLang)
+            suspend fun of(place: String) = if (place.isEmpty()) null else WeatherService.fetchWeatherForLocation(appContext, place, targetLang)
+            val hRes = of(homeName)
+            val dRes = of(destName)
             // What an earlier trip left behind is not the weather of this one.
-            _homeWeather.value = hRes.getOrNull() ?: _homeWeather.value?.takeIf { it.locationName == homeName.trim() }
-            _destWeather.value = dRes.getOrNull() ?: _destWeather.value?.takeIf { it.locationName == destName.trim() }
-            if (hRes.isFailure && dRes.isFailure) {
-                _weatherError.value = s.services.weatherOfflineError
-            } else {
-                _weatherError.value = null
-            }
+            _homeWeather.value = hRes?.getOrNull() ?: _homeWeather.value?.takeIf { it.locationName == homeName }
+            _destWeather.value = dRes?.getOrNull() ?: _destWeather.value?.takeIf { it.locationName == destName }
+            val asked = listOfNotNull(hRes, dRes)
+            _weatherError.value = if (asked.isNotEmpty() && asked.all { it.isFailure }) s.services.weatherOfflineError else null
         }
     }
 
@@ -107,7 +110,7 @@ abstract class PlannerTrips(application: Application) : PlannerFamily(applicatio
         viewModelScope.launch {
             SharedTravelApisService.fetchTripForecast(query, language).onSuccess {
                 offlineStore.edit().putString(KEY_FORECAST, Json.encodeToString(it)).apply()
-                if (uiState.value.activePlan?.destinations.orEmpty().trim() == query) _tripForecast.value = it
+                if (uiState.value.activePlan?.destinations.asPlace() == query) _tripForecast.value = it
             }
         }
     }
@@ -140,10 +143,10 @@ abstract class PlannerTrips(application: Application) : PlannerFamily(applicatio
         viewModelScope.launch {
             _isLoadingApis.value = true
             val loc = _userLocation.value
-            val dest = uiState.value.activePlan?.destinations
+            val dest = uiState.value.activePlan?.destinations.asPlace()
             val coords = near ?: if (loc.isLiveGps) {
                 loc.latitude to loc.longitude
-            } else if (!dest.isNullOrBlank()) {
+            } else if (dest.isNotEmpty()) {
                 OfficialTravelApisService.geocodePlaceNominatim(dest, lang).getOrNull() ?: (loc.latitude to loc.longitude)
             } else {
                 loc.latitude to loc.longitude
@@ -248,27 +251,24 @@ abstract class PlannerTrips(application: Application) : PlannerFamily(applicatio
         }
     }
 
+    private var findingStops: Job? = null
+
     override fun resolveTimelineCoordinatesForPlan() {
-        val travelId = resolveActiveTravelId() ?: return
+        val plan = uiState.value.activePlan ?: return
+        if (findingStops?.isActive == true) return
         val lang = currentLanguage()
-        val destHint = uiState.value.activePlan?.destinations.orEmpty()
-        viewModelScope.launch {
-            val current = repo.getTimeline(travelId).first()
-            var updatedAny = false
-            current.forEach { item ->
-                if (item.latitude == null || item.longitude == null) {
-                    val query = listOf(item.activity, destHint).filter { it.isNotBlank() }.joinToString(" ")
-                    val coords = SharedTravelApisService.quickGeocodeOrNull(query, lang)
-                    if (coords != null) {
-                        repo.dao.updateTimelineItem(item.copy(latitude = coords.first, longitude = coords.second))
-                        updatedAny = true
-                    }
+        findingStops = viewModelScope.launch {
+            showToast(SaidText.say("予定の場所を探しています", lang))
+            SharedTravelApisService.findStops(repo.getTimeline(plan.id).first(), plan, lang).onSuccess { found ->
+                repo.getTimeline(plan.id).first().forEach { item ->
+                    found.places[item.id]?.let { (lat, lon) -> repo.dao.updateTimelineItem(item.copy(latitude = lat, longitude = lon)) }
                 }
-            }
-            if (updatedAny) {
-                ShioriSyncBridge.notifyAppRevision()
-                scheduleCloudSync(travelId)
-            }
+                if (found.places.isNotEmpty()) {
+                    ShioriSyncBridge.notifyAppRevision()
+                    scheduleCloudSync(plan.id)
+                }
+                showToast(SaidText.say(StopPlaces.words(found), lang))
+            }.onFailure { showToast(PlainErrors.plain(it.message.orEmpty(), lang)) }
         }
     }
 
@@ -331,9 +331,6 @@ abstract class PlannerTrips(application: Application) : PlannerFamily(applicatio
             language = currentLanguage()
         )
     }
-
-    private fun defaultCityQuery(lang: AppLanguage): String =
-        if (AppLanguage.resolveEffective(lang) == AppLanguage.JA) "東京" else "Tokyo"
 
     private fun defaultStationName(lang: AppLanguage): String =
         if (AppLanguage.resolveEffective(lang) == AppLanguage.JA) "東京駅" else "Tokyo Station"

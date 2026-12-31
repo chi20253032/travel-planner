@@ -1,5 +1,6 @@
 package com.example.ui.features
 
+import com.example.domain.asPlace
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.unit.IntSize
 import com.example.data.models.TimelineItem
@@ -104,7 +105,7 @@ fun InteractiveMapModal(
         }
     }
     LaunchedEffect(state.activePlan?.destinations, strings.language) {
-        val destName = state.activePlan?.destinations?.trim().orEmpty()
+        val destName = state.activePlan?.destinations.asPlace()
         if (destName.isNotBlank()) {
             SharedTravelApisService.geocodePlaceNominatim(destName, strings.language).onSuccess { (lat, lon) ->
                 goal = lat to lon
@@ -235,7 +236,7 @@ fun InteractiveMapModal(
                     text = strings.extra.modalMapOpenExternalNavBtn,
                     icon = Icons.Default.Navigation,
                     onClick = {
-                        val destQuery = state.activePlan?.destinations ?: strings.extra.modalWikiDefaultQuery
+                        val destQuery = state.activePlan?.destinations.asPlace()
                         if (!controller.launchExternalMapNavigation(goal?.first ?: map.sight.latitude, goal?.second ?: map.sight.longitude, destQuery, turnByTurn = false)) {
                             controller.showToast(strings.toolsGames.hudNoNavApp)
                         }

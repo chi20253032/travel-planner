@@ -1,5 +1,6 @@
 package com.example.desktop
 
+import com.example.domain.asPlace
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.AppLocalization
 import com.example.core.i18n.CatalogTranslationsB
@@ -164,7 +165,7 @@ internal class DesktopWebActions(private val planner: TravelPlannerController) {
         return when (path) {
             "/api/live-weather" -> {
                 suspend fun of(asked: String?, planned: String?): JsonElement {
-                    val place = asked?.ifBlank { null } ?: planned?.ifBlank { null } ?: return JsonNull
+                    val place = asked.asPlace().ifEmpty { planned.asPlace() }.ifEmpty { return JsonNull }
                     return SharedTravelApisService.fetchWeatherForLocation(place, language).getOrNull()?.let(::weather) ?: JsonNull
                 }
                 val home = of(params["home"], plan?.homeLocation)
@@ -176,7 +177,7 @@ internal class DesktopWebActions(private val planner: TravelPlannerController) {
                 { error(it.message ?: web.errCurrencyFetch) }
             )
             "/api/live-pois" -> {
-                val place = params["query"]?.ifBlank { null } ?: plan?.destinations.orEmpty()
+                val place = params["query"].asPlace().ifEmpty { plan?.destinations.asPlace() }
                 val (lat, lon) = (if (place.isBlank()) null else SharedTravelApisService.geocodePlaceNominatim(place, language).getOrNull())
                     ?: return error(web.errPoiSearch)
                 SharedTravelApisService.searchNearbyPoisOverpass(lat, lon, params["category"] ?: "all", language).fold(
@@ -194,7 +195,7 @@ internal class DesktopWebActions(private val planner: TravelPlannerController) {
                 )
             }
             "/api/live-wiki" -> {
-                val query = params["query"]?.ifBlank { null } ?: plan?.destinations?.ifBlank { null } ?: AppLocalization.stringsFor(language).extra.modalWikiDefaultQuery
+                val query = params["query"]?.ifBlank { null } ?: plan?.destinations.asPlace().ifEmpty { null } ?: AppLocalization.stringsFor(language).extra.modalWikiDefaultQuery
                 SharedTravelApisService.fetchWikipediaSummary(query, language).fold(
                     { w -> ok { put("title", w.title); put("extract", w.extract); put("pageUrl", w.pageUrl); put("thumbnailUrl", w.thumbnailUrl) } },
                     { error(it.message ?: web.errWikiFetch) }

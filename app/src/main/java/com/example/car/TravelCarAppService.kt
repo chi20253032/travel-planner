@@ -1,5 +1,6 @@
 package com.example.car
 
+import com.example.domain.asPlace
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.net.Uri
@@ -149,7 +150,7 @@ class CarTripOverviewScreen(carContext: CarContext) : Screen(carContext) {
                     .addText("${strings.extra.printMetaLodging}: ${plan.accommodation.ifBlank { strings.services.defaultPlanUnset }}")
                     .setBrowsable(true)
                     .setOnClickListener {
-                        navigate(carNavigationUri(goal?.latitude, goal?.longitude, goal?.activity ?: plan.destinations.ifBlank { if (AppLanguage.resolveEffective(snapshot.language) == AppLanguage.JA) "東京駅" else "Tokyo" }))
+                        navigate(carNavigationUri(goal?.latitude, goal?.longitude, goal?.activity ?: plan.destinations.asPlace().ifBlank { if (AppLanguage.resolveEffective(snapshot.language) == AppLanguage.JA) "東京駅" else "Tokyo" }))
                     }
                     .build()
             )

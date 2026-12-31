@@ -1,5 +1,8 @@
 package com.example.desktop
 
+import com.example.domain.StopPlaces
+import com.example.core.i18n.SaidText
+import com.example.domain.asPlace
 import com.example.service.pc.PcHost
 import com.example.data.catalog.ChildHealthPassport
 import com.example.data.prefs.UiStyle
@@ -626,8 +629,7 @@ class DesktopPlannerController(
 
     override fun refreshLocation(language: AppLanguage) {
         val eff = if (language == AppLanguage.SYSTEM) currentLanguage() else language
-        val home = _uiState.value.activePlan?.homeLocation?.ifBlank { currentStrings().services.defaultPlanDest }
-            ?: currentStrings().services.defaultPlanDest
+        val home = _uiState.value.activePlan?.homeLocation.asPlace().ifEmpty { return }
         scope.launch {
             val coords = SharedTravelApisService.geocodePlaceNominatim(home, eff).getOrNull()
             if (coords != null) {
@@ -647,8 +649,8 @@ class DesktopPlannerController(
         scope.launch {
             _isLoadingApis.value = true
             _weatherError.value = null
-            val homeQ = plan.homeLocation
-            val destQ = plan.destinations
+            val homeQ = plan.homeLocation.asPlace()
+            val destQ = plan.destinations.asPlace()
             // Without a place there is no weather: that of Tokyo would pass for that of the trip.
             if (homeQ.isBlank()) _homeWeather.value = null else SharedTravelApisService.fetchWeatherForLocation(homeQ, eff)
                 .onSuccess { _homeWeather.value = it }
@@ -659,7 +661,7 @@ class DesktopPlannerController(
             if (destQ.isBlank()) _destWeather.value = null else SharedTravelApisService.fetchWeatherForLocation(destQ, eff)
                 .onSuccess { _destWeather.value = it }
                 .onFailure { if (_destWeather.value?.locationName != destQ.trim()) _destWeather.value = null }
-            val place = plan.destinations.trim()
+            val place = destQ
             if (_tripForecast.value?.place != place) _tripForecast.value = null
             if (place.isNotEmpty()) SharedTravelApisService.fetchTripForecast(place, eff).onSuccess {
                 if (_uiState.value.activePlan?.destinations?.trim() == place) _tripForecast.value = it
@@ -866,31 +868,20 @@ class DesktopPlannerController(
         }
     }
 
+    private var findingStops: Job? = null
+
     override fun resolveTimelineCoordinatesForPlan() {
         val plan = _uiState.value.activePlan ?: return
-        val tid = plan.id
+        if (findingStops?.isActive == true) return
         val lang = currentLanguage()
-        val destHint = plan.destinations
-        scope.launch {
-            val items = store.timeline.filter { it.travelId == tid }
-            val resolvedMap = mutableMapOf<Int, Pair<Double, Double>>()
-            items.forEach { item ->
-                if (item.latitude == null || item.longitude == null) {
-                    val q = listOf(item.activity, destHint).filter { it.isNotBlank() }.joinToString(" ")
-                    val coords = SharedTravelApisService.quickGeocodeOrNull(q, lang)
-                    if (coords != null) resolvedMap[item.id] = coords
+        findingStops = scope.launch {
+            showToast(SaidText.say("予定の場所を探しています", lang))
+            SharedTravelApisService.findStops(store.timeline.filter { it.travelId == plan.id }, plan, lang).onSuccess { found ->
+                if (found.places.isNotEmpty()) mutate { st ->
+                    st.copy(timeline = st.timeline.map { item -> found.places[item.id]?.let { (lat, lon) -> item.copy(latitude = lat, longitude = lon) } ?: item })
                 }
-            }
-            if (resolvedMap.isNotEmpty()) {
-                mutate { st ->
-                    st.copy(
-                        timeline = st.timeline.map { item ->
-                            val c = resolvedMap[item.id]
-                            if (item.travelId == tid && c != null) item.copy(latitude = c.first, longitude = c.second) else item
-                        }
-                    )
-                }
-            }
+                showToast(SaidText.say(StopPlaces.words(found), lang))
+            }.onFailure { showToast(it.message.orEmpty()) }
         }
     }
 

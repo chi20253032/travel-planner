@@ -1,5 +1,6 @@
 package com.example.service.web
 
+import com.example.domain.asPlace
 import android.content.Context
 import android.content.SharedPreferences
 import com.example.BuildConfig
@@ -394,7 +395,7 @@ object ShioriWebApiHandler {
             "/api/live-weather" -> {
                 val plan = if (travelId > 0) dao.getTravelPlanById(travelId).first() else null
                 // Without a place there is no weather: that of Tokyo would pass for that of the trip.
-                suspend fun of(asked: String?, planned: String?) = (asked?.ifBlank { null } ?: planned?.ifBlank { null })?.let {
+                suspend fun of(asked: String?, planned: String?) = asked.asPlace().ifEmpty { planned.asPlace() }.ifEmpty { null }?.let {
                     WeatherService.fetchWeatherForLocation(context, it, language = req.language).getOrNull()
                 }
                 val homeRes = of(params["home"], plan?.homeLocation)
@@ -425,7 +426,7 @@ object ShioriWebApiHandler {
                 val latParam = params["lat"]?.toDoubleOrNull()
                 val lonParam = params["lon"]?.toDoubleOrNull()
                 val plan = if (travelId > 0) dao.getTravelPlanById(travelId).first() else null
-                val query = params["query"]?.ifBlank { null } ?: plan?.destinations.orEmpty()
+                val query = params["query"].asPlace().ifEmpty { plan?.destinations.asPlace() }
                 val coords = if (latParam != null && lonParam != null) latParam to lonParam
                 else if (query.isNotBlank()) OfficialTravelApisService.geocodePlaceNominatim(query, req.language).getOrNull() ?: return jsonError(req.web.errPoiSearch)
                 else {
@@ -450,7 +451,7 @@ object ShioriWebApiHandler {
             "/api/live-wiki" -> {
                 val plan = if (travelId > 0) dao.getTravelPlanById(travelId).first() else null
                 val defaultWiki = req.strings.extra.modalWikiDefaultQuery
-                val query = params["query"]?.ifBlank { null } ?: plan?.destinations?.ifBlank { defaultWiki } ?: defaultWiki
+                val query = params["query"]?.ifBlank { null } ?: plan?.destinations.asPlace().ifEmpty { defaultWiki }
                 OfficialTravelApisService.fetchWikipediaSummary(query, req.language).fold(
                     onSuccess = { w ->
                         jsonOk(

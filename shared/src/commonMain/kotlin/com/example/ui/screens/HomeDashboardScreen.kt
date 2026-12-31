@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.domain.asPlace
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.example.core.uikit.FoldCard
 import com.example.core.uikit.secondaryGlow
@@ -705,7 +706,7 @@ fun HomeDashboardScreen(
                                     )
                                     val full = "$desc · $metrics"
                                     if (w.isFromCache) strings.extra.weatherCacheNoteFmt.fmt(full) else full
-                                } ?: com.example.core.i18n.said("天気はまだ届いていません"),
+                                } ?: com.example.core.i18n.said(if (activePlan?.homeLocation.asPlace().isEmpty()) "出発地を入れると天気が出ます" else "天気はまだ届いていません"),
                                 modifier = Modifier.weight(1f)
                             )
                             WeatherMiniTile(
@@ -721,7 +722,7 @@ fun HomeDashboardScreen(
                                     )
                                     val full = "$desc · $metrics"
                                     if (w.isFromCache) strings.extra.weatherCacheNoteFmt.fmt(full) else full
-                                } ?: com.example.core.i18n.said("天気はまだ届いていません"),
+                                } ?: com.example.core.i18n.said(if (activePlan?.destinations.asPlace().isEmpty()) "行き先を入れると天気が出ます" else "天気はまだ届いていません"),
                                 modifier = Modifier.weight(1f)
                             )
                         }

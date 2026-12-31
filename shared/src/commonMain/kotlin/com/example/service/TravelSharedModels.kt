@@ -1,5 +1,8 @@
 package com.example.service
 
+import com.example.data.models.TravelPlan
+import com.example.domain.StopPlaces
+import com.example.domain.asPlace
 import com.example.domain.NearbyPlaces
 import com.example.domain.TripForecast
 import androidx.compose.runtime.Immutable
@@ -496,29 +499,20 @@ object SharedTravelApisService {
     }
 
     suspend fun quickGeocodeOrNull(query: String, language: AppLanguage): Pair<Double, Double>? {
-        val known = mapOf(
-            "東京" to (35.6812 to 139.7671),
-            "Tokyo" to (35.6812 to 139.7671),
-            "箱根" to (35.2324 to 139.1069),
-            "Hakone" to (35.2324 to 139.1069),
-            "熱海" to (35.0962 to 139.0717),
-            "Atami" to (35.0962 to 139.0717),
-            "大阪" to (34.6937 to 135.5023),
-            "Osaka" to (34.6937 to 135.5023),
-            "淀川" to (34.7172 to 135.4852),
-            "京都" to (35.0116 to 135.7681),
-            "Kyoto" to (35.0116 to 135.7681),
-            "舞浜" to (35.6329 to 139.8804),
-            "札幌" to (43.0618 to 141.3545),
-            "Sapporo" to (43.0618 to 141.3545),
-            "福岡" to (33.5902 to 130.4017),
-            "Fukuoka" to (33.5902 to 130.4017),
-            "那覇" to (26.2124 to 127.6809),
-            "Naha" to (26.2124 to 127.6809)
-        )
-        known.entries.firstOrNull { query.contains(it.key, ignoreCase = true) }?.let { return it.value }
+        StopPlaces.TOWNS.entries.firstOrNull { query.contains(it.key, ignoreCase = true) }?.let { return it.value }
         return geocodePlaceNominatim(query, language).getOrNull()
     }
+
+    /** One question a second, as the free service asks of everybody. */
+    suspend fun findStops(stops: List<TimelineItem>, plan: TravelPlan, language: AppLanguage): Result<StopPlaces.Found> = runCatching {
+        val none = AppLocalization.stringsFor(language).extra.wikiNotFound
+        var asked = false
+        StopPlaces.find(stops, plan.destinations, plan.accommodation) { words ->
+            if (asked) kotlinx.coroutines.delay(1_100)
+            asked = true
+            geocodePlaceNominatim(words, language).getOrElse { if (it.message == none) null else throw it }
+        }
+    }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
 
     suspend fun fetchWeatherForLocation(
         queryLocation: String,
@@ -566,7 +560,7 @@ object SharedTravelApisService {
 
     /** The next days where the trip goes, with how likely rain is in each hour. */
     suspend fun fetchTripForecast(place: String, language: AppLanguage = AppLanguage.JA): Result<TripForecast> {
-        val query = place.trim()
+        val query = place.asPlace().ifEmpty { return Result.failure(IllegalStateException("no place yet")) }
         return NetworkResilience.retryWithBackoff(maxAttempts = 2, initialDelayMs = 300L, operationName = "open_meteo_days") {
             val (lat, lon) = quickGeocodeOrNull(query, language) ?: error("unknown place")
             val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
@@ -660,7 +654,8 @@ object SharedTravelApisService {
     ): Result<Pair<Double, Double>> {
         val strings = AppLocalization.stringsFor(language)
         return runCatching {
-            val encoded = platformUrlEncode(query.trim())
+            val place = query.asPlace().ifEmpty { error(strings.extra.wikiNotFound) }
+            val encoded = platformUrlEncode(place)
             val acceptLang = strings.services.osmAcceptLanguage
             val (code, body) = platformHttpGetText(
                 "https://nominatim.openstreetmap.org/search?q=$encoded&format=json&limit=1&accept-language=$acceptLang",

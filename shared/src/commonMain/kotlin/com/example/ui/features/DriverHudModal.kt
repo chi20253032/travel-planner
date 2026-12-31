@@ -1,5 +1,6 @@
 package com.example.ui.features
 
+import com.example.domain.asPlace
 import com.example.core.designsystem.titleWeight
 import com.example.core.designsystem.styleShape
 import androidx.compose.foundation.background
@@ -62,7 +63,7 @@ fun DriverHudModal(
     )
 
     LaunchedEffect(state.activePlan?.destinations, strings.language) {
-        val dest = state.activePlan?.destinations?.trim().orEmpty()
+        val dest = state.activePlan?.destinations.asPlace()
         if (dest.isNotBlank()) {
             SharedTravelApisService.geocodePlaceNominatim(dest, strings.language).onSuccess { (lat, lon) ->
                 destLat = lat
@@ -192,8 +193,9 @@ fun DriverHudModal(
                 text = strings.toolsGames.hudOpenNavBtn,
                 icon = Icons.Default.Navigation,
                 onClick = {
-                    val destQuery = if (stop != null) "" else state.activePlan?.destinations ?: strings.extra.modalWikiDefaultQuery
-                    if (!controller.launchExternalMapNavigation(lat ?: 0.0, lon ?: 0.0, destQuery, turnByTurn = true)) {
+                    val destQuery = if (stop != null) "" else state.activePlan?.destinations.asPlace()
+                    if (destQuery.isEmpty() && (lat == null || lon == null)) controller.showToast("行き先がまだ決まっていません")
+                    else if (!controller.launchExternalMapNavigation(lat ?: 0.0, lon ?: 0.0, destQuery, turnByTurn = true)) {
                         controller.showToast(strings.toolsGames.hudNoNavApp)
                     }
                 },

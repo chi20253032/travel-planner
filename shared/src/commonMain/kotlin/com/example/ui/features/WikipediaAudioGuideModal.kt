@@ -1,5 +1,6 @@
 package com.example.ui.features
 
+import com.example.domain.asPlace
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -67,9 +68,9 @@ fun WikipediaAudioGuideModal(
     val places = remember(state.timeline) { PlaceGuide.places(state.timeline) }
     var query by remember {
         mutableStateOf(
-            places.firstOrNull() ?: state.activePlan?.destinations
-                ?.split("・", " ", "　", ",", "/")
-                ?.firstOrNull()
+            places.firstOrNull() ?: state.activePlan?.destinations.asPlace()
+                .split("・", " ", "　", ",", "/")
+                .firstOrNull()
                 ?.takeIf { it.isNotBlank() }
                 ?: strings.extra.modalWikiDefaultQuery
         )

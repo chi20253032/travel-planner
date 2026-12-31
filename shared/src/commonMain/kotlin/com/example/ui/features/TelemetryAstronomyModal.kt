@@ -1,5 +1,6 @@
 package com.example.ui.features
 
+import com.example.domain.asPlace
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -64,7 +65,7 @@ fun TelemetryAstronomyModal(
 
     // Without a position it is the sky over the trip: over its next stop, or else over the town it goes to.
     val stop = if (userLoc.isLiveGps) null else MeetingPlaces.ofTrip(state.timeline, TripDay.current(state.activePlan, state.timeline)).firstOrNull()
-    val town = state.activePlan?.destinations?.trim().orEmpty()
+    val town = state.activePlan?.destinations.asPlace()
     var asked by remember { mutableStateOf(0) }
     LaunchedEffect(userLoc.isLiveGps, (userLoc.latitude * 20).toInt(), (userLoc.longitude * 20).toInt(), stop, town, strings.language, asked) {
         val over = when {
