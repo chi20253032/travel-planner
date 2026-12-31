@@ -11,8 +11,8 @@ internal object ShioriWebJsI18nPacks {
         AppLanguage.JA -> mapOf(
             "tabPrefix" to "タブ: ",
             "tabCatData" to "登録データ",
-            "appUpdatedToast" to "アプリ本体の最新変更を反映しました",
-            "remoteUpdatedToast" to "他の端末からの更新を反映しました",
+            "appUpdatedToast" to "アプリでの変更を反映しました",
+            "remoteUpdatedToast" to "家族の変更を反映しました",
             "carSeatKeySuffix" to "号車-",
             "rowLabelSuffix" to "列",
             "emptySeatLabel" to "空席",
@@ -410,7 +410,7 @@ internal object ShioriWebJsI18nPacks {
         AppLanguage.JA -> listOf(
             QuizJsItem("日本の都道府県の中で、温泉源泉数がもっとも多いのは？", listOf("大分県", "静岡県", "群馬県"), 0),
             QuizJsItem("新幹線で多目的室（授乳・体調不良時優先）が多く配置されている号車は？", listOf("1号車", "11号車", "16号車"), 1),
-            QuizJsItem("花火大会や大規模イベントで電波が繋がらない時に使える方角確認手段は？", listOf("端末の磁気コンパス＋オフラインGPS", "クラウド自動同期", "SMS連打"), 0),
+            QuizJsItem("花火大会などで電波がつながらない時に、方角を調べられるのは？", listOf("スマホの方位磁石とGPS", "クラウド自動同期", "SMS連打"), 0),
             QuizJsItem("子どもの急な発熱や受診判断を夜間に相談できる日本の短縮ダイヤルは？", listOf("#7119", "#8000", "#9110"), 1)
         )
         AppLanguage.EN -> listOf(
