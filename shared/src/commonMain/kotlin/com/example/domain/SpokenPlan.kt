@@ -7,7 +7,12 @@ data class SpokenStop(val day: Int?, val time: String?, val activity: String)
 object SpokenPlan {
     private const val NUMBER = "[0-9０-９一二三四五六七八九十]+"
     private val DAY = Regex("($NUMBER)\\s*日目(?:の|に|、)?")
-    private val RELATIVE = listOf("明後日" to 2, "あさって" to 2, "明日" to 1, "あした" to 1, "あす" to 1, "今日" to 0, "きょう" to 0, "本日" to 0)
+    /** The village 明日香 is not tomorrow. "今夜" names a part of the day as well, which the time after it needs. */
+    private val RELATIVE = listOf(
+        Regex("^(?:明後日|あさって)") to (2 to ""), Regex("^(?:明日(?!香)|あした|あす(?!か))") to (1 to ""), Regex("^(?:今日|きょう|本日)") to (0 to ""),
+        Regex("^(?:今夜|今晩)") to (0 to "夜"), Regex("^明晩") to (1 to "夜"), Regex("^今朝") to (0 to "朝"), Regex("^明朝") to (1 to "朝")
+    )
+    private val CLOCK_NEXT = Regex("^(?:の|は|、|\\s)*(?=$NUMBER\\s*[時:：])")
     private val RELATIVE_ENGLISH = Regex("\\b(?:the )?(day after tomorrow|tomorrow|today|tonight)\\b,?", RegexOption.IGNORE_CASE)
     private val DAY_ENGLISH = Regex("\\b(?:on )?day\\s*(\\d{1,2})\\b,?", RegexOption.IGNORE_CASE)
     private val PART = "(午前|午後|朝|早朝|昼|お昼|夕方|夜|晩|深夜)?(?:の)?"
@@ -24,9 +29,11 @@ object SpokenPlan {
             day = number(match.groupValues[1])?.takeIf { it in 1..99 }
             rest = rest.removeRange(match.range)
         }
-        if (day == null) RELATIVE.firstOrNull { rest.startsWith(it.first) }?.let { (word, ahead) ->
-            day = (today ?: 1) + ahead
-            rest = rest.removePrefix(word).trimStart('の', 'は', '、', ' ', '　')
+        if (day == null) RELATIVE.firstOrNull { it.first.containsMatchIn(rest) }?.let { (word, meant) ->
+            day = (today ?: 1) + meant.first
+            rest = rest.replace(word, "")
+            rest = if (meant.second.isNotEmpty() && CLOCK_NEXT.containsMatchIn(rest)) meant.second + rest.replace(CLOCK_NEXT, "")
+            else rest.trimStart('の', 'は', '、', ' ', '　')
         }
         if (day == null) DAY_ENGLISH.find(rest)?.let { match ->
             day = match.groupValues[1].toInt().takeIf { it in 1..99 }
