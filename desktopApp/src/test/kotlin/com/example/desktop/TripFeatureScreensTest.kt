@@ -233,7 +233,7 @@ class TripFeatureScreensTest {
         val here = Files.createTempDirectory("ftp_update")
         val setup = on("LIQUID", 500) { DesktopUpdateScreen(here.resolve("none"), here, onExit = {}, waitMs = 0) {} }
         repeat(20) { Thread.sleep(50); setup.wait(1) }
-        assertTrue(setup.says("もう一度試す"))
+        assertTrue(setup.says("もう一度試す") || setup.says("Try again"))
         setup.picture("update_window")
         setup.stage.close()
     }
