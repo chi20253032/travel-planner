@@ -140,7 +140,7 @@ object ShioriWebTools {
             }
             val legendItems = budgetSegments.joinToString("") { seg ->
                 val hex = "#${(seg.colorHex and 0xFFFFFFL).toString(16).uppercase().padStart(6, '0')}"
-                val pctInt = (seg.ratio * 100f).toInt()
+                val pctInt = kotlin.math.round(seg.ratio * 100f).toInt()
                 """<span class="budget-legend-item"><span class="budget-swatch" style="background:$hex;"></span>${esc(seg.label)} ${pctInt}%</span>"""
             }
             val overNote = if (totalBudget > 0L && actualExpenseTotal > totalBudget) {
