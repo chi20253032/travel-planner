@@ -173,7 +173,7 @@ fun BookingsModal(controller: TravelPlannerController, onDismiss: () -> Unit) {
                             else -> "読み取った内容を確かめて、保存してください"
                         }
                         draft = (stop ?: empty.copy(day = read.day ?: 1, time = read.time, activity = read.title, note = read.note)).let {
-                            it.copy(bookingNo = read.bookingNo.ifBlank { it.bookingNo }, checkIn = read.checkIn.ifBlank { it.checkIn })
+                            it.copy(time = it.time.ifBlank { read.time }, bookingNo = read.bookingNo.ifBlank { it.bookingNo }, checkIn = read.checkIn.ifBlank { it.checkIn })
                         }
                         pasting = false
                     }
