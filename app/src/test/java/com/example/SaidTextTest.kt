@@ -30,7 +30,7 @@ class SaidTextTest {
         val root = listOf(File("../shared"), File("shared")).first { it.isDirectory }.resolve("src/commonMain/kotlin/com/example/ui/features")
         val cards = listOf("TripModeControlCenterCard", "UnifiedUpdateCenterCard", "AppUpdateSteps", "AiKeyCard", "TripDayCard", "MealGuardCard", "UiStyleCard", "PlanScriptStudioModal", "QuickDataUpdateUi", "TodayModeModal", "TripRecapModal", "BookingsModal", "EarlierTripModal", "SavedCopiesCard", "DeviceCheckModal")
         val plain = Regex("\"([^\"\\\\$]*[ぁ-んァ-ヶ一-龠][^\"\\\\$]*)\"")
-        val samples = setOf("2日目", "出発", "配信", " 未取得", "新幹線")
+        val samples = setOf("2日目", "出発", "配信", " まだ", "新幹線")
         val desktop = root.parentFile.parentFile.parentFile.parentFile.parentFile.parentFile.parentFile.parentFile
             .resolve("desktopApp/src/main/kotlin/com/example/desktop")
         val files = cards.map { root.resolve("$it.kt") } + listOf("DesktopSignInDialog", "SignInProblem", "DesktopAiKey").map { desktop.resolve("$it.kt") }

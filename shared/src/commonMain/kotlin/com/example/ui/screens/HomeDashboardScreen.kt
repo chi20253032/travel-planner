@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
@@ -569,7 +570,8 @@ fun HomeDashboardScreen(
                 )
             }
 
-            if (activePlan != null) {
+            // The rooms of the inn lead while there are any. With none written down, what comes next leads.
+            val rooms: LazyListScope.() -> Unit = {
                 item(key = "home_rooms") {
                     com.example.ui.features.RoomSummaryCard(
                         rooms = state.roomAllocations,
@@ -578,6 +580,7 @@ fun HomeDashboardScreen(
                     )
                 }
             }
+            if (activePlan != null && state.roomAllocations.isNotEmpty()) rooms()
 
             // 1.35 v6.1 Expressive Trip Readiness & AI Quick-Fix Pulse Strip
             if (activePlan != null) {
@@ -617,6 +620,7 @@ fun HomeDashboardScreen(
                 }
             }
 
+            if (activePlan != null && state.roomAllocations.isEmpty()) rooms()
 
             // 2. Live Progress + Open-Meteo Weather (Responsive 2-column Bento on Wide)
             item(key = "home_progress_weather_row") {
