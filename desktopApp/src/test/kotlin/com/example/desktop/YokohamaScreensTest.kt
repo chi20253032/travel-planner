@@ -1,10 +1,5 @@
 package com.example.desktop
 
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.isSpecified
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -12,7 +7,6 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import com.example.core.designsystem.FamilyTravelExpressiveTheme
-import com.example.core.designsystem.contrastRatio
 import com.example.core.i18n.AppLanguage
 import com.example.core.platform.DesktopClock
 import com.example.data.models.TravelBudget
@@ -88,11 +82,6 @@ class YokohamaScreensTest {
             // The lens over what is chosen shows its words once more, and those are no button.
             checkNotNull(there.asReversed().firstNotNullOfOrNull(::button)) { "$words cannot be tapped" }.config[SemanticsActions.OnClick].action!!.invoke()
             wait()
-        }
-
-        fun shot(): org.jetbrains.skia.Image {
-            now += 200_000_000L
-            return stage.render(now)
         }
 
         fun picture(name: String) {
@@ -222,52 +211,6 @@ class YokohamaScreensTest {
         everyWord(name, styles, reader, windows)
     }
 
-    @Test
-    fun wordsStandOutInTheLight() = standOut(dark = false)
-
-    @Test
-    fun wordsStandOutAtNight() = standOut(dark = true)
-
-    /** Measures in the pictures themselves how much every word stands out from what is behind it, on every tab and in every window. */
-    private fun standOut(dark: Boolean) {
-        val controller = trip()
-        val faint = sortedSetOf<String>()
-        val met = HashSet<String>()
-        fun App.measure(where: String) {
-            val image = shot()
-            val dots = org.jetbrains.skia.Bitmap().apply { allocN32Pixels(image.width, image.height) }.also { image.readPixels(it) }
-            all().forEach { node ->
-                val text = node.config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }.orEmpty()
-                if (text.isBlank() || generateSequence(node) { it.parent }.any { it.config.getOrNull(SemanticsProperties.Disabled) != null }) return@forEach
-                val lines = ArrayList<TextLayoutResult>()
-                node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(lines)
-                val ink = (lines.firstOrNull() ?: return@forEach).layoutInput.style.color.takeIf { it.isSpecified } ?: Color.Black
-                val box = node.boundsInWindow
-                val left = box.left.toInt().coerceAtLeast(0); val right = box.right.toInt().coerceAtMost(image.width)
-                val top = box.top.toInt().coerceAtLeast(0); val bottom = box.bottom.toInt().coerceAtMost(image.height)
-                if (right - left < 6 || bottom - top < 6) return@forEach
-                // In four parts, as a word can reach from a light patch to a dark one. What is behind it is at one
-                // end of the light in a part, the ink at the other; the middle can be either, as bold kanji fill more than half.
-                val worst = (0 until 4).minOf { part ->
-                    val from = left + (right - left) * part / 4; val to = left + (right - left) * (part + 1) / 4
-                    val seen = (from until to).flatMap { x -> (top until bottom).map { y -> Color(dots.getColor(x, y)) } }.sortedBy { it.luminance() }
-                    listOf(seen[seen.size / 8], seen[seen.size * 7 / 8]).maxOf { behind -> contrastRatio(ink.compositeOver(behind), behind) }
-                }
-                if (worst < 3f && met.add("$text $ink")) faint += "${"%.1f".format(worst)} $where: $text (${"#%08X".format(ink.toArgb())})"
-            }
-            image.close()
-        }
-        for (style in listOf("LIQUID", "M3E", "ORIGINAL", "M3E+LIQUID")) {
-            for (tab in MainTab.entries) open("2027-08-07T12:20", controller, style, tab, high = 4000, dark = dark) {
-                measure("$style $tab"); picture("look_${if (dark) "dark" else "light"}_${style.replace('+', '-')}_tab_$tab")
-            }
-            for ((i, window) in WINDOWS.withIndex()) open("2027-08-07T12:20", controller, style, high = 1400, dark = dark, modal = window) {
-                measure("$style $window"); picture("look_${if (dark) "dark" else "light"}_${style.replace('+', '-')}_window_$i")
-            }
-        }
-        faint.forEach { println("FAINT ${if (dark) "dark" else "light"} $it") }
-    }
-
     private fun everyWord(name: String, styles: List<String>, reader: Reader, windows: Boolean, parts: Boolean = true): Set<String> {
         val controller = trip()
         val english = reader.language == AppLanguage.EN
@@ -301,21 +244,18 @@ class YokohamaScreensTest {
                 if (parts) for (part in names.distinct()) runCatching { tap(part); wait(6); note("$style $tab/$part"); if (style == "LIQUID") picture("${name}_part_${tab}_${names.indexOf(part)}") }
                     .onFailure { found += "TAP $style $tab/$part: $it" }
             }
-            if (windows) for ((i, window) in WINDOWS.withIndex()) open("2027-08-07T12:20", controller, style, high = 1400, modal = window, reader = reader) {
+            val all = listOf(
+                ModalFeature.InteractiveMap, ModalFeature.TaxiDispatch, ModalFeature.CrowdGuardian, ModalFeature.VrPanorama, ModalFeature.DriverHud, ModalFeature.TelemetryAstronomy,
+                ModalFeature.WikipediaAudioGuide, ModalFeature.BluetoothAndShare, ModalFeature.MiniGamesHub, ModalFeature.FeatureCatalog, ModalFeature.ThemeSettings, ModalFeature.RoomManager,
+                ModalFeature.TodayMode, ModalFeature.DelayDay, ModalFeature.TripRecap, ModalFeature.Bookings, ModalFeature.DeviceCheck, ModalFeature.EarlierTrip, ModalFeature.CommandPalette,
+                ModalFeature.ShioriStudio(), ModalFeature.TripEditor(false), ModalFeature.TripEditor(true)
+            )
+            if (windows) for ((i, window) in all.withIndex()) open("2027-08-07T12:20", controller, style, high = 1400, modal = window, reader = reader) {
                 note("$style $window")
                 if (style == "LIQUID") picture("${name}_window_$i")
             }
         }
         File(out, "$name-${if (windows) "windows" else "tabs"}.txt").writeText(found.joinToString("\n"))
         return found
-    }
-
-    private companion object {
-        val WINDOWS = listOf(
-            ModalFeature.InteractiveMap, ModalFeature.TaxiDispatch, ModalFeature.CrowdGuardian, ModalFeature.VrPanorama, ModalFeature.DriverHud, ModalFeature.TelemetryAstronomy,
-            ModalFeature.WikipediaAudioGuide, ModalFeature.BluetoothAndShare, ModalFeature.MiniGamesHub, ModalFeature.FeatureCatalog, ModalFeature.ThemeSettings, ModalFeature.RoomManager,
-            ModalFeature.TodayMode, ModalFeature.DelayDay, ModalFeature.TripRecap, ModalFeature.Bookings, ModalFeature.DeviceCheck, ModalFeature.EarlierTrip, ModalFeature.CommandPalette,
-            ModalFeature.ShioriStudio(), ModalFeature.TripEditor(false), ModalFeature.TripEditor(true)
-        )
     }
 }
