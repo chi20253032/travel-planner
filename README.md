@@ -41,6 +41,8 @@ A family-first **Android & Windows Desktop** travel planning suite—bringing it
 - **Trips sent as a link are locked**: they were left in plain on a public server whose addresses are a few letters long. Now they are encrypted (AES-GCM) on the device, and the key is only in the part of the link behind the `#`, which is never sent to any server. Links from earlier versions still open; earlier versions cannot open the new ones.
 - **The AI on a computer** only worked for those who knew how to set an environment variable, and answered everybody else with that word. Now the AI tab says in two steps where to get a key, tries it, and keeps it on this computer only: never in a backup, a shared trip or an exported file.
 - **The first trip on a computer** was made up: "booked", with 18,500 yen spent and two more people to share the costs. Now it is an example that says so in its title, with a real place and nothing booked or paid, and it leaves when you make or receive a trip of your own. A place without a title is enough for that, as on a phone. Deleting a trip also removes its notes, rooms, messages, photos and stamps from the file on the computer.
+- **Typing**: amounts, days and times open the keyboard with the digits, a key or a code is not "corrected", and Enter does what the button beside the field does (send, add, search). A name of a trip no longer takes a line break.
+- **Words**: some two hundred messages in Japanese spoke of "real-time sync", "promoted notifications", "dry runs" and "standby buckets". They now say what happens, in words a grandparent knows. The weather card no longer says "Updated sunny".
 
 ### v28.1.0
 
