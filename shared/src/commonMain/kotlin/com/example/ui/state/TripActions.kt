@@ -389,7 +389,7 @@ interface TripActions : TravelPlannerController {
 
     override fun runPreTripAuditAndRepair(autoRepair: Boolean) {
         val state = uiState.value
-        val travelId = state.activePlan?.id ?: return showToast("診断する旅行プランを選択してください")
+        val travelId = state.activePlan?.id ?: return showToast("調べる旅行を選んでください")
         if (!autoRepair) {
             val report = TripModeEngine.runPreTripReadinessAudit(state.activePlan, state.timeline, state.checklist, state.foodPlans)
             return showToast("出発前診断: スコア ${report.score}/100（${report.issues.size}項目チェック済）")
@@ -456,7 +456,7 @@ interface TripActions : TravelPlannerController {
     }
 
     override fun applyRemotePackingPreset(items: List<String>, label: String) {
-        val travelId = desk.activeTripId() ?: return showToast("先に旅行プランを選択してください")
+        val travelId = desk.activeTripId() ?: return showToast("先に旅行を選んでください")
         addToChecklist(travelId, items, "TICK") { showToast("「$label」から持ち物 ${it}件を追加しました") }
     }
 
@@ -563,7 +563,7 @@ interface TripActions : TravelPlannerController {
     override fun deleteWishPlace(place: WishPlace) = remove(TripRows.WISHES, place)
 
     override fun addRemoteSeasonalSpotToWish(spot: RemoteSeasonalSpot) {
-        if (desk.activeTripId() == null) return showToast("先に旅行プランを選択してください")
+        if (desk.activeTripId() == null) return showToast("先に旅行を選んでください")
         addWishPlace(spot.name, spot.category.ifBlank { "観光" }, spot.area, 2, spot.note)
         showToast("行きたい場所に「${spot.name}」を追加しました")
     }
@@ -580,7 +580,7 @@ interface TripActions : TravelPlannerController {
             homeLocation = homeOf(uiState.value.plans, uiState.value.activePlan?.id),
             memo = template.memo
         )
-        showToast("配信テンプレートからプランを作成しました: ${template.title}")
+        showToast("見本から旅行を作りました: ${template.title}")
     }
 
     // Family

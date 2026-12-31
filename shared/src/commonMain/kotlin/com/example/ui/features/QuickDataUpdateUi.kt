@@ -141,12 +141,12 @@ fun QuickDataUpdateStartupOverlay(
 
         val defaultTitle = when (phase) {
             is QuickDataUpdatePhase.Completed -> if (phase.wasUpdated) {
-                if (isJa) "データ更新完了" else "Data Updated"
+                if (isJa) "新しい内容になりました" else "Data Updated"
             } else {
-                if (isJa) "データは最新です" else "Data Up to Date"
+                if (isJa) "いちばん新しい内容です" else "Data Up to Date"
             }
-            is QuickDataUpdatePhase.OfflineFallback -> if (isJa) "オフラインモード" else "Offline Cache Active"
-            else -> if (isJa) "データ更新チェック" else "Checking Data Update"
+            is QuickDataUpdatePhase.OfflineFallback -> if (isJa) "電波なしで使っています" else "Offline Cache Active"
+            else -> if (isJa) "新しい内容を調べています" else "Checking Data Update"
         }
         val title = when (phase) {
             is QuickDataUpdatePhase.Checking,
@@ -161,21 +161,21 @@ fun QuickDataUpdateStartupOverlay(
             )
             is QuickDataUpdatePhase.Downloading -> when {
                 phase.totalCount > 0 -> if (isJa) {
-                    "差分パックを取得中 (${phase.completedCount}/${phase.totalCount} · ${QuickDataUpdateService.formatBytes(phase.sizeBytes)})"
+                    "新しい内容を受け取っています (${phase.completedCount}/${phase.totalCount} · ${QuickDataUpdateService.formatBytes(phase.sizeBytes)})"
                 } else {
                     "Downloading packs (${phase.completedCount}/${phase.totalCount} · ${QuickDataUpdateService.formatBytes(phase.sizeBytes)})"
                 }
                 else -> if (isJa) {
-                    "差分データを取得中 (${QuickDataUpdateService.formatBytes(phase.sizeBytes)})..."
+                    "新しい内容を受け取っています (${QuickDataUpdateService.formatBytes(phase.sizeBytes)})..."
                 } else {
                     "Downloading patch (${QuickDataUpdateService.formatBytes(phase.sizeBytes)})..."
                 }
             }
-            is QuickDataUpdatePhase.Applying -> if (isJa) "安全なテーマとデータを反映しています..." else "Applying safe theme & content packs..."
+            is QuickDataUpdatePhase.Applying -> if (isJa) "新しい内容を入れています..." else "Applying safe theme & content packs..."
             is QuickDataUpdatePhase.Completed -> when {
                 phase.needsAppUpdate -> if (isJa) "新しいデータにはアプリ本体の更新が必要です" else "The new data needs a newer app"
                 phase.changes.isNotEmpty() -> dataChangesText(phase.changes, isJa)
-                phase.remoteMissing -> if (isJa) "同梱データで起動します" else "Using bundled data"
+                phase.remoteMissing -> if (isJa) "アプリに入っている内容で始めます" else "Using bundled data"
                 phase.wasUpdated -> {
                     val packInfo = if (phase.updatedPackCount > 0) {
                         if (isJa) " · パック${phase.updatedPackCount}件" else " · ${phase.updatedPackCount} packs"
@@ -189,7 +189,7 @@ fun QuickDataUpdateStartupOverlay(
                 else -> if (isJa) "確認完了 (${phase.elapsedMs}ms)" else "Verified in ${phase.elapsedMs}ms"
             }
             is QuickDataUpdatePhase.OfflineFallback -> if (isJa) {
-                "通信できないためローカルデータを使用します"
+                "電波がないので、今ある内容で始めます"
             } else {
                 "Using cached local data"
             }
@@ -604,8 +604,8 @@ private fun SduiMotifCanvas(
 internal fun dataChangesText(changes: Map<String, Int>, isJa: Boolean): String =
     changes.entries.joinToString(if (isJa) "・" else ", ") { (id, count) ->
         val name = when (id) {
-            com.example.service.RemotePackIds.TEMPLATES -> if (isJa) "テンプレート" else "Templates"
-            com.example.service.RemotePackIds.SEASONAL_SPOTS -> if (isJa) "季節スポット" else "Seasonal spots"
+            com.example.service.RemotePackIds.TEMPLATES -> if (isJa) "旅行の見本" else "Templates"
+            com.example.service.RemotePackIds.SEASONAL_SPOTS -> if (isJa) "季節の場所" else "Seasonal spots"
             com.example.service.RemotePackIds.SHIORI_AI_PROMPTS -> if (isJa) "AI・しおり" else "AI & booklet"
             else -> if (isJa) "お知らせ" else "Notices"
         }

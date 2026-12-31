@@ -534,8 +534,8 @@ object TripModeEngine {
                     PreTripAuditIssue(
                         id = "no_plan",
                         severity = AuditSeverity.WARN,
-                        title = "旅行プランが未選択です",
-                        detail = "出発前にメインの旅行プランを選択または作成してください"
+                        title = "旅行が選ばれていません",
+                        detail = "出発の前に、旅行を選ぶか作ってください"
                     )
                 ),
                 checkedAtMs = nowMs
@@ -616,8 +616,8 @@ object TripModeEngine {
                 PreTripAuditIssue(
                     id = "unreserved_meals",
                     severity = AuditSeverity.WARN,
-                    title = "未予約の食事プランが ${unreservedMeals} 件あります",
-                    detail = "混雑日や連休中は事前予約・代替店メモがあると安心です"
+                    title = "予約していない食事が${unreservedMeals}件あります",
+                    detail = "混む日は、予約するか、別のお店もメモしておくと安心です"
                 )
             )
         }
