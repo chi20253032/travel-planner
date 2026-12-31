@@ -700,7 +700,7 @@ fun HomeDashboardScreen(
                         ) {
                             WeatherMiniTile(
                                 label = "${strings.home.weatherHomePrefix} ${homeWeather?.locationName ?: (activePlan?.homeLocation?.ifBlank { strings.extra.modalMapCenterBtn } ?: strings.extra.modalMapCenterBtn)}",
-                                glyph = homeWeather?.emoji ?: "weather_cloud",
+                                glyph = homeWeather?.emoji ?: "pin",
                                 temp = homeWeather?.let { "${it.temperatureCelsius.formatDecimal(1)}°C" } ?: "--°C",
                                 detail = homeWeather?.let { w ->
                                     val desc = strings.weatherForCode(w.weatherCode)
@@ -716,7 +716,7 @@ fun HomeDashboardScreen(
                             )
                             WeatherMiniTile(
                                 label = "${strings.home.weatherDestPrefix} ${destWeather?.locationName ?: (activePlan?.destinations?.ifBlank { strings.services.defaultPlanUnset } ?: strings.services.defaultPlanUnset)}",
-                                glyph = destWeather?.emoji ?: "weather_partly_cloudy",
+                                glyph = destWeather?.emoji ?: "pin",
                                 temp = destWeather?.let { "${it.temperatureCelsius.formatDecimal(1)}°C" } ?: "--°C",
                                 detail = destWeather?.let { w ->
                                     val desc = strings.weatherForCode(w.weatherCode)
