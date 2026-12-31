@@ -231,8 +231,8 @@ fun UnifiedUpdateCenterCard(
             RemotePackIds.ALL.forEach { packId ->
                 val status = contentBundle.packStatuses[packId]
                 val label = when (packId) {
-                    RemotePackIds.TEMPLATES -> if (isJa) "テンプレ" else "Templates"
-                    RemotePackIds.SEASONAL_SPOTS -> if (isJa) "季節スポット" else "Spots"
+                    RemotePackIds.TEMPLATES -> if (isJa) "旅行の見本" else "Templates"
+                    RemotePackIds.SEASONAL_SPOTS -> if (isJa) "季節の場所" else "Spots"
                     RemotePackIds.SHIORI_AI_PROMPTS -> if (isJa) "AI/しおり" else "AI/Shiori"
                     RemotePackIds.NOTICES -> if (isJa) "お知らせ" else "Notices"
                     else -> packId
@@ -240,7 +240,7 @@ fun UnifiedUpdateCenterCard(
                 val suffix = if (status != null) {
                     " ✓ ${QuickDataUpdateService.formatBytes(status.sizeBytes)}"
                 } else {
-                    if (isJa) " 未取得" else " -"
+                    if (isJa) " まだ" else " -"
                 }
                 ExpressiveBadgeChip(
                     text = "$label$suffix",
@@ -405,7 +405,7 @@ fun UnifiedUpdateCenterCard(
                 AppUpdateSteps(upd, controller)
             }
             is AppUpdateUiState.LockedRequiresShizuku -> Text(
-                text = if (isJa) "サイレント更新には Shizuku の接続が必要です" else "Shizuku connection required for silent install",
+                text = if (isJa) "何も押さずに更新するには、Shizukuとつなぎます" else "Shizuku connection required for silent install",
                 style = MaterialTheme.typography.bodySmall,
                 color = tokens.warningColor
             )

@@ -239,7 +239,7 @@ Shizukuの様子 => Shizuku status
 AI/しおり => AI / booklet
 AI・しおり => AI / booklet
 お知らせ => News
-{} 未取得 => {} not loaded
+{} まだ => {} not loaded
 前回の更新で増えたもの: {} => New since the last update: {}
 届いたものを使う => Use delivered content
 行きたい追加: {} => Add wish: {}
@@ -343,7 +343,7 @@ AIを使うには、「AI旅ナビ」のタブの「パソコンでAIを使う�
 アプリ本体は最新です ({}) => The app is up to date ({})
 Obtainium による更新管理が有効です => Updates are managed by Obtainium
 Obtainium を開く => Open Obtainium
-サイレント更新には Shizuku の接続が必要です => Silent updates need Shizuku
+何も押さずに更新するには、Shizukuとつなぎます => Silent updates need Shizuku
 AIに予定をまとめて直してもらう => Let the AI change the plan
 予定・持ち物・食事などを、言葉で頼んでまとめて変えられます => Say what you want and the plan, packing and meals are changed together
 開く => Open studio
