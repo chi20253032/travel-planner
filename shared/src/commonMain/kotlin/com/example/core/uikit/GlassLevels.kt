@@ -71,7 +71,7 @@ internal fun WaterLevels(segments: List<BudgetCategorySegment>, modifier: Modifi
 private fun StandingGlass(level: Float, color: Color, place: Int) {
     val dark = LocalLiquidGlassTokens.current.isDark
     val light = LocalGlassLight.current
-    val turn = rememberTurn(3400 + 260 * place)
+    val turn = restingTurn(3400 + 260 * place)
     val filled = remember { Animatable(0f, 0.001f) }
     LaunchedEffect(level) {
         if (filled.value == 0f) delay(90L * place)

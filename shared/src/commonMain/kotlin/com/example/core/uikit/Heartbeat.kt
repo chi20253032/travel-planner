@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.util.lerp
 import kotlinx.coroutines.delay
+import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
 private const val RESTS_AFTER_MS = 30_000L
@@ -23,7 +24,7 @@ internal fun rests(): Boolean {
     LaunchedEffect(Unit) {
         val opened = TimeSource.Monotonic.markNow()
         while (true) {
-            rests = UiActivity.putAway || minOf(UiActivity.millisSinceTouch, opened.elapsedNow().inWholeMilliseconds) > RESTS_AFTER_MS
+            rests = restsSince(opened)
             delay(300)
         }
     }
@@ -41,7 +42,6 @@ internal fun heartbeat(from: Float, to: Float, half: Int): FloatState {
     LaunchedEffect(from, to, half) {
         if (!moves()) return@LaunchedEffect
         val opened = TimeSource.Monotonic.markNow()
-        fun rests() = UiActivity.putAway || minOf(UiActivity.millisSinceTouch, opened.elapsedNow().inWholeMilliseconds) > RESTS_AFTER_MS
         while (true) {
             // Always from the smallest to the largest and back, so that it stops and starts without a jump.
             val start = withInfiniteAnimationFrameNanos { it }
@@ -50,8 +50,30 @@ internal fun heartbeat(from: Float, to: Float, half: Int): FloatState {
                 at = (withInfiniteAnimationFrameNanos { it } - start) / 1e6f / half
                 size.floatValue = lerp(from, to, FastOutSlowInEasing.transform((if (at < 1f) at else 2f - at).coerceIn(0f, 1f)))
             } while (at < 2f)
-            while (rests()) delay(300)
+            while (restsSince(opened)) delay(300)
         }
     }
     return size
 }
+
+/** From 0 to 1 again and again, [millis] for each round, for water that nobody waits for: it rests as [heartbeat] does and flows on from where it stood. */
+@Composable
+internal fun restingTurn(millis: Int): () -> Float {
+    val turn = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(millis) {
+        if (!moves()) return@LaunchedEffect
+        val opened = TimeSource.Monotonic.markNow()
+        while (true) {
+            var last = withInfiniteAnimationFrameNanos { it }
+            while (!restsSince(opened)) {
+                val now = withInfiniteAnimationFrameNanos { it }
+                turn.floatValue = (turn.floatValue + (now - last) / 1e6f / millis) % 1f
+                last = now
+            }
+            do delay(300) while (restsSince(opened))
+        }
+    }
+    return remember(turn) { { turn.floatValue } }
+}
+
+private fun restsSince(opened: TimeMark) = UiActivity.putAway || minOf(UiActivity.millisSinceTouch, opened.elapsedNow().inWholeMilliseconds) > RESTS_AFTER_MS

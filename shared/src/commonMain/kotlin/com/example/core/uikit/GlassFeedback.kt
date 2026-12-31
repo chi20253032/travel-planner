@@ -80,7 +80,7 @@ internal fun GlassRing(target: Float, value: () -> Float, modifier: Modifier, si
 @Composable
 private fun Vessel(value: () -> Float, modifier: Modifier, color: Color, ring: Boolean, wide: CacheDrawScope.() -> Float) {
     val dark = com.example.core.designsystem.LocalLiquidGlassTokens.current.isDark
-    val cycle = rememberTurn(if (ring) 3200 else 2600)
+    val cycle = restingTurn(if (ring) 3200 else 2600)
     val light = LocalGlassLight.current
     Box(
         modifier.movesAlone().drawWithCache {

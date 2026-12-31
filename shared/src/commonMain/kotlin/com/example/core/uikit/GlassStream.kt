@@ -123,7 +123,7 @@ fun Modifier.stream(part: StreamLevel, isFirst: Boolean, isLast: Boolean, width:
     val level = remember { Animatable(part.level, 0.001f) }
     LaunchedEffect(part.level) { level.animateTo(part.level, spring(0.75f, 60f, 0.001f)) }
     // Only the stretch that the water has come to right now moves; all the others are drawn once.
-    val turn = if (part.flows) rememberTurn(3000) else null
+    val turn = if (part.flows) restingTurn(3000) else null
     return drawBehind {
         val beyond = gap.toPx() / 2f
         // Each part has the middle of its row in the middle, and one pixel in common with the next.

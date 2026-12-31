@@ -48,11 +48,17 @@ for p in ["POST_NOTIFICATIONS", "ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"
 names = [os.path.basename(a)[:-4] for a in apks]
 first = True
 sh("logcat -c")
+stream = open("/tmp/stream.txt", "wb"); subprocess.Popen(["adb", "logcat"], stdout=stream)
+import atexit
+def last_words():
+    if subprocess.run(["adb", "get-state"], capture_output=True, text=True).stdout.strip() != "device":
+        print("EMULATOR GONE"); print("\n".join(open("/tmp/stream.txt", errors="replace").read().split("\n")[-160:]))
+atexit.register(last_words)
 for apk, v in zip(apks[1:], names[1:]):
     offer(apk, v)
     before = version(); print("STEP from", before, "to", v, flush=True)
     sh(f"am start -W -n {APP}/com.example.MainActivity")
-    time.sleep(12)
+    for t in range(12): time.sleep(1); print("ALIVE", t, adb("get-state").strip(), sh(f"pidof {APP}").strip(), flush=True)
     if first:
         for _ in range(60):
             ns = nodes(); s = find("Start .*|旅をはじめる.*", ns)

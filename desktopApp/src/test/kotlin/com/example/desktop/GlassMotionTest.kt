@@ -651,7 +651,13 @@ class GlassMotionTest {
                 com.example.core.uikit.UiActivity.putAway = true
                 run(60)
                 val first = run(1)
-                val away = (1..6).count { !run(7).contentEquals(first) }
+                val away = (1..6).count {
+                    val later = run(7)
+                    // Where it moved, for whoever has to look for it.
+                    val spots = later.indices.filter { later[it] != first[it] }.map { it / 4 }
+                    if (spots.isNotEmpty()) println("STILL $style moved x ${spots.minOf { it % 1200 }}..${spots.maxOf { it % 1200 }}, y ${spots.min() / 1200}..${spots.max() / 1200}")
+                    spots.isNotEmpty()
+                }
                 println("STILL $style: $away of 6 pictures differ while put away")
                 if (away > 0) busy += "$style $away"
             } finally {

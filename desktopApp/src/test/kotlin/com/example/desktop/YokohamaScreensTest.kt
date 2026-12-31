@@ -253,7 +253,7 @@ class YokohamaScreensTest {
                     val behind = seen[seen.size / 2]
                     contrastRatio(ink.compositeOver(behind), behind)
                 }
-                if (worst < 3f && met.add("$text $ink")) faint += "%.1f".format(worst) + " $where: $text (#%08X)".format(ink.toArgb())
+                if (worst < 3f && met.add("$text $ink")) faint += "${"%.1f".format(worst)} $where: $text (${"#%08X".format(ink.toArgb())})"
             }
             image.close()
         }
