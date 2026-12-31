@@ -34,6 +34,7 @@ import com.example.core.uikit.LocalGlassLight
 import com.example.core.uikit.slosh
 import com.example.core.uikit.TabScreens
 import com.example.core.uikit.TabWay
+import com.example.core.uikit.UiActivity
 import com.example.data.prefs.ExpressiveThemeId
 import com.example.data.prefs.UiStyle
 import com.example.domain.BudgetCategorySegment
@@ -57,9 +58,18 @@ class GlassNatureTest {
     private val out = File("build/ui-nature").apply { mkdirs() }
 
     private class Film(val stage: Stage) {
+        // It is internal to the shared code, so its name on the JVM has an ending.
+        private val touched = UiActivity::class.java.methods.first { it.name.startsWith("touched") }
         var now = 0L
         val shots = mutableListOf<Image>()
+
+        /**
+         * Weather rests once nobody has touched the screen for half a minute by the real clock:
+         * a slow computer needs longer than that for these few pictures.
+         */
+        var somebodyIsHere = false
         fun run(frames: Int, every: Int = 0, millis: Long = 16) = repeat(frames) {
+            if (somebodyIsHere) touched.invoke(UiActivity)
             now += millis * 1_000_000L
             val image = stage.render(now)
             if (every > 0 && it % every == 0) shots += image else image.close()
@@ -272,6 +282,7 @@ class GlassNatureTest {
                 LiquidGlassCard(glowAccent = true) { Text("雨のときは水族館"); Text("傘を忘れずに") }
             }
         }) {
+            somebodyIsHere = true
             run(60)
             run(1, 1)
             val before = shots.last()
@@ -292,6 +303,7 @@ class GlassNatureTest {
     @Test
     fun snowFallsBehindTheCardsAndIceGrowsFromTheFrame() {
         for (dark in listOf(false, true)) film(if (dark) "snow_dark" else "snow", 411, 860, dark, GlassSky.of(if (dark) 1380 else 720, 73), { TwoCards() }) {
+            somebodyIsHere = true
             // The picture of the ice is made beside the screen.
             repeat(20) { run(6); Thread.sleep(120) }
             run(1, 1)
