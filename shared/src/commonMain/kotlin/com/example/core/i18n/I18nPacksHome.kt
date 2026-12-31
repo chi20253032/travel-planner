@@ -48,7 +48,7 @@ internal object I18nPacksHome {
         AppLanguage.EN, AppLanguage.SYSTEM -> HomeStrings(
             editPlanDesc = "Edit trip plan",
             liveProgressOn = "Live Update ON",
-            liveProgressTitle = "Android 16 Live Updates Progress",
+            liveProgressTitle = "Follow the trip in a notification",
             liveProgressActiveSub = "Streaming live progress in status bar & lock screen",
             statusPlanned = "Planned",
             statusConsidering = "Considering",
@@ -90,7 +90,7 @@ internal object I18nPacksHome {
         AppLanguage.ZH_CN -> HomeStrings(
             editPlanDesc = "编辑旅行计划",
             liveProgressOn = "实时通知已开启",
-            liveProgressTitle = "Android 16 实时进度通知",
+            liveProgressTitle = "在通知里看旅行进度",
             liveProgressActiveSub = "正在状态栏和锁屏显示实时行程进度",
             statusPlanned = "计划中",
             statusConsidering = "考虑中",
@@ -132,7 +132,7 @@ internal object I18nPacksHome {
         AppLanguage.ZH_TW -> HomeStrings(
             editPlanDesc = "編輯旅行計畫",
             liveProgressOn = "即時通知 ON",
-            liveProgressTitle = "Android 16 即時更新進度",
+            liveProgressTitle = "在通知中看旅行進度",
             liveProgressActiveSub = "正在狀態列與鎖定畫面顯示即時行程進度",
             statusPlanned = "計畫中",
             statusConsidering = "考慮中",
@@ -174,7 +174,7 @@ internal object I18nPacksHome {
         AppLanguage.KO -> HomeStrings(
             editPlanDesc = "여행 계획 수정",
             liveProgressOn = "실시간 알림 ON",
-            liveProgressTitle = "Android 16 라이브 업데이트 진행도",
+            liveProgressTitle = "알림으로 여행 진행 보기",
             liveProgressActiveSub = "상태 표시줄과 잠금 화면에 여행 진행 상태 표시 중",
             statusPlanned = "계획 중",
             statusConsidering = "검토 중",
@@ -216,7 +216,7 @@ internal object I18nPacksHome {
         AppLanguage.ES -> HomeStrings(
             editPlanDesc = "Editar plan de viaje",
             liveProgressOn = "Aviso en vivo ON",
-            liveProgressTitle = "Progreso Android 16 Live Updates",
+            liveProgressTitle = "Seguir el viaje en una notificación",
             liveProgressActiveSub = "Mostrando progreso en barra y pantalla de bloqueo",
             statusPlanned = "Planeando",
             statusConsidering = "En mente",
@@ -258,7 +258,7 @@ internal object I18nPacksHome {
         AppLanguage.FR -> HomeStrings(
             editPlanDesc = "Modifier le voyage",
             liveProgressOn = "Suivi Live ON",
-            liveProgressTitle = "Progression Android 16 Live Updates",
+            liveProgressTitle = "Suivre le voyage dans une notification",
             liveProgressActiveSub = "Progression affichée sur l'écran de verrouillage",
             statusPlanned = "Planifié",
             statusConsidering = "À l'étude",
@@ -300,7 +300,7 @@ internal object I18nPacksHome {
         AppLanguage.DE -> HomeStrings(
             editPlanDesc = "Reiseplan bearbeiten",
             liveProgressOn = "Live-Update AN",
-            liveProgressTitle = "Android 16 Live-Updates Fortschritt",
+            liveProgressTitle = "Die Reise in einer Mitteilung verfolgen",
             liveProgressActiveSub = "Live-Fortschritt in Statusleiste & Sperrbildschirm",
             statusPlanned = "Geplant",
             statusConsidering = "Vorgemerkt",
@@ -342,7 +342,7 @@ internal object I18nPacksHome {
         AppLanguage.PT -> HomeStrings(
             editPlanDesc = "Editar viagem",
             liveProgressOn = "Aviso ao vivo ON",
-            liveProgressTitle = "Progresso Android 16 Live Updates",
+            liveProgressTitle = "Acompanhar a viagem numa notificação",
             liveProgressActiveSub = "Mostrando progresso na barra e tela de bloqueio",
             statusPlanned = "Planejado",
             statusConsidering = "Em análise",
