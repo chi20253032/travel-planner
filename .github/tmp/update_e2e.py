@@ -41,7 +41,7 @@ def offer(apk, v):
     serving["/latest.json"] = json.dumps({"tag_name": "v" + v, "name": v, "body": open("RELEASE_NOTES.md").read(), "html_url": base, "published_at": "", "assets": [
         {"name": "travel-planner.apk", "browser_download_url": base + "/travel-planner.apk", "size": len(b)},
         {"name": "travel-planner.apk.sha256", "browser_download_url": base + "/travel-planner.apk.sha256", "size": 90}]}).encode()
-adb("wait-for-device"); sh("wm size 1080x2280"); sh("wm density 420")
+adb("wait-for-device"); sh("setprop debug.hwui.renderer skiagl"); print("renderer", sh("getprop debug.hwui.renderer; getprop ro.hwui.use_vulkan")); sh("wm size 1080x2280"); sh("wm density 420")
 print(adb("install", apks[0]))
 adb("reverse", "tcp:8765", "tcp:8765")
 for p in ["POST_NOTIFICATIONS", "ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"]: sh(f"pm grant {APP} android.permission.{p}")
