@@ -1,6 +1,6 @@
 package com.example.desktop
 
-import com.example.core.i18n.SaidText
+import com.example.core.platform.fileWindow
 import com.example.data.prefs.UiStyle
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -56,8 +56,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import java.awt.Dimension
-import java.awt.FileDialog
-import java.awt.Frame
 import java.awt.datatransfer.DataFlavor
 import java.awt.dnd.DnDConstants
 import java.awt.dnd.DropTarget
@@ -280,8 +278,7 @@ fun main(args: Array<String>) {
 
         fun openImportDialog() {
             appScope.launch(Dispatchers.IO) {
-                val dlg = FileDialog(null as Frame?, v70.desktopImportFileBtn, FileDialog.LOAD)
-                dlg.isVisible = true
+                val dlg = fileWindow(v70.desktopImportFileBtn, strings.language)
                 val dir = dlg.directory
                 val file = dlg.file
                 if (!dir.isNullOrBlank() && !file.isNullOrBlank()) {
@@ -298,10 +295,7 @@ fun main(args: Array<String>) {
                 val planIds = state.plans.map { it.id }
                 val bundles = controller.buildPortableBundlesForPlans(planIds)
                 val jsonText = CloudShareCodeManager.exportMultiToJson(bundles)
-                val dlg = FileDialog(null as Frame?, SaidText.say("旅行をファイルに書き出す", strings.language), FileDialog.SAVE).apply {
-                    file = "family-travel-plans.json"
-                    isVisible = true
-                }
+                val dlg = fileWindow("旅行をファイルに書き出す", strings.language, save = "family-travel-plans.json")
                 val dir = dlg.directory
                 val file = dlg.file
                 if (!dir.isNullOrBlank() && !file.isNullOrBlank()) {

@@ -18,13 +18,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -76,7 +70,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -176,12 +169,7 @@ fun DynamicLiquidTopIsland(
     val flatBar = !style.original && !style.liquid
     val shape = if (flatBar) RectangleShape else RoundedCornerShape(islandCorner.coerceAtLeast(16.dp))
 
-    val dotScale = if (UiActivity.putAway) remember { mutableFloatStateOf(1f) } else rememberInfiniteTransition(label = "m3e_island_dot_pulse").animateFloat(
-        initialValue = 0.88f,
-        targetValue = 1.24f,
-        animationSpec = infiniteRepeatable(tween(1200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "m3e_island_dot_scale"
-    )
+    val dotScale = heartbeat(0.88f, 1.24f, 1200)
 
     val flowConfig = LocalFlowGradientConfig.current
     val useFlowingBorder = flowConfig.enabled && (expanded || famCode.isNotBlank() || serverRunning)

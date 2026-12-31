@@ -1,0 +1,40 @@
+package com.example.core.uikit
+
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.FloatState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.util.lerp
+import kotlinx.coroutines.delay
+import kotlin.time.TimeSource
+
+private const val RESTS_AFTER_MS = 30_000L
+
+/**
+ * A slow heartbeat between [from] and [to], [half] milliseconds each way. While one dot beats, a computer paints its
+ * whole window sixty times a second, glass and all. So it rests when nobody has touched the app for half a minute, or
+ * when the window is put away, and beats again with the next touch.
+ */
+@Composable
+internal fun heartbeat(from: Float, to: Float, half: Int): FloatState {
+    val size = remember { mutableFloatStateOf(1f) }
+    LaunchedEffect(from, to, half) {
+        if (!moves()) return@LaunchedEffect
+        val opened = TimeSource.Monotonic.markNow()
+        fun rests() = UiActivity.putAway || minOf(UiActivity.millisSinceTouch, opened.elapsedNow().inWholeMilliseconds) > RESTS_AFTER_MS
+        while (true) {
+            // Always from the smallest to the largest and back, so that it stops and starts without a jump.
+            val start = withInfiniteAnimationFrameNanos { it }
+            var at: Float
+            do {
+                at = (withInfiniteAnimationFrameNanos { it } - start) / 1e6f / half
+                size.floatValue = lerp(from, to, FastOutSlowInEasing.transform((if (at < 1f) at else 2f - at).coerceIn(0f, 1f)))
+            } while (at < 2f)
+            while (rests()) delay(300)
+        }
+    }
+    return size
+}

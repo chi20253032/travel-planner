@@ -183,6 +183,28 @@ fun pictureToRead(file: File): ByteArray? = runCatching {
     java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(small, "jpg", it) }.toByteArray()
 }.getOrNull()
 
+private const val PICTURES = "*.png;*.jpg;*.jpeg;*.webp"
+
+/**
+ * The window of the system for choosing a file, in front of ours and in the words of the app. Windows ignores the
+ * filter that Java offers, but takes a pattern in place of a name; elsewhere it is the other way round.
+ */
+fun fileWindow(title: String, language: AppLanguage, save: String? = null, only: String? = null, several: Boolean = false): FileDialog {
+    val ours = java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().activeWindow as? Frame
+    val windows = System.getProperty("os.name").orEmpty().startsWith("Windows")
+    return FileDialog(ours, com.example.core.i18n.SaidText.say(title, language), if (save != null) FileDialog.SAVE else FileDialog.LOAD).apply {
+        isMultipleMode = several
+        when {
+            save != null -> file = save
+            only != null && windows -> file = only
+            only != null -> only.split(";").map { it.removePrefix("*") }.let { ends ->
+                setFilenameFilter { _, name -> ends.any { name.endsWith(it, ignoreCase = true) } }
+            }
+        }
+        isVisible = true
+    }
+}
+
 @Composable
 actual fun rememberPlatformImagePicker(
     maxItems: Int,
@@ -190,18 +212,12 @@ actual fun rememberPlatformImagePicker(
     onPicked: (List<PickedMediaResult>) -> Unit
 ): () -> Unit {
     val scope = rememberCoroutineScope()
-    return remember(maxItems, includeBase64) {
+    val language = LocalAppStrings.current.language
+    return remember(maxItems, includeBase64, language) {
         {
             scope.launch(Dispatchers.IO) {
                 val results = runCatching {
-                    val dialog = FileDialog(null as Frame?, "Select Image", FileDialog.LOAD).apply {
-                        isMultipleMode = maxItems > 1
-                        setFilenameFilter { _, name ->
-                            val lower = name.lowercase(Locale.ROOT)
-                            lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".webp")
-                        }
-                        isVisible = true
-                    }
+                    val dialog = fileWindow("写真を選ぶ", language, only = PICTURES, several = maxItems > 1)
                     dialog.files.take(maxItems).mapNotNull { file ->
                         val b64 = if (includeBase64) {
                             pictureToRead(file)?.let { Base64.getEncoder().encodeToString(it) }
@@ -304,7 +320,6 @@ actual fun PlatformHtmlPreviewBox(
     val strings = LocalAppStrings.current
     val tokens = LocalLiquidGlassTokens.current
     val safeHtml = remember(html, language) { ShioriHtmlSanitizer.sanitize(html, language = language) }
-    val stats = remember(safeHtml) { ShioriHtmlSanitizer.inspectStats(safeHtml) }
     val extractedTitle = remember(safeHtml) {
         Regex("""<title>(.*?)</title>""", RegexOption.IGNORE_CASE).find(safeHtml)?.groupValues?.getOrNull(1)
             ?.ifBlank { strings.modals.shioriStudioTitle } ?: strings.modals.shioriStudioTitle
@@ -340,7 +355,7 @@ actual fun PlatformHtmlPreviewBox(
                     modifier = Modifier.weight(1f)
                 )
                 ExpressiveBadgeChip(
-                    text = "HTML ${stats.lineCount}L · ${stats.svgCount} SVG",
+                    text = com.example.core.i18n.said("文章の下見"),
                     selected = true
                 )
             }
@@ -533,14 +548,12 @@ actual fun rememberPlatformJsonExporter(
     onResult: (ok: Boolean, errorMessage: String?) -> Unit
 ): (defaultFileName: String, jsonContent: String) -> Unit {
     val scope = rememberCoroutineScope()
-    return remember {
+    val language = LocalAppStrings.current.language
+    return remember(language) {
         { defaultFileName, jsonContent ->
             scope.launch(Dispatchers.IO) {
                 val res = runCatching {
-                    val dialog = FileDialog(null as Frame?, defaultFileName, FileDialog.SAVE).apply {
-                        file = defaultFileName
-                        isVisible = true
-                    }
+                    val dialog = fileWindow("ファイルに保存する", language, save = defaultFileName)
                     val chosen = dialog.file ?: return@runCatching false
                     val outFile = File(dialog.directory, chosen)
                     outFile.writeText(jsonContent, Charsets.UTF_8)
@@ -561,13 +574,12 @@ actual fun rememberPlatformJsonImporter(
     onError: (String) -> Unit
 ): () -> Unit {
     val scope = rememberCoroutineScope()
-    return remember {
+    val language = LocalAppStrings.current.language
+    return remember(language) {
         {
             scope.launch(Dispatchers.IO) {
                 val res = runCatching {
-                    val dialog = FileDialog(null as Frame?, "Import JSON", FileDialog.LOAD).apply {
-                        isVisible = true
-                    }
+                    val dialog = fileWindow("旅行のファイルを選ぶ", language, only = "*.json")
                     val chosen = dialog.file ?: return@runCatching null
                     val file = File(dialog.directory, chosen)
                     require(file.length() <= 6L * 1024L * 1024L) { "File exceeds 6MB limit" }
@@ -575,7 +587,7 @@ actual fun rememberPlatformJsonImporter(
                 }
                 withContext(Dispatchers.Main) {
                     res.onSuccess { text -> if (text != null) onLoaded(text) }
-                        .onFailure { onError(it.localizedMessage ?: "Import error") }
+                        .onFailure { onError(it.localizedMessage ?: "読みこめませんでした") }
                 }
             }
         }
@@ -818,14 +830,12 @@ actual fun rememberPlatformFileExporter(
     onResult: (ok: Boolean, errorMessage: String?) -> Unit
 ): (defaultFileName: String, content: String) -> Unit {
     val scope = rememberCoroutineScope()
-    return remember(mimeType, dialogTitle) {
+    val language = LocalAppStrings.current.language
+    return remember(mimeType, dialogTitle, language) {
         { defaultFileName, content ->
             scope.launch(Dispatchers.IO) {
                 val res = runCatching {
-                    val dialog = FileDialog(null as Frame?, dialogTitle, FileDialog.SAVE).apply {
-                        file = defaultFileName
-                        isVisible = true
-                    }
+                    val dialog = fileWindow(dialogTitle, language, save = defaultFileName)
                     val chosen = dialog.file ?: return@runCatching false
                     val outFile = File(dialog.directory, chosen)
                     outFile.writeText(content, Charsets.UTF_8)
@@ -846,17 +856,12 @@ actual fun rememberPlatformGenericFileImporter(
     onError: (String) -> Unit
 ): () -> Unit {
     val scope = rememberCoroutineScope()
-    return remember {
+    val language = LocalAppStrings.current.language
+    return remember(language) {
         {
             scope.launch(Dispatchers.IO) {
                 val res = runCatching {
-                    val dialog = FileDialog(null as Frame?, "Import File (.json / .ics / Image)", FileDialog.LOAD).apply {
-                        setFilenameFilter { _, name ->
-                            val l = name.lowercase()
-                            l.endsWith(".json") || l.endsWith(".ics") || l.endsWith(".png") || l.endsWith(".jpg") || l.endsWith(".jpeg") || l.endsWith(".webp")
-                        }
-                        isVisible = true
-                    }
+                    val dialog = fileWindow("旅行のファイルか写真を選ぶ", language, only = "*.json;*.ics;$PICTURES")
                     val chosen = dialog.file ?: return@runCatching null
                     val file = File(dialog.directory, chosen)
                     val lower = chosen.lowercase()
@@ -874,7 +879,7 @@ actual fun rememberPlatformGenericFileImporter(
                     res.onSuccess { triple ->
                         if (triple != null) onLoaded(triple.first, triple.second, triple.third)
                     }.onFailure {
-                        onError(it.localizedMessage ?: "Import error")
+                        onError(it.localizedMessage ?: "読みこめませんでした")
                     }
                 }
             }
