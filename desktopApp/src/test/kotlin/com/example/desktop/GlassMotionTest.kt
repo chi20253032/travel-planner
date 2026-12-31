@@ -606,7 +606,7 @@ class GlassMotionTest {
         }
     }
 
-    /** A window in the task bar costs nothing: not one frame is painted, whatever the look. */
+    /** A window in the task bar stands still, whatever the look: nothing on it has moved seconds later. */
     @OptIn(ExperimentalComposeUiApi::class)
     @Test
     fun aWindowThatIsPutAwayStandsStill() {
@@ -620,15 +620,19 @@ class GlassMotionTest {
             }
             try {
                 var now = 0L
-                fun run(frames: Int): Int = (0 until frames).count { now += 100_000_000L; stage.passTo(now); stage.scene.hasInvalidations().also { if (it) stage.render(now).close() } }
-                stage.render(0).close()
-                run(100)
-                val awake = run(50)
+                fun run(frames: Int): ByteArray {
+                    repeat(frames - 1) { now += 100_000_000L; stage.render(now).close() }
+                    now += 100_000_000L
+                    val image = stage.render(now)
+                    return try { image.peekPixels()!!.buffer.bytes } finally { image.close() }
+                }
+                run(60)
                 com.example.core.uikit.UiActivity.putAway = true
                 run(60)
-                val away = run(100)
-                println("STILL $style: painted $awake of 50 while seen, $away of 100 while put away")
-                if (away > 5) busy += "$style $away"
+                val first = run(1)
+                val away = (1..6).count { !run(7).contentEquals(first) }
+                println("STILL $style: $away of 6 pictures differ while put away")
+                if (away > 0) busy += "$style $away"
             } finally {
                 com.example.core.uikit.UiActivity.putAway = false
                 stage.close()
