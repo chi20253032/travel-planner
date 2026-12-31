@@ -220,8 +220,12 @@ fun dyedGlass(color: Color, behind: Color): Color {
 /** [color] as deep dye that [ink], which is light, can be read on in front of all of [behind]; null when that is not what it is. */
 fun solveDye(color: Color, ink: Color, behind: List<Color>, contrast: Float, night: Boolean = false): Color? {
     if (ink.luminance() < 0.6f || !color.copy(alpha = DEEP).isDeepDye()) return null
+    // As bright as the words allow: a dark red would look like wood.
+    val high = maxOf(color.red, color.green, color.blue)
+    val more = (0.80f / high).coerceAtLeast(1f)
+    val bright = Color(color.red * more, color.green * more, color.blue * more)
     for (step in 0..24) {
-        val dye = lerp(color.copy(alpha = 1f), Color.Black, step / 32f).copy(alpha = if (night) DEEP_AT_NIGHT else DEEP)
+        val dye = lerp(bright, Color.Black, step / 32f).copy(alpha = if (night) DEEP_AT_NIGHT else DEEP)
         if (behind.all { contrastRatio(ink, dyedGlass(dye, it)) >= contrast }) return dye
     }
     return null

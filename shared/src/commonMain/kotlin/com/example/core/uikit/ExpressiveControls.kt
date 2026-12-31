@@ -56,6 +56,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -746,7 +747,9 @@ fun ExpressiveWaveProgressBar(
             .height(height.coerceAtLeast(10.dp))
             .movesAlone(),
         color = activeColor,
-        trackColor = trackColor
+        trackColor = trackColor,
+        // A wave that rolls on for ever keeps a whole window being painted.
+        waveSpeed = if (rests()) 0.dp else WavyProgressIndicatorDefaults.LinearDeterminateWavelength
     )
 }
 
@@ -776,7 +779,8 @@ fun ExpressiveCircularWavyProgress(
         progress = { animProgress },
         modifier = modifier.size(size).movesAlone(),
         color = color,
-        trackColor = progressTrack()
+        trackColor = progressTrack(),
+        waveSpeed = if (rests()) 0.dp else WavyProgressIndicatorDefaults.CircularWavelength
     )
 }
 

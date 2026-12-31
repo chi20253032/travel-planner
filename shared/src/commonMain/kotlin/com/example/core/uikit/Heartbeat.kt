@@ -5,13 +5,30 @@ import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.util.lerp
 import kotlinx.coroutines.delay
 import kotlin.time.TimeSource
 
 private const val RESTS_AFTER_MS = 30_000L
+
+/** True when nobody has touched the app for half a minute or can see it. Turns false again with the next touch. */
+@Composable
+internal fun rests(): Boolean {
+    var rests by remember { mutableStateOf(UiActivity.putAway) }
+    LaunchedEffect(Unit) {
+        val opened = TimeSource.Monotonic.markNow()
+        while (true) {
+            rests = UiActivity.putAway || minOf(UiActivity.millisSinceTouch, opened.elapsedNow().inWholeMilliseconds) > RESTS_AFTER_MS
+            delay(300)
+        }
+    }
+    return rests
+}
 
 /**
  * A slow heartbeat between [from] and [to], [half] milliseconds each way. While one dot beats, a computer paints its
