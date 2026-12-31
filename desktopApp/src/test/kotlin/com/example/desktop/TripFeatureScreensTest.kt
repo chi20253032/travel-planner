@@ -295,6 +295,10 @@ class TripFeatureScreensTest {
             screen.type("ai_prompt_input", "雨の日の案 $style")
             screen.enter("ai_prompt_input")
             assertTrue(controller.aiMessages.value.any { it.isUser && it.text == "雨の日の案 $style" })
+            // The answer has come into view meanwhile.
+            screen.wait()
+            repeat(30) { if (!screen.has("ai_prompt_input")) screen.scroll(-500f) }
+            screen.bring("ai_prompt_input")
             assertEquals("", screen.written("ai_prompt_input"))
             screen.stage.close()
             repeat(100) { if (controller.isAiThinking.value) Thread.sleep(100) }
