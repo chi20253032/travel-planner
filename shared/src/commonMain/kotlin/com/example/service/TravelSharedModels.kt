@@ -21,6 +21,8 @@ import com.example.data.models.TimelineItem
 import com.example.shared.AppBuildInfo
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.double
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
@@ -103,7 +105,17 @@ data class CurrencyRates(
     val krwRate: Double,
     val twdRate: Double,
     val date: String
-)
+) {
+    companion object {
+        /** One entry for each currency. A rate that is missing is an error: a made-up one would be paid for in a shop. */
+        fun parse(entries: JsonArray): CurrencyRates {
+            val rows = entries.map { it.jsonObject }
+            fun word(row: JsonObject, key: String) = row[key]?.jsonPrimitive?.content.orEmpty()
+            fun rate(currency: String) = rows.first { word(it, "quote").equals(currency, ignoreCase = true) }.getValue("rate").jsonPrimitive.double.also { require(it > 0) }
+            return CurrencyRates("JPY", rate("USD"), rate("EUR"), rate("KRW"), rate("TWD"), rows.minOf { word(it, "date") })
+        }
+    }
+}
 
 @Serializable
 @Immutable
@@ -537,8 +549,8 @@ object SharedTravelApisService {
             val root = jsonParser.parseToJsonElement(body).jsonObject
             val current = root["current"]?.jsonObject ?: JsonObject(emptyMap())
             val daily = root["daily"]?.jsonObject ?: JsonObject(emptyMap())
-            val temp = current["temperature_2m"]?.jsonPrimitive?.doubleOrNull ?: 20.0
-            val wmo = current["weather_code"]?.jsonPrimitive?.intOrNull ?: 1
+            val temp = current["temperature_2m"]?.jsonPrimitive?.doubleOrNull ?: error(strings.services.weatherOfflineError)
+            val wmo = current["weather_code"]?.jsonPrimitive?.intOrNull ?: error(strings.services.weatherOfflineError)
             val maxT = daily["temperature_2m_max"]?.jsonArray?.firstOrNull()?.jsonPrimitive?.doubleOrNull ?: temp
             val minT = daily["temperature_2m_min"]?.jsonArray?.firstOrNull()?.jsonPrimitive?.doubleOrNull ?: temp
             val rain = daily["precipitation_probability_max"]?.jsonArray?.firstOrNull()?.jsonPrimitive?.intOrNull ?: 0
@@ -705,25 +717,12 @@ object SharedTravelApisService {
             operationName = "frankfurter_currency"
         ) {
             val (code, body) = platformHttpGetText(
-                "https://api.frankfurter.app/latest?from=JPY&to=USD,EUR,KRW",
+                "https://api.frankfurter.dev/v2/rates?base=jpy&quotes=usd,eur,krw,twd",
                 "FamilyTravelPlanner/${AppBuildInfo.APP_VERSION_NAME}"
             ).getOrThrow()
             if (code !in 200..299) error(strings.extra.fxErrorFmt.fmt(code))
-            val root = jsonParser.parseToJsonElement(body).jsonObject
-            val rates = root["rates"]?.jsonObject ?: JsonObject(emptyMap())
-            val usd = rates["USD"]?.jsonPrimitive?.doubleOrNull ?: 0.0065
-            val eur = rates["EUR"]?.jsonPrimitive?.doubleOrNull ?: 0.0060
-            val krw = rates["KRW"]?.jsonPrimitive?.doubleOrNull ?: 9.0
-            val date = root["date"]?.jsonPrimitive?.content.orEmpty()
-            AppDiagnosticsLog.info(DiagnosticCategory.API, "FX rates updated ($date)")
-            CurrencyRates(
-                base = "JPY",
-                usdRate = usd,
-                eurRate = eur,
-                krwRate = krw,
-                twdRate = usd * 32.0,
-                date = date
-            )
+            CurrencyRates.parse(jsonParser.parseToJsonElement(body).jsonArray)
+                .also { AppDiagnosticsLog.info(DiagnosticCategory.API, "FX rates updated (${it.date})") }
         }
     }
 }

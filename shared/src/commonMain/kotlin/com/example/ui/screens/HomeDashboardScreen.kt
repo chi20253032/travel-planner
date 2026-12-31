@@ -1041,7 +1041,7 @@ fun HomeDashboardScreen(
                                 ExpressiveBadgeChip("USD $${(jpy * rates.usdRate).formatDecimal(2)}", glyph = "currency")
                                 ExpressiveBadgeChip("EUR €${(jpy * rates.eurRate).formatDecimal(2)}", glyph = "currency")
                                 ExpressiveBadgeChip("KRW ₩${(jpy * rates.krwRate).formatDecimal(0)}", glyph = "currency")
-                                ExpressiveBadgeChip("TWD ~NT$${(jpy * rates.twdRate).formatDecimal(0)}", glyph = "currency")
+                                ExpressiveBadgeChip("TWD NT$${(jpy * rates.twdRate).formatDecimal(0)}", glyph = "currency")
                             }
                         }
 
