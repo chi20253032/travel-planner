@@ -87,6 +87,9 @@ class TravelHelpersTest {
         assertEquals(hint.leaveAtMinutes - 11 * 60, hint.minutesLeft)
         val rain = WeatherForecastData("姫路", 20.0, 22.0, 15.0, 70, 61, "雨", "")
         assertEquals(listOf("傘（雨 70%）", "タオル"), TodayGuide.toBring(status, rain, emptyList()))
+        fun bring(activity: String) = TodayGuide.toBring(TripDay.status(plan, listOf(stop(1, 1, "13:00", activity)), 11 * 60) { 0L }!!, null, emptyList())
+        assertEquals("a town with the sea in its name", emptyList<String>(), bring("熱海へ移動"))
+        assertEquals(listOf("着替え・タオル"), bring("熱海の海で泳ぐ"))
         val unknown = TodayGuide.departure(TripDay.status(plan, day.map { it.copy(latitude = null) }, 11 * 60) { 0L }!!)!!
         assertNull(unknown.travelMinutes)
         assertEquals(12 * 60 + 50, unknown.leaveAtMinutes)

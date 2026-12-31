@@ -58,12 +58,15 @@ object TodayGuide {
             if (weather.maxTempCelsius >= 28) add("帽子・飲み物・塩分")
             if (weather.minTempCelsius <= 8) add("上着・手袋")
         }
-        val open = status.todayItems.filterNot { it.isDone }.joinToString(" ") { "${it.activity} ${it.note}" }
+        val open = status.todayItems.filterNot { it.isDone }.joinToString(" ") { "${it.activity} ${it.note}" }.replace(ONLY_NAMES, "")
         PLACES.forEach { (words, thing) -> if (words.any { it in open }) add(thing) }
         checklist.filter { !it.isChecked && !it.name.startsWith(TripDay.CHECKOUT_PREFIX) }.take(3).forEach {
             add(it.name.trim() + if (it.assignee.isBlank()) "" else "（${it.assignee.trim()}）")
         }
     }.distinct()
+
+    /** Towns with the sea, a castle or a temple in their name only: nobody needs a towel to go to Atami. */
+    private val ONLY_NAMES = Regex("熱海|東海|宮城|茨城|城崎|吉祥寺|高円寺|国分寺")
 
     private val PLACES = listOf(
         listOf("夜行", "夜間バス", "深夜バス") to "ネックピロー・アイマスク・耳栓・歯みがき",
