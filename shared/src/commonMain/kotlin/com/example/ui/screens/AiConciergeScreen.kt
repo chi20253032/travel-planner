@@ -81,6 +81,9 @@ import com.example.core.uikit.LiquidGlassCard
 import com.example.service.AiPresetsCatalog
 import com.example.ui.features.PlanScriptStudioLaunchCard
 import com.example.ui.features.PlanScriptStudioModal
+import com.example.service.AiKeyState
+import com.example.ui.features.AiKeyCard
+import com.example.ui.features.AiKeyKeptRow
 import com.example.ui.state.TravelPlannerController
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -96,6 +99,7 @@ fun AiConciergeScreen(
     val streamingText by controller.aiStreamingText.collectAsState()
     val aiError by controller.aiErrorMessage.collectAsState()
     val isThinking by controller.isAiThinking.collectAsState()
+    val aiKey by controller.aiKeyState.collectAsState()
     val pendingProposals by controller.pendingAiProposals.collectAsState()
     val tokens = LocalLiquidGlassTokens.current
     val strings = LocalAppStrings.current
@@ -179,6 +183,7 @@ fun AiConciergeScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (aiKey == AiKeyState.KEPT) AiKeyKeptRow(controller)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -284,6 +289,10 @@ fun AiConciergeScreen(
                         }
                     }
                 }
+            }
+
+            if (aiKey == AiKeyState.MISSING) {
+                item(key = "ai_key_card") { AiKeyCard(controller) }
             }
 
             if (onOpenShioriStudio != null) {
@@ -518,7 +527,7 @@ fun AiConciergeScreen(
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = com.example.core.i18n.PlainErrors.plain(aiError.orEmpty(), strings.language),
+                                        text = SaidText.say(com.example.core.i18n.PlainErrors.plain(aiError.orEmpty(), strings.language), strings.language),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

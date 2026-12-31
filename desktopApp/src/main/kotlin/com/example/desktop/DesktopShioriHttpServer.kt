@@ -148,7 +148,7 @@ internal class DesktopShioriHttpServer(
                 taxiBookings = state.taxiBookings.filter { it.travelId == activePlan.id },
                 agentMemories = state.agentMemories,
                 aiModels = AiPresetsCatalog.RECOMMENDED_MODELS.map { it.id },
-                hasGeminiKey = !System.getenv("GEMINI_API_KEY").isNullOrBlank(),
+                hasGeminiKey = DesktopAiAndUpdateService.hasConfiguredGeminiKey(),
                 hasRealPlan = true,
                 languageOverride = lang
             )

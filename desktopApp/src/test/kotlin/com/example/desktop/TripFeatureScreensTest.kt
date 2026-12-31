@@ -16,6 +16,7 @@ import com.example.core.designsystem.FamilyTravelExpressiveTheme
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.AppLocalization
 import com.example.data.catalog.TripTool
+import com.example.ui.screens.AiConciergeScreen
 import com.example.ui.screens.CollabAndToolsScreen
 import com.example.ui.screens.HomeDashboardScreen
 import com.example.data.models.TimelineItem
@@ -236,6 +237,18 @@ class TripFeatureScreensTest {
         assertTrue(setup.says("もう一度試す") || setup.says("Try again"))
         setup.picture("update_window")
         setup.stage.close()
+    }
+
+    @Test
+    fun theDeviceSaysHowToGetTheAiReady() {
+        val controller = planner()
+        listOf("M3E", "LIQUID").forEach { style ->
+            val screen = on(style, 1000) { AiConciergeScreen(bottomPadding = 0.dp, controller = controller) }
+            assertTrue(screen.has("ai_key_card") && screen.says("パソコンでAIを使う準備"))
+            screen.type("ai_key_field", "AIza1234")
+            screen.picture("ai_key_$style")
+            screen.stage.close()
+        }
     }
 
     @Test

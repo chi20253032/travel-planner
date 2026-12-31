@@ -60,8 +60,11 @@ object DesktopAiAndUpdateService {
 
     fun hasConfiguredGeminiKey(): Boolean = resolveGeminiApiKey().isNotBlank()
 
-    private fun resolveGeminiApiKey(): String =
-        (System.getenv("GEMINI_API_KEY") ?: System.getProperty("GEMINI_API_KEY")).orEmpty().trim()
+    val key = DesktopAiKey()
+
+    private const val NO_KEY = "AIを使うには、「AI旅ナビ」のタブの「パソコンでAIを使う準備」で鍵を入れてください"
+
+    private fun resolveGeminiApiKey(): String = key.value
 
     suspend fun fetchLatestGitHubRelease(): Result<GitHubReleaseInfo> {
         val url = "https://api.github.com/repos/${AppBuildInfo.GITHUB_OWNER}/${AppBuildInfo.GITHUB_REPO}/releases/latest"
@@ -147,7 +150,7 @@ object DesktopAiAndUpdateService {
         val strings = AppLocalization.stringsFor(language)
         val apiKey = resolveGeminiApiKey()
         if (apiKey.isBlank()) {
-            val err = "GEMINI_API_KEY environment variable is not configured for Desktop live Gemini requests."
+            val err = NO_KEY
             return@withContext GeminiReply(
                 displayText = err,
                 proposals = emptyList(),
@@ -258,7 +261,7 @@ object DesktopAiAndUpdateService {
         val apiKey = resolveGeminiApiKey()
         if (apiKey.isBlank()) {
             return@withContext Result.failure(
-                IllegalStateException("GEMINI_API_KEY is not configured for Desktop JSON planning.")
+                IllegalStateException(NO_KEY)
             )
         }
         val eff = AppLanguage.resolveEffective(language)
@@ -351,7 +354,7 @@ object DesktopAiAndUpdateService {
         val apiKey = resolveGeminiApiKey()
         if (apiKey.isBlank()) {
             return@withContext Result.failure(
-                IllegalStateException("GEMINI_API_KEY is not configured for Desktop Receipt OCR.")
+                IllegalStateException(NO_KEY)
             )
         }
         val cleanB64 = imageBase64.substringAfter("base64,", imageBase64).trim()
@@ -567,7 +570,7 @@ object DesktopAiAndUpdateService {
         val apiKey = resolveGeminiApiKey()
         if (apiKey.isBlank()) {
             return@withContext Result.failure(
-                IllegalStateException("GEMINI_API_KEY environment variable is not configured for Desktop AI script generation.")
+                IllegalStateException(NO_KEY)
             )
         }
         val prompt = com.example.service.PlanScriptEngine.buildExternalAiPromptTemplate(snapshot, instruction)

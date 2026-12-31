@@ -47,6 +47,8 @@ import com.example.service.FamilyGroupUi
 import com.example.service.FamilyNotificationEventUi
 import com.example.service.GitHubReleaseInfo
 import com.example.service.ObtainiumStatus
+import com.example.service.AiKeyState
+import com.example.service.NO_AI_KEY_NEEDED
 import com.example.service.OsmPoiResult
 import com.example.service.QuickDataUpdatePhase
 import com.example.service.ShioriPortableBundle
@@ -146,6 +148,14 @@ interface TravelPlannerController {
     val aiStreamingText: StateFlow<String>
     val aiErrorMessage: StateFlow<String?>
     val isAiThinking: StateFlow<Boolean>
+
+    /** Whether the AI needs a key of the family's own, as it does on a computer. */
+    val aiKeyState: StateFlow<AiKeyState> get() = NO_AI_KEY_NEEDED
+
+    /** Tries [key] and keeps it on this device; returns what is wrong with it, or null. */
+    suspend fun keepAiKey(key: String): String? = null
+    fun forgetAiKey() = Unit
+
     val isGeneratingAiShiori: StateFlow<Boolean>
     val pendingAiProposals: StateFlow<List<AiActionProposal>>
     val toastEvent: StateFlow<String?>

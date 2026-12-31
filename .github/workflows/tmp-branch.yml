@@ -11,7 +11,7 @@ jobs:
       fail-fast: false
       matrix:
         part:
-          - {name: app, run: "DesktopAppTest DesktopUpdateTest DesktopIconTest"}
+          - {name: app, run: "DesktopAppTest DesktopUpdateTest DesktopIconTest DesktopAiKeyTest"}
           - {name: screens-a, run: "TripFeatureScreensTest.theDevice*"}
           - {name: mouse, run: "UiStyleRenderTest.nothing*"}
     runs-on: ubuntu-latest

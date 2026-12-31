@@ -8,6 +8,7 @@
 - 更新の前に、新しくなったことを読めます
 - Windows版のアイコンが、スマホと同じ紙飛行機になりました。小さい画面でも窓がはみ出しません
 - パソコンでマウスを乗せると、ボタンの文字が灰色にかくれていたのを直しました
+- パソコンでもAIに相談できます。はじめの1回だけ、Googleで作った鍵を貼りつけます（前は、パソコンの中の設定を書きかえないと使えませんでした）
 - 時計のとなりのメニューが、アプリと同じ言葉になりました
 
 ## English
@@ -18,4 +19,5 @@
 - What is new can be read before updating
 - On Windows the app has the icon of the phone, and its window fits on small screens
 - The mouse no longer hides the words of a button behind a grey block
+- The AI can be asked on the computer too: paste a key made at Google once (before, the settings of the computer itself had to be changed)
 - The menu beside the clock speaks the language of the app

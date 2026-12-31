@@ -28,7 +28,7 @@ class SaidTextTest {
     @Test
     fun nothingWasForgotten() {
         val root = listOf(File("../shared"), File("shared")).first { it.isDirectory }.resolve("src/commonMain/kotlin/com/example/ui/features")
-        val cards = listOf("TripModeControlCenterCard", "UnifiedUpdateCenterCard", "AppUpdateSteps", "TripDayCard", "MealGuardCard", "UiStyleCard", "PlanScriptStudioModal", "QuickDataUpdateUi", "TodayModeModal", "TripRecapModal", "BookingsModal", "EarlierTripModal", "SavedCopiesCard", "DeviceCheckModal")
+        val cards = listOf("TripModeControlCenterCard", "UnifiedUpdateCenterCard", "AppUpdateSteps", "AiKeyCard", "TripDayCard", "MealGuardCard", "UiStyleCard", "PlanScriptStudioModal", "QuickDataUpdateUi", "TodayModeModal", "TripRecapModal", "BookingsModal", "EarlierTripModal", "SavedCopiesCard", "DeviceCheckModal")
         val plain = Regex("\"([^\"\\\\$]*[ぁ-んァ-ヶ一-龠][^\"\\\\$]*)\"")
         val samples = setOf("2日目", "出発", "配信", " 未取得", "新幹線")
         val missing = cards.flatMap { card ->

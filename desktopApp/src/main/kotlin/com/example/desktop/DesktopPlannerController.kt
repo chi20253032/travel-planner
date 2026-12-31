@@ -192,7 +192,7 @@ class DesktopPlannerController(
             AiChatBubble(
                 isUser = false,
                 text = currentStrings().services.greetingAiChat,
-                isLiveApi = !System.getenv("GEMINI_API_KEY").isNullOrBlank()
+                isLiveApi = DesktopAiAndUpdateService.hasConfiguredGeminiKey()
             )
         )
     )
@@ -1224,6 +1224,15 @@ class DesktopPlannerController(
             }
         }
     }
+
+    override val aiKeyState get() = DesktopAiAndUpdateService.key.state
+    override suspend fun keepAiKey(key: String): String? = DesktopAiAndUpdateService.key.keep(key).also { problem ->
+        if (problem == null) {
+            _aiErrorMessage.value = null
+            showToast(com.example.core.i18n.SaidText.say("AIが使えるようになりました", currentLanguage()))
+        }
+    }
+    override fun forgetAiKey() = DesktopAiAndUpdateService.key.forget()
 
     override fun sendAiPrompt(prompt: String, imageBase64: String?) {
         val lang = currentLanguage()
