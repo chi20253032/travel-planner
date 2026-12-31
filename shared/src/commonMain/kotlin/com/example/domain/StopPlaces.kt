@@ -46,6 +46,23 @@ object StopPlaces {
     internal fun towns(destinations: String): List<String> =
         destinations.asPlace().split("・", "、", ",", "/", "／", "→", "〜", "&", "＆", " ", "　").map { it.trim() }.filter { it.length >= 2 }.distinct().take(2)
 
+    private val KIND_OF_TOWN = Regex("(?:都|府|市|市内|駅|温泉|周辺|方面|旅行|観光)$")
+    private val BETWEEN_TOWNS = Regex("[・、,/／→〜&＆]")
+
+    /** Where [destinations] begins, when that is one of the [TOWNS] and not only holds its name: 東京都八丈町 is not in Tokyo. */
+    fun known(destinations: String): Pair<Double, Double>? = towns(destinations).firstOrNull()?.let { town ->
+        listOf(town, town.replace(KIND_OF_TOWN, "")).firstNotNullOfOrNull { name -> TOWNS.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value }
+    }
+
+    /** What to ask for the weather of [destinations]: nobody knows "横浜・鎌倉", but everybody 横浜. */
+    fun questions(destinations: String): List<String> {
+        val whole = destinations.trim()
+        return (if (BETWEEN_TOWNS.containsMatchIn(whole)) towns(whole) + whole else listOf(whole) + towns(whole)).distinct()
+    }
+
+    /** "ユニバーサル・スタジオ・ジャパン" is one name: the dot stands between foreign words. */
+    private val FOREIGN_NAME = Regex("[ァ-ヶー]・[ァ-ヶ]")
+
     /**
      * What to look for, the likeliest first; nothing where a stop is no place: a train, a rest, getting up.
      * "海遊館・天保山マーケットプレース" are two places, and "黒門市場・なんばグルメ散策" is first of all 黒門市場.
@@ -53,7 +70,9 @@ object StopPlaces {
     internal fun namesOf(stop: TimelineItem, accommodation: String): List<String> {
         if (TripRide.isRide(stop)) return emptyList()
         if (SLEEPS.containsMatchIn(stop.activity) && accommodation.asPlace().isNotEmpty()) return listOf(PlaceGuide.placeIn(accommodation)).filter { it.length >= 2 }
-        return stop.activity.split('・', '＆', '&', '/', '／', '、', '＋', '+', '→').flatMap { piece ->
+        val whole = PlaceGuide.placeIn(stop.activity).replace(DOING_THERE, "").trim(*MARKS)
+            .takeIf { FOREIGN_NAME.containsMatchIn(it) && !PlaceGuide.NO_PLACE.containsMatchIn(it) && it.length <= 40 }
+        return listOfNotNull(whole) + stop.activity.split('・', '＆', '&', '/', '／', '、', '＋', '+', '→').flatMap { piece ->
             // "昼食：まるや" is about まるや; a name that begins with a particle, as のと里山 does, stays whole.
             val rest = if (PlaceGuide.NO_PLACE.containsMatchIn(piece)) piece.replace(PlaceGuide.NO_PLACE, " ").trim(*PARTICLES) else piece
             val name = PlaceGuide.placeIn(rest).replace(DOING_THERE, "").trim(*MARKS)

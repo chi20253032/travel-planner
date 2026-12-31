@@ -7,6 +7,8 @@
 - リキッドグラスのみの見た目で、色のついたボタンが本物の色ガラスのように澄んだ色になりました（前は、うしろの色とまざって茶色や灰色にくすんでいました）。横のメニューには名前もつき、「保存しました」などのお知らせも、灰色の板でなく透明なガラスで出ます
 - 暗い画面で、行程の「1日目」などの見出しと、地図の拡大ボタンが読めなかったのを直しました
 - 行き先をまだ決めていない旅行に、知らない町の天気が出ていたのを直しました
+- 行き先が「横浜・鎌倉」のように2つある旅行でも、天気が出るようになりました。「東京都八丈町」に東京駅の天気が出ることもなくなりました
+- 「ユニバーサル・スタジオ・ジャパン」のように「・」が入った名前の場所も、地図に出せるようになりました
 - 金額・日にち・時刻を入れるとき、数字のキーボードが開くようになりました（前は、いつも日本語のキーボードでした）。時刻は「1030」と打てば10:30になります
 - チャット、持ち物、検索などで、Enterキーだけで送信・追加できるようになりました。パソコンのAIの欄では、Shiftを押しながらEnterで改行です
 - 予約メールの読み取りが、じゃらん・楽天トラベル・スマートEX・えきねっと・ANA・高速バスなどの形でも、名前・時刻・予約番号を正しく拾うようになりました（前は、宿の名前が「名」になったり、申し込んだ時刻が出発の時刻になったりしていました）
@@ -39,6 +41,8 @@
 - In the look of Liquid Glass alone, colored buttons are clear like dyed glass (before, they mixed with what is behind them and turned brown or gray), the menu at the side says what its pictures mean, and messages come in clear glass instead of a gray slab
 - In dark mode the headings of the days in the plan and the buttons on the map can be read
 - A trip without a destination no longer shows the weather of some unknown town
+- A trip to two towns ("Yokohama, Kamakura") shows the weather as well, and an island that belongs to Tokyo no longer shows that of Tokyo
+- Places whose Japanese name holds a dot, as Universal Studios Japan does, are found on the map
 - Amounts, days and times open the keyboard with the digits (before, it was always the one for words); "1030" becomes 10:30
 - Enter sends a chat message, adds an item and opens what a search found. In the AI field on a computer, Shift+Enter starts a new line
 - Booking mails are read right in more of the shapes shops write them: the name, the time and the number (before, the time of ordering could become the time of leaving)

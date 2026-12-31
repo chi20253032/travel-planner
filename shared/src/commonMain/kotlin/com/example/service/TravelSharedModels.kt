@@ -511,8 +511,16 @@ object SharedTravelApisService {
     }
 
     suspend fun quickGeocodeOrNull(query: String, language: AppLanguage): Pair<Double, Double>? {
-        StopPlaces.TOWNS.entries.firstOrNull { query.contains(it.key, ignoreCase = true) }?.let { return it.value }
-        return geocodePlaceNominatim(query, language).getOrNull()
+        StopPlaces.known(query)?.let { return it }
+        val none = AppLocalization.stringsFor(language).extra.wikiNotFound
+        for ((i, words) in StopPlaces.questions(query).withIndex()) {
+            if (i > 0) kotlinx.coroutines.delay(1_100)
+            val answer = geocodePlaceNominatim(words, language)
+            answer.getOrNull()?.let { return it }
+            // Without a network the next question gets no answer either.
+            if (answer.exceptionOrNull()?.message != none) break
+        }
+        return StopPlaces.TOWNS.entries.firstOrNull { query.contains(it.key, ignoreCase = true) }?.value
     }
 
     /** One question a second, as the free service asks of everybody. */

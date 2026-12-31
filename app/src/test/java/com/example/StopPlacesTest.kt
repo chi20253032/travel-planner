@@ -41,9 +41,22 @@ class StopPlacesTest {
         assertEquals("海遊館 大阪", asked("海遊館・天保山マーケットプレース").first())
         assertEquals("黒門市場 大阪", asked("黒門市場・なんばグルメ散策").first())
         assertEquals("まるや 大阪", asked("昼食：まるや").first())
+        assertEquals("ユニバーサル・スタジオ・ジャパン 大阪", asked("ユニバーサル・スタジオ・ジャパンで遊ぶ").first())
+        assertTrue("コスモワールド 大阪" in asked("コスモワールド・カップヌードルミュージアム"))
         assertEquals("のと里山空港 大阪", asked("のと里山空港").first())
         assertTrue("淀川河川敷 大阪" in asked("淀川河川敷 集合"))
         assertTrue("half a sentence is not looked for in the whole country", asked("昼食：まるや").none { it == "まるや" })
+    }
+
+    @Test
+    fun theWeatherIsThatOfTheTownItself() {
+        val tokyo = 35.6812 to 139.7671
+        listOf("東京", "東京都", "東京・箱根", "Tokyo", "tokyo trip").forEach { assertEquals(it, tokyo, StopPlaces.known(it)) }
+        assertEquals(35.0116 to 135.7681, StopPlaces.known("京都府"))
+        assertEquals(35.0962 to 139.0717, StopPlaces.known("熱海温泉"))
+        listOf("東京都八丈町", "大阪狭山市", "横浜・鎌倉", "").forEach { assertEquals(it, null, StopPlaces.known(it)) }
+        assertEquals(listOf("横浜", "鎌倉", "横浜・鎌倉"), StopPlaces.questions("横浜・鎌倉"))
+        assertEquals("New York", StopPlaces.questions("New York").first())
     }
 
     @Test
