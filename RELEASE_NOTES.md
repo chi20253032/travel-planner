@@ -15,6 +15,7 @@
 - リキッドグラスのみの見た目で、色のついたボタンが本物の色ガラスのように澄んだ色になりました（前は、うしろの色とまざって茶色や灰色にくすんでいました）。横のメニューには名前もつきました
 - パソコンで、さわっていない間や窓をしまっている間の動きを止めて、軽くしました
 - パソコンで写真やファイルを選ぶ窓が、アプリのうしろに隠れなくなりました
+- リンクで旅行を送るとき、中身に鍵をかけるようになりました。リンクをもらった人だけが読めます（受け取る人も28.2.0以上が必要です。前は、鍵なしで外の置き場所に置いていました）
 - 時計のとなりのメニューが、アプリと同じ言葉になりました
 
 ## English
@@ -32,4 +33,5 @@
 - In the look of Liquid Glass alone, colored buttons are clear like dyed glass (before, they mixed with what is behind them and turned brown or gray), and the menu at the side says what its pictures mean
 - On a computer nothing moves while you do not touch the app or its window is put away, so it is lighter
 - On a computer the windows for choosing photos and files no longer hide behind the app
+- A trip sent as a link is locked now: only who has the link can read it, and needs 28.2.0 or later (before, it lay open on a public server)
 - The menu beside the clock speaks the language of the app

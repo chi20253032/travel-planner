@@ -36,6 +36,7 @@ A family-first **Android & Windows Desktop** travel planning suite—bringing it
 - **No weather without a place**: "未定" was looked up as if it were a town, and its weather was shown as that of the trip.
 - **Dyed glass** (Liquid Glass alone): a colored button used to be a veil over what is behind it, so red over green turned brown. Dyed glass swallows every color but its own: it is multiplied with what is behind it and glows in its own color, lit from above. How dark the dye has to be for white words is worked out with the same formula.
 - **Lighter on a computer**: one beating dot in the header kept the whole window being painted sixty times a second. Dot and rain now rest after half a minute without a touch and while the window is in the task bar, and ask for no frame while they do; a test counts the frames.
+- **Trips sent as a link are locked**: they were left in plain on a public server whose addresses are a few letters long. Now they are encrypted (AES-GCM) on the device, and the key is only in the part of the link behind the `#`, which is never sent to any server. Links from earlier versions still open; earlier versions cannot open the new ones.
 - **The AI on a computer** only worked for those who knew how to set an environment variable, and answered everybody else with that word. Now the AI tab says in two steps where to get a key, tries it, and keeps it on this computer only: never in a backup, a shared trip or an exported file.
 
 ### v28.1.0

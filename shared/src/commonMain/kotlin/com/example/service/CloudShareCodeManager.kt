@@ -11,6 +11,9 @@ import com.example.core.platform.platformGzipCompress
 import com.example.core.platform.platformGzipDecompress
 import com.example.core.platform.platformHttpGetText
 import com.example.core.platform.platformHttpPostText
+import com.example.core.platform.platformLock
+import com.example.core.platform.platformRandomBytes
+import com.example.core.platform.platformUnlock
 import com.example.data.models.ChecklistItem
 import com.example.data.models.FoodPlan
 import com.example.data.models.TimelineItem
@@ -180,7 +183,7 @@ object CloudShareCodeManager {
     ): Result<String> {
         val strings = AppLocalization.stringsFor(language)
         return runCatching {
-            val payload = encodeMultiToShareString(bundles)
+            val (payload, key) = locked(encodeMultiToShareString(bundles))
             val (code, body) = platformHttpPostText(
                 url = "https://paste.rs/",
                 body = payload,
@@ -189,7 +192,7 @@ object CloudShareCodeManager {
             if (code !in 200..299) error(strings.extra.shareErrUploadFmt.fmt(code))
             val url = body.trim()
             require(url.startsWith("http")) { "Unexpected response: $url" }
-            url
+            "$url#$key"
         }
     }
 
@@ -203,13 +206,37 @@ object CloudShareCodeManager {
             return decodeAnyFromShareString(trimmed, language)
         }
         return runCatching {
-            val targetUrl = if (trimmed.startsWith("http")) trimmed else "https://paste.rs/$trimmed"
+            val link = LINK.find(trimmed)?.value ?: "https://paste.rs/$trimmed"
+            // What stands behind the # stays on this device: a browser and a server never pass it on.
+            val targetUrl = link.substringBefore('#')
             val (code, body) = platformHttpGetText(
                 url = targetUrl,
                 userAgent = "FamilyTravelPlanner/${AppBuildInfo.APP_VERSION_NAME}"
             ).getOrThrow()
             if (code !in 200..299) error(strings.extra.shareErrDownloadFmt.fmt(code))
-            decodeAnyFromShareString(body, language).getOrThrow()
+            decodeAnyFromShareString(unlocked(body.trim(), link.substringAfter('#', "")) ?: error(strings.extra.shareErrDecodeFail), language).getOrThrow()
         }
+    }
+
+    private val LINK = Regex("""https?://[^\s<>"「」（）]+""")
+    private const val LOCKED = "SHIORI_LOCKED1:"
+
+    /**
+     * The text as it is left on the server, and the key to it, which only the link holds. The server is open to all and
+     * its addresses are short enough to be guessed; a trip with its hotel and its dates is nobody's business.
+     */
+    fun locked(text: String): Pair<String, String> {
+        val key = platformRandomBytes(16)
+        return LOCKED + platformBase64Encode(platformLock(text.encodeToByteArray(), key), noWrap = true) to
+            platformBase64Encode(key, noWrap = true).trimEnd('=').replace('+', '-').replace('/', '_')
+    }
+
+    /** Null without the right key. What an earlier version left there is not locked and is read as it is. */
+    fun unlocked(text: String, key: String): String? {
+        if (!text.startsWith(LOCKED)) return text
+        return runCatching {
+            val bytes = platformBase64Decode(key.replace('-', '+').replace('_', '/').let { it + "=".repeat((4 - it.length % 4) % 4) })
+            platformUnlock(platformBase64Decode(text.removePrefix(LOCKED)), bytes)?.decodeToString()
+        }.getOrNull()
     }
 }
