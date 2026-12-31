@@ -329,6 +329,9 @@ jobs:
     if: needs.resolve.outputs.should_build == 'true' && needs.resolve.outputs.is_release == 'true'
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
       - name: Download Android artifacts
         uses: actions/download-artifact@v8
         with:
@@ -347,7 +350,7 @@ jobs:
           tag_name: ${{ needs.resolve.outputs.tag }}
           target_commitish: ${{ github.sha }}
           name: Family Travel Planner ${{ needs.resolve.outputs.tag }}
-          generate_release_notes: true
+          body_path: RELEASE_NOTES.md
           fail_on_unmatched_files: true
           files: |
             release-assets/travel-planner.apk

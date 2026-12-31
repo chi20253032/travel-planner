@@ -68,7 +68,8 @@ internal data class DesktopLaunchConfig(
     val smokeTest: Boolean = false,
     val setupMode: Boolean = false,
     val uninstallMode: Boolean = false,
-    val sourceDir: Path? = null
+    val sourceDir: Path? = null,
+    val updateDir: Path? = null
 )
 
 internal fun parseDesktopLaunchFlags(
@@ -79,10 +80,17 @@ internal fun parseDesktopLaunchFlags(
     var setupMode = false
     var uninstallMode = false
     var sourceDir: Path? = null
+    var update = false
+    var installDir: Path? = null
 
     var i = 0
     while (i < args.size) {
         when (args[i].lowercase()) {
+            "--update" -> {
+                update = true
+                setupMode = true
+            }
+            "--install-dir" -> if (i + 1 < args.size) installDir = Path.of(args[++i])
             "--smoke-test" -> smokeTest = true
             "--setup" -> setupMode = true
             "--uninstall" -> {
@@ -108,13 +116,15 @@ internal fun parseDesktopLaunchFlags(
         smokeTest = smokeTest,
         setupMode = setupMode,
         uninstallMode = uninstallMode,
-        sourceDir = sourceDir
+        sourceDir = sourceDir,
+        updateDir = installDir.takeIf { update }
     )
 }
 
 internal fun launchDesktopSetupWindow(
     uninstallMode: Boolean,
-    sourceDir: Path? = null
+    sourceDir: Path? = null,
+    updateDir: Path? = null
 ) {
     val resolvedSource = sourceDir ?: DesktopInstallerOps.detectOwnAppImageDir()
     application {
@@ -125,7 +135,8 @@ internal fun launchDesktopSetupWindow(
             title = "Family Travel Planner Setup v${AppBuildInfo.APP_VERSION_NAME}"
         ) {
             window.minimumSize = Dimension(780, 560)
-            DesktopSetupScreen(
+            if (updateDir != null) DesktopUpdateScreen(resolvedSource, updateDir, onExit = ::exitApplication)
+            else DesktopSetupScreen(
                 uninstallMode = uninstallMode,
                 sourceDir = resolvedSource,
                 onExit = ::exitApplication
@@ -169,7 +180,8 @@ fun main(args: Array<String>) {
     if (config.setupMode) {
         launchDesktopSetupWindow(
             uninstallMode = config.uninstallMode,
-            sourceDir = config.sourceDir
+            sourceDir = config.sourceDir,
+            updateDir = config.updateDir
         )
         return
     }
@@ -225,7 +237,10 @@ fun main(args: Array<String>) {
             controller.setDesktopNotificationHandler { title, body, urgent ->
                 DesktopSystemTray.notify(title, body, urgent)
             }
+            controller.closeForUpdate = { appScope.launch(Dispatchers.Main) { exitApplication() } }
+            controller.lookForNewVersion()
             onDispose {
+                controller.closeForUpdate = null
                 PlatformDesktopUiBridge.openDetachedWindowHandler = null
                 controller.setDesktopNotificationHandler(null)
                 DesktopSystemTray.dispose()

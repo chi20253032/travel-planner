@@ -395,19 +395,6 @@ object V61Translations {
         pt = "Sem Obtainium: Verificação automática ativa"
     )
 
-    fun downloadApkBrowserBtn(lang: AppLanguage): String = pick(
-        lang,
-        ja = "ブラウザでAPKをダウンロード",
-        en = "Download APK in Browser",
-        zhCn = "在浏览器下载 APK",
-        zhTw = "在瀏覽器下載 APK",
-        ko = "브라우저에서 APK 다운로드",
-        es = "Descargar APK en navegador",
-        fr = "Télécharger l'APK (Navigateur)",
-        de = "APK im Browser laden",
-        pt = "Baixar APK no navegador"
-    )
-
     fun homeUpdateAvailableFmt(lang: AppLanguage): String = pick(
         lang,
         ja = "新しいバージョン %s が利用可能です",
@@ -419,19 +406,6 @@ object V61Translations {
         fr = "Nouvelle version %s disponible",
         de = "Neue Version %s verfügbar",
         pt = "Nova versão %s disponível"
-    )
-
-    fun homeUpdateActionHint(lang: AppLanguage): String = pick(
-        lang,
-        ja = "Shizuku未接続でもブラウザから更新、またはShizukuでサイレント更新できます",
-        en = "Update via Shizuku silent install or download directly in your browser",
-        zhCn = "可使用 Shizuku 静默安装或直接通过浏览器下载更新",
-        zhTw = "可使用 Shizuku 靜默安裝或直接透過瀏覽器下載更新",
-        ko = "Shizuku 자동 설치 또는 브라우저 직접 다운로드로 업데이트할 수 있습니다",
-        es = "Actualiza silenciosamente con Shizuku o descarga el APK en el navegador",
-        fr = "Installez silencieusement via Shizuku ou téléchargez depuis le navigateur",
-        de = "Per Shizuku lautlos installieren oder direkt im Browser herunterladen",
-        pt = "Atualize silenciosamente via Shizuku ou baixe pelo navegador"
     )
 
     fun onboardingWorkspaceStepTitle(lang: AppLanguage): String = pick(

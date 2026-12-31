@@ -2309,6 +2309,17 @@ class DesktopPlannerController(
         }
     }
 
+    /** At the start, without a word unless there is something new. */
+    fun lookForNewVersion() {
+        if (!_uiState.value.prefs.shizukuAutoCheckUpdates || _appUpdateState.value !is AppUpdateUiState.Idle) return
+        scope.launch {
+            val rel = DesktopAiAndUpdateService.fetchLatestGitHubRelease().getOrNull() ?: return@launch
+            if (AppVersionComparator.isNewer(rel.versionName, AppBuildInfo.APP_VERSION_NAME) && _appUpdateState.value is AppUpdateUiState.Idle) {
+                _appUpdateState.value = AppUpdateUiState.UpdateAvailable(AppBuildInfo.APP_VERSION_NAME, rel)
+            }
+        }
+    }
+
     override fun runQuickDataUpdate(manual: Boolean) {
         if (!manual && dataUpdateLoop?.isActive == true) return
         if (manual) {
@@ -2498,7 +2509,39 @@ class DesktopPlannerController(
     }
 
     override fun openObtainiumApp() {}
-    override fun installAppUpdate(release: GitHubReleaseInfo) = openUpdateReleasePage(release)
+    /** Closes the app for the installer; set by the window. */
+    var closeForUpdate: (() -> Unit)? = null
+
+    override fun installAppUpdate(release: GitHubReleaseInfo) {
+        val current = _appUpdateState.value
+        if (current is AppUpdateUiState.Downloading || current is AppUpdateUiState.Verifying || current is AppUpdateUiState.InstallingViaShizuku) return
+        val close = closeForUpdate
+        val own = DesktopInstallerOps.detectOwnAppImageDir()
+        if (close == null || !DesktopUpdater.canReplaceItself(own)) {
+            openUpdateReleasePage(release)
+            return
+        }
+        scope.launch {
+            _appUpdateState.value = AppUpdateUiState.Downloading(release, 0f, 0L)
+            try {
+                val folder = java.nio.file.Path.of(System.getProperty("java.io.tmpdir"), "FamilyTravelPlannerUpdate")
+                val installer = DesktopUpdater.fetchInstaller(release, folder) { done, total ->
+                    _appUpdateState.value = if (done < total) {
+                        AppUpdateUiState.Downloading(release, if (total > 0) done.toFloat() / total else 0f, done)
+                    } else AppUpdateUiState.Verifying(release)
+                }
+                _appUpdateState.value = AppUpdateUiState.InstallingViaShizuku(release)
+                withContext(Dispatchers.IO) { ProcessBuilder(DesktopUpdater.installerCommand(installer, own)).directory(folder.toFile()).start() }
+                // Long enough to read what happens now; the installer waits for the app to be gone.
+                kotlinx.coroutines.delay(1_500)
+                close()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _appUpdateState.value = AppUpdateUiState.Error(e.message ?: e.javaClass.simpleName, release)
+            }
+        }
+    }
     override fun openUpdateReleasePage(release: GitHubReleaseInfo) = platformOpenExternalUrl(release.htmlUrl)
 
     override fun activateTripModePreset(preset: TripModePreset) {

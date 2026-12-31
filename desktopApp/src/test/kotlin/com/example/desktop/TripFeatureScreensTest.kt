@@ -22,6 +22,10 @@ import com.example.data.models.TimelineItem
 import com.example.data.prefs.ExpressiveThemeId
 import com.example.data.prefs.UiStyle
 import com.example.domain.TripDay
+import com.example.core.uikit.LiquidGlassCard
+import com.example.service.AppUpdateUiState
+import com.example.service.GitHubReleaseInfo
+import com.example.ui.features.AppUpdateSteps
 import com.example.ui.features.BookingsModal
 import com.example.ui.features.EarlierTripModal
 import com.example.ui.features.DeviceCheck
@@ -31,6 +35,7 @@ import com.example.ui.features.MiniGamesHubModal
 import com.example.core.designsystem.CustomGlyphIcon
 import com.example.core.designsystem.CustomGlyphId
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
@@ -51,6 +56,7 @@ import java.nio.file.Files
 import java.time.LocalDate
 import org.jetbrains.skia.EncodedImageFormat
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -195,6 +201,41 @@ class TripFeatureScreensTest {
             screen.stage.close()
         }
         DeviceCheck.answers.clear()
+    }
+
+    @Test
+    fun theDeviceUpdatesItselfFromTheHomeScreen() {
+        val controller = planner()
+        val notes = "- 雪の日は、ガラスの向こうに雪が降ります\n- 写真を大きく見られます\n- 日付をカレンダーで選べます\n- 笛が止めるまで鳴ります"
+        val release = GitHubReleaseInfo("v99.0.0", "99.0.0", "", notes, "https://example.com", "", "https://example.com/a.apk", "a.apk", 17_718_853, null)
+        val states = listOf(
+            AppUpdateUiState.UpdateAvailable("28.1.0", release) to "更新する",
+            AppUpdateUiState.Downloading(release, 0.43f, 7_600_000) to "43%（全部で16.8MB）",
+            AppUpdateUiState.Verifying(release) to "本物か",
+            AppUpdateUiState.InstallingViaShizuku(release) to "入れ替えます",
+            AppUpdateUiState.AskingToInstall(release) to "確認の画面で",
+            AppUpdateUiState.Error("timeout", release) to "ブラウザで受け取る",
+            AppUpdateUiState.Installed(release, "") to "99.0.0 になりました"
+        )
+        listOf("M3E", "LIQUID").forEach { style ->
+            val screen = on(style, 1500) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    states.forEach { (state, _) -> LiquidGlassCard(cornerRadius = 26.dp) { AppUpdateSteps(state, controller) } }
+                }
+            }
+            states.forEach { (_, words) -> assertTrue("$style: $words", screen.says(words)) }
+            assertFalse(screen.says("笛が止める"))
+            screen.tap("app_update_more")
+            assertTrue(screen.says("笛が止める"))
+            screen.picture("update_$style")
+            screen.stage.close()
+        }
+        val here = Files.createTempDirectory("ftp_update")
+        val setup = on("LIQUID", 500) { DesktopUpdateScreen(here.resolve("none"), here, onExit = {}, waitMs = 0) {} }
+        repeat(20) { Thread.sleep(50); setup.wait(1) }
+        assertTrue(setup.says("もう一度試す"))
+        setup.picture("update_window")
+        setup.stage.close()
     }
 
     @Test

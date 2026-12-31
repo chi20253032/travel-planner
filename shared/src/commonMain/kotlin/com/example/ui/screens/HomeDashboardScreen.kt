@@ -129,13 +129,12 @@ import com.example.core.platform.platformClickableCursor
 import com.example.core.platform.platformCurrentTimeMillis
 import com.example.core.platform.platformDaysBetweenIsoDate
 import com.example.core.platform.platformIsPromotedLiveUpdatesSupported
-import com.example.core.platform.platformOpenExternalUrl
 import com.example.core.platform.platformOpenPromotedNotificationSettings
 import com.example.domain.TripDay
 import com.example.ui.features.WISH_CATEGORIES
 import com.example.ui.features.WishEdit
-import com.example.service.AppUpdateUiState
-import com.example.service.ShizukuConnectionState
+import com.example.ui.features.AppUpdateSteps
+import com.example.ui.features.release
 import com.example.ui.navigation.MainTab
 import com.example.ui.navigation.ModalFeature
 import androidx.compose.runtime.LaunchedEffect
@@ -213,7 +212,6 @@ fun HomeDashboardScreen(
     val syncStatusLabel by controller.syncStatusLabel.collectAsState()
     val appUpdateState by controller.appUpdateState.collectAsState()
     val obtainiumStatus by controller.obtainiumStatus.collectAsState()
-    val shizukuState by controller.shizukuState.collectAsState()
     val tokens = LocalLiquidGlassTokens.current
     val strings = LocalAppStrings.current
 
@@ -283,8 +281,9 @@ fun HomeDashboardScreen(
                 }
             }
 
-            if (!obtainiumStatus.isInstalled && appUpdateState is AppUpdateUiState.UpdateAvailable) {
-                val updateAvail = appUpdateState as AppUpdateUiState.UpdateAvailable
+            val update = appUpdateState
+            val newer = update.release
+            if (!obtainiumStatus.isInstalled && newer != null) {
                 item(key = "home_auto_update_banner") {
                     LiquidGlassCard(
                         cornerRadius = 26.dp,
@@ -294,50 +293,12 @@ fun HomeDashboardScreen(
                             .then(styledItem())
                             .testTag("home_auto_update_banner")
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                modifier = Modifier.weight(1f),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                CustomGlyphIcon(glyph = "sparkles", size = 22.dp)
-                                Column {
-                                    Text(
-                                        text = V61Translations.homeUpdateAvailableFmt(strings.language).fmt(updateAvail.release.tagName),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = V61Translations.homeUpdateActionHint(strings.language),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                            ExpressiveActionChip(
-                                text = if (shizukuState is ShizukuConnectionState.Connected) {
-                                    strings.shizukuInstallUpdatePrefix
-                                } else {
-                                    V61Translations.downloadApkBrowserBtn(strings.language)
-                                },
-                                color = MaterialTheme.colorScheme.primary,
-                                selected = true,
-                                onClick = {
-                                    if (shizukuState is ShizukuConnectionState.Connected) {
-                                        controller.installAppUpdate(updateAvail.release)
-                                    } else {
-                                        val url = updateAvail.release.apkDownloadUrl.ifBlank { updateAvail.release.htmlUrl }
-                                        platformOpenExternalUrl(url)
-                                    }
-                                }
-                            )
-                        }
+                        ExpressiveSectionHeader(
+                            title = V61Translations.homeUpdateAvailableFmt(strings.language).fmt(newer.versionName),
+                            emoji = "sparkles"
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        AppUpdateSteps(update, controller)
                     }
                 }
             }

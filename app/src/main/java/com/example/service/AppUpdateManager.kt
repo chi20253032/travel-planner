@@ -2,6 +2,7 @@ package com.example.service
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.StatFs
 import com.example.BuildConfig
@@ -31,7 +32,7 @@ import java.util.concurrent.TimeUnit
  * In-app updater backed by GitHub Releases API + SHA-256 verification.
  * - Automatically defers to Obtainium when installed to prevent update/installer conflicts.
  * - When Obtainium is NOT installed, checks GitHub Releases automatically even without Shizuku,
- *   allowing browser APK download or 1-tap silent install when Shizuku is connected.
+ *   and installs them itself: the phone asks once, or not at all when Shizuku is connected.
  */
 object AppUpdateManager {
     const val REPO_OWNER = "chi20253032"
@@ -109,7 +110,9 @@ object AppUpdateManager {
             current is AppUpdateUiState.Downloading ||
             current is AppUpdateUiState.Verifying ||
             current is AppUpdateUiState.InstallingViaShizuku ||
-            current is AppUpdateUiState.Installed
+            current is AppUpdateUiState.AskingToInstall ||
+            current is AppUpdateUiState.Installed ||
+            (current as? AppUpdateUiState.Error)?.release != null
         if (obtainium.isInstalled) {
             if (!isActiveFlow) {
                 _updateState.value = AppUpdateUiState.ManagedByObtainium(
@@ -214,28 +217,89 @@ object AppUpdateManager {
         }
     }
 
-    suspend fun downloadAndInstallViaShizuku(
+    /** Fetches [release] and installs it: silently where Shizuku is connected, otherwise the phone asks once. */
+    suspend fun downloadAndInstall(
         context: Context,
         release: GitHubReleaseInfo,
         language: AppLanguage = AppLanguage.JA
     ): AppUpdateUiState = withContext(Dispatchers.IO) {
         val strings = AppLocalization.stringsFor(language)
-        val shizuku = ShizukuManager.refreshStatus(context, language)
-        if (shizuku !is ShizukuConnectionState.Connected) {
-            _updateState.value = AppUpdateUiState.LockedRequiresShizuku
-            return@withContext AppUpdateUiState.LockedRequiresShizuku
+        var targetApk: File? = null
+        try {
+            targetApk = downloadChecked(context, release, language)
+            _updateState.value = AppUpdateUiState.InstallingViaShizuku(release)
+            val silent = if (ShizukuManager.refreshStatus(context, language) is ShizukuConnectionState.Connected) {
+                ShizukuManager.installApkPrivileged(
+                    context = context,
+                    apkFile = targetApk,
+                    expectedPackageName = context.packageName,
+                    language = language
+                ).getOrNull()
+            } else null
+            if (silent != null) {
+                _updateState.value = AppUpdateUiState.Installed(release, silent)
+            } else {
+                // The answer of the phone comes to InstallResultReceiver and from there to the functions below.
+                pendingRelease = release
+                PackageInstall.start(context, targetApk)
+            }
+            _updateState.value
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val msg = e.localizedMessage ?: strings.services.toastUpdateErrorFmt.format(e.javaClass.simpleName)
+            AppDiagnosticsLog.error(DiagnosticCategory.SYSTEM, "In-app update failed: $msg")
+            AppUpdateUiState.Error(msg, release).also { _updateState.value = it }
+        } finally {
+            targetApk?.let { runCatching { it.delete() } }
         }
+    }
 
+    @Volatile
+    private var pendingRelease: GitHubReleaseInfo? = null
+
+    /** The phone wants to ask first; [question] is its own screen. */
+    internal fun onInstallQuestion(context: Context, question: Intent) {
+        val release = pendingRelease ?: return
+        installQuestion = question
+        _updateState.value = AppUpdateUiState.AskingToInstall(release)
+        askAgain(context)
+    }
+
+    @Volatile
+    private var installQuestion: Intent? = null
+
+    /** Shows the question of the phone once more; false when there is none to show. */
+    fun askAgain(context: Context): Boolean {
+        val question = installQuestion ?: return false
+        return runCatching {
+            context.startActivity(Intent(question).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.isSuccess
+    }
+
+    internal fun onInstallEnded(result: PackageInstall.Result) {
+        val release = pendingRelease ?: return
+        installQuestion = null
+        _updateState.value = when (result) {
+            PackageInstall.Result.DONE -> AppUpdateUiState.Installed(release, "")
+            // Saying no is not a failure: the offer stays.
+            PackageInstall.Result.DECLINED -> AppUpdateUiState.UpdateAvailable(BuildConfig.VERSION_NAME, release)
+            else -> AppUpdateUiState.Error(result.words, release)
+        }
+    }
+
+    /** The APK of [release], complete, unchanged and signed by the same hand as this app. */
+    private fun downloadChecked(context: Context, release: GitHubReleaseInfo, language: AppLanguage): File {
+        val strings = AppLocalization.stringsFor(language)
         val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
         updatesDir.listFiles()?.forEach { old -> runCatching { old.delete() } }
-
         val safeTag = release.tagName.replace(Regex("[^A-Za-z0-9._-]"), "_")
         val targetApk = File(updatesDir, "travel-planner-$safeTag.apk")
-
         try {
             if (release.apkSizeBytes > 0L) {
                 val availBytes = runCatching { StatFs(updatesDir.absolutePath).availableBytes }.getOrDefault(Long.MAX_VALUE)
-                val neededBytes = release.apkSizeBytes + (20L * 1024L * 1024L)
+                // Once here, once with the installer, once installed.
+                val neededBytes = release.apkSizeBytes * 3 + (20L * 1024L * 1024L)
                 if (availBytes < neededBytes) {
                     val reqMb = (neededBytes / (1024L * 1024L)).coerceAtLeast(1L)
                     val freeMb = (availBytes / (1024L * 1024L)).coerceAtLeast(0L)
@@ -259,12 +323,10 @@ object AppUpdateManager {
 
             val sha256Url = release.sha256DownloadUrl
             if (!sha256Url.isNullOrBlank()) {
-                val shaText = fetchSmallText(sha256Url)
-                val expectedHash = extractSha256Hex(shaText)
+                val expectedHash = extractSha256Hex(fetchSmallText(sha256Url))
                 if (expectedHash != null) {
                     val actualHash = computeSha256Hex(targetApk)
                     if (!actualHash.equals(expectedHash, ignoreCase = true)) {
-                        runCatching { targetApk.delete() }
                         throw IllegalStateException(strings.extra.apkSha256MismatchErr)
                     }
                     AppDiagnosticsLog.info(DiagnosticCategory.SYSTEM, "APK SHA-256 OK: ${actualHash.take(16)}...")
@@ -273,42 +335,33 @@ object AppUpdateManager {
 
             val archiveInfo = context.packageManager.getPackageArchiveInfo(
                 targetApk.absolutePath,
-                PackageManager.PackageInfoFlags.of(0)
+                PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
             )
             if (archiveInfo == null || archiveInfo.packageName != context.packageName) {
-                runCatching { targetApk.delete() }
                 throw IllegalStateException(
                     "${strings.extra.apkNoMatchingAssetErr} (${archiveInfo?.packageName ?: strings.services.updateUnknownSize})"
                 )
             }
-
-            _updateState.value = AppUpdateUiState.InstallingViaShizuku(release)
-            val installResult = ShizukuManager.installApkPrivileged(
-                context = context,
-                apkFile = targetApk,
-                expectedPackageName = context.packageName,
-                language = language
+            val theirs = signers(archiveInfo)
+            val mine = signers(
+                context.packageManager.getPackageInfo(
+                    context.packageName,
+                    PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
+                )
             )
-            val finalState = installResult.fold(
-                onSuccess = { detail -> AppUpdateUiState.Installed(release, detail) },
-                onFailure = { err ->
-                    AppUpdateUiState.Error(err.message ?: strings.services.shizukuInstallFailFmt.format("Shizuku"))
-                }
-            )
-            _updateState.value = finalState
-            finalState
-        } catch (e: CancellationException) {
-            throw e
+            if (theirs.isNotEmpty() && mine.isNotEmpty() && theirs.none { it in mine }) {
+                throw IllegalStateException(PackageInstall.Result.OTHER_SIGNER.words)
+            }
+            return targetApk
         } catch (e: Exception) {
-            val msg = e.localizedMessage ?: strings.services.toastUpdateErrorFmt.format("Exception")
-            AppDiagnosticsLog.error(DiagnosticCategory.SYSTEM, "In-app update failed: $msg")
-            val errState = AppUpdateUiState.Error(msg)
-            _updateState.value = errState
-            errState
-        } finally {
             runCatching { targetApk.delete() }
+            throw e
         }
     }
+
+    private fun signers(info: PackageInfo): Set<String> =
+        info.signingInfo?.let { if (it.hasMultipleSigners()) it.apkContentsSigners else it.signingCertificateHistory }
+            .orEmpty().map { it.toCharsString() }.toSet()
 
     private data class GhAssetDto(
         val name: String = "",

@@ -52,6 +52,8 @@ import com.example.core.i18n.LocalAppStrings
 import com.example.core.i18n.V61Translations
 import com.example.service.AppUpdateManager
 import com.example.service.AppUpdateUiState
+import com.example.ui.features.AppUpdateSteps
+import com.example.ui.features.release
 import com.example.service.LiveUpdatesManager
 import com.example.service.ShizukuConnectionState
 import com.example.ui.viewmodel.TravelViewModel
@@ -507,26 +509,6 @@ fun ShizukuPowerUpdaterCard(
                         is AppUpdateUiState.Checking -> {
                             ExpressiveLoadingPulse(ui.shizukuCheckingReleases)
                         }
-                        is AppUpdateUiState.Downloading -> {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
-                                    text = ui.shizukuDownloadingFmt.format(
-                                        u.release.tagName,
-                                        (u.progress * 100).toInt(),
-                                        AppUpdateManager.formatApkSizeLabel(u.downloadedBytes, strings.language)
-                                    ),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                ExpressiveWaveProgressBar(progress = u.progress)
-                            }
-                        }
-                        is AppUpdateUiState.Verifying -> {
-                            ExpressiveLoadingPulse(ui.shizukuVerifyingFmt.format(u.release.tagName))
-                        }
-                        is AppUpdateUiState.InstallingViaShizuku -> {
-                            ExpressiveLoadingPulse(ui.shizukuInstallingFmt.format(u.release.tagName))
-                        }
                         is AppUpdateUiState.UpToDate -> {
                             Text(
                                 text = ui.shizukuUpToDateFmt.format(u.currentVersion, u.latestTag),
@@ -535,98 +517,14 @@ fun ShizukuPowerUpdaterCard(
                                 fontWeight = FontWeight.Medium
                             )
                         }
-                        is AppUpdateUiState.UpdateAvailable -> {
-                            val availShape = styleShape(16.dp)
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(availShape)
-                                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f), availShape)
-                                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), availShape)
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "${u.release.tagName} (${AppUpdateManager.formatApkSizeLabel(u.release.apkSizeBytes, strings.language)})",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                        if (u.release.sha256DownloadUrl != null) {
-                                            ExpressiveBadgeChip(
-                                                text = ui.shizukuSha256Verified,
-                                                color = tokens.successColor,
-                                                selected = true
-                                            )
-                                        }
-                                    }
-                                    if (u.release.releaseNotes.isNotBlank()) {
-                                        Text(
-                                            text = u.release.releaseNotes.take(240),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    if (isShizukuConnected) {
-                                        ExpressiveGradientButton(
-                                            text = "${strings.shizukuInstallUpdatePrefix} ${u.release.tagName}",
-                                            icon = Icons.Default.SystemUpdate,
-                                            enabled = !isUpdateBusy && !isShizukuToolBusy,
-                                            onClick = { viewModel.installAppUpdateViaShizuku(u.release) },
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .testTag("shizuku_install_update_button")
-                                        )
-                                    } else {
-                                        ExpressiveGradientButton(
-                                            text = "${V61Translations.downloadApkBrowserBtn(strings.language)} (${u.release.tagName})",
-                                            icon = Icons.Default.OpenInBrowser,
-                                            enabled = !isUpdateBusy,
-                                            onClick = {
-                                                val url = u.release.apkDownloadUrl.ifBlank { u.release.htmlUrl }
-                                                runCatching {
-                                                    context.startActivity(
-                                                        Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                    )
-                                                }
-                                            },
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .testTag("browser_download_update_button")
-                                        )
-                                        Text(
-                                            text = V61Translations.homeUpdateActionHint(strings.language),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        is AppUpdateUiState.Installed -> {
+                        is AppUpdateUiState.Error if u.release == null -> {
                             Text(
-                                text = "${u.release.tagName} (${u.detail})",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = tokens.successColor,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        is AppUpdateUiState.Error -> {
-                            Text(
-                                text = "${ui.shizukuErrorPrefix} ${u.message}",
+                                text = "${ui.shizukuErrorPrefix} ${com.example.core.i18n.PlainErrors.plain(u.message, strings.language)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = tokens.dangerColor
                             )
                         }
-                        else -> Unit
+                        else -> AppUpdateSteps(u, viewModel)
                     }
 
                     ExpressiveGradientButton(

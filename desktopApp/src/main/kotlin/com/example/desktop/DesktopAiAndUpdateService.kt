@@ -73,18 +73,13 @@ object DesktopAiAndUpdateService {
             val tagName = obj["tag_name"]?.jsonPrimitive?.content.orEmpty()
             val cleanVer = tagName.trimStart('v', 'V').ifBlank { AppBuildInfo.APP_VERSION_NAME }
             val assets = obj["assets"]?.jsonArray.orEmpty().mapNotNull { it as? JsonObject }
-            val winAsset = assets.firstOrNull {
-                val n = it["name"]?.jsonPrimitive?.content.orEmpty().lowercase()
-                n.endsWith(".exe") || n.endsWith(".zip")
-            } ?: assets.firstOrNull {
+            fun ending(end: String) = assets.firstOrNull { it["name"]?.jsonPrimitive?.content.orEmpty().endsWith(end, ignoreCase = true) }
+            val winAsset = ending(".exe") ?: ending(".zip") ?: assets.firstOrNull {
                 it["name"]?.jsonPrimitive?.content.orEmpty().lowercase().endsWith(".apk")
             } ?: assets.firstOrNull()
 
             val assetName = winAsset?.get("name")?.jsonPrimitive?.content.orEmpty()
-            val shaAsset = assets.firstOrNull {
-                val n = it["name"]?.jsonPrimitive?.content.orEmpty()
-                n == "$assetName.sha256" || n.endsWith(".sha256")
-            }
+            val shaAsset = assets.firstOrNull { it["name"]?.jsonPrimitive?.content == "$assetName.sha256" }
             GitHubReleaseInfo(
                 tagName = tagName.ifBlank { "v$cleanVer" },
                 versionName = cleanVer,

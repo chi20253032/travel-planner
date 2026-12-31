@@ -18,7 +18,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.SystemUpdate
 import com.example.core.uikit.ExpressiveGlassDivider
 import androidx.compose.material3.MaterialTheme
 import com.example.core.uikit.StyledSurface
@@ -370,7 +369,7 @@ fun UnifiedUpdateCenterCard(
                 ExpressiveWaveProgressBar(progress = 0.45f, height = 8.dp)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = if (isJa) "GitHub Releases を確認中..." else "Checking GitHub Releases...",
+                    text = if (isJa) "新しい版があるか調べています" else "Looking for a newer version",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -394,56 +393,23 @@ fun UnifiedUpdateCenterCard(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("unified_open_obtainium_btn")
                 )
             }
-            is AppUpdateUiState.UpdateAvailable -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            is AppUpdateUiState.UpdateAvailable, is AppUpdateUiState.Downloading, is AppUpdateUiState.Verifying,
+            is AppUpdateUiState.InstallingViaShizuku, is AppUpdateUiState.AskingToInstall, is AppUpdateUiState.Installed -> {
                 Text(
-                    text = if (isJa) "最新版 ${upd.release.tagName} が利用可能です（現在 v${upd.currentVersion}）"
-                    else "New version ${upd.release.tagName} available (current v${upd.currentVersion})",
-                    style = MaterialTheme.typography.bodySmall,
+                    text = if (isJa) "新しい版 ${upd.release?.versionName}" else "New version ${upd.release?.versionName}",
+                    style = MaterialTheme.typography.bodyMedium,
                     color = tokens.successColor,
                     fontWeight = titleWeight()
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ExpressiveGradientButton(
-                        text = if (isJa) "更新をインストール" else "Install Update",
-                        icon = Icons.Default.SystemUpdate,
-                        onClick = { controller.installAppUpdate(upd.release) },
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("unified_install_app_update_btn")
-                    )
-                    ExpressiveTonalButton(
-                        text = if (isJa) "リリース詳細" else "Release Notes",
-                        icon = Icons.AutoMirrored.Filled.OpenInNew,
-                        onClick = { controller.openUpdateReleasePage(upd.release) },
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("unified_release_notes_btn")
-                    )
-                }
+                Spacer(Modifier.height(4.dp))
+                AppUpdateSteps(upd, controller)
             }
-            is AppUpdateUiState.Downloading -> {
-                ExpressiveWaveProgressBar(progress = upd.progress.coerceIn(0f, 1f), height = 8.dp)
-                Text(
-                    text = if (isJa) "ダウンロード中... ${(upd.progress * 100).toInt()}%"
-                    else "Downloading... ${(upd.progress * 100).toInt()}%",
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-            is AppUpdateUiState.Verifying -> Text(
-                text = if (isJa) "APK / ハッシュを検証中..." else "Verifying package...",
-                style = MaterialTheme.typography.bodySmall
-            )
-            is AppUpdateUiState.InstallingViaShizuku -> Text(
-                text = if (isJa) "Shizuku 経由でインストール中..." else "Installing via Shizuku...",
-                style = MaterialTheme.typography.bodySmall
-            )
-            is AppUpdateUiState.Installed -> Text(
-                text = if (isJa) "更新完了: ${upd.release.tagName}" else "Installed: ${upd.release.tagName}",
-                style = MaterialTheme.typography.bodySmall,
-                color = tokens.successColor
-            )
             is AppUpdateUiState.LockedRequiresShizuku -> Text(
                 text = if (isJa) "サイレント更新には Shizuku の接続が必要です" else "Shizuku connection required for silent install",
                 style = MaterialTheme.typography.bodySmall,
                 color = tokens.warningColor
             )
-            is AppUpdateUiState.Error -> Text(
+            is AppUpdateUiState.Error -> if (upd.release != null) AppUpdateSteps(upd, controller) else Text(
                 text = com.example.core.i18n.PlainErrors.plain(upd.message, strings.language),
                 style = MaterialTheme.typography.bodySmall,
                 color = tokens.dangerColor

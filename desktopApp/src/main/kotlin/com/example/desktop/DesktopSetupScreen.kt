@@ -36,6 +36,7 @@ import com.example.core.designsystem.FamilyTravelExpressiveTheme
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.CatalogTranslations
 import com.example.core.i18n.LocalAppStrings
+import com.example.core.i18n.SaidText
 import com.example.core.platform.PlatformVerticalScrollbar
 import com.example.core.uikit.AuroraFlowBackground
 import com.example.core.uikit.ExpressiveBadgeChip
@@ -63,12 +64,14 @@ fun DesktopSetupScreen(
     sourceDir: Path,
     onExit: () -> Unit
 ) {
-    var language by remember { mutableStateOf(AppLanguage.SYSTEM) }
-    var themeId by remember { mutableStateOf(ExpressiveThemeId.SAKURA_INDIGO) }
-    var darkMode by remember { mutableStateOf(false) }
+    // Installed over a version that is in use already, nothing of the family's own choices is asked or changed.
+    val known = remember { DesktopStorage.readExisting()?.prefs }
+    var language by remember { mutableStateOf(known?.let { AppLanguage.fromCode(it.appLanguageCode) } ?: AppLanguage.SYSTEM) }
+    var themeId by remember { mutableStateOf(known?.themeId ?: ExpressiveThemeId.SAKURA_INDIGO) }
+    var darkMode by remember { mutableStateOf(known?.isDarkMode ?: false) }
     var ownerName by remember { mutableStateOf("") }
     var includeStarterTrip by remember { mutableStateOf(true) }
-    var installDirText by remember { mutableStateOf(DesktopInstallerOps.defaultInstallDir().toString()) }
+    var installDirText by remember { mutableStateOf((DesktopInstallerOps.installedDir() ?: DesktopInstallerOps.defaultInstallDir()).toString()) }
     var createDesktopShortcut by remember { mutableStateOf(true) }
     var createStartMenuShortcut by remember { mutableStateOf(true) }
     var registerUninstall by remember { mutableStateOf(true) }
@@ -140,9 +143,9 @@ fun DesktopSetupScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            labels.forEachIndexed { idx, lbl ->
+                            labels.withIndex().filterNot { known != null && it.index == 1 }.forEachIndexed { place, (idx, lbl) ->
                                 ExpressiveBadgeChip(
-                                    text = "${idx + 1}. $lbl",
+                                    text = "${place + 1}. $lbl",
                                     selected = idx == step,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -302,7 +305,7 @@ fun DesktopSetupScreen(
                                                 selected = true
                                             )
                                             Text(
-                                                text = installError ?: setupStrings.doneHeading,
+                                                text = installError?.let { SaidText.say(it, language) } ?: setupStrings.doneHeading,
                                                 style = MaterialTheme.typography.titleLarge,
                                                 fontWeight = FontWeight.Bold,
                                                 color = if (installError == null) {
@@ -348,7 +351,7 @@ fun DesktopSetupScreen(
                                     0 -> ExpressiveGradientButton(
                                         text = setupStrings.btnNext,
                                         icon = Icons.AutoMirrored.Filled.ArrowForward,
-                                        onClick = { step = 1 }
+                                        onClick = { step = if (known == null) 1 else 2 }
                                     )
                                     1 -> {
                                         ExpressiveTonalButton(
@@ -366,7 +369,7 @@ fun DesktopSetupScreen(
                                         ExpressiveTonalButton(
                                             text = setupStrings.btnBack,
                                             icon = Icons.AutoMirrored.Filled.ArrowBack,
-                                            onClick = { step = 1 }
+                                            onClick = { step = if (known == null) 1 else 0 }
                                         )
                                         ExpressiveGradientButton(
                                             text = setupStrings.btnInstallNow,
@@ -378,12 +381,12 @@ fun DesktopSetupScreen(
                                                     runCatching {
                                                         withContext(Dispatchers.IO) {
                                                             val target = Path.of(installDirText)
-                                                            val bytes = DesktopInstallerOps.performDirectoryInstall(sourceDir, target) { pct, rel ->
+                                                            val bytes = DesktopInstallerOps.replaceInstalled(sourceDir, target, waitMs = 2_000) { pct, rel ->
                                                                 progressPercent = (pct * 0.85f).toInt().coerceIn(0, 85)
                                                                 currentFile = rel
                                                             }
                                                             progressPercent = 92
-                                                            DesktopStorage.writePreInstallConfig(
+                                                            if (known == null) DesktopStorage.writePreInstallConfig(
                                                                 language = language,
                                                                 themeId = themeId,
                                                                 darkMode = darkMode,
@@ -410,7 +413,11 @@ fun DesktopSetupScreen(
                                             }
                                         )
                                     }
-                                    4 -> ExpressiveGradientButton(
+                                    4 -> if (installError != null) ExpressiveTonalButton(
+                                        text = setupStrings.btnBack,
+                                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                                        onClick = { step = 2 }
+                                    ) else ExpressiveGradientButton(
                                         text = if (launchAfterFinish && installError == null) {
                                             setupStrings.btnLaunchFinish
                                         } else {

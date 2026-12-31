@@ -187,6 +187,7 @@ abstract class PlannerSystem(application: Application) : PlannerBooklets(applica
                 toastEvent.value != null ||
                 appUpdate is AppUpdateUiState.Checking || appUpdate is AppUpdateUiState.Downloading ||
                 appUpdate is AppUpdateUiState.Verifying || appUpdate is AppUpdateUiState.InstallingViaShizuku ||
+                appUpdate is AppUpdateUiState.AskingToInstall ||
                 (dataUpdate !is QuickDataUpdatePhase.Idle && dataUpdate !is QuickDataUpdatePhase.Completed),
             // These live in memory only. (Trips waiting for a connection are on the disk and are sent after a restart, too.)
             unsaved = canUndoTimeline.value || canRedoTimeline.value || canUndoPlanScript.value || aiMessages.value.any { it.isUser },
@@ -421,21 +422,6 @@ abstract class PlannerSystem(application: Application) : PlannerBooklets(applica
     }
 
     override fun installAppUpdate(release: GitHubReleaseInfo) {
-        installAppUpdateViaShizuku(release)
-    }
-
-    override fun openUpdateReleasePage(release: GitHubReleaseInfo) {
-        ExternalBrowserHelper.launchSystemBrowser(appContext, release.htmlUrl)
-    }
-
-    fun installAppUpdateViaShizuku(release: GitHubReleaseInfo) {
-        val lang = currentLanguage()
-        val s = currentStrings(lang)
-        if (!ShizukuManager.isConnected()) {
-            AppUpdateManager.syncLockState(appContext, lang)
-            showToast(s.services.toastUpdateRequiresShizuku)
-            return
-        }
         val current = AppUpdateManager.updateState.value
         if (current is AppUpdateUiState.Downloading ||
             current is AppUpdateUiState.Verifying ||
@@ -443,14 +429,15 @@ abstract class PlannerSystem(application: Application) : PlannerBooklets(applica
         ) {
             return
         }
+        if (current is AppUpdateUiState.AskingToInstall && AppUpdateManager.askAgain(appContext)) return
+        val lang = currentLanguage()
         viewModelScope.launch {
-            val result = AppUpdateManager.downloadAndInstallViaShizuku(appContext, release, lang)
-            when (result) {
-                is AppUpdateUiState.Installed -> showToast(s.services.toastUpdateInstalledFmt.format(release.tagName))
-                is AppUpdateUiState.Error -> showToast(s.services.toastUpdateErrorFmt.format(result.message))
-                is AppUpdateUiState.LockedRequiresShizuku -> showToast(s.services.toastUpdateAbortedShizuku)
-                else -> Unit
-            }
+            // What happens is said where the button was pressed.
+            AppUpdateManager.downloadAndInstall(appContext, release, lang)
         }
+    }
+
+    override fun openUpdateReleasePage(release: GitHubReleaseInfo) {
+        ExternalBrowserHelper.launchSystemBrowser(appContext, release.htmlUrl)
     }
 }

@@ -148,16 +148,25 @@ object DesktopStorage {
             if (loaded != null) {
                 return ensureValidDefaults(loaded.withUniqueIds())
             }
-            // Keep the unreadable file: the starter trip saved below would otherwise replace it for good.
-            runCatching {
-                Files.copy(
-                    path,
-                    path.resolveSibling("${path.fileName}.broken-${System.currentTimeMillis()}"),
-                    StandardCopyOption.REPLACE_EXISTING
-                )
-            }
+            keepUnreadable(path)
         }
         return createStarterState(AppLanguage.SYSTEM).also { save(it, path) }
+    }
+
+    /** What the app has saved here before, or null; changes nothing. */
+    fun readExisting(path: Path = defaultStoragePath()): DesktopPlannerState? =
+        if (!Files.exists(path)) null
+        else runCatching { json.decodeFromString<DesktopPlannerState>(Files.readString(path, StandardCharsets.UTF_8)) }.getOrNull()
+
+    /** The starter trip that is saved next would otherwise replace the unreadable file for good. */
+    private fun keepUnreadable(path: Path) {
+        runCatching {
+            Files.copy(
+                path,
+                path.resolveSibling("${path.fileName}.broken-${System.currentTimeMillis()}"),
+                StandardCopyOption.REPLACE_EXISTING
+            )
+        }
     }
 
     fun save(state: DesktopPlannerState, path: Path = defaultStoragePath()) {
@@ -364,11 +373,8 @@ object DesktopStorage {
         ownerName: String,
         includeStarterTrip: Boolean
     ): DesktopPlannerState {
-        val current = if (Files.exists(storagePath)) {
-            runCatching {
-                json.decodeFromString<DesktopPlannerState>(Files.readString(storagePath, StandardCharsets.UTF_8))
-            }.getOrNull()
-        } else null
+        val current = readExisting(storagePath)
+        if (current == null && Files.exists(storagePath)) keepUnreadable(storagePath)
 
         val fresh = current == null
         var base = current ?: createStarterState(

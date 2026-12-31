@@ -174,6 +174,45 @@ object DesktopInstallerOps {
     fun isWindows(): Boolean =
         System.getProperty("os.name", "").lowercase(Locale.ROOT).contains("win")
 
+    private const val UNINSTALL_KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\FamilyTravelPlanner"
+
+    /** Where the app was installed to before, if it is still there. */
+    fun installedDir(): Path? =
+        if (!isWindows()) null else listOfNotNull(registeredDir(), defaultInstallDir()).firstOrNull(DesktopUpdater::isInstalledIn)
+
+    /** What Windows has written down as the place of the app. */
+    fun registeredDir(): Path? {
+        if (!isWindows()) return null
+        val line = runCatching {
+            val asked = ProcessBuilder("reg", "query", UNINSTALL_KEY, "/v", "InstallLocation").redirectErrorStream(true).start()
+            // The console speaks the code page of the country, not UTF-8.
+            asked.inputStream.bufferedReader(java.nio.charset.Charset.forName(System.getProperty("native.encoding", "UTF-8"))).readText()
+        }.getOrNull().orEmpty().lines().firstOrNull { "REG_SZ" in it }
+        return line?.substringAfter("REG_SZ")?.trim()?.takeIf { it.isNotEmpty() }?.let { runCatching { Path.of(it) }.getOrNull() }
+    }
+
+    /** The whole of [sourceDir] over an app that no longer runs, with nothing left of the version before. */
+    fun replaceInstalled(
+        sourceDir: Path,
+        targetDir: Path,
+        waitMs: Long,
+        onProgress: (percent: Int, currentFile: String) -> Unit
+    ): Long {
+        // Looked at before the first file is touched: half a new version would not start.
+        if (!DesktopUpdater.waitUntilClosed(targetDir, waitMs)) {
+            throw IOException("家族旅行プランナーがまだ開いています。閉じてから、もう一度押してください")
+        }
+        fun size(dir: Path): Long = if (!Files.isDirectory(dir)) 0L else Files.walk(dir).use { all ->
+            all.filter { Files.isRegularFile(it) }.mapToLong { Files.size(it) }.sum()
+        }
+        Files.createDirectories(targetDir)
+        val room = Files.getFileStore(targetDir).usableSpace + size(targetDir.resolve("app")) + size(targetDir.resolve("runtime"))
+        if (room < size(sourceDir) + 64L * 1024 * 1024) throw IOException("空き容量が足りません")
+        val bytes = performDirectoryInstall(sourceDir, targetDir, onProgress)
+        DesktopUpdater.removeLeftovers(sourceDir, targetDir)
+        return bytes
+    }
+
     fun performDirectoryInstall(
         sourceDir: Path,
         targetDir: Path,
@@ -234,7 +273,7 @@ object DesktopInstallerOps {
             }
         }
         if (registerUninstall) {
-            val key = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\FamilyTravelPlanner"
+            val key = UNINSTALL_KEY
             regAdd(key, "DisplayName", "REG_SZ", "Family Travel Planner")
             regAdd(key, "DisplayVersion", "REG_SZ", version)
             regAdd(key, "Publisher", "REG_SZ", "Family Travel Planner")
@@ -265,7 +304,7 @@ object DesktopInstallerOps {
             }
             ProcessBuilder(
                 "reg", "delete",
-                "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\FamilyTravelPlanner", "/f"
+                UNINSTALL_KEY, "/f"
             ).start().waitFor()
             val dirStr = sourceDir.toAbsolutePath().toString()
             ProcessBuilder("cmd", "/c", "timeout /t 2 /nobreak >nul & rmdir /s /q \"$dirStr\"").start()

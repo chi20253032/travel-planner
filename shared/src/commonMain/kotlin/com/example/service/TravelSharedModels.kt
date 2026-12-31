@@ -185,8 +185,11 @@ sealed interface AppUpdateUiState {
     data class Downloading(val release: GitHubReleaseInfo, val progress: Float, val downloadedBytes: Long) : AppUpdateUiState
     data class Verifying(val release: GitHubReleaseInfo) : AppUpdateUiState
     data class InstallingViaShizuku(val release: GitHubReleaseInfo) : AppUpdateUiState
+    /** The phone itself asks now whether the update may be installed. */
+    data class AskingToInstall(val release: GitHubReleaseInfo) : AppUpdateUiState
     data class Installed(val release: GitHubReleaseInfo, val detail: String) : AppUpdateUiState
-    data class Error(val message: String) : AppUpdateUiState
+    /** With [release] it can be tried again, or fetched with the browser. */
+    data class Error(val message: String, val release: GitHubReleaseInfo? = null) : AppUpdateUiState
 }
 
 sealed interface ShizukuConnectionState {
