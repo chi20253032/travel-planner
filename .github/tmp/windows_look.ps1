@@ -35,6 +35,10 @@ foreach ($look in "LIQUID", "M3E") {
     [System.Windows.Forms.SendKeys]::SendWait("^1"); Start-Sleep 8
     $p.Refresh(); $c = $p.CPU; Start-Sleep 15; $p.Refresh()
     Write-Host "LOOK $look at rest: $([math]::Round(($p.CPU - $c) / 15 * 100)) % of one core, memory $([int]($p.WorkingSet64 / 1MB)) MB"
+    [W]::ShowWindow($p.MainWindowHandle, 6) | Out-Null; Start-Sleep 4
+    $p.Refresh(); $c = $p.CPU; Start-Sleep 10; $p.Refresh()
+    Write-Host "LOOK $look put away: $([math]::Round(($p.CPU - $c) / 10 * 100)) % of one core"
+    [W]::ShowWindow($p.MainWindowHandle, 9) | Out-Null; Start-Sleep 3
     [System.Windows.Forms.SendKeys]::SendWait("^k"); Start-Sleep 4; Pic "$($look)_search"; [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
     [System.Windows.Forms.SendKeys]::SendWait("^+m"); Start-Sleep 6; Pic "$($look)_map"; [System.Windows.Forms.SendKeys]::SendWait("%{F4}"); Start-Sleep 1
     $p.CloseMainWindow() | Out-Null
