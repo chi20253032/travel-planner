@@ -203,6 +203,19 @@ class TravelHelpersTest {
             "明日香村に行く" to SpokenStop(null, null, "明日香村"),
             "明日は明日香村に行く" to SpokenStop(3, null, "明日香村"),
             "深夜1時に星を見る" to SpokenStop(null, "25:00", "星を見る"),
+            "9時出発" to SpokenStop(null, "09:00", "出発"),
+            "18:30夕食" to SpokenStop(null, "18:30", "夕食"),
+            "5時起き" to SpokenStop(null, "05:00", "起き"),
+            "10時から12時まで水族館" to SpokenStop(null, "10:00", "水族館"),
+            "10:00〜12:00 水族館" to SpokenStop(null, "10:00", "水族館"),
+            "13時30分発の新幹線" to SpokenStop(null, "13:30", "新幹線"),
+            "10時着物体験" to SpokenStop(null, "10:00", "着物体験"),
+            "朝食は8時" to SpokenStop(null, "08:00", "朝食"),
+            "荷物の一時預かり" to SpokenStop(null, null, "荷物の一時預かり"),
+            "24時間営業の店" to SpokenStop(null, null, "24時間営業の店"),
+            "7月24日の10時に花博" to SpokenStop(2, "10:00", "花博"),
+            "7/25(日) 9時 朝市" to SpokenStop(3, "09:00", "朝市"),
+            "8月1日に水族館" to SpokenStop(null, null, "8月1日に水族館"),
             "coffee at 3 pm" to SpokenStop(null, "15:00", "coffee"),
             "お城を見る" to SpokenStop(null, null, "お城を見る"),
             "3時間ドライブ" to SpokenStop(null, null, "3時間ドライブ"),
@@ -210,7 +223,7 @@ class TravelHelpersTest {
             "tomorrow at 3 pm museum" to SpokenStop(3, "15:00", "museum"),
             "day 3 breakfast at 8:30 am" to SpokenStop(3, "08:30", "breakfast"),
             "dinner tonight at 7pm" to SpokenStop(2, "19:00", "dinner")
-        ).forEach { (sentence, stop) -> assertEquals(sentence, stop, SpokenPlan.parse(sentence, today = 2)) }
+        ).forEach { (sentence, stop) -> assertEquals(sentence, stop, SpokenPlan.parse(sentence, today = 2, dayOf = SpokenPlan.datesOf("2027-07-23", 3))) }
         assertNull(SpokenPlan.parse("  "))
         assertNull("a time alone is no stop", SpokenPlan.parse("3時に"))
     }

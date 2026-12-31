@@ -145,7 +145,10 @@ fun ItineraryScreen(
         inputDay = (today ?: 1).toString()
     }
 
-    fun fillFrom(sentence: String): SpokenStop? = SpokenPlan.parse(sentence, today)?.also { said ->
+    val dates = remember(state.activePlan) {
+        SpokenPlan.datesOf(state.activePlan?.startDateString, state.activePlan?.let { TripDay.length(it) } ?: 1)
+    }
+    fun fillFrom(sentence: String): SpokenStop? = SpokenPlan.parse(sentence, today, dates)?.also { said ->
         said.day?.let { inputDay = it.toString() }
         said.time?.let { inputTime = it }
         inputActivity = said.activity
@@ -334,7 +337,7 @@ fun ItineraryScreen(
                                     icon = Icons.Default.Add,
                                     onClick = {
                                         // "3時にカフェ" typed as a title carries its time with it.
-                                        if (SpokenPlan.parse(inputActivity, today)?.time != null) fillFrom(inputActivity)
+                                        if (SpokenPlan.parse(inputActivity, today, dates)?.let { it.time != null || (it.day != null && today != null) || it.isDated } == true) fillFrom(inputActivity)
                                         if (inputActivity.isBlank()) {
                                             controller.showToast(strings.itinerary.toastEnterScheduleTitle)
                                         } else {

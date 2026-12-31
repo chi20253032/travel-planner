@@ -1,7 +1,11 @@
 package com.example.domain
 
 /** What one sentence says about a stop. [day] and [time] are null when it does not mention them. */
-data class SpokenStop(val day: Int?, val time: String?, val activity: String)
+data class SpokenStop(val day: Int?, val time: String?, val activity: String) {
+    /** The day was named by itself ("2日目", "5月3日"), not counted from today. */
+    var isDated: Boolean = false
+        internal set
+}
 
 /** Understands sentences such as "明日の3時半にカフェ" or "coffee at 3 pm". Pure. */
 object SpokenPlan {
@@ -16,11 +20,28 @@ object SpokenPlan {
     private val RELATIVE_ENGLISH = Regex("\\b(?:the )?(day after tomorrow|tomorrow|today|tonight)\\b,?", RegexOption.IGNORE_CASE)
     private val DAY_ENGLISH = Regex("\\b(?:on )?day\\s*(\\d{1,2})\\b,?", RegexOption.IGNORE_CASE)
     private val PART = "(午前|午後|朝|早朝|昼|お昼|夕方|夜|晩|深夜)?(?:の)?"
-    private val TIME = Regex("$PART\\s*(?:($NUMBER)\\s*時(?!間)\\s*(半|(?:($NUMBER)\\s*分))?|($NUMBER)[:：]($NUMBER))\\s*(ごろ|頃|くらい|ぐらい)?\\s*(から|に|、|,|の|\\s|$)")
+    /** "一時預かり" is no time of day, and "9時出発" needs no "に" between. */
+    private const val HOUR = "(?!一時[預停保帰的休])($NUMBER)\\s*時(?![間代刻点])\\s*(半|(?:($NUMBER)\\s*分))?"
+    private val TIME = Regex("$PART\\s*(?:$HOUR|($NUMBER)[:：]($NUMBER))\\s*(ごろ|頃|くらい|ぐらい)?\\s*(から|に|、|,|の|発の|発(?![表掘明見売車])|着の|着(?![物替付衣])|\\s|$)?")
+    private const val CLOCK = "(?:午前|午後|朝|昼|夕方|夜)?(?:$NUMBER\\s*時(?!間)\\s*(?:半|$NUMBER\\s*分)?|$NUMBER[:：]$NUMBER)\\s*(?:ごろ|頃)?"
+    private val UNTIL = Regex("^\\s*(?:[〜~～ー-]\\s*$CLOCK\\s*(?:まで)?|$CLOCK\\s*まで)(?:の|に|は|、|\\s)*")
+    private val MORNING = Regex("起き|起床|朝|始発|日の出")
+    private val DATE = Regex("(?:($NUMBER)\\s*月\\s*($NUMBER)\\s*日|(?<![\\d/])(\\d{1,2})/(\\d{1,2})(?![\\d/]))(?:\\s*[(（][日月火水木金土](?:・祝)?[)）])?(?:の|に|は|、|\\s)*")
     private val ENGLISH = Regex("(?:\\bat\\s+)?\\b(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm|a\\.m\\.|p\\.m\\.)(?=\\W|$)", RegexOption.IGNORE_CASE)
     private val TAIL = Regex("(?:に行く|へ行く|に行きます|へ行きます|に行きたい|の予定)?(?:を)?(?:追加|入れて|足して|登録)?(?:して)?(?:ください)?[。.!！]?$")
 
-    fun parse(sentence: String, today: Int? = null): SpokenStop? {
+    /** Turns a date into the day of a trip that begins on [startIso] and lasts [length] days. */
+    fun datesOf(startIso: String?, length: Int): (Int, Int) -> Int? {
+        val start = startIso?.let(TripDates::kept) ?: return { _, _ -> null }
+        val year = start.take(4).toInt()
+        return { month, day ->
+            if (month !in 1..12 || day !in 1..31) null
+            else listOf(year, year + 1).map { TripDates.epochDay("$it-${two(month)}-${two(day)}") - TripDates.epochDay(start) + 1 }.firstOrNull { it in 1..length }
+        }
+    }
+
+    /** [dayOf] says which day of the trip a month and a day are, null for a date outside it. */
+    fun parse(sentence: String, today: Int? = null, dayOf: (Int, Int) -> Int? = { _, _ -> null }): SpokenStop? {
         var rest = sentence.trim()
         if (rest.isEmpty()) return null
         var day: Int? = null
@@ -29,6 +50,12 @@ object SpokenPlan {
             day = number(match.groupValues[1])?.takeIf { it in 1..99 }
             rest = rest.removeRange(match.range)
         }
+        if (day == null) DATE.find(rest)?.let { match ->
+            val (month, date, shortMonth, shortDate) = match.destructured
+            day = dayOf(number(month.ifEmpty { shortMonth }) ?: 0, number(date.ifEmpty { shortDate }) ?: 0)
+            if (day != null) rest = rest.removeRange(match.range)
+        }
+        val dated = day != null
         if (day == null) RELATIVE.firstOrNull { it.first.containsMatchIn(rest) }?.let { (word, meant) ->
             day = (today ?: 1) + meant.first
             rest = rest.replace(word, "")
@@ -52,8 +79,11 @@ object SpokenPlan {
             val hour = number(if (spoken) hourText else clockHour)
             val minute = if (!spoken) number(clockMinute) else if (tail == "半") 30 else if (minuteText.isEmpty()) 0 else number(minuteText)
             if (hour != null && minute != null && hour <= 29 && minute <= 59) {
-                time = clock(toDayHour(hour, part, guess = spoken), minute)
-                rest = rest.removeRange(japanese.range)
+                time = clock(toDayHour(hour, part, guess = spoken && !MORNING.containsMatchIn(rest)), minute)
+                val before = rest.take(japanese.range.first)
+                val after = rest.drop(japanese.range.last + 1).replace(UNTIL, "")
+                // "朝食は8時" is about 朝食.
+                rest = (if (after.isBlank()) before.trimEnd().removeSuffix("は") else before) + after
             }
         } else if (english != null) {
             val hour = english.groupValues[1].toInt()
@@ -65,7 +95,7 @@ object SpokenPlan {
         }
         rest = rest.replace(TAIL, "").replace(Regex("\\s{2,}"), " ").trim().trim('、', ',', '。', ' ', '　')
         if (rest.isEmpty()) return null
-        return SpokenStop(day, time, rest)
+        return SpokenStop(day, time, rest).also { it.isDated = dated }
     }
 
     /** On a trip "3時" is the afternoon unless the morning is named. */
@@ -77,7 +107,9 @@ object SpokenPlan {
         else -> if (guess && hour in 1..5) hour + 12 else hour
     }
 
-    private fun clock(hour: Int, minute: Int) = "${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}"
+    private fun two(n: Int) = n.toString().padStart(2, '0')
+
+    private fun clock(hour: Int, minute: Int) = "${two(hour)}:${two(minute)}"
 
     /** "3", "３", "三" and "二十五". */
     internal fun number(text: String): Int? {

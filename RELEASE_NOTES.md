@@ -16,7 +16,7 @@
 - 予算の「その他」を、画面から直せるようになりました（前は、数字だけ出ていて直せませんでした）
 - 検索で「割り勘」「天気」「忘れ物」「温泉」「為替」などと入れると、その場所へ行けるようになりました
 - 旅の途中で「旅の振り返り」を開いても、まだ行っていない場所を「行った場所」に数えなくなりました
-- 予定を文で足すとき、「今夜7時に花火」も分かるようになりました。「明日香村」を「明日」と読みまちがえなくなりました
+- 予定を文で足すとき、「9時出発」「10時から12時まで水族館」「7月24日の10時に花博」「今夜7時に花火」も分かるようになりました。「明日香村」を「明日」と読みまちがえなくなりました
 - 新しい旅行の出発地が、いつも「東京駅」になっていたのをやめ、前の旅行と同じ出発地が入るようにしました
 - 台湾ドルのレートが、米ドルから大まかに計算した数でなく、その日の本当のレートになりました
 - リンクで旅行を送るとき、中身に鍵をかけるようになりました。リンクをもらった人だけが読めます（受け取る人も28.2.0以上が必要です。前は、鍵なしで外の置き場所に置いていました）
@@ -48,7 +48,7 @@
 - The part "Other" of the budget can be changed on the screen (before, it was only shown)
 - Searching for "split", "weather", "packing", "onsen" or "currency" leads to where they are
 - Looking back during the trip counts no place that is still ahead
-- "Tonight at 7" is understood in Japanese too when a stop is added in words
+- When a stop is added in words, more ways of saying it are understood in Japanese ("9時出発", "10時から12時まで", a date of the trip, "今夜7時")
 - A new trip sets out from where the last one did (before, always from Tokyo Station)
 - The rate of the Taiwan dollar is that of the day (before, it was roughly worked out from the US dollar)
 - A trip sent as a link is locked now: only who has the link can read it, and needs 28.2.0 or later (before, it lay open on a public server)
