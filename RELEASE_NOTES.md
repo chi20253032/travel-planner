@@ -7,6 +7,7 @@
 - リキッドグラスのみの見た目で、色のついたボタンが本物の色ガラスのように澄んだ色になりました（前は、うしろの色とまざって茶色や灰色にくすんでいました）。横のメニューには名前もつきました
 - 暗い画面で、行程の「1日目」などの見出しが黒くて読めなかったのを直しました
 - 行き先をまだ決めていない旅行に、知らない町の天気が出ていたのを直しました
+- 新しい旅行の出発地が、いつも「東京駅」になっていたのをやめ、前の旅行と同じ出発地が入るようにしました
 - 台湾ドルのレートが、米ドルから大まかに計算した数でなく、その日の本当のレートになりました
 - リンクで旅行を送るとき、中身に鍵をかけるようになりました。リンクをもらった人だけが読めます（受け取る人も28.2.0以上が必要です。前は、鍵なしで外の置き場所に置いていました）
 - パソコンに出るQRコードをスマホで読むだけで、パソコンもサインインできます（前は、パソコンのGoogleサインインはエラーになって使えませんでした）
@@ -28,6 +29,7 @@
 - In the look of Liquid Glass alone, colored buttons are clear like dyed glass (before, they mixed with what is behind them and turned brown or gray), and the menu at the side says what its pictures mean
 - In dark mode the headings of the days in the plan can be read (before, they were black on dark)
 - A trip without a destination no longer shows the weather of some unknown town
+- A new trip sets out from where the last one did (before, always from Tokyo Station)
 - The rate of the Taiwan dollar is that of the day (before, it was roughly worked out from the US dollar)
 - A trip sent as a link is locked now: only who has the link can read it, and needs 28.2.0 or later (before, it lay open on a public server)
 - Scan the code on the computer with your phone and the computer is signed in too (before, signing in with Google on the computer ended in an error)
