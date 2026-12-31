@@ -12,6 +12,9 @@
 - パソコンでもAIに相談できます。はじめの1回だけ、Googleで作った鍵を貼りつけます（前は、パソコンの中の設定を書きかえないと使えませんでした）
 - 「予定の場所を地図に出す」が、予定ごとに本当の場所を探します（前は、東京・箱根・熱海・大阪・京都などの旅行で、全部が町のまん中の1点に重なっていました）
 - 行き先をまだ決めていない旅行に、知らない町の天気が出ていたのを直しました
+- リキッドグラスのみの見た目で、色のついたボタンが本物の色ガラスのように澄んだ色になりました（前は、うしろの色とまざって茶色や灰色にくすんでいました）。横のメニューには名前もつきました
+- パソコンで、さわっていない間や窓をしまっている間の動きを止めて、軽くしました
+- パソコンで写真やファイルを選ぶ窓が、アプリのうしろに隠れなくなりました
 - 時計のとなりのメニューが、アプリと同じ言葉になりました
 
 ## English
@@ -26,4 +29,7 @@
 - The AI can be asked on the computer too: paste a key made at Google once (before, the settings of the computer itself had to be changed)
 - "Put the places on the map" looks for each stop itself (before, all stops of a trip to Tokyo, Hakone, Atami, Osaka or Kyoto lay on one point in the middle of the town)
 - A trip without a destination no longer shows the weather of some unknown town
+- In the look of Liquid Glass alone, colored buttons are clear like dyed glass (before, they mixed with what is behind them and turned brown or gray), and the menu at the side says what its pictures mean
+- On a computer nothing moves while you do not touch the app or its window is put away, so it is lighter
+- On a computer the windows for choosing photos and files no longer hide behind the app
 - The menu beside the clock speaks the language of the app
