@@ -36,6 +36,17 @@ class StopPlacesTest {
     }
 
     @Test
+    fun aStopOfManyWordsIsAboutItsFirstPlace() = runTest {
+        suspend fun asked(activity: String): List<String> = mutableListOf<String>().also { all -> StopPlaces.find(listOf(stop(activity)), "大阪", "") { all += it; null } }
+        assertEquals("海遊館 大阪", asked("海遊館・天保山マーケットプレース").first())
+        assertEquals("黒門市場 大阪", asked("黒門市場・なんばグルメ散策").first())
+        assertEquals("まるや 大阪", asked("昼食：まるや").first())
+        assertEquals("のと里山空港 大阪", asked("のと里山空港").first())
+        assertTrue("淀川河川敷 大阪" in asked("淀川河川敷 集合"))
+        assertTrue("half a sentence is not looked for in the whole country", asked("昼食：まるや").none { it == "まるや" })
+    }
+
+    @Test
     fun aTripWithoutATownIsLookedForByNameAlone() = runTest {
         val found = StopPlaces.find(listOf(stop("清水寺")), "未定", "未設定") { if (it == "清水寺") 34.9949 to 135.7850 else error("asked $it") }
         assertEquals(1, found.places.size)

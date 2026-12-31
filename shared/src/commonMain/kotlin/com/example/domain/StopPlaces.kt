@@ -27,6 +27,7 @@ object StopPlaces {
         "Naha" to (26.2124 to 127.6809)
     )
     private val CENTRES = TOWNS.values.toSet()
+    private val DOING_THERE = Regex("(?:で|の)?(?:食べ歩き|グルメ|観覧|確認|買い物|ショッピング|写真).*$")
     private val SLEEPS = Regex("チェックイン|宿へ|旅館へ|ホテルへ|check.?in", RegexOption.IGNORE_CASE)
     private val MARKS = charArrayOf(' ', '　', ':', '：', '・', '、', '-', '〜', '/', '「', '」')
     private val PARTICLES = charArrayOf('と', 'の', 'は', 'を', 'で', 'に') + MARKS
@@ -43,15 +44,22 @@ object StopPlaces {
     }
 
     internal fun towns(destinations: String): List<String> =
-        destinations.asPlace().split("・", "、", ",", "/", "／", "→", "〜", "&", "＆", " ", "　").map { it.trim() }.filter { it.length >= 2 }.distinct().take(3)
+        destinations.asPlace().split("・", "、", ",", "/", "／", "→", "〜", "&", "＆", " ", "　").map { it.trim() }.filter { it.length >= 2 }.distinct().take(2)
 
-    /** What to look for, or nothing where a stop is no place: a train, a rest, getting up. */
-    internal fun nameOf(stop: TimelineItem, accommodation: String): String {
-        if (TripRide.isRide(stop)) return ""
-        if (SLEEPS.containsMatchIn(stop.activity) && accommodation.asPlace().isNotEmpty()) return PlaceGuide.placeIn(accommodation)
-        // "昼食：まるや" is about まるや; a name that begins with a particle, as のと里山 does, stays whole.
-        val rest = if (PlaceGuide.NO_PLACE.containsMatchIn(stop.activity)) stop.activity.replace(PlaceGuide.NO_PLACE, " ").trim(*PARTICLES) else stop.activity
-        return PlaceGuide.placeIn(rest).trim(*MARKS).takeIf { it.length in 2..40 }.orEmpty()
+    /**
+     * What to look for, the likeliest first; nothing where a stop is no place: a train, a rest, getting up.
+     * "海遊館・天保山マーケットプレース" are two places, and "黒門市場・なんばグルメ散策" is first of all 黒門市場.
+     */
+    internal fun namesOf(stop: TimelineItem, accommodation: String): List<String> {
+        if (TripRide.isRide(stop)) return emptyList()
+        if (SLEEPS.containsMatchIn(stop.activity) && accommodation.asPlace().isNotEmpty()) return listOf(PlaceGuide.placeIn(accommodation)).filter { it.length >= 2 }
+        return stop.activity.split('・', '＆', '&', '/', '／', '、', '＋', '+', '→').flatMap { piece ->
+            // "昼食：まるや" is about まるや; a name that begins with a particle, as のと里山 does, stays whole.
+            val rest = if (PlaceGuide.NO_PLACE.containsMatchIn(piece)) piece.replace(PlaceGuide.NO_PLACE, " ").trim(*PARTICLES) else piece
+            val name = PlaceGuide.placeIn(rest).replace(DOING_THERE, "").trim(*MARKS)
+            // "淀川河川敷 待ち合わせ": the place comes first.
+            listOf(name, name.substringBefore(' ').substringBefore('　'))
+        }.filter { it.length in 2..40 }.distinct().take(2)
     }
 
     /**
@@ -64,15 +72,16 @@ object StopPlaces {
         val towns = towns(destinations)
         val answers = mutableMapOf<String, Pair<Double, Double>?>()
         suspend fun look(words: String) = if (words in answers) answers[words] else ask(words).also { answers[words] = it }
-        val open = stops.filter { isMissing(it) && nameOf(it, accommodation).isNotEmpty() }
+        val open = stops.filter { isMissing(it) && namesOf(it, accommodation).isNotEmpty() }
         val centres = if (open.isEmpty()) emptyList() else towns.mapNotNull { TOWNS[it] ?: look(it) }
         val found = mutableMapOf<Int, Pair<Double, Double>>()
         for (stop in open) {
-            val name = nameOf(stop, accommodation)
-            val place = towns.filterNot { it == name }.firstNotNullOfOrNull { look("$name $it") }
-                // Half a sentence finds anything; only a name that stands for itself is looked for alone.
-                ?: name.takeUnless { PlaceGuide.NO_PLACE.containsMatchIn(stop.activity) && !SLEEPS.containsMatchIn(stop.activity) }?.let { look(it) }?.takeIf { (lat, lon) ->
-                    centres.isEmpty() || centres.any { TravelGeoMath.calculateDistanceKm(it.first, it.second, lat, lon) < NEAR_KM }
+            val names = namesOf(stop, accommodation)
+            // Half a sentence finds anything; only a name that stands for itself is looked for alone.
+            val half = PlaceGuide.NO_PLACE.containsMatchIn(stop.activity) && !SLEEPS.containsMatchIn(stop.activity)
+            val place = names.firstNotNullOfOrNull { name -> towns.filterNot { it == name }.firstNotNullOfOrNull { look("$name $it") } }
+                ?: names.takeUnless { half }?.firstNotNullOfOrNull { name ->
+                    look(name)?.takeIf { (lat, lon) -> centres.isEmpty() || centres.any { TravelGeoMath.calculateDistanceKm(it.first, it.second, lat, lon) < NEAR_KM } }
                 }
             if (place != null) found[stop.id] = place
         }
