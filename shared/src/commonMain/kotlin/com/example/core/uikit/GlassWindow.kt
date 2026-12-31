@@ -52,6 +52,7 @@ import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlin.time.TimeSource
 
 // The window the app is seen in front of. All of it lies behind the cards and is no part of what they bend: while
 // something moves here nothing else is painted anew, and once nobody touches the screen it stands still.
@@ -73,14 +74,19 @@ internal fun windowTime(from: Float = 37f): FloatState {
     val time = remember { mutableFloatStateOf(from) }
     LaunchedEffect(Unit) {
         if (!moves()) return@LaunchedEffect
-        val opened = withFrameNanos { it }
-        var last = opened
+        val opened = TimeSource.Monotonic.markNow()
+        fun rests() = UiActivity.featureOpen || UiActivity.putAway ||
+            minOf(UiActivity.millisSinceTouch, opened.elapsedNow().inWholeMilliseconds) > RESTS_AFTER_MS
+        var last = withFrameNanos { it }
         while (true) {
             delay(FRAME_MS)
+            if (rests()) {
+                // Without asking for a frame: on a computer even an unused one paints the whole window.
+                do delay(300) while (rests())
+                last = withFrameNanos { it }
+            }
             val now = withFrameNanos { it }
-            val busy = UiActivity.featureOpen || UiActivity.putAway || (UiActivity.millisSinceTouch > RESTS_AFTER_MS && now - opened > RESTS_AFTER_MS * 1_000_000L)
-            if (busy) delay(300)
-            else time.floatValue = (time.floatValue + ((now - last) / 1e9f).coerceIn(0f, 0.1f)).let { if (it > 4000f) it - 3963f else it }
+            time.floatValue = (time.floatValue + ((now - last) / 1e9f).coerceIn(0f, 0.1f)).let { if (it > 4000f) it - 3963f else it }
             last = now
         }
     }

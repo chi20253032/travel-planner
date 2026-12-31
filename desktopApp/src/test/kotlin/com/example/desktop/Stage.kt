@@ -35,6 +35,9 @@ class Stage(width: Int, height: Int, density: Density, content: @Composable () -
         scene.render(nanoTime).also { clock.passTo(nanoTime / 1_000_000) }
     }
 
+    /** Lets time go by without painting. */
+    fun passTo(nanoTime: Long) = onWindowThread { clock.passTo(nanoTime / 1_000_000) }
+
     fun sendPointerEvent(eventType: PointerEventType, position: Offset, timeMillis: Long, type: PointerType) = onWindowThread {
         scene.sendPointerEvent(eventType, position, timeMillis = timeMillis, type = type)
         Unit

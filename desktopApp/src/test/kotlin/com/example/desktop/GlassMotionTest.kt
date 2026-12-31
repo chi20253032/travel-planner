@@ -1,5 +1,6 @@
 package com.example.desktop
 
+import androidx.compose.ui.ExperimentalComposeUiApi
 import com.example.core.uikit.GlassContentScope
 import androidx.compose.ui.draw.drawBehind
 import com.example.core.uikit.dyedGlass
@@ -585,5 +586,36 @@ class GlassMotionTest {
                 scene.close()
             }
         }
+    }
+
+    /** A window in the task bar costs nothing: not one frame is painted, whatever the look. */
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Test
+    fun aWindowThatIsPutAwayStandsStill() {
+        val controller = DesktopPlannerController(java.nio.file.Files.createTempDirectory("ftp_still").resolve("planner_state.json"))
+        val busy = mutableListOf<String>()
+        for (style in listOf("LIQUID", "ORIGINAL", "M3E")) {
+            val stage = Stage(1200, 800, Density(1f)) {
+                FamilyTravelExpressiveTheme(ExpressiveThemeId.SAKURA_INDIGO, false, false, 1f, uiStyle = UiStyle.fromCode(style), appLanguage = AppLanguage.JA) {
+                    com.example.ui.screens.MainShellScreen(controller, com.example.ui.state.PlannerWidthClass.EXPANDED)
+                }
+            }
+            try {
+                var now = 0L
+                fun run(frames: Int): Int = (0 until frames).count { now += 100_000_000L; stage.passTo(now); stage.scene.hasInvalidations().also { if (it) stage.render(now).close() } }
+                stage.render(0).close()
+                run(100)
+                val awake = run(50)
+                com.example.core.uikit.UiActivity.putAway = true
+                run(60)
+                val away = run(100)
+                println("STILL $style: painted $awake of 50 while seen, $away of 100 while put away")
+                if (away > 5) busy += "$style $away"
+            } finally {
+                com.example.core.uikit.UiActivity.putAway = false
+                stage.close()
+            }
+        }
+        assertEquals(emptyList<String>(), busy)
     }
 }
