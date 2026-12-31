@@ -3,6 +3,7 @@ package com.example.desktop
 import com.example.domain.StopPlaces
 import com.example.core.i18n.SaidText
 import com.example.domain.asPlace
+import com.example.domain.homeOf
 import com.example.service.pc.PcHost
 import com.example.data.catalog.ChildHealthPassport
 import com.example.data.prefs.UiStyle
@@ -767,7 +768,8 @@ class DesktopPlannerController(
             accommodation = bp.accommodation,
             reservationStatus = "計画中",
             memo = bp.description,
-            startDateString = platformAddDaysIsoDate(21)
+            startDateString = platformAddDaysIsoDate(21),
+            homeLocation = homeOf(store.plans, store.prefs.activeTravelId)
         )
         val dayCounters = mutableMapOf<Int, Int>()
         val tl = bp.timelineSteps.map {

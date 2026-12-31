@@ -1,5 +1,6 @@
 package com.example.ui.features
 
+import com.example.domain.homeOf
 import com.example.domain.TripDates
 import androidx.compose.material.icons.filled.Event
 import com.example.core.uikit.insetPanel
@@ -94,18 +95,6 @@ fun TripEditorModal(
     val strings = LocalAppStrings.current
     val existing = if (isEditExisting) state.activePlan else null
     val effectiveLang = AppLanguage.resolveEffective(strings.language)
-    val defaultHomeStation = when (effectiveLang) {
-        AppLanguage.JA -> "東京駅"
-        AppLanguage.EN -> "Tokyo Station"
-        AppLanguage.ZH_CN -> "东京站"
-        AppLanguage.ZH_TW -> "東京車站"
-        AppLanguage.KO -> "도쿄역"
-        AppLanguage.ES -> "Estación de Tokio"
-        AppLanguage.FR -> "Gare de Tokyo"
-        AppLanguage.DE -> "Bahnhof Tokio"
-        AppLanguage.PT -> "Estação de Tóquio"
-        else -> "Tokyo Station"
-    }
     val defaultTransportMode = when (effectiveLang) {
         AppLanguage.JA -> "新幹線・車"
         AppLanguage.EN -> "Rail & Car"
@@ -130,7 +119,7 @@ fun TripEditorModal(
     var status by remember(formKey) { mutableStateOf(existing?.reservationStatus ?: "計画中") }
     var startDate by remember(formKey) { mutableStateOf(existing?.startDateString ?: platformAddDaysIsoDate(14)) }
     var homeLocation by remember(formKey) {
-        mutableStateOf(existing?.homeLocation ?: defaultHomeStation)
+        mutableStateOf(existing?.homeLocation ?: homeOf(state.plans, state.activePlan?.id))
     }
     var memo by remember(formKey) { mutableStateOf(existing?.memo ?: "") }
     var showDeleteConfirm by remember { mutableStateOf(false) }

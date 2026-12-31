@@ -1,5 +1,6 @@
 package com.example.ui.state
 
+import com.example.domain.homeOf
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.AppLocalization
 import com.example.core.i18n.AppStrings
@@ -576,7 +577,7 @@ interface TripActions : TravelPlannerController {
             accommodation = template.accommodation,
             reservationStatus = "未予約",
             startDateString = "",
-            homeLocation = "",
+            homeLocation = homeOf(uiState.value.plans, uiState.value.activePlan?.id),
             memo = template.memo
         )
         showToast("配信テンプレートからプランを作成しました: ${template.title}")

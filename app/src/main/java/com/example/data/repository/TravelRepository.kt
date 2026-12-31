@@ -1,6 +1,5 @@
 package com.example.data.repository
 
-import com.example.core.i18n.AppLanguage
 import com.example.data.catalog.TripBlueprint
 import com.example.data.dao.TravelDao
 import com.example.data.models.AiAgentMemory
@@ -59,22 +58,9 @@ class TravelRepository(val dao: TravelDao) {
 
     suspend fun createPlanFromBlueprint(
         blueprint: TripBlueprint,
-        homeLocation: String,
-        language: AppLanguage = AppLanguage.JA
+        homeLocation: String
     ): Int {
         val defaultDate = LocalDate.now().plusDays(21).format(DateTimeFormatter.ISO_LOCAL_DATE)
-        val fallbackHome = when (AppLanguage.resolveEffective(language)) {
-            AppLanguage.JA -> "東京駅"
-            AppLanguage.EN -> "Tokyo Station"
-            AppLanguage.ZH_CN -> "东京站"
-            AppLanguage.ZH_TW -> "東京車站"
-            AppLanguage.KO -> "도쿄역"
-            AppLanguage.ES -> "Estación de Tokio"
-            AppLanguage.FR -> "Gare de Tokyo"
-            AppLanguage.DE -> "Bahnhof Tokio"
-            AppLanguage.PT -> "Estação de Tóquio"
-            else -> "Tokyo Station"
-        }
         val newId = dao.insertTravelPlan(
             TravelPlan(
                 title = blueprint.title,
@@ -86,7 +72,7 @@ class TravelRepository(val dao: TravelDao) {
                 reservationStatus = "検討中",
                 memo = blueprint.description,
                 startDateString = defaultDate,
-                homeLocation = homeLocation.ifBlank { fallbackHome }
+                homeLocation = homeLocation
             )
         ).toInt()
 

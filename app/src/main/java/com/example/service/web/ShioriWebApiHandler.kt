@@ -1,6 +1,7 @@
 package com.example.service.web
 
 import com.example.domain.asPlace
+import com.example.domain.homeOf
 import android.content.Context
 import android.content.SharedPreferences
 import com.example.BuildConfig
@@ -665,7 +666,6 @@ object ShioriWebApiHandler {
         val realPlan = if (travelId > 0) dao.getTravelPlanById(travelId).first() else null
         val hasReal = travelId > 0 && realPlan != null
         val web = ShioriWebI18n.forLanguage(strings.language)
-        val defaultStation = if (AppLanguage.resolveEffective(strings.language) == AppLanguage.JA) "東京駅" else "Tokyo Station"
         val plan = realPlan ?: TravelPlan(
             id = -1,
             title = strings.appTitle,
@@ -676,7 +676,7 @@ object ShioriWebApiHandler {
             accommodation = strings.services.defaultPlanDest,
             reservationStatus = "計画中",
             memo = "",
-            homeLocation = defaultStation
+            homeLocation = ""
         )
         val members = dao.getAllMembers().first()
         val expenses = if (hasReal) dao.getExpensesForTravel(travelId).first() else emptyList()
@@ -719,7 +719,6 @@ object ShioriWebApiHandler {
                 val svc = req.strings.services
                 val title = params["title"]?.trim().orEmpty().ifBlank { svc.defaultPlanTitle }
                 val startDate = com.example.domain.TripDates.tidy(params["startDate"].orEmpty())
-                val defaultStation = if (AppLanguage.resolveEffective(req.language) == AppLanguage.JA) "東京駅" else "Tokyo Station"
                 val newId = dao.insertTravelPlan(
                     TravelPlan(
                         title = title,
@@ -731,7 +730,7 @@ object ShioriWebApiHandler {
                         reservationStatus = params["status"]?.trim().orEmpty().ifBlank { "計画中" },
                         memo = params["memo"]?.trim().orEmpty(),
                         startDateString = startDate,
-                        homeLocation = params["homeLocation"]?.trim().orEmpty().ifBlank { defaultStation }
+                        homeLocation = params["homeLocation"]?.trim().orEmpty().ifBlank { homeOf(dao.getAllTravelPlans().first(), travelId) }
                     )
                 ).toInt()
                 dao.insertBudget(TravelBudget(travelId = newId))
@@ -780,8 +779,7 @@ object ShioriWebApiHandler {
                 val bp = CatalogTranslationsB.localizedTripBlueprints(req.language).find { it.id == params["id"].orEmpty() }
                 if (bp != null) {
                     val activePlan = if (travelId > 0) dao.getTravelPlanById(travelId).first() else null
-                    val defaultStation = if (AppLanguage.resolveEffective(req.language) == AppLanguage.JA) "東京駅" else "Tokyo Station"
-                    val newId = req.repo.createPlanFromBlueprint(bp, activePlan?.homeLocation ?: defaultStation)
+                    val newId = req.repo.createPlanFromBlueprint(bp, homeOf(dao.getAllTravelPlans().first(), activePlan?.id))
                     req.sharedPrefs.edit().putInt("selected_travel_id", newId).apply()
                     req.settings.setActiveTravelId(newId)
                     req.mutatedPlanId = newId

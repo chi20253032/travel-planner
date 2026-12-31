@@ -5,6 +5,7 @@ import com.example.domain.StopPlaces
 import com.example.core.i18n.SaidText
 import com.example.core.i18n.PlainErrors
 import com.example.domain.asPlace
+import com.example.domain.homeOf
 import com.example.domain.TripForecast
 import android.app.Application
 import android.content.Context
@@ -228,8 +229,8 @@ abstract class PlannerTrips(application: Application) : PlannerFamily(applicatio
         val lang = currentLanguage()
         val s = currentStrings(lang)
         viewModelScope.launch {
-            val home = uiState.value.activePlan?.homeLocation?.ifBlank { defaultStationName(lang) } ?: defaultStationName(lang)
-            val newId = repo.createPlanFromBlueprint(bp, home, lang)
+            val home = homeOf(uiState.value.plans, uiState.value.activePlan?.id)
+            val newId = repo.createPlanFromBlueprint(bp, home)
             selectPlan(newId)
             AppHapticsManager.play(appContext, HapticPattern.SUCCESS)
             scheduleCloudSync(newId)
@@ -331,7 +332,4 @@ abstract class PlannerTrips(application: Application) : PlannerFamily(applicatio
             language = currentLanguage()
         )
     }
-
-    private fun defaultStationName(lang: AppLanguage): String =
-        if (AppLanguage.resolveEffective(lang) == AppLanguage.JA) "東京駅" else "Tokyo Station"
 }

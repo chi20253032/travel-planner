@@ -6,6 +6,7 @@ import android.content.pm.ApplicationInfo
 import android.net.Uri
 import androidx.car.app.CarAppService
 import androidx.car.app.CarContext
+import androidx.car.app.CarToast
 import androidx.car.app.Screen
 import androidx.car.app.Session
 import androidx.car.app.model.Action
@@ -26,6 +27,7 @@ import com.example.domain.TripDay
 import com.example.core.i18n.SaidText
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.AppLocalization
+import com.example.core.i18n.SaidText
 import com.example.core.i18n.localizeCrowdSpotCategory
 import com.example.data.catalog.RendezvousSpot
 import com.example.data.db.AppDatabase
@@ -150,7 +152,9 @@ class CarTripOverviewScreen(carContext: CarContext) : Screen(carContext) {
                     .addText("${strings.extra.printMetaLodging}: ${plan.accommodation.ifBlank { strings.services.defaultPlanUnset }}")
                     .setBrowsable(true)
                     .setOnClickListener {
-                        navigate(carNavigationUri(goal?.latitude, goal?.longitude, goal?.activity ?: plan.destinations.asPlace().ifBlank { if (AppLanguage.resolveEffective(snapshot.language) == AppLanguage.JA) "東京駅" else "Tokyo" }))
+                        val place = goal?.activity ?: plan.destinations.asPlace()
+                        if (place.isEmpty()) CarToast.makeText(carContext, SaidText.say("行き先がまだ決まっていません", snapshot.language), CarToast.LENGTH_LONG).show()
+                        else navigate(carNavigationUri(goal?.latitude, goal?.longitude, place))
                     }
                     .build()
             )
