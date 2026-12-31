@@ -175,21 +175,21 @@ fun TripEditorModal(
                     modifier = Modifier.fillMaxWidth().testTag("trip_from_earlier")
                 )
             }
-            ExpressiveGlassTextField(value = title, onValueChange = { title = it }, label = { Text(strings.modals.tripTitleHint) }, modifier = Modifier.fillMaxWidth())
-            ExpressiveGlassTextField(value = destination, onValueChange = { destination = it }, label = { Text(strings.modals.tripDestHint) }, modifier = Modifier.fillMaxWidth())
+            ExpressiveGlassTextField(value = title, onValueChange = { title = it }, singleLine = true, label = { Text(strings.modals.tripTitleHint) }, modifier = Modifier.fillMaxWidth())
+            ExpressiveGlassTextField(value = destination, onValueChange = { destination = it }, singleLine = true, label = { Text(strings.modals.tripDestHint) }, modifier = Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ExpressiveGlassTextField(value = days, onValueChange = { days = it }, label = { Text(strings.modals.tripDaysHint) }, modifier = Modifier.weight(1f))
-                ExpressiveGlassTextField(value = startDate, onValueChange = { startDate = it }, label = { Text(strings.modals.tripStartHint) }, modifier = Modifier.weight(1f).testTag("trip_start"))
+                ExpressiveGlassTextField(value = days, onValueChange = { days = it }, singleLine = true, label = { Text(strings.modals.tripDaysHint) }, modifier = Modifier.weight(1f))
+                ExpressiveGlassTextField(value = startDate, onValueChange = { startDate = it }, keyboardOptions = NumberKeys, singleLine = true, label = { Text(strings.modals.tripStartHint) }, modifier = Modifier.weight(1f).testTag("trip_start"))
             }
             DateSays(startDate)
             ExpressiveTonalButton(
                 text = "カレンダーで選ぶ", icon = Icons.Default.Event, onClick = { showCalendar = true }, modifier = Modifier.fillMaxWidth().testTag("trip_calendar_open")
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ExpressiveGlassTextField(value = transport, onValueChange = { transport = it }, label = { Text(strings.modals.tripTransportHint) }, modifier = Modifier.weight(1f))
-                ExpressiveGlassTextField(value = homeLocation, onValueChange = { homeLocation = it }, label = { Text(strings.modals.tripHomeHint) }, modifier = Modifier.weight(1f))
+                ExpressiveGlassTextField(value = transport, onValueChange = { transport = it }, singleLine = true, label = { Text(strings.modals.tripTransportHint) }, modifier = Modifier.weight(1f))
+                ExpressiveGlassTextField(value = homeLocation, onValueChange = { homeLocation = it }, singleLine = true, label = { Text(strings.modals.tripHomeHint) }, modifier = Modifier.weight(1f))
             }
-            ExpressiveGlassTextField(value = accommodation, onValueChange = { accommodation = it }, label = { Text(strings.modals.tripLodgingHint) }, modifier = Modifier.fillMaxWidth())
+            ExpressiveGlassTextField(value = accommodation, onValueChange = { accommodation = it }, singleLine = true, label = { Text(strings.modals.tripLodgingHint) }, modifier = Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("予約済み", "検討中", "計画中").forEach { st ->
                     ExpressiveBadgeChip(
