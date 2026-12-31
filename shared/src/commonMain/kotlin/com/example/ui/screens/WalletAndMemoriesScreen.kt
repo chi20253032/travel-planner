@@ -160,6 +160,7 @@ fun WalletAndMemoriesScreen(
     var accomCost by remember(budget.travelId, budget.accommodationCost) { mutableStateOf(budget.accommodationCost.toString()) }
     var foodCost by remember(budget.travelId, budget.foodCost) { mutableStateOf(budget.foodCost.toString()) }
     var souvCost by remember(budget.travelId, budget.souvenirCost) { mutableStateOf(budget.souvenirCost.toString()) }
+    var otherCost by remember(budget.travelId, budget.otherCost) { mutableStateOf(budget.otherCost.toString()) }
 
     // Stamp & Capsule inputs
     var stampTitle by remember { mutableStateOf("") }
@@ -332,6 +333,15 @@ fun WalletAndMemoriesScreen(
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
+                                Spacer(Modifier.height(8.dp))
+                                ExpressiveGlassTextField(
+                                    value = otherCost,
+                                    onValueChange = { otherCost = it.filter { c -> c.isDigit() } },
+                                    label = { Text(strings.localizeExpenseCategory("その他")) },
+                                    singleLine = true,
+                                    shape = styleShape(16.dp),
+                                    modifier = Modifier.fillMaxWidth().testTag("budget_other")
+                                )
                                 Spacer(Modifier.height(10.dp))
                                 ExpressiveGradientButton(
                                     text = strings.wallet.updateBudgetBtn,
@@ -341,7 +351,8 @@ fun WalletAndMemoriesScreen(
                                                 transportCost = transCost.toLongOrNull() ?: 0L,
                                                 accommodationCost = accomCost.toLongOrNull() ?: 0L,
                                                 foodCost = foodCost.toLongOrNull() ?: 0L,
-                                                souvenirCost = souvCost.toLongOrNull() ?: 0L
+                                                souvenirCost = souvCost.toLongOrNull() ?: 0L,
+                                                otherCost = otherCost.toLongOrNull() ?: 0L
                                             )
                                         )
                                     },
