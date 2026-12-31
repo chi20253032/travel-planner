@@ -1,5 +1,6 @@
 package com.example.ui.features
 
+import com.example.core.designsystem.LocalUiStyle
 import com.example.domain.asPlace
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.unit.IntSize
@@ -158,20 +159,22 @@ fun InteractiveMapModal(
                 Modifier.fillMaxWidth().height(if (isDetachedWindow) 460.dp else 340.dp).clip(styleShape(24.dp)),
                 onPlace = { place -> chosen = stops.find { it.id == place?.id } }
             ) {
+                // Glass works out by itself how dense it has to be over a map, which is light at night as well.
+                val key = MaterialTheme.colorScheme.surface.let { if (LocalUiStyle.current.pureLiquid) it else it.copy(alpha = 0.82f) }
                 Column(
                     modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     if (stops.isNotEmpty()) {
                         ExpressiveGlassIconButton(
-                            onClick = { showStops() }, tint = MaterialTheme.colorScheme.primary, containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f), modifier = Modifier.size(48.dp).testTag("map_show_all")
+                            onClick = { showStops() }, tint = MaterialTheme.colorScheme.primary, containerColor = key, modifier = Modifier.size(48.dp).testTag("map_show_all")
                         ) { Icon(Icons.Default.Route, contentDescription = said("予定の場所を全部見る"), tint = MaterialTheme.colorScheme.primary) }
                     }
                     ExpressiveGlassIconButton(
-                        onClick = { map.step(1.0) }, tint = MaterialTheme.colorScheme.primary, containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f), modifier = Modifier.size(48.dp).testTag("map_zoom_in_button")
+                        onClick = { map.step(1.0) }, tint = MaterialTheme.colorScheme.primary, containerColor = key, modifier = Modifier.size(48.dp).testTag("map_zoom_in_button")
                     ) { Icon(Icons.Default.ZoomIn, contentDescription = v70.mapZoomInDesc, tint = MaterialTheme.colorScheme.primary) }
                     ExpressiveGlassIconButton(
-                        onClick = { map.step(-1.0) }, tint = MaterialTheme.colorScheme.primary, containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f), modifier = Modifier.size(48.dp).testTag("map_zoom_out_button")
+                        onClick = { map.step(-1.0) }, tint = MaterialTheme.colorScheme.primary, containerColor = key, modifier = Modifier.size(48.dp).testTag("map_zoom_out_button")
                     ) { Icon(Icons.Default.ZoomOut, contentDescription = v70.mapZoomOutDesc, tint = MaterialTheme.colorScheme.primary) }
                 }
             }
