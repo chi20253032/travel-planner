@@ -246,12 +246,12 @@ class YokohamaScreensTest {
                 val left = box.left.toInt().coerceAtLeast(0); val right = box.right.toInt().coerceAtMost(image.width)
                 val top = box.top.toInt().coerceAtLeast(0); val bottom = box.bottom.toInt().coerceAtMost(image.height)
                 if (right - left < 6 || bottom - top < 6) return@forEach
-                // In four parts, as a word can reach from a light patch to a dark one. Most of a part is what is behind the word.
+                // In four parts, as a word can reach from a light patch to a dark one. What is behind it is at one
+                // end of the light in a part, the ink at the other; the middle can be either, as bold kanji fill more than half.
                 val worst = (0 until 4).minOf { part ->
                     val from = left + (right - left) * part / 4; val to = left + (right - left) * (part + 1) / 4
                     val seen = (from until to).flatMap { x -> (top until bottom).map { y -> Color(dots.getColor(x, y)) } }.sortedBy { it.luminance() }
-                    val behind = seen[seen.size / 2]
-                    contrastRatio(ink.compositeOver(behind), behind)
+                    listOf(seen[seen.size / 8], seen[seen.size * 7 / 8]).maxOf { behind -> contrastRatio(ink.compositeOver(behind), behind) }
                 }
                 if (worst < 3f && met.add("$text $ink")) faint += "${"%.1f".format(worst)} $where: $text (${"#%08X".format(ink.toArgb())})"
             }
