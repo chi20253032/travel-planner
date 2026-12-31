@@ -32,7 +32,7 @@ object TripDelay {
     fun isFixed(item: TimelineItem, foodPlans: List<FoodPlan> = emptyList()): Boolean {
         var text = "${item.activity} ${item.note}".lowercase()
         NOT_FIXED.forEach { text = text.replace(it, "") }
-        if (FIXED_WORDS.any { it in text }) return true
+        if (FIXED_WORDS.any { it in text } || TripRide.isRide(item)) return true
         return foodPlans.any {
             it.isReserved && it.day == item.day && it.restaurantName.isNotBlank() && it.restaurantName.trim() in item.activity
         }

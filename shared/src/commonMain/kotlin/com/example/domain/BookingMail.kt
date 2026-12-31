@@ -78,6 +78,8 @@ object BookingMail {
             lines.firstOrNull { PLACE_WORDS.containsMatchIn(it) && it.length <= 40 && !it.contains("http") && !it.contains("様") }?.replace(NOISE, "")?.trim(),
             lines.first().takeIf { it.first() in "【[" }?.replace(NOISE, "")?.trim()
         ).map(::unwrapped).firstOrNull { it.isNotBlank() }?.trim('「', '」', '"', '、', '。')?.take(60).orEmpty()
+            // Of a seat in a bus the mail may name nothing but the company.
+            .let { if (it.isNotEmpty() && place == null && "乗車" in text && "バス" in text && "バス" !in it && ride(lines) == null) "$it（バス）" else it }
         val phone = PHONE.find(text)?.groupValues?.get(1)?.let { "TEL $it" }.orEmpty()
         return MailBooking(
             title = title, dateIso = date, day = date?.let(dayOf), time = time,

@@ -24,6 +24,7 @@ import com.example.domain.TripGlance
 import com.example.domain.TripRecap
 import com.example.service.WeatherForecastData
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -185,6 +186,20 @@ class TravelHelpersTest {
         assertEquals("before it begins", emptyList<String>(), been(-3 to 700))
         assertEquals("nobody has been where the plan goes only later", listOf("お城"), been(1 to 11 * 60))
         assertEquals(listOf("お城", "行けなかった店", "海"), been(2 to 9 * 60))
+    }
+
+    // Rides
+
+    @Test
+    fun aTrainIsARideByItsNumberToo() {
+        listOf("のぞみ241号 新横浜 → 新大阪", "ドリーム横浜3号", "ANA18便 大阪(伊丹) → 東京(羽田)", "新幹線", "WILLER TRAVEL（バス）").forEach {
+            assertTrue(it, com.example.domain.TripRide.isRide(stop(1, 1, "22:10", it)))
+        }
+        listOf("さくら公園", "ひかり食堂", "国道1号の店", "バス停の前の店", "郵便局").forEach {
+            assertFalse(it, com.example.domain.TripRide.isRide(stop(1, 1, "10:00", it)))
+        }
+        val night = listOf(stop(1, 1, "22:10", "ドリーム横浜3号"), stop(2, 2, "09:00", "花博"))
+        assertEquals(1, com.example.domain.TripRide.nightRide(night, 1)?.id)
     }
 
     // Spoken stops

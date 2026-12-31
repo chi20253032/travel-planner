@@ -32,7 +32,7 @@ object TripAutoMode {
     private const val NIGHT_START_MINUTES = 22 * 60
     private const val NIGHT_END_MINUTES = 6 * 60
     private val TRANSIT_WORDS = Regex(
-        "新幹線|電車|列車|特急|バス(?!タオル|ルーム)|飛行機|フライト|空港|高速道路|ドライブ|移動|乗車|搭乗|出発|フェリー|タクシー|レンタカー|" +
+        TripRide.BY_NUMBER + "|新幹線|電車|列車|特急|バス(?!タオル|ルーム)|飛行機|フライト|空港|高速道路|ドライブ|移動|乗車|搭乗|出発|フェリー|タクシー|レンタカー|" +
             """\b(?:train|flight|airport|bus|ferry|taxi|drive|departure|depart)\b""",
         RegexOption.IGNORE_CASE
     )

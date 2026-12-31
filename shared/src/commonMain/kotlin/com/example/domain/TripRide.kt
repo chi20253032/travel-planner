@@ -7,8 +7,10 @@ import com.example.data.models.TimelineItem
  * how far away the next stop is, and a ride through the night lasts until one gets off in the morning. Pure.
  */
 object TripRide {
+    /** "のぞみ241号", "ドリーム横浜3号" and "ANA18便", as tickets and booking mails name a ride. */
+    const val BY_NUMBER = "(?:のぞみ|ひかり|こだま|みずほ|さくら|つばめ|かもめ|はやぶさ|はやて|やまびこ|なすの|つばさ|こまち|とき|たにがわ|あさま|かがやき|はくたか|つるぎ|ドリーム\\S{0,8}?)\\s*\\d{1,4}\\s*号|\\d\\s*便"
     private val RIDE_WORDS = Regex(
-        "新幹線|電車|列車|特急|夜行|バス(?!タオル|ルーム|ケ|停|ターミナル|乗り場)|飛行機|フライト|フェリー|搭乗|乗車|" +
+        "$BY_NUMBER|新幹線|電車|列車|特急|夜行|バス(?!タオル|ルーム|ケ|停|ターミナル|乗り場)|飛行機|フライト|フェリー|搭乗|乗車|" +
             """\b(?:train|flight|bus|ferry)\b""",
         RegexOption.IGNORE_CASE
     )
