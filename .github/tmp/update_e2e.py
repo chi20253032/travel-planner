@@ -72,8 +72,8 @@ for apk, v in zip(apks[1:], names[1:]):
     pic("home")
     if not pressed:
         print([x[0] for x in ns if x[0]]); print(sh("logcat -d | tail -150")); sys.exit("no update button")
-    tap(pressed); asked = False
-    for i in range(80):
+    tap(pressed); asked = asked_source = False
+    for i in range(40):
         time.sleep(3)
         if version() == v: break
         ns = nodes(); words = [x[0] for x in ns if x[0]]
@@ -81,8 +81,11 @@ for apk, v in zip(apks[1:], names[1:]):
         if i < 6 or i % 5 == 0: pic(f"after{i}")
         s = find("(?i)settings", ns); u = find("(?i)update( anyway)?|install", ns)
         allow = find("Allow from this source", ns)
-        if allow:
-            tap(allow); time.sleep(2); pic("allowed"); sh("input keyevent BACK"); asked = True
+        # As soon as the switch is on, the phone asks its question over that page by itself.
+        if allow and not asked_source:
+            tap(allow); time.sleep(3); pic("allowed"); asked = asked_source = True
+        elif allow:
+            sh("input keyevent BACK")
         elif u and u[3].get("package") != APP: tap(u); asked = True
         elif s and s[3].get("package") != APP: tap(s); asked = True
     print("RESULT", before, "->", version(), "asked" if asked else "without a question", flush=True)
