@@ -129,7 +129,7 @@ fun rememberFlowingGradient(
 ): () -> Brush {
     val flowConfig = LocalFlowGradientConfig.current
     val safeColors = if (colors.size >= 2) colors else listOf(Color(0xFF4F46E5), Color(0xFFEC4899))
-    if (!flowConfig.enabled) {
+    if (!flowConfig.enabled || UiActivity.putAway) {
         return remember(safeColors, spanPx, verticalRatio) {
             val still = Brush.linearGradient(
                 colors = safeColors,
@@ -296,7 +296,7 @@ fun AuroraFlowBackground(
         else -> 0.42f
     }
 
-    val phaseState = if (flowConfig.enabled && !tokens.isOled) {
+    val phaseState = if (flowConfig.enabled && !tokens.isOled && !UiActivity.putAway) {
         val durationMs = (14000f / flowConfig.speedMultiplier.coerceIn(0.4f, 2.5f)).toInt().coerceIn(4000, 32000)
         val transition = rememberInfiniteTransition(label = "aurora_flow_bg")
         transition.animateFloat(

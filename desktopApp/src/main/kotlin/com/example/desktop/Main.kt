@@ -311,6 +311,7 @@ fun main(args: Array<String>) {
             }
         }
 
+        LaunchedEffect(windowState.isMinimized) { com.example.core.uikit.UiActivity.putAway = windowState.isMinimized }
         Window(
             onCloseRequest = ::exitApplication,
             state = windowState,

@@ -78,7 +78,7 @@ internal fun windowTime(from: Float = 37f): FloatState {
         while (true) {
             delay(FRAME_MS)
             val now = withFrameNanos { it }
-            val busy = UiActivity.featureOpen || (UiActivity.millisSinceTouch > RESTS_AFTER_MS && now - opened > RESTS_AFTER_MS * 1_000_000L)
+            val busy = UiActivity.featureOpen || UiActivity.putAway || (UiActivity.millisSinceTouch > RESTS_AFTER_MS && now - opened > RESTS_AFTER_MS * 1_000_000L)
             if (busy) delay(300)
             else time.floatValue = (time.floatValue + ((now - last) / 1e9f).coerceIn(0f, 0.1f)).let { if (it > 4000f) it - 3963f else it }
             last = now

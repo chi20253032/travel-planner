@@ -19,6 +19,9 @@ object UiActivity {
     var tabRoute by mutableStateOf("")
         internal set
 
+    /** True while the window of a computer lies in the task bar: nothing moves where nobody can see it. */
+    var putAway by mutableStateOf(false)
+
     private var lastTouch: TimeMark? = null
 
     internal fun touched() {

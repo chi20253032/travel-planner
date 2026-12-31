@@ -76,6 +76,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -175,8 +176,7 @@ fun DynamicLiquidTopIsland(
     val flatBar = !style.original && !style.liquid
     val shape = if (flatBar) RectangleShape else RoundedCornerShape(islandCorner.coerceAtLeast(16.dp))
 
-    val dotPulse = rememberInfiniteTransition(label = "m3e_island_dot_pulse")
-    val dotScale = dotPulse.animateFloat(
+    val dotScale = if (UiActivity.putAway) remember { mutableFloatStateOf(1f) } else rememberInfiniteTransition(label = "m3e_island_dot_pulse").animateFloat(
         initialValue = 0.88f,
         targetValue = 1.24f,
         animationSpec = infiniteRepeatable(tween(1200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
