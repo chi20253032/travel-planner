@@ -1,4 +1,4 @@
-# The installed app of the version before is open while the new installer is asked to take its place.
+﻿# The installed app of the version before is open while the new installer is asked to take its place.
 $ErrorActionPreference = "Stop"
 New-Item -ItemType Directory -Force pics\ui-e2e | Out-Null
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -10,7 +10,7 @@ function Pic($name) {
         $bmp.Save("$PWD\pics\ui-e2e\$name.png")
     } catch { Write-Host "no picture: $_" }
 }
-$base = "C:\Temp\my trips 旅"
+$base = "C:\Temp\my trips été"
 New-Item -ItemType Directory -Force $base | Out-Null
 $tag = gh release view --repo $env:GITHUB_REPOSITORY --json tagName --jq .tagName
 gh release download $tag --repo $env:GITHUB_REPOSITORY --pattern "*Portable.zip" --dir C:\Temp
@@ -23,6 +23,7 @@ $new = (Get-FileHash "desktop\build\app-image\FamilyTravelPlanner\app\app.jar").
 Write-Host "from $tag $old to $new"
 $app = Start-Process "$dir\FamilyTravelPlanner.exe" -PassThru
 Start-Sleep 25; Pic "1_old_open"
+if ($app.HasExited) { Write-Host "the old app ended with $($app.ExitCode)"; Get-Content "$dir\app\FamilyTravelPlanner.cfg" }
 Get-Process FamilyTravelPlanner* | Format-Table Id, ProcessName, Path
 $setup = Start-Process "dist\FamilyTravelPlanner-Setup.exe" -ArgumentList "--update --install-dir `"$dir`"" -PassThru
 Start-Sleep 40; Pic "2_waiting"
