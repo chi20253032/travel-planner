@@ -1,12 +1,15 @@
 package com.example.desktop
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -131,6 +134,46 @@ class UiStyleRenderTest {
                 Themed(style, false) { AuroraFlowBackground { ThemeSettingsModal(controller = controller, onDismiss = {}) } }
             }
         }
+    }
+
+    /** On a computer the mouse rests on things. That may tint them, but never hide what they say. */
+    @Test
+    fun nothingIsHiddenUnderTheMouse() {
+        val controls: List<Pair<String, @Composable () -> Unit>> = listOf(
+            "chip" to { ExpressiveBadgeChip("English (EN)", onClick = {}) },
+            "chosen" to { ExpressiveBadgeChip("English (EN)", selected = true, onClick = {}) },
+            "tonal" to { ExpressiveTonalButton("English (EN)", onClick = {}) },
+            "gradient" to { ExpressiveGradientButton("English (EN)", onClick = {}) },
+            "action" to { com.example.core.uikit.ExpressiveActionChip("English (EN)", onClick = {}) },
+            "segments" to { ExpressiveSegmentedGroup(listOf("English", "Deutsch", "日本語"), 0, onSelect = {}, scrollable = false) },
+            "card" to { LiquidGlassCard(onClick = {}) { Text("English (EN)") } }
+        )
+        val wrong = mutableListOf<String>()
+        UiStyle.ALL.forEach { style ->
+            controls.forEach { (name, control) ->
+                val stage = Stage(300, 100, Density(1f)) { Themed(style, false) { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface), contentAlignment = Alignment.Center) { control() } } }
+                try {
+                    var now = 0L
+                    fun light(): Double {
+                        repeat(8) { now += 100_000_000L; stage.render(now).close() }
+                        now += 16_000_000L
+                        val image = stage.render(now)
+                        val png = javax.imageio.ImageIO.read(java.io.ByteArrayInputStream(image.encodeToData(EncodedImageFormat.PNG)!!.bytes))
+                        image.close()
+                        javax.imageio.ImageIO.write(png, "png", File(out, "mouse_${style.code.replace('+', '-')}_$name.png"))
+                        return (100 until 200).flatMap { x -> (40 until 60).map { y -> png.getRGB(x, y) } }
+                            .map { 0.3 * (it shr 16 and 255) + 0.6 * (it shr 8 and 255) + 0.1 * (it and 255) }.average()
+                    }
+                    val before = light()
+                    stage.sendPointerEvent(PointerEventType.Move, Offset(150f, 50f), now / 1_000_000, PointerType.Mouse)
+                    val after = light()
+                    if (kotlin.math.abs(after - before) > 26) wrong += "${style.code} $name: ${before.toInt()} -> ${after.toInt()}"
+                } finally {
+                    stage.close()
+                }
+            }
+        }
+        assertEquals(emptyList<String>(), wrong)
     }
 
     /** Bars of glass with the content of each screen half way beneath them. */

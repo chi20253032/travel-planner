@@ -619,7 +619,9 @@ private fun MaterialFilterChip(text: String, modifier: Modifier, color: Color, s
             selectedContainerColor = chosen,
             selectedLabelColor = ink,
             selectedLeadingIconColor = ink
-        )
+        ),
+        // The chip is clear: the shadow that Material puts under it when the mouse is over it would show through and hide the words.
+        elevation = FilterChipDefaults.filterChipElevation(hoveredElevation = 0.dp, draggedElevation = 0.dp)
     )
 }
 

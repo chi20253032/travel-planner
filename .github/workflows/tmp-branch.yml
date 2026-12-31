@@ -13,6 +13,7 @@ jobs:
         part:
           - {name: app, run: "DesktopAppTest DesktopUpdateTest DesktopIconTest"}
           - {name: screens-a, run: "TripFeatureScreensTest.theDevice*"}
+          - {name: mouse, run: "UiStyleRenderTest.nothing*"}
     runs-on: ubuntu-latest
     timeout-minutes: 70
     steps:
